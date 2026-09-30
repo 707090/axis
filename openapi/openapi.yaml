@@ -71,6 +71,40 @@ paths:
           description: Deleted
         '404':
           $ref: '#/components/responses/NotFound'
+  /games/{id}/config:
+    parameters:
+      - $ref: '#/components/parameters/GameId'
+      - name: locale
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+        description: >
+          Locale code for serve-one projection of `GameConfig.strings`
+          (response retains only that locale key). When omitted the server
+          defaults to `en`.
+    get:
+      tags: [Games]
+      operationId: getGameConfig
+      summary: Get the composed game-config for a game
+      description: >
+        Returns the composed [`GameConfig`](./schemas/game_config/GameConfig.yaml)
+        for the game's stored derivation (catalogs, ruleset, embedded geometry,
+        `optional_rules`, and locale-projected `strings`). Clients read
+        behavioral flags from `optional_rules` and display names from
+        `strings.<locale>`.
+      responses:
+        '200':
+          description: Composed GameConfig document (strings projected to one locale)
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/game_config/GameConfig.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /games/{id}/actions:
     parameters:
       - $ref: '#/components/parameters/GameId'
@@ -97,7 +131,11 @@ paths:
               schema:
                 $ref: './schemas/api/GameResponse.yaml'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: Invalid phase action (typed rules error)
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/api/PlayActionErrorBody.yaml'
         '401':
           description: Missing or invalid seat signature
           content:
@@ -137,44 +175,79 @@ paths:
 
 components:
   schemas:
-    # Catalog / ruleset file types are not on HTTP paths yet; listed here so
-    # codegen includes them (prune_models = false) for a future ruleset API.
+    # Game-config file types (catalogs/ruleset, geometry, strings) are not on
+    # HTTP paths yet; listed here so codegen includes them (prune_models =
+    # false) for a future ruleset / config API.
     Catalogs:
-      $ref: './schemas/domain/Catalogs.yaml'
+      $ref: './schemas/game_config/catalogs/Catalogs.yaml'
     Ruleset:
-      $ref: './schemas/domain/Ruleset.yaml'
-    RulesetFile:
-      $ref: './schemas/domain/RulesetFile.yaml'
+      $ref: './schemas/game_config/catalogs/Ruleset.yaml'
+    GameConfig:
+      $ref: './schemas/game_config/GameConfig.yaml'
     RulesetOverlay:
-      $ref: './schemas/domain/RulesetOverlay.yaml'
+      $ref: './schemas/game_config/catalogs/RulesetOverlay.yaml'
     BoardTopology:
-      $ref: './schemas/domain/BoardTopology.yaml'
+      $ref: './schemas/game_config/catalogs/BoardTopology.yaml'
     BoardTopologyOverlay:
-      $ref: './schemas/domain/BoardTopologyOverlay.yaml'
+      $ref: './schemas/game_config/catalogs/BoardTopologyOverlay.yaml'
     OptionalRuleCategory:
-      $ref: './schemas/domain/OptionalRuleCategory.yaml'
+      $ref: './schemas/game_config/catalogs/OptionalRuleCategory.yaml'
+    OptionalRulesTable:
+      $ref: './schemas/game_config/catalogs/OptionalRulesTable.yaml'
+    BoardGeometry:
+      $ref: './schemas/game_config/geometry/BoardGeometry.yaml'
+    TerritoryGeometry:
+      $ref: './schemas/game_config/geometry/TerritoryGeometry.yaml'
+    SymbolGeometry:
+      $ref: './schemas/game_config/geometry/SymbolGeometry.yaml'
+    PowerGeometry:
+      $ref: './schemas/game_config/geometry/PowerGeometry.yaml'
+    CatalogStrings:
+      $ref: './schemas/game_config/strings/CatalogStrings.yaml'
+    GameConfigStrings:
+      $ref: './schemas/game_config/strings/GameConfigStrings.yaml'
+    CatalogStringMaps:
+      $ref: './schemas/game_config/strings/CatalogStringMaps.yaml'
+    NamedEntry:
+      $ref: './schemas/game_config/strings/NamedEntry.yaml'
+    GameConfigDerivation:
+      $ref: './schemas/game_config/GameConfigDerivation.yaml'
+    GameConfigLayer:
+      $ref: './schemas/game_config/GameConfigLayer.yaml'
+    GameConfigOptionalRules:
+      $ref: './schemas/game_config/GameConfigOptionalRules.yaml'
+    GameConfigProfile:
+      $ref: './schemas/game_config/GameConfigProfile.yaml'
+    GameConfigProfileLayer:
+      $ref: './schemas/game_config/GameConfigProfileLayer.yaml'
+    GameConfigProfileLayerSlot:
+      $ref: './schemas/game_config/GameConfigProfileLayerSlot.yaml'
+    GameConfigProfileOption:
+      $ref: './schemas/game_config/GameConfigProfileOption.yaml'
+    GameConfigProfileOptionChoice:
+      $ref: './schemas/game_config/GameConfigProfileOptionChoice.yaml'
     GameOptions:
       $ref: './schemas/domain/GameOptions.yaml'
     DiceMode:
       $ref: './schemas/domain/DiceMode.yaml'
     Canal:
-      $ref: './schemas/domain/Canal.yaml'
+      $ref: './schemas/game_config/catalogs/Canal.yaml'
     TerritoryKind:
       $ref: './schemas/domain/TerritoryKind.yaml'
     Structure:
-      $ref: './schemas/domain/Structure.yaml'
+      $ref: './schemas/game_config/catalogs/Structure.yaml'
     StructureAbility:
-      $ref: './schemas/domain/StructureAbility.yaml'
+      $ref: './schemas/game_config/catalogs/StructureAbility.yaml'
     StructureAbilityMobilize:
-      $ref: './schemas/domain/StructureAbilityMobilize.yaml'
+      $ref: './schemas/game_config/catalogs/StructureAbilityMobilize.yaml'
     StructureAbilityBombingTarget:
-      $ref: './schemas/domain/StructureAbilityBombingTarget.yaml'
+      $ref: './schemas/game_config/catalogs/StructureAbilityBombingTarget.yaml'
     StructureCap:
-      $ref: './schemas/domain/StructureCap.yaml'
+      $ref: './schemas/game_config/catalogs/StructureCap.yaml'
     StructureId:
-      $ref: './schemas/domain/StructureId.yaml'
+      $ref: './schemas/game_config/catalogs/StructureId.yaml'
     StructurePlacement:
-      $ref: './schemas/domain/StructurePlacement.yaml'
+      $ref: './schemas/game_config/catalogs/StructurePlacement.yaml'
     PlacedUnitStacks:
       $ref: './schemas/domain/PlacedUnitStacks.yaml'
     BoardLayer:

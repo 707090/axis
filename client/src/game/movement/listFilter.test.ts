@@ -3,6 +3,7 @@
  *   npx --yes tsx src/game/movement/listFilter.test.ts
  */
 import type { UnitMove, UnitStack } from '../api/types'
+import { loadTestGameConfig } from '../board/testGameConfig'
 import {
   filterDraftEntries,
   listFilterActive,
@@ -16,6 +17,8 @@ import type { DraftSlotKey } from './types'
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg)
 }
+
+const gameConfig = loadTestGameConfig()
 
 const tank: UnitStack = {
   power: 1,
@@ -74,6 +77,6 @@ assert(
   'edge 11→12',
 )
 
-assert(listFilterLabel(NO_LIST_FILTER) === 'All moves', 'none label')
+assert(listFilterLabel(gameConfig, NO_LIST_FILTER) === 'All moves', 'none label')
 
 console.log('listFilter.test.ts: ok')

@@ -5,6 +5,7 @@ import {
 } from './territoryOptions'
 
 type TerritoryPanelProps = {
+  territoryOptions: readonly TerritoryOption[]
   selectedTerritoryId: number
   onSelectTerritory: (id: number) => void
   territoryDotIds: string[]
@@ -31,6 +32,7 @@ function renderOption(opt: TerritoryOption) {
 }
 
 export function TerritoryPanel({
+  territoryOptions,
   selectedTerritoryId,
   onSelectTerritory,
   territoryDotIds,
@@ -47,6 +49,7 @@ export function TerritoryPanel({
   onArmLabelPlacement,
 }: TerritoryPanelProps) {
   const { inProgress, completeRings } = partitionTerritoryOptions(
+    territoryOptions,
     closedRingTerritoryIds,
   )
 

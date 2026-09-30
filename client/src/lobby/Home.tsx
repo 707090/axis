@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, createRoom, listMyGames, listRooms, listRulesets } from './api/lobby'
-import type { Player, PlayerGame, Room, RulesetSummary } from './api/types'
+import { ApiError, createRoom, listMyGames, listProfiles, listRooms } from './api/lobby'
+import type { Player, PlayerGame, ProfileSummary, Room } from './api/types'
 import { navigate, seatUrl } from '../routes'
 
 type Props = {
@@ -29,15 +29,15 @@ function gamesByTable(games: PlayerGame[]): PlayerGame[][] {
 export function Home({ player, onSignOut }: Props) {
   const [rooms, setRooms] = useState<Room[]>([])
   const [games, setGames] = useState<PlayerGame[]>([])
-  const [rulesets, setRulesets] = useState<RulesetSummary[]>([])
+  const [profiles, setProfiles] = useState<ProfileSummary[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const refresh = useCallback(async () => {
-    const [nextRooms, nextGames, nextRulesets] = await Promise.all([listRooms(), listMyGames(), listRulesets()])
+    const [nextRooms, nextGames, nextProfiles] = await Promise.all([listRooms(), listMyGames(), listProfiles()])
     setRooms(nextRooms)
     setGames(nextGames)
-    setRulesets(nextRulesets)
+    setProfiles(nextProfiles)
   }, [])
 
   useEffect(() => {
@@ -61,15 +61,15 @@ export function Home({ player, onSignOut }: Props) {
   }, [refresh])
 
   async function onCreate() {
-    const rulesetId = rulesets[0]?.id
-    if (!rulesetId) {
-      setError('No rulesets available on this server.')
+    const profileId = profiles[0]?.id
+    if (!profileId) {
+      setError('No profiles available on this server.')
       return
     }
     setBusy(true)
     setError(null)
     try {
-      const room = await createRoom(rulesetId)
+      const room = await createRoom(profileId)
       navigate(`/rooms/${room.id}`)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : String(err))
@@ -77,6 +77,8 @@ export function Home({ player, onSignOut }: Props) {
       setBusy(false)
     }
   }
+
+  const profileName = (profileId: string) => profiles.find((profile) => profile.id === profileId)?.name ?? profileId
 
   return (
     <div className="lobby">
@@ -101,7 +103,7 @@ export function Home({ player, onSignOut }: Props) {
       <section className="panel">
         <div className="panel-header">
           <h2>Open rooms</h2>
-          <button type="button" disabled={busy || rulesets.length === 0} onClick={() => void onCreate()}>
+          <button type="button" disabled={busy || profiles.length === 0} onClick={() => void onCreate()}>
             Create room
           </button>
         </div>
@@ -114,7 +116,7 @@ export function Home({ player, onSignOut }: Props) {
               return (
                 <li key={room.id}>
                   <button type="button" className="linkish" onClick={() => navigate(`/rooms/${room.id}`)}>
-                    {room.settings.ruleset_id} · {filled}/{room.seats.length} seats · host {room.host_name}
+                    {profileName(room.settings.profile_id)} · {filled}/{room.seats.length} seats · host {room.host_name}
                   </button>
                 </li>
               )

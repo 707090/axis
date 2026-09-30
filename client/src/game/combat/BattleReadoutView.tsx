@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import type { GameState } from '../api/types'
-import { POWER_COLORS, powerName } from '../board/catalog'
 import { combatDice, combatRollPreview } from '../engine'
-import { unitSilhouetteByName } from '../units/silhouettes'
-import '../ui/DockChip.css'
+import { useGame } from '../GameContext'
+import { ChipIcon } from '../ui/ChipIcon'
+import '../ui/Chip.css'
 import {
   buildBattleReadout,
   type BattleReadout,
@@ -14,14 +14,16 @@ import {
 import './BattleReadoutView.css'
 
 function useBattleReadout(state: GameState): BattleReadout | null {
+  const { config: gameConfig, queries } = useGame()
   const preview = useMemo(
-    () => (state.active_battle ? combatRollPreview(state) : null),
-    [state],
+    () => (state.active_battle ? combatRollPreview(queries, state) : null),
+    [queries, state],
   )
   return useMemo(() => {
     const battle = state.active_battle
     if (!preview || !battle) return null
     const input = {
+      gameConfig,
       kind: battle.kind,
       currentPower: state.current_power,
       defenderActor: battle.defender_actor,
@@ -31,20 +33,22 @@ function useBattleReadout(state: GameState): BattleReadout | null {
     const seed = battle.roll_seed
     if (!seed || built.dieSlotCount === 0) return built
     try {
-      return buildBattleReadout({ ...input, faces: combatDice(seed, built.dieSlotCount) })
+      return buildBattleReadout({ ...input, faces: combatDice(queries, seed, built.dieSlotCount) })
     } catch {
       return built
     }
-  }, [preview, state.active_battle, state.current_power])
+  }, [gameConfig, preview, queries, state.active_battle, state.current_power])
 }
 
 function PowerHeader({ powers }: { powers: BattleReadout['attackerPowers'] }) {
+  const { config: gameConfig } = useGame()
+  const { geometry } = gameConfig
   return (
     <div className="combat-dock-readout-powers">
       {powers.map((power) => (
         <span key={power} className="combat-dock-readout-power">
-          <span className="combat-dock-readout-swatch" style={{ background: POWER_COLORS[power] ?? '#888888' }} />
-          {powerName(power)}
+          <span className="combat-dock-readout-swatch" style={{ background: geometry.powerColor(power) }} />
+          {gameConfig.powerName(power)}
         </span>
       ))}
     </div>
@@ -52,25 +56,14 @@ function PowerHeader({ powers }: { powers: BattleReadout['attackerPowers'] }) {
 }
 
 function ReadoutChipView({ chip }: { chip: ReadoutChip }) {
-  const silhouette = chip.glyph || chip.unit === null ? null : unitSilhouetteByName(chip.name)
+  const { config: gameConfig } = useGame()
   return (
-    <div className="dock-chip is-active combat-dock-readout-chip" title={`${chip.name} ×${chip.count}`}>
-      {chip.glyph ? (
-        <span className="dock-chip-glyph" aria-hidden="true">
-          {chip.glyph}
-        </span>
-      ) : silhouette ? (
-        <span
-          className={silhouette.aspect === 2 ? 'dock-chip-icon dock-chip-icon-wide' : 'dock-chip-icon'}
-          aria-hidden="true"
-          dangerouslySetInnerHTML={{ __html: silhouette.svg }}
-        />
-      ) : (
-        <span className="dock-chip-glyph" aria-hidden="true">
-          {chip.name.slice(0, 3)}
-        </span>
-      )}
-      <span className="dock-chip-qty">{chip.count}</span>
+    <div className="chip is-active combat-dock-readout-chip" title={`${chip.name} ×${chip.count}`}>
+      <ChipIcon
+        unitId={chip.unit}
+        fallback={chip.unit != null ? gameConfig.unitAbbrev(chip.unit) : chip.name.slice(0, 3)}
+      />
+      <span className="chip-qty">{chip.count}</span>
     </div>
   )
 }

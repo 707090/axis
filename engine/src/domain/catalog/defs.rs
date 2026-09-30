@@ -17,7 +17,7 @@ use crate::domain::stack::unit_matches_filter;
 pub struct AllianceDef<'a> {
     pub id: AllianceId,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    pub name: &'a str,
+    _marker: std::marker::PhantomData<&'a ()>,
 }
 
 impl<'a> Borrow<AllianceId> for AllianceDef<'a> {
@@ -30,15 +30,15 @@ impl<'a> CatalogResolved<'a> for AllianceDef<'a> {
     type Input = AllianceId;
     type Output = AllianceDef<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, input: &AllianceId) -> Result<AllianceDef<'a>, ValidateError> {
-        let alliance = catalogs.alliances.get(input).ok_or(ValidateError::UnknownAllianceId(*input))?;
+    fn from_wire(catalogs: &Catalogs<'a>, input: &AllianceId) -> Result<AllianceDef<'a>, ValidateError> {
+        catalogs.alliances.get(input).ok_or(ValidateError::UnknownAllianceId(*input))?;
         Ok(AllianceDef {
             id: *input,
-            name: &alliance.name,
+            _marker: std::marker::PhantomData,
         })
     }
 
-    fn to_wire(_catalogs: &Catalogs, output: &AllianceDef<'a>) -> AllianceId {
+    fn to_wire(_catalogs: &Catalogs<'_>, output: &AllianceDef<'a>) -> AllianceId {
         output.id
     }
 }
@@ -48,11 +48,11 @@ impl<'a> CatalogResolved<'a> for AllianceDef<'a> {
 pub struct PowerDef<'a> {
     pub id: PowerId,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    pub name: &'a str,
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub alliance: AllianceId,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub starting_ipc: u16,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
+    _marker: std::marker::PhantomData<&'a ()>,
 }
 
 impl<'a> Borrow<PowerId> for PowerDef<'a> {
@@ -65,17 +65,17 @@ impl<'a> CatalogResolved<'a> for PowerDef<'a> {
     type Input = PowerId;
     type Output = PowerDef<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, input: &PowerId) -> Result<PowerDef<'a>, ValidateError> {
+    fn from_wire(catalogs: &Catalogs<'a>, input: &PowerId) -> Result<PowerDef<'a>, ValidateError> {
         let power = catalogs.powers.get(input).ok_or(ValidateError::UnknownPower(*input))?;
         Ok(PowerDef {
             id: *input,
-            name: &power.name,
             alliance: AllianceId::new(power.alliance),
             starting_ipc: power.starting_ipc,
+            _marker: std::marker::PhantomData,
         })
     }
 
-    fn to_wire(_catalogs: &Catalogs, output: &PowerDef<'a>) -> PowerId {
+    fn to_wire(_catalogs: &Catalogs<'_>, output: &PowerDef<'a>) -> PowerId {
         output.id
     }
 }
@@ -84,8 +84,6 @@ impl<'a> CatalogResolved<'a> for PowerDef<'a> {
 #[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UnitDef<'a> {
     pub id: UnitId,
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    pub name: &'a str,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub domain: UnitDomain,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
@@ -157,11 +155,10 @@ impl<'a> CatalogResolved<'a> for UnitDef<'a> {
     type Input = UnitId;
     type Output = UnitDef<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, input: &UnitId) -> Result<UnitDef<'a>, ValidateError> {
-        let unit = catalogs.units.get(input).ok_or(ValidateError::UnknownUnit(*input))?;
+    fn from_wire(catalogs: &Catalogs<'a>, input: &UnitId) -> Result<UnitDef<'a>, ValidateError> {
+        let unit = *catalogs.units.get(input).ok_or(ValidateError::UnknownUnit(*input))?;
         Ok(UnitDef {
             id: *input,
-            name: &unit.name,
             domain: unit.domain,
             stats: unit.stats,
             hit_constraint: unit.hit_constraint,
@@ -170,7 +167,7 @@ impl<'a> CatalogResolved<'a> for UnitDef<'a> {
         })
     }
 
-    fn to_wire(_catalogs: &Catalogs, output: &UnitDef<'a>) -> UnitId {
+    fn to_wire(_catalogs: &Catalogs<'_>, output: &UnitDef<'a>) -> UnitId {
         output.id
     }
 }
@@ -179,8 +176,6 @@ impl<'a> CatalogResolved<'a> for UnitDef<'a> {
 #[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StructureDef<'a> {
     pub id: StructureId,
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    pub name: &'a str,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub cost: u16,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
@@ -205,18 +200,17 @@ impl<'a> CatalogResolved<'a> for StructureDef<'a> {
     type Input = StructureId;
     type Output = StructureDef<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, input: &StructureId) -> Result<StructureDef<'a>, ValidateError> {
-        let structure = catalogs.structures.get(input).ok_or(ValidateError::UnknownStructure(*input))?;
+    fn from_wire(catalogs: &Catalogs<'a>, input: &StructureId) -> Result<StructureDef<'a>, ValidateError> {
+        let structure = *catalogs.structures.get(input).ok_or(ValidateError::UnknownStructure(*input))?;
         Ok(StructureDef {
             id: *input,
-            name: &structure.name,
             cost: structure.cost,
             abilities: &structure.abilities,
             wire: structure,
         })
     }
 
-    fn to_wire(_catalogs: &Catalogs, output: &StructureDef<'a>) -> StructureId {
+    fn to_wire(_catalogs: &Catalogs<'_>, output: &StructureDef<'a>) -> StructureId {
         output.id
     }
 }
@@ -225,8 +219,6 @@ impl<'a> CatalogResolved<'a> for StructureDef<'a> {
 #[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TerritoryDef<'a> {
     pub id: TerritoryId,
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    pub name: &'a str,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub kind: TerritoryKind,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
@@ -250,7 +242,6 @@ impl<'a> TerritoryDef<'a> {
 
     pub(crate) fn from_parts(
         id: TerritoryId,
-        name: &'a str,
         kind: TerritoryKind,
         original_owner: Option<PowerDef<'a>>,
         ipc_value: u16,
@@ -259,7 +250,6 @@ impl<'a> TerritoryDef<'a> {
     ) -> Self {
         Self {
             id,
-            name,
             kind,
             original_owner,
             ipc_value,
@@ -279,23 +269,22 @@ impl<'a> CatalogResolved<'a> for TerritoryDef<'a> {
     type Input = TerritoryId;
     type Output = TerritoryDef<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, input: &TerritoryId) -> Result<TerritoryDef<'a>, ValidateError> {
-        let territory = catalogs.territories.get(input).ok_or(ValidateError::UnknownTerritory(*input))?;
+    fn from_wire(catalogs: &Catalogs<'a>, input: &TerritoryId) -> Result<TerritoryDef<'a>, ValidateError> {
+        let territory = *catalogs.territories.get(input).ok_or(ValidateError::UnknownTerritory(*input))?;
         Ok(match territory {
             Territory::TerritoryLand(land) => TerritoryDef::from_parts(
                 *input,
-                &land.land.name,
                 TerritoryKind::Land,
                 land.land.original_owner.map(|power| PowerDef::expect_from_wire(&catalogs, &(PowerId::new(power)))),
                 land.land.ipc_value,
                 &land.land.traits,
                 territory,
             ),
-            Territory::TerritorySea(sea) => TerritoryDef::from_parts(*input, &sea.sea.name, TerritoryKind::Sea, None, 0, &[], territory),
+            Territory::TerritorySea(_) => TerritoryDef::from_parts(*input, TerritoryKind::Sea, None, 0, &[], territory),
         })
     }
 
-    fn to_wire(_catalogs: &Catalogs, output: &TerritoryDef<'a>) -> TerritoryId {
+    fn to_wire(_catalogs: &Catalogs<'_>, output: &TerritoryDef<'a>) -> TerritoryId {
         output.id
     }
 }

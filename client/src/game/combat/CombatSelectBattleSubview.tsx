@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId } from '../api/types'
-import { describeTerritory } from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import { pendingBattles, resolvableBattles } from '../engine'
+import { useGame } from '../GameContext'
 import { formatTurnPhase } from '../turnPhase'
 import { DockHeader } from '../ui/DockHeader'
 import { BattleReadoutView } from './BattleReadoutView'
@@ -20,7 +21,12 @@ export type CombatSelectBattleSubviewProps = {
   onResolveCombat: (action: PhaseAction) => void | Promise<void>
 }
 
-function battleKindLabel(kind: BattleKind, territory: TerritoryId, trivial?: boolean): string {
+function battleKindLabel(
+  gameConfig: GameConfig,
+  kind: BattleKind,
+  territory: TerritoryId,
+  trivial?: boolean,
+): string {
   if (trivial) {
     switch (kind) {
       case 'Amphibious':
@@ -37,7 +43,7 @@ function battleKindLabel(kind: BattleKind, territory: TerritoryId, trivial?: boo
     case 'Amphibious':
       return 'Amphibious assault'
     case 'Regular':
-      return describeTerritory(territory).kind === 'Sea' ? 'Sea battle' : 'Land battle'
+      return gameConfig.describeTerritory(territory).kind === 'Sea' ? 'Sea battle' : 'Land battle'
   }
 }
 
@@ -60,10 +66,11 @@ export function CombatSelectBattleSubview({
   onSelectTerritory,
   onResolveCombat,
 }: CombatSelectBattleSubviewProps) {
+  const { config: gameConfig, queries } = useGame()
   const inCombat = isCombatFamilyPhase(state.phase)
   const inSelect = state.phase === 'CombatSelectBattle'
-  const pending = useMemo(() => (inSelect ? pendingBattles(state) : []), [inSelect, state])
-  const resolvable = useMemo(() => (inSelect ? resolvableBattles(state) : []), [inSelect, state])
+  const pending = useMemo(() => (inSelect ? pendingBattles(queries, state) : []), [inSelect, queries, state])
+  const resolvable = useMemo(() => (inSelect ? resolvableBattles(queries, state) : []), [inSelect, queries, state])
   // One default focus per Dock mount of this subview (enter select-battle, or
   // return after resolving a fight). Later board clicks are left alone.
   const didDefaultSelectRef = useRef(false)
@@ -112,7 +119,7 @@ export function CombatSelectBattleSubview({
       }}
     >
       {beginBattle
-        ? `Begin ${battleKindLabel(beginBattle.kind, beginBattle.territory).toLowerCase()} in ${describeTerritory(beginBattle.territory).name}`
+        ? `Begin ${battleKindLabel(gameConfig, beginBattle.kind, beginBattle.territory).toLowerCase()} in ${gameConfig.describeTerritory(beginBattle.territory).name}`
         : 'Begin battle'}
     </button>
   ) : null
@@ -124,9 +131,9 @@ export function CombatSelectBattleSubview({
     } else if (selectedTerritoryId === null) {
       selectHint = 'Click a territory on the board to select a battle.'
     } else if (selectedResolvable.length === 0 && selectedPending.length > 0) {
-      selectHint = `${describeTerritory(selectedTerritoryId).name} has a pending battle, but another battle type must be resolved first.`
+      selectHint = `${gameConfig.describeTerritory(selectedTerritoryId).name} has a pending battle, but another battle type must be resolved first.`
     } else if (selectedResolvable.length === 0) {
-      selectHint = `${describeTerritory(selectedTerritoryId).name} has no pending battle.`
+      selectHint = `${gameConfig.describeTerritory(selectedTerritoryId).name} has no pending battle.`
     }
   } else if (inSelect && !canAct) {
     selectHint = "It's not your turn."
@@ -150,8 +157,8 @@ export function CombatSelectBattleSubview({
               .filter(Boolean)
               .join(' ')}
           >
-            <span className="combat-dock-chip-name">{describeTerritory(battle.territory).name}</span>
-            <span className="combat-dock-chip-kind">{battleKindLabel(battle.kind, battle.territory, battle.trivial)}</span>
+            <span className="combat-dock-chip-name">{gameConfig.describeTerritory(battle.territory).name}</span>
+            <span className="combat-dock-chip-kind">{battleKindLabel(gameConfig, battle.kind, battle.territory, battle.trivial)}</span>
           </span>
         )
       })}
@@ -159,13 +166,13 @@ export function CombatSelectBattleSubview({
   ) : null
 
   const battleTerritory = state.active_battle
-    ? describeTerritory(state.active_battle.territory).name
+    ? gameConfig.describeTerritory(state.active_battle.territory).name
     : null
   const collapsedMeta = battleTerritory
     ? battleTerritory
     : inSelect
       ? beginBattle
-        ? describeTerritory(beginBattle.territory).name
+        ? gameConfig.describeTerritory(beginBattle.territory).name
         : `${pending.length} pending`
       : title
 

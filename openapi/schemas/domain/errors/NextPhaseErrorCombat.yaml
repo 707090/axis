@@ -1,0 +1,9 @@
+type: object
+required: [kind, error]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [Combat]
+  error:
+    $ref: './CombatError.yaml'

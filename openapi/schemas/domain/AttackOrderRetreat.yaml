@@ -12,4 +12,4 @@ properties:
       on the Retreated overlay without moving.
     oneOf:
       - type: 'null'
-      - $ref: './TerritoryId.yaml'
+      - $ref: '../game_config/catalogs/TerritoryId.yaml'

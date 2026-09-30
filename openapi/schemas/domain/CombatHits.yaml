@@ -8,7 +8,7 @@ properties:
       type: integer
       format: uint16
     propertyNames:
-      $ref: './UnitId.yaml'
+      $ref: '../game_config/catalogs/UnitId.yaml'
 description: >
   Combat hits keyed by firer unit id. Assignment uses each firer's catalog
   hit_constraint (AAA phases force Air) and target Immunity filters.

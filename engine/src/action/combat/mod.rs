@@ -35,36 +35,31 @@ pub(crate) fn mark_participating_stacks_moved(board: &mut BoardPlacements<'_>, p
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::mark_participating_stacks_moved;
-    use crate::domain::api::convert::wire_stack_new;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::stack::{BoardLayer, UnitStack};
     use crate::domain::state::GameState;
-    use crate::test_support::ids::*;
-    use crate::test_support::{UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
 
     #[test]
     fn marks_submerged_stacks() {
-        let loaded = LoadedRuleset::from_parts(
-            "mark-submerged",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_SUBMARINE.clone()],
-            vec![Territory::sea("Sea Zone")],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![(0u16, wire_stack_new(BLUE, 0u16, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("mark-submerged ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
-        let sea = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(0u16));
-        let red = PowerDef::expect_from_wire(catalogs, &PowerId::new(RED));
-        let sub = UnitDef::expect_from_wire(catalogs, &UnitId::new(0u16));
+        let game_config = GameConfigBuilder::new("mark-submerged")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_SUBMARINE])
+            .catalog_territories(vec![Territory::sea()])
+            .stacks([(0u16, wire_stack_new(BLUE, 0u16, 1))])
+            .expect_build("mark-submerged ruleset");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let sea = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(0u16));
+        let red = PowerDef::expect_from_wire(&catalogs, &PowerId::new(RED));
+        let sub = UnitDef::expect_from_wire(&catalogs, &UnitId::new(0u16));
         state.board.add_stack_to_layer(BoardLayer::Retreated, sea, UnitStack::new(red, sub, 1)).unwrap();
 
         let power = state.current_power();

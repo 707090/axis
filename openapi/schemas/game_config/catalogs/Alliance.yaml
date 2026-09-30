@@ -1,0 +1,4 @@
+type: object
+description: Alliance catalog entry (display name lives in the strings pack).
+properties: {}
+additionalProperties: false

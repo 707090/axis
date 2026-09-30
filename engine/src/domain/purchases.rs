@@ -37,7 +37,7 @@ impl<'a> CatalogResolved<'a> for Purchases<'a> {
     type Input = openapi_gen::Purchases;
     type Output = Purchases<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, purchases: &openapi_gen::Purchases) -> Result<Purchases<'a>, ValidateError> {
+    fn from_wire(catalogs: &Catalogs<'a>, purchases: &openapi_gen::Purchases) -> Result<Purchases<'a>, ValidateError> {
         Ok(Purchases {
             units: UnitStacks::from_wire(&catalogs, purchases.units.as_ref())?,
             structures: StructureOrders::from_wire(&catalogs, &purchases.structures)?,
@@ -45,7 +45,7 @@ impl<'a> CatalogResolved<'a> for Purchases<'a> {
         })
     }
 
-    fn to_wire(catalogs: &Catalogs, purchases: &Purchases<'_>) -> openapi_gen::Purchases {
+    fn to_wire(catalogs: &Catalogs<'_>, purchases: &Purchases<'_>) -> openapi_gen::Purchases {
         openapi_gen::Purchases {
             units: Box::new(UnitStacks::to_wire(&catalogs, &purchases.units)),
             structures: StructureOrders::to_wire(&catalogs, &purchases.structures),
@@ -116,7 +116,7 @@ impl<'a> CatalogResolved<'a> for StructureOrders<'a> {
     type Input = openapi_gen::StructureOrders;
     type Output = StructureOrders<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, orders: &openapi_gen::StructureOrders) -> Result<StructureOrders<'a>, ValidateError> {
+    fn from_wire(catalogs: &Catalogs<'a>, orders: &openapi_gen::StructureOrders) -> Result<StructureOrders<'a>, ValidateError> {
         let mut resolved = Vec::with_capacity(orders.len());
         for order in orders {
             resolved.push(StructureOrder {
@@ -127,7 +127,7 @@ impl<'a> CatalogResolved<'a> for StructureOrders<'a> {
         Ok(StructureOrders::from_vec(resolved))
     }
 
-    fn to_wire(_catalogs: &Catalogs, orders: &StructureOrders<'_>) -> openapi_gen::StructureOrders {
+    fn to_wire(_catalogs: &Catalogs<'_>, orders: &StructureOrders<'_>) -> openapi_gen::StructureOrders {
         orders
             .iter()
             .map(|order| openapi_gen::StructureOrder {
@@ -174,7 +174,7 @@ impl<'a> CatalogResolved<'a> for StructureRepairs<'a> {
     type Input = openapi_gen::StructureRepairs;
     type Output = StructureRepairs<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, repairs: &openapi_gen::StructureRepairs) -> Result<StructureRepairs<'a>, ValidateError> {
+    fn from_wire(catalogs: &Catalogs<'a>, repairs: &openapi_gen::StructureRepairs) -> Result<StructureRepairs<'a>, ValidateError> {
         let mut map = BTreeMap::new();
         for (key, repair) in &repairs.additional_properties {
             let (territory_id, structure_id) = parse_structure_repair_key(key)?;
@@ -185,7 +185,7 @@ impl<'a> CatalogResolved<'a> for StructureRepairs<'a> {
         Ok(StructureRepairs::from_map(map))
     }
 
-    fn to_wire(_catalogs: &Catalogs, repairs: &StructureRepairs<'_>) -> openapi_gen::StructureRepairs {
+    fn to_wire(_catalogs: &Catalogs<'_>, repairs: &StructureRepairs<'_>) -> openapi_gen::StructureRepairs {
         let mut additional_properties = BTreeMap::new();
         for (&(territory, structure), &repair) in repairs.iter() {
             additional_properties.insert(format!("{}:{}", territory.id.get(), structure.id.get()), repair);
@@ -204,15 +204,15 @@ fn parse_structure_repair_key(key: &str) -> Result<(TerritoryId, StructureId), V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureId, TerritoryId, UnitDef, UnitId};
     use crate::domain::stack::UnitStack;
 
     #[test]
     fn total_cost_none_on_unit_cost_overflow() {
-        let loaded = LoadedRuleset::example_tiny();
-        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
-        let infantry = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0)));
+        let game_config = GameConfig::example_tiny();
+        let red = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let infantry = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0)));
         let purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(red, infantry, u16::MAX)),
             structures: StructureOrders::new(),
@@ -223,10 +223,10 @@ mod tests {
 
     #[test]
     fn total_cost_none_on_repair_sum_overflow() {
-        let loaded = LoadedRuleset::example_tiny();
-        let a = TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(0)));
-        let b = TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(1)));
-        let ic = StructureDef::expect_from_wire(&loaded.catalogs, &(StructureId::new(0)));
+        let game_config = GameConfig::example_tiny();
+        let a = TerritoryDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(0)));
+        let b = TerritoryDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(1)));
+        let ic = StructureDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(StructureId::new(0)));
         let repairs = StructureRepairs::from_map(BTreeMap::from([((a, ic), u16::MAX), ((b, ic), 1)]));
         assert_eq!(repairs.total_cost(), None);
     }

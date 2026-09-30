@@ -77,16 +77,18 @@ pub(crate) fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn Combat
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::*;
-    use crate::domain::api::convert::wire_stack_new;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::openapi_gen::DiceMode;
+    use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::test::{HIT, MISS, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
     use crate::domain::stack::{AbilityState, UnitStack};
-    use crate::random::TestCombatRng;
-    use crate::test_support::industrial_complex;
-    use crate::test_support::{HIT, MISS, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
+    use crate::domain::structure::test::industrial_complex;
+    use crate::random::test::TestCombatRng;
 
     const RED: u16 = 0;
     const BLUE: u16 = 1;
@@ -94,36 +96,34 @@ mod tests {
     const HOME_A: u16 = 0;
     const HOME_B: u16 = 1;
 
-    fn bomber_stack(loaded: &LoadedRuleset, count: u16) -> UnitStack<'_> {
+    fn bomber_stack(game_config: &GameConfig, count: u16) -> UnitStack<'_> {
         UnitStack {
-            power: PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(RED))),
-            unit: UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(BOMBER))),
+            power: PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(RED))),
+            unit: UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(BOMBER))),
             count,
             moved: false,
             abilities: AbilityState::default(),
         }
     }
 
-    fn sbr_ruleset() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
-            "sbr-rolls",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_BOMBER.clone()],
-            vec![Territory::land("Home A", 3, RED), Territory::land("Home B", 2, BLUE)],
-            vec![industrial_complex()],
-            vec![(HOME_A, HOME_B)],
-            vec![(HOME_A, wire_stack_new(RED, BOMBER, 1))],
-            vec![(HOME_B, 0u16)],
-        )
-        .expect("sbr-rolls ruleset")
+    fn sbr_config() -> GameConfig {
+        GameConfigBuilder::new("sbr-rolls")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_BOMBER])
+            .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
+            .catalog_structures(vec![industrial_complex()])
+            .edges([(HOME_A, HOME_B)])
+            .stacks([(HOME_A, wire_stack_new(RED, BOMBER, 1))])
+            .structure_placements([(HOME_B, 0u16)])
+            .expect_build("sbr-rolls ruleset")
     }
 
     #[test]
     fn facility_aaa_rolls_one_die_per_bomber() {
-        let loaded = sbr_ruleset();
-        let stacks = vec![bomber_stack(&loaded, 5)];
-        let attacker = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(RED)));
+        let game_config = sbr_config();
+        let stacks = vec![bomber_stack(&game_config, 5)];
+        let attacker = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(RED)));
         let mut rng = TestCombatRng::new();
         rng.begin_batch();
 
@@ -135,9 +135,9 @@ mod tests {
 
     #[test]
     fn bombing_damage_sums_one_die_per_bomber() {
-        let loaded = sbr_ruleset();
-        let stacks = vec![bomber_stack(&loaded, 3)];
-        let attacker = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(RED)));
+        let game_config = sbr_config();
+        let stacks = vec![bomber_stack(&game_config, 3)];
+        let attacker = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(RED)));
         let mut rng = TestCombatRng::new();
         rng.begin_batch();
 

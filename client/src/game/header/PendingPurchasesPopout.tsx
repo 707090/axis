@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { Purchases } from '../api/types'
-import { DockChip } from '../ui/DockChip'
+import { useGame } from '../GameContext'
+import { Chip } from '../ui/Chip'
 import { HeaderIcon } from './headerChrome'
 import {
   pendingPurchaseChips,
@@ -24,9 +25,13 @@ export function PendingPurchasesPopout({
   onClose,
   purchases,
 }: PendingPurchasesPopoutProps) {
-  const chips = useMemo(() => pendingPurchaseChips(purchases), [purchases])
+  const { config: gameConfig } = useGame()
+  const chips = useMemo(
+    () => pendingPurchaseChips(gameConfig, purchases),
+    [gameConfig, purchases],
+  )
   const pendingQty = pendingPurchaseQty(purchases)
-  const pendingIpc = pendingPurchaseIpc(purchases)
+  const pendingIpc = pendingPurchaseIpc(gameConfig, purchases)
 
   return (
     <div className="board-game-header-pending-wrap">
@@ -74,7 +79,7 @@ export function PendingPurchasesPopout({
             {chips.length > 0 ? (
               <div className="board-game-header-pending-chips">
                 {chips.map((chip) => (
-                  <DockChip
+                  <Chip
                     key={chip.item.id}
                     item={chip.item}
                     qty={chip.qty}

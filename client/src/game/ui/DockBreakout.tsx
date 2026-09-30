@@ -1,11 +1,10 @@
-import type { DockChipItem } from './DockChip'
-import { structureSilhouetteByName } from '../structures/silhouettes'
-import { unitSilhouetteByName } from '../units/silhouettes'
-import './DockChip.css'
+import type { ChipItem } from './Chip'
+import { ChipIcon } from './ChipIcon'
+import './Chip.css'
 import './DockBreakout.css'
 
 type DockBreakoutProps = {
-  item: DockChipItem | null
+  item: ChipItem | null
   qty: number
   canAdd: boolean
   /** When false, − is disabled. Defaults to `qty > 0`. */
@@ -35,28 +34,16 @@ export function DockBreakout({
   }
 
   const removable = canRemove ?? qty > 0
-  const silhouetteKey = item.iconName ?? item.name
-  const silhouette = item.glyph
-    ? null
-    : (unitSilhouetteByName(silhouetteKey) ?? structureSilhouetteByName(silhouetteKey))
   const heading = title ?? item.name
 
   return (
     <div className="dock-breakout">
       <div className="dock-breakout-meta">
-        {item.glyph ? (
-          <span className="dock-chip-glyph" aria-hidden="true">
-            {item.glyph}
-          </span>
-        ) : silhouette ? (
-          <span
-            className={
-              silhouette.aspect === 2 ? 'dock-chip-icon dock-chip-icon-wide' : 'dock-chip-icon'
-            }
-            aria-hidden="true"
-            dangerouslySetInnerHTML={{ __html: silhouette.svg }}
-          />
-        ) : null}
+        <ChipIcon
+          unitId={item.unitId}
+          structureId={item.structureId}
+          showFallback={false}
+        />
         <div className="dock-breakout-text">
           <strong>{heading}</strong>
           {item.costLabel ? <span className="muted">{item.costLabel} each</span> : null}

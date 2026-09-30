@@ -31,15 +31,31 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Applied by SeatApp (and similar full-bleed shells) so the document cannot rubber-band. */
+html.no-page-scroll,
+html.no-page-scroll body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 #root {
   min-height: 100vh;
   min-height: 100dvh;
 }
 
-.app-fill {
-  height: 100vh;
-  height: 100dvh;
+html.no-page-scroll #root {
+  height: 100%;
   overflow: hidden;
+}
+
+.app-fill {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 .boot-status {

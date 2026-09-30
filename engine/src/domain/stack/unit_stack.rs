@@ -62,50 +62,6 @@ pub struct UnitStack<'a> {
 }
 
 impl<'a> UnitStack<'a> {
-    pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16) -> Self {
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities: AbilityState::for_unit(unit),
-        }
-    }
-
-    pub fn with_abilities(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, abilities: AbilityState<'a>) -> Self {
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities,
-        }
-    }
-
-    pub fn with_cargo(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, cargo: UnitStacks<'a>) -> Self {
-        let mut abilities = AbilityState::for_unit(unit);
-        abilities.cargo = Some(cargo);
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities,
-        }
-    }
-
-    pub fn with_fuel(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, fuel: u16) -> Self {
-        let mut abilities = AbilityState::for_unit(unit);
-        abilities.fuel = Some(fuel);
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities,
-        }
-    }
-
     /// IPC cost for this stack (`cost * count`). `None` on `u16` overflow.
     pub fn total_cost(&self) -> Option<u16> {
         self.unit.stats.cost.checked_mul(self.count)
@@ -203,7 +159,7 @@ impl<'a> CatalogResolved<'a> for UnitStack<'a> {
     type Input = openapi_gen::UnitStack;
     type Output = UnitStack<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, stack: &openapi_gen::UnitStack) -> Result<UnitStack<'a>, ValidateError> {
+    fn from_wire(catalogs: &Catalogs<'a>, stack: &openapi_gen::UnitStack) -> Result<UnitStack<'a>, ValidateError> {
         let power = PowerDef::from_wire(&catalogs, &(PowerId::new(stack.power)))?;
         let unit = UnitDef::from_wire(&catalogs, &(UnitId::new(stack.unit)))?;
         let expected = AbilityState::for_unit(unit);
@@ -268,7 +224,7 @@ impl<'a> CatalogResolved<'a> for UnitStack<'a> {
         })
     }
 
-    fn to_wire(catalogs: &Catalogs, stack: &UnitStack<'_>) -> openapi_gen::UnitStack {
+    fn to_wire(catalogs: &Catalogs<'_>, stack: &UnitStack<'_>) -> openapi_gen::UnitStack {
         openapi_gen::UnitStack {
             power: stack.power.id.get(),
             unit: stack.unit.id.get(),
@@ -324,35 +280,37 @@ impl<'a> Sub<u16> for &UnitStack<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::UnitAbilityTag;
+    use crate::domain::catalog::test::{UNIT_BATTLESHIP, UNIT_CRUISER, UNIT_INFANTRY};
     use crate::domain::catalog::{PowerId, UnitId};
+    use crate::domain::ruleset::test::red_land_sea;
 
     #[test]
     fn spends_fuel_for_air_stacks_only() {
-        let loaded = LoadedRuleset::example_tiny();
-        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
-        let fighter = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(1)));
-        let infantry = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0)));
+        let game_config = GameConfig::example_tiny();
+        let red = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let fighter = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(1)));
+        let infantry = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0)));
         assert!(UnitStack::new(red, fighter, 1).spends_fuel());
         assert!(!UnitStack::new(red, infantry, 1).spends_fuel());
     }
 
     #[test]
     fn with_moved_is_noop_for_fuel_stacks() {
-        let loaded = LoadedRuleset::example_tiny();
-        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
-        let fighter = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(1)));
+        let game_config = GameConfig::example_tiny();
+        let red = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let fighter = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(1)));
         let stack = UnitStack::with_fuel(red, fighter, 1, 4);
         assert!(!stack.with_moved(true).moved);
     }
 
     #[test]
     fn sustain_damage_seeds_undamaged_for_battleship_only() {
-        let loaded = LoadedRuleset::from_json(include_str!("../../../config/aa_1942.json")).expect("aa_1942");
-        let power = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
-        let battleship = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(10)));
-        let cruiser = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(8)));
+        let game_config = red_land_sea().units([&UNIT_BATTLESHIP, &UNIT_CRUISER]).expect_build("battleship sustain");
+        let power = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let battleship = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0)));
+        let cruiser = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(1)));
         assert_eq!(UnitStack::new(power, battleship, 1).abilities.sustain_damage, Some(false));
         assert!(battleship.has_ability(UnitAbilityTag::SustainDamage));
         assert_eq!(UnitStack::new(power, cruiser, 1).abilities.sustain_damage, None);
@@ -361,11 +319,11 @@ mod tests {
 
     #[test]
     fn bombarded_seeds_unfired_for_bombard_ships() {
-        let loaded = LoadedRuleset::from_json(include_str!("../../../config/aa_1942.json")).expect("aa_1942");
-        let power = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
-        let battleship = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(10)));
-        let cruiser = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(8)));
-        let infantry = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0)));
+        let game_config = red_land_sea().units([&UNIT_BATTLESHIP, &UNIT_CRUISER, &UNIT_INFANTRY]).expect_build("bombard seed");
+        let power = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let battleship = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0)));
+        let cruiser = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(1)));
+        let infantry = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(2)));
         assert_eq!(UnitStack::new(power, battleship, 1).abilities.bombarded, Some(false));
         assert_eq!(UnitStack::new(power, cruiser, 1).abilities.bombarded, Some(false));
         assert_eq!(UnitStack::new(power, infantry, 1).abilities.bombarded, None);

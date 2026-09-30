@@ -1,0 +1,13 @@
+type: object
+required: [domain, stats, hit_constraint, abilities]
+properties:
+  domain:
+    $ref: './UnitDomain.yaml'
+  stats:
+    $ref: './CombatStats.yaml'
+  hit_constraint:
+    $ref: './HitConstraint.yaml'
+  abilities:
+    type: array
+    items:
+      $ref: './UnitAbility.yaml'

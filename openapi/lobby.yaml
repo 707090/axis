@@ -5,15 +5,14 @@ info:
   description: >
     Player identity, open rooms, and seat handoff into the Game API.
     This spec does not $ref Game API schemas for live game state (GameState,
-    PhaseAction, catalogs, and so on). Intentional domain exceptions:
-    `RoomSettings.options` → `GameOptions` (same wire shape as POST /games),
-    and `RulesetSummary.optional_rules` → `OptionalRuleCategory` maps from the
-    loaded base JSON. Identity is a passkey account plus an HttpOnly
+    PhaseAction, catalogs, and so on). Room settings store a profile id plus
+    selections; on start the server expands them into a GameConfigDerivation
+    for POST /games. Identity is a passkey account plus an HttpOnly
     `axis_session` cookie. Rating is stored (default 1000) and is never
     updated in v1.
 
     Future (omitted, not implemented): bidding, room chat payloads, Discord OAuth, Elo
-    updates, empty-seat / AI start, multiple base ruleset packages.
+    updates, empty-seat / AI start, custom rooms, multiple profiles beyond 1942.
 
     Live room updates: `GET /lobby/rooms/{id}/ws` (session cookie required) pushes
     `RoomWsMessage` frames (`Snapshot` today). Mutations remain HTTP
@@ -28,8 +27,8 @@ security:
 tags:
   - name: Session
     description: Passkey register/login and the current session
-  - name: Rulesets
-    description: Rulesets this server process can host
+  - name: Profiles
+    description: Hostable game profiles and their option menus
   - name: Rooms
     description: Open rooms, seat claims, and host start
   - name: Me
@@ -184,23 +183,25 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
-  /lobby/rulesets:
+  /lobby/profiles:
     get:
-      tags: [Rulesets]
-      operationId: listRulesets
-      summary: Rulesets this server can host
+      tags: [Profiles]
+      operationId: listProfiles
+      summary: Profiles this server can host
       description: >
-        v1 returns the single ruleset loaded via AXIS_RULESET. Room
-        `settings.ruleset_id` must match one of these ids.
+        Ordered profile menu for room create. `1942` is first when present.
+        Room `settings.profile_id` must match one of these ids. Response
+        options list choice ids only — component ids and flag JSON stay on
+        the server.
       responses:
         '200':
-          description: Hostable rulesets
+          description: Hostable profiles
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: './schemas/lobby/RulesetSummary.yaml'
+                  $ref: './schemas/lobby/ProfileSummary.yaml'
         '401':
           $ref: '#/components/responses/Unauthorized'
   /lobby/rooms:
@@ -224,7 +225,9 @@ paths:
       tags: [Rooms]
       operationId: createRoom
       summary: Create a room
-      description: Caller becomes the host. Seats are filled from the ruleset with empty player names.
+      description: >
+        Caller becomes the host. Seats are filled from the powers in the
+        composed profile (default selections) with empty player names.
       requestBody:
         required: true
         content:
@@ -266,11 +269,13 @@ paths:
     patch:
       tags: [Rooms]
       operationId: updateRoomSettings
-      summary: Update room game options
+      summary: Update room profile selections
       description: >
-        Host only, while the room is open. Replaces `settings.options`
-        (`ruleset_id` is fixed at create). Live clients receive the updated
-        room via `GET /lobby/rooms/{id}/ws` once that channel exists.
+        Host only, while the room is open. Replaces `settings.selections`
+        (`profile_id` is fixed at create). When the composed power id set
+        changes, seats are reconciled (kept claims stay, dropped powers lose
+        seats, new powers get empty seats). Live clients receive the updated
+        room via `GET /lobby/rooms/{id}/ws`.
       requestBody:
         required: true
         content:

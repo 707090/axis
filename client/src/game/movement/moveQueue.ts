@@ -7,9 +7,10 @@ import type {
   UnitMove,
   UnitStack,
 } from '../api/types'
-import { stackCount, unitCanStrategicBomb } from '../board/catalog'
+import { type GameConfig } from '../board/gameConfig'
 import {
   legalTravelDestinations,
+  type EngineQueries,
   type MovePhase,
 } from '../engine'
 import {
@@ -114,6 +115,69 @@ export function emptyMoveDraft(phase: MovePhase): MoveDraftAction {
   return { kind: 'NoncombatMove', moves: [] }
 }
 
+function stackMatchesMoveIdentity(stack: UnitStack, moveStack: UnitStack): boolean {
+  return (
+    stack.power === moveStack.power &&
+    stack.unit === moveStack.unit &&
+    Boolean(stack.moved) === Boolean(moveStack.moved) &&
+    JSON.stringify(stack.abilities) === JSON.stringify(moveStack.abilities)
+  )
+}
+
+/**
+ * Rebuild UI slot indices from a wire move draft so multi-client hydrate can
+ * edit the same queued moves.
+ */
+export function slotsFromMoveDraft(
+  state: GameState,
+  action: MoveDraftAction,
+): Record<DraftSlotKey, number> {
+  const slots: Record<DraftSlotKey, number> = {}
+  const claimed = new Map<string, number>()
+
+  const claimStackIndex = (move: UnitMove): number | null => {
+    const stacks = stacksAt(state, move.origin)
+    for (let stackIndex = 0; stackIndex < stacks.length; stackIndex++) {
+      const stack = stacks[stackIndex]
+      if (!stack || !stackMatchesMoveIdentity(stack, move.stack)) continue
+      const claimKey = `${move.origin}:${stackIndex}`
+      const already = claimed.get(claimKey) ?? 0
+      const capacity = Math.max(0, stack.count - already)
+      if (capacity < move.stack.count) continue
+      claimed.set(claimKey, already + move.stack.count)
+      return stackIndex
+    }
+    return null
+  }
+
+  const addChannel = (moves: readonly UnitMove[], channel: CombatOrderKind) => {
+    for (let index = 0; index < moves.length; index++) {
+      const move = moves[index]
+      if (!move) continue
+      const destination = unitMoveDestination(move)
+      if (destination === null) continue
+      const stackIndex = claimStackIndex(move)
+      if (stackIndex === null) continue
+      slots[draftSlotKey(move.origin, stackIndex, destination, channel)] = index
+    }
+  }
+
+  if (action.kind === 'CombatMove') {
+    addChannel(action.moves, 'assault')
+    addChannel(action.strategic_bombing_moves, 'sbr')
+  } else {
+    addChannel(action.moves, 'assault')
+  }
+  return slots
+}
+
+export function moveDraftMatchesPhase(phase: GameState['phase'], action: MoveDraftAction): boolean {
+  if (phase === 'CombatMove') return action.kind === 'CombatMove'
+  if (phase === 'NoncombatMove') return action.kind === 'NoncombatMove'
+  if (phase === 'StrandedAircraftLanding') return action.kind === 'StrandedAircraftLanding'
+  return false
+}
+
 export const BOARD_LAYERS: readonly BoardLayer[] = [
   'default',
   'beaches',
@@ -141,7 +205,12 @@ export function stackAtSelection(
 }
 
 /** True if this stack can be planned as a move for the active power. */
-export function isMovableStack(state: GameState, selected: SelectedStack): boolean {
+export function isMovableStack(
+  queries: EngineQueries,
+  gameConfig: GameConfig,
+  state: GameState,
+  selected: SelectedStack,
+): boolean {
   if (selected.layer !== 'default') return false
   if (!isMovePhase(state.phase)) return false
   const stack = stackAtSelection(state, selected)
@@ -151,7 +220,7 @@ export function isMovableStack(state: GameState, selected: SelectedStack): boole
   }
   // Skip stacks with nowhere legal to go (e.g. inland/friendly in Combat Move, AAA).
   // Bombers may only have SBR destinations (empty hostile factories).
-  return legalMoveDestinations(state, selected.territoryId, stack).length > 0
+  return legalMoveDestinations(queries, gameConfig, state, selected.territoryId, stack).length > 0
 }
 
 /** Destination territory hint for panel select value. */
@@ -166,8 +235,8 @@ export function unitMoveDestination(move: UnitMove): TerritoryId | null {
   return pathSeaTip(move)
 }
 
-export function describeUnitMove(move: UnitMove): string {
-  return describeUnitMovePath(move)
+export function describeUnitMove(gameConfig: GameConfig, move: UnitMove): string {
+  return describeUnitMovePath(gameConfig, move)
 }
 
 const NO_MOVE_TARGETS: TerritoryId[] = []
@@ -179,6 +248,8 @@ const NO_MOVE_TARGETS: TerritoryId[] = []
  * Pass `channel` so Combat Move map highlights match Assault vs Strategic bombing.
  */
 export function moveTargetIds(
+  queries: EngineQueries,
+  gameConfig: GameConfig,
   state: GameState,
   selected: SelectedStack | null,
   existing?: UnitMove | null,
@@ -189,7 +260,7 @@ export function moveTargetIds(
   }
   const stack = stackAtSelection(state, selected)
   if (stack === undefined) return NO_MOVE_TARGETS
-  return legalMoveDestinations(state, selected.territoryId, stack, existing, channel)
+  return legalMoveDestinations(queries, gameConfig, state, selected.territoryId, stack, existing, channel)
 }
 
 /**
@@ -198,6 +269,8 @@ export function moveTargetIds(
  * in Combat Move) SBR dests so empty-factory-only bombers remain selectable.
  */
 export function legalMoveDestinations(
+  queries: EngineQueries,
+  gameConfig: GameConfig,
   state: GameState,
   origin: TerritoryId,
   stack: UnitStack,
@@ -206,43 +279,41 @@ export function legalMoveDestinations(
 ): TerritoryId[] {
   if (!isMovePhase(state.phase)) return []
   if (channel === 'sbr') {
-    if (state.phase !== 'CombatMove' || !unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)) {
-      return []
-    }
-    return legalStrategicBombingLands(state, origin, stack)
+    if (state.phase !== 'CombatMove' || !gameConfig.unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)) return []
+    return legalStrategicBombingLands(queries, state, origin, stack)
   }
   if (existing && existing.path.length > 0) {
     const tip = pathSeaTip(existing)
     const carrier = carrierAfterPath(existing)
-    const travel = carrierTravelLands(state, existing, state.phase)
+    const travel = carrierTravelLands(queries, gameConfig, state, existing, state.phase)
     if (!isCarrierStack(stack)) {
       if (
         channel === 'assault' ||
         state.phase !== 'CombatMove' ||
-        !unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)
+        !gameConfig.unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)
       ) {
         return travel
       }
-      return [...new Set([...travel, ...legalStrategicBombingLands(state, origin, stack)])]
+      return [...new Set([...travel, ...legalStrategicBombingLands(queries, state, origin, stack)])]
     }
-    const loads = carrierLoadLands(state, tip, carrier, state.phase)
-    const unloads = carrierUnloadLands(state, tip, carrier, state.phase)
+    const loads = carrierLoadLands(queries, state, tip, carrier, state.phase)
+    const unloads = carrierUnloadLands(queries, state, tip, carrier, state.phase)
     return [...new Set([...travel, ...loads, ...unloads])]
   }
-  const travel = legalTravelDestinations(state, origin, stack, state.phase)
+  const travel = legalTravelDestinations(queries, state, origin, stack, state.phase)
   if (isCarrierStack(stack)) {
-    const loads = carrierLoadLands(state, origin, stack, state.phase)
-    const unloads = carrierUnloadLands(state, origin, stack, state.phase)
+    const loads = carrierLoadLands(queries, state, origin, stack, state.phase)
+    const unloads = carrierUnloadLands(queries, state, origin, stack, state.phase)
     return [...new Set([...travel, ...loads, ...unloads])]
   }
   if (
     channel === 'assault' ||
     state.phase !== 'CombatMove' ||
-    !unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)
+    !gameConfig.unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)
   ) {
     return travel
   }
-  return [...new Set([...travel, ...legalStrategicBombingLands(state, origin, stack)])]
+  return [...new Set([...travel, ...legalStrategicBombingLands(queries, state, origin, stack)])]
 }
 
 function draftedCountForStack(
@@ -272,7 +343,7 @@ function remainingForStack(
 ): number {
   const stack = stacksAt(state, origin)[stackIndex]
   if (!stack) return 0
-  return Math.max(0, stackCount(stack) - draftedCountForStack(action, slots, origin, stackIndex))
+  return Math.max(0, stack.count - draftedCountForStack(action, slots, origin, stackIndex))
 }
 
 function upsertDraftMove(
@@ -340,6 +411,7 @@ function removeDraftSlotsForStack(
 }
 
 function draftMoveForDestination(
+  queries: EngineQueries,
   state: GameState,
   origin: TerritoryId,
   stack: UnitStack,
@@ -348,9 +420,9 @@ function draftMoveForDestination(
 ): UnitMove | null {
   if (!isMovePhase(state.phase) || destination === origin) return null
   if (channel === 'sbr') {
-    return replaceStrategicBombingMove(state, origin, stack, destination)
+    return replaceStrategicBombingMove(queries, state, origin, stack, destination)
   }
-  return replaceTravelMove(state, origin, stack, destination, state.phase)
+  return replaceTravelMove(queries, state, origin, stack, destination, state.phase)
 }
 
 function movesForStack(
@@ -395,7 +467,7 @@ function baseMoveForSelection(
   if (existing) {
     return { ...existing, stack: stackWithCount(stack, existing.stack.count) }
   }
-  const count = Math.max(1, Math.min(selected.selectedCount, remaining, stackCount(stack)))
+  const count = Math.max(1, Math.min(selected.selectedCount, remaining, stack.count))
   return emptyUnitMove(selected.territoryId, stackWithCount(stack, count))
 }
 
@@ -417,7 +489,28 @@ function applyRemainingSelection(
   return { ...prev, selectedCount: nextRemaining }
 }
 
-export function useMoveDraft(state: GameState | null) {
+/**
+ * Sync-effect decision when the selected stack's remaining draft pool is exhausted.
+ * Any stack with a primary draft stays selected (dock-row retarget / carrier
+ * load-travel-unload). No draft → clear.
+ */
+export function selectionAfterRemainingExhausted(
+  selected: SelectedStack,
+  primary: { move: UnitMove } | undefined,
+): SelectedStack | null {
+  if (!primary) return null
+  const n = primary.move.stack.count
+  if (selected.selectedCount !== n) {
+    return { ...selected, selectedCount: n }
+  }
+  return selected
+}
+
+export function useMoveDraft(
+  queries: EngineQueries,
+  gameConfig: GameConfig,
+  state: GameState | null,
+) {
   const phase = state?.phase
   const currentPower = state?.current_power
   const [action, setAction] = useState<MoveDraftAction | null>(null)
@@ -447,10 +540,7 @@ export function useMoveDraft(state: GameState | null) {
       setCargoPick(null)
       return
     }
-    if (
-      combatOrderKind === 'sbr' &&
-      !unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)
-    ) {
+    if (combatOrderKind === 'sbr' && !gameConfig.unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)) {
       setCombatOrderKind('assault')
     }
     const remaining = remainingForStack(
@@ -461,29 +551,37 @@ export function useMoveDraft(state: GameState | null) {
       selectedStack.stackIndex,
     )
     if (remaining < 1) {
-      const primary = isCarrierStack(stack)
-        ? primaryStackDraft(
-            action,
-            slots,
-            selectedStack.territoryId,
-            selectedStack.stackIndex,
-            'assault',
-          )
-        : undefined
-      if (primary) {
-        const n = primary.move.stack.count
-        if (selectedStack.selectedCount !== n) {
-          setSelectedStack({ ...selectedStack, selectedCount: n })
-        }
+      const preferred: CombatOrderKind = combatOrderKind === 'sbr' ? 'sbr' : 'assault'
+      const fallback: CombatOrderKind = preferred === 'sbr' ? 'assault' : 'sbr'
+      const primary =
+        primaryStackDraft(
+          action,
+          slots,
+          selectedStack.territoryId,
+          selectedStack.stackIndex,
+          preferred,
+        ) ??
+        primaryStackDraft(
+          action,
+          slots,
+          selectedStack.territoryId,
+          selectedStack.stackIndex,
+          fallback,
+        )
+      const next = selectionAfterRemainingExhausted(selectedStack, primary)
+      if (next === null) {
+        setSelectedStack(null)
         return
       }
-      setSelectedStack(null)
+      if (next.selectedCount !== selectedStack.selectedCount) {
+        setSelectedStack(next)
+      }
       return
     }
     if (selectedStack.selectedCount > remaining) {
       setSelectedStack({ ...selectedStack, selectedCount: remaining })
     }
-  }, [state, selectedStack, action, slots, combatOrderKind])
+  }, [state, gameConfig, selectedStack, action, slots, combatOrderKind])
 
   const selectStack = useCallback((next: SelectedStack | null) => {
     setCargoPick(null)
@@ -500,7 +598,6 @@ export function useMoveDraft(state: GameState | null) {
       return next
     })
   }, [])
-
   const setOrderKind = useCallback((kind: CombatOrderKind) => {
     setCombatOrderKind(kind)
     setCargoPick(null)
@@ -516,7 +613,7 @@ export function useMoveDraft(state: GameState | null) {
     const stack = stacksAt(state, territoryId, layer)[stackIndex]
     if (
       !stack ||
-      !isMovableStack(state, { territoryId, layer, stackIndex, selectedCount: 1 })
+      !isMovableStack(queries, gameConfig, state, { territoryId, layer, stackIndex, selectedCount: 1 })
     ) {
       return
     }
@@ -533,7 +630,7 @@ export function useMoveDraft(state: GameState | null) {
     const nextCount = Math.max(1, Math.min(max, base + delta))
 
     setSelectedStack({ territoryId, layer, stackIndex, selectedCount: nextCount })
-  }, [state, selectedStack, action, slots])
+  }, [state, gameConfig, selectedStack, action, slots])
 
   const setDestination = useCallback((
     origin: TerritoryId,
@@ -545,7 +642,7 @@ export function useMoveDraft(state: GameState | null) {
     const orderChannel: CombatOrderKind =
       state.phase === 'CombatMove' &&
       combatOrderKind === 'sbr' &&
-      unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors) &&
+      gameConfig.unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors) &&
       !isCarrierStack(stack)
         ? 'sbr'
         : 'assault'
@@ -556,7 +653,7 @@ export function useMoveDraft(state: GameState | null) {
       setSlots(next.slots)
       setCargoPick(null)
       setSelectedStack((prev) =>
-        applyRemainingSelection(prev, origin, stackIndex, stackCount(stack)),
+        applyRemainingSelection(prev, origin, stackIndex, stack.count),
       )
       return
     }
@@ -569,7 +666,7 @@ export function useMoveDraft(state: GameState | null) {
       const key = primary?.key ?? draftSlotKey(origin, stackIndex, destination, 'assault')
       const tip = existing ? pathSeaTip(existing) : origin
       const carrier = existing ? carrierAfterPath(existing) : stack
-      const kind = classifyCarrierDestination(state, tip, carrier, destination, state.phase)
+      const kind = classifyCarrierDestination(queries, state, tip, carrier, destination, state.phase)
       const selectedSame =
         selectedStack &&
         selectedStack.territoryId === origin &&
@@ -594,7 +691,7 @@ export function useMoveDraft(state: GameState | null) {
         })
       }
       if (kind === 'load') {
-        const candidates = loadCargoCandidates(state, tip, destination, carrier, state.phase)
+        const candidates = loadCargoCandidates(queries, state, tip, destination, carrier, state.phase)
         setCargoPick({ landId: destination, candidates })
         keepSelected(count)
         return
@@ -613,17 +710,19 @@ export function useMoveDraft(state: GameState | null) {
         const travelStack = stackWithCount(stack, count)
         let move: UnitMove | null
         if (existing && pathHasTransportStep(existing)) {
-          move = appendTravelToMove(state, existing, destination, state.phase)
+          move = appendTravelToMove(queries, gameConfig, state, existing, destination, state.phase)
         } else if (existing && existing.path.length > 0) {
-          move = replaceTravelMove(state, origin, existing.stack, destination, state.phase)
+          move = replaceTravelMove(queries, state, origin, existing.stack, destination, state.phase)
         } else {
           move =
             appendTravelToMove(
+              queries,
+              gameConfig,
               state,
               emptyUnitMove(origin, travelStack),
               destination,
               state.phase,
-            ) ?? replaceTravelMove(state, origin, travelStack, destination, state.phase)
+            ) ?? replaceTravelMove(queries, state, origin, travelStack, destination, state.phase)
         }
         if (!move) return
         const next = upsertDraftMove(action, slots, key, move)
@@ -645,6 +744,7 @@ export function useMoveDraft(state: GameState | null) {
       if (onlyDest !== null && onlyDest !== destination) {
         let next = removeDraftSlot(action, slots, only.key)
         const move = draftMoveForDestination(
+          queries,
           state,
           origin,
           stackWithCount(stack, only.move.stack.count),
@@ -684,6 +784,7 @@ export function useMoveDraft(state: GameState | null) {
     const existingCount = existingMove?.stack.count ?? 0
     const count = existingCount + peel
     const move = draftMoveForDestination(
+      queries,
       state,
       origin,
       stackWithCount(stack, count),
@@ -698,14 +799,14 @@ export function useMoveDraft(state: GameState | null) {
 
     const nextRemaining = Math.max(
       0,
-      stackCount(stack) - draftedCountForStack(next.action, next.slots, origin, stackIndex),
+      stack.count - draftedCountForStack(next.action, next.slots, origin, stackIndex),
     )
     setSelectedStack((prev) => applyRemainingSelection(prev, origin, stackIndex, nextRemaining))
-  }, [state, action, slots, selectedStack, combatOrderKind])
+  }, [state, gameConfig, action, slots, selectedStack, combatOrderKind])
 
   const queueToDestination = useCallback((destination: TerritoryId): boolean => {
     if (!state || selectedStack === null || action === null) return false
-    if (!isMovableStack(state, selectedStack)) return false
+    if (!isMovableStack(queries, gameConfig, state, selectedStack)) return false
     if (!isMovePhase(state.phase)) return false
     const stack = stackAtSelection(state, selectedStack)
     if (!stack) return false
@@ -721,7 +822,7 @@ export function useMoveDraft(state: GameState | null) {
     const orderChannel: CombatOrderKind =
       state.phase === 'CombatMove' &&
       combatOrderKind === 'sbr' &&
-      unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors) &&
+      gameConfig.unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors) &&
       !isCarrierStack(stack)
         ? 'sbr'
         : 'assault'
@@ -745,9 +846,9 @@ export function useMoveDraft(state: GameState | null) {
 
       const tip = pathSeaTip(base)
       const carrier = carrierAfterPath(base)
-      const kind = classifyCarrierDestination(state, tip, carrier, destination, state.phase)
+      const kind = classifyCarrierDestination(queries, state, tip, carrier, destination, state.phase)
       if (kind === 'load') {
-        const candidates = loadCargoCandidates(state, tip, destination, carrier, state.phase)
+        const candidates = loadCargoCandidates(queries, state, tip, destination, carrier, state.phase)
         if (candidates.length === 0) return false
         setCargoPick({ landId: destination, candidates })
         return true
@@ -767,9 +868,10 @@ export function useMoveDraft(state: GameState | null) {
       if (kind === 'travel') {
         let move: UnitMove | null
         if (primary && pathHasTransportStep(primary.move)) {
-          move = appendTravelToMove(state, base, destination, state.phase)
+          move = appendTravelToMove(queries, gameConfig, state, base, destination, state.phase)
         } else if (primary && primary.move.path.length > 0 && !pathHasTransportStep(primary.move)) {
           move = replaceTravelMove(
+            queries,
             state,
             selectedStack.territoryId,
             base.stack,
@@ -780,11 +882,14 @@ export function useMoveDraft(state: GameState | null) {
           const peel = Math.max(1, Math.min(selectedStack.selectedCount, Math.max(remaining, 1)))
           const travelStack = stackWithCount(stack, peel)
           move = appendTravelToMove(
+            queries,
+            gameConfig,
             state,
             emptyUnitMove(selectedStack.territoryId, travelStack),
             destination,
             state.phase,
           ) ?? replaceTravelMove(
+            queries,
             state,
             selectedStack.territoryId,
             travelStack,
@@ -810,6 +915,8 @@ export function useMoveDraft(state: GameState | null) {
 
     // Ignore right-clicks outside the active channel's legal destinations.
     const legal = legalMoveDestinations(
+      queries,
+      gameConfig,
       state,
       selectedStack.territoryId,
       stack,
@@ -834,6 +941,7 @@ export function useMoveDraft(state: GameState | null) {
     const peel = Math.max(1, Math.min(selectedStack.selectedCount, remaining))
     const totalCount = existingCount + peel
     const move = draftMoveForDestination(
+      queries,
       state,
       selectedStack.territoryId,
       stackWithCount(stack, totalCount),
@@ -849,7 +957,7 @@ export function useMoveDraft(state: GameState | null) {
 
     const nextRemaining = Math.max(
       0,
-      stackCount(stack) -
+      stack.count -
         draftedCountForStack(
           next.action,
           next.slots,
@@ -866,7 +974,7 @@ export function useMoveDraft(state: GameState | null) {
       })
     }
     return true
-  }, [state, selectedStack, action, slots, combatOrderKind])
+  }, [state, gameConfig, selectedStack, action, slots, combatOrderKind])
 
   const confirmCargoLoad = useCallback((counts: Record<string, number>): boolean => {
     if (!state || selectedStack === null || action === null || cargoPick === null) return false
@@ -901,7 +1009,7 @@ export function useMoveDraft(state: GameState | null) {
         cargos.push({ ...candidate, count })
       }
     })
-    const move = appendLoadsToMove(base, cargoPick.landId, cargos)
+    const move = appendLoadsToMove(queries, base, cargoPick.landId, cargos)
     if (!move) return false
     const next = upsertDraftMove(action, slots, key, move)
     setAction(next.action)
@@ -940,7 +1048,7 @@ export function useMoveDraft(state: GameState | null) {
     if (!base) return false
     const tip = pathSeaTip(base)
     const carrier = carrierAfterPath(base)
-    const candidates = loadCargoCandidates(state, tip, landId, carrier, state.phase)
+    const candidates = loadCargoCandidates(queries, state, tip, landId, carrier, state.phase)
     if (candidates.length === 0) return false
     setCargoPick({ landId, candidates })
     return true
@@ -974,7 +1082,7 @@ export function useMoveDraft(state: GameState | null) {
     if (!base) return false
     const tip = pathSeaTip(base)
     const carrier = carrierAfterPath(base)
-    if (!carrierUnloadLands(state, tip, carrier, state.phase).includes(landId)) return false
+    if (!carrierUnloadLands(queries, state, tip, carrier, state.phase).includes(landId)) return false
     const move = appendUnloadToMove(base, landId)
     const next = upsertDraftMove(action, slots, key, move)
     setAction(next.action)
@@ -1032,7 +1140,7 @@ export function useMoveDraft(state: GameState | null) {
     if (!stack) return
     const nextRemaining = Math.max(
       0,
-      stackCount(stack) - draftedCountForStack(next.action, next.slots, origin, stackIndex),
+      stack.count - draftedCountForStack(next.action, next.slots, origin, stackIndex),
     )
     setSelectedStack((prev) => {
       if (
@@ -1058,6 +1166,26 @@ export function useMoveDraft(state: GameState | null) {
     setCargoPick(null)
     setCombatOrderKind('assault')
   }, [phase])
+
+  /** Multi-client hydrate from an inbound move Draft (or clear when null). */
+  const replaceDraft = useCallback(
+    (next: MoveDraftAction | null) => {
+      if (!state || !phase || !isMovePhase(phase)) return
+      if (next === null) {
+        setAction(emptyMoveDraft(phase))
+        setSlots({})
+        setCargoPick(null)
+        setSelectedStack(null)
+        return
+      }
+      if (!moveDraftMatchesPhase(phase, next)) return
+      setAction(next)
+      setSlots(slotsFromMoveDraft(state, next))
+      setCargoPick(null)
+      setSelectedStack(null)
+    },
+    [state, phase],
+  )
 
   const draftedByStack = useMemo(() => {
     const map = new Map<StackDraftKey, number>()
@@ -1134,7 +1262,7 @@ export function useMoveDraft(state: GameState | null) {
   ): number => {
     if (!state || action === null) {
       const stack = state ? stacksAt(state, origin)[stackIndex] : undefined
-      return stack ? stackCount(stack) : 0
+      return stack ? stack.count : 0
     }
     return remainingForStack(state, action, slots, origin, stackIndex)
   }, [state, action, slots])
@@ -1181,6 +1309,7 @@ export function useMoveDraft(state: GameState | null) {
     truncateDraftMoveAt,
     removeDraftMove,
     clearDraft,
+    replaceDraft,
   }
 }
 

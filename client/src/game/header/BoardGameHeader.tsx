@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { GameState, PowerId } from '../api/types'
 import { actingSeatPower } from '../auth/seatKeys'
-import { allianceName } from '../board/catalog'
+import { useGame } from '../GameContext'
 import { formatTurnPhase, isGameOverPhase } from '../turnPhase'
 import { GameSettingsModal } from './GameSettingsModal'
 import { HeaderIcon } from './headerChrome'
@@ -30,17 +30,18 @@ export function BoardGameHeader({
   ownedPowers,
   busy,
 }: BoardGameHeaderProps) {
+  const { config: gameConfig, queries } = useGame()
   const [rosterOpen, setRosterOpen] = useState(false)
   const [pendingOpen, setPendingOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
 
-  const acting = actingSeatPower(state)
+  const acting = actingSeatPower(queries, state)
   const phase = state.phase
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
-  const winnerName = concluded ? allianceName(phase.victor) : null
+  const winnerName = concluded ? gameConfig.allianceName(phase.victor) : null
   const bank = state.ipc[perspectivePower] ?? 0
-  const online = seatOnlinePowers(gameId)
+  const online = seatOnlinePowers(gameConfig, gameId)
 
   const status = concluded ? 'Game over' : canAct ? 'Your turn' : 'Waiting'
   const statusClass =

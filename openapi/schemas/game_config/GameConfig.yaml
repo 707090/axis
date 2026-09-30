@@ -1,0 +1,21 @@
+type: object
+required:
+  - catalogs
+  - ruleset
+properties:
+  catalogs:
+    $ref: './catalogs/Catalogs.yaml'
+  ruleset:
+    $ref: './catalogs/Ruleset.yaml'
+  geometry:
+    $ref: './geometry/BoardGeometry.yaml'
+  optional_rules:
+    $ref: './GameConfigOptionalRules.yaml'
+  strings:
+    $ref: './strings/GameConfigStrings.yaml'
+description: >
+  Composed game-config document (and on-disk component shape): static catalogs,
+  scenario rules, optional flattened board geometry, optional behavioral flags,
+  and locale-keyed display strings under `strings` (merged from component
+  layers). Compose keeps every locale contributed by layers; HTTP may project
+  `strings` to a single locale.

@@ -5,7 +5,7 @@ import type {
   UnitMove,
   UnitStack,
 } from '../api/types'
-import { describeTerritory, formatStack, ruleset } from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import {
   carrierCanAcceptCargoes,
   legalLoadCargo,
@@ -15,6 +15,7 @@ import {
   legalUnloadDestinations,
   shortestStrategicBombingPath,
   shortestTravelPath,
+  type EngineQueries,
   type MovePhase,
 } from '../engine'
 
@@ -46,10 +47,10 @@ export function stackDraftDisplayCount(
   return 0
 }
 
-function unitMovement(stack: UnitStack): number {
+function unitMovement(gameConfig: GameConfig, stack: UnitStack): number {
   const fuel = stack.abilities.fuel
   if (fuel !== undefined && fuel !== null) return Number(fuel)
-  return ruleset.catalogs.units[stack.unit]?.stats.movement ?? 0
+  return gameConfig.unitMovement(stack.unit)
 }
 
 /** Sea-zone tip after applying Travel steps (Load/Unload do not move the carrier). */
@@ -65,13 +66,20 @@ export function travelHopCount(move: UnitMove): number {
   return move.path.filter((step) => step.kind === 'Travel').length
 }
 
-export function remainingTravelHops(stack: UnitStack, move: UnitMove): number {
-  return Math.max(0, unitMovement(stack) - travelHopCount(move))
+export function remainingTravelHops(
+  gameConfig: GameConfig,
+  stack: UnitStack,
+  move: UnitMove,
+): number {
+  return Math.max(0, unitMovement(gameConfig, stack) - travelHopCount(move))
 }
 
 /** Remaining / max travel hops for the move-remaining badge. */
-export function moveTravelBudget(move: UnitMove): { left: number; max: number; used: number } {
-  const max = unitMovement(move.stack)
+export function moveTravelBudget(
+  gameConfig: GameConfig,
+  move: UnitMove,
+): { left: number; max: number; used: number } {
+  const max = unitMovement(gameConfig, move.stack)
   const used = travelHopCount(move)
   return { left: Math.max(0, max - used), max, used }
 }
@@ -118,21 +126,21 @@ export function pathHasTransportStep(move: UnitMove): boolean {
   return move.path.some((step) => step.kind === 'Load' || step.kind === 'Unload')
 }
 
-export function describeMoveStep(step: MoveAction): string {
+export function describeMoveStep(gameConfig: GameConfig, step: MoveAction): string {
   switch (step.kind) {
     case 'Travel':
-      return `Travel → ${describeTerritory(step.territory).name}`
+      return `Travel → ${gameConfig.describeTerritory(step.territory).name}`
     case 'Load':
-      return `Load ${formatStack(step.cargo)} from ${describeTerritory(step.territory).name}`
+      return `Load ${gameConfig.formatStack(step.cargo)} from ${gameConfig.describeTerritory(step.territory).name}`
     case 'Unload':
-      return `Unload at ${describeTerritory(step.territory).name}`
+      return `Unload at ${gameConfig.describeTerritory(step.territory).name}`
   }
 }
 
-export function describeUnitMovePath(move: UnitMove): string {
-  const origin = describeTerritory(move.origin).name
-  if (move.path.length === 0) return `${origin}: ${formatStack(move.stack)}`
-  return `${origin}: ${formatStack(move.stack)} · ${move.path.map(describeMoveStep).join(' · ')}`
+export function describeUnitMovePath(gameConfig: GameConfig, move: UnitMove): string {
+  const origin = gameConfig.describeTerritory(move.origin).name
+  if (move.path.length === 0) return `${origin}: ${gameConfig.formatStack(move.stack)}`
+  return `${origin}: ${gameConfig.formatStack(move.stack)} · ${move.path.map((step) => describeMoveStep(gameConfig, step)).join(' · ')}`
 }
 
 export type DestinationKind = 'travel' | 'load' | 'unload'
@@ -142,23 +150,26 @@ export type DestinationKind = 'travel' | 'load' | 'unload'
  * Prefer Load over Unload when both are legal (plan).
  */
 export function classifyCarrierDestination(
+  queries: EngineQueries,
   state: GameState,
   tip: TerritoryId,
   carrier: UnitStack,
   destination: TerritoryId,
   phase: MovePhase,
 ): DestinationKind | null {
-  const loads = legalLoadDestinations(state, tip, carrier, phase)
-  const unloads = legalUnloadDestinations(state, tip, carrier, phase)
+  const loads = legalLoadDestinations(queries, state, tip, carrier, phase)
+  const unloads = legalUnloadDestinations(queries, state, tip, carrier, phase)
   if (loads.includes(destination)) return 'load'
   if (unloads.includes(destination)) return 'unload'
-  const travel = legalTravelDestinations(state, tip, carrier, phase)
+  const travel = legalTravelDestinations(queries, state, tip, carrier, phase)
   if (travel.includes(destination)) return 'travel'
   return null
 }
 
 /** Append Travel hops from current tip, respecting remaining movement hops. */
 export function appendTravelToMove(
+  queries: EngineQueries,
+  gameConfig: GameConfig,
   state: GameState,
   move: UnitMove,
   destination: TerritoryId,
@@ -167,7 +178,7 @@ export function appendTravelToMove(
   const tip = pathSeaTip(move)
   if (destination === tip) return null
   const carrier = carrierAfterPath(move)
-  const remaining = remainingTravelHops(move.stack, move)
+  const remaining = remainingTravelHops(gameConfig, move.stack, move)
   if (remaining === 0) return null
   const searchStack =
     carrier.abilities.fuel !== undefined && carrier.abilities.fuel !== null
@@ -179,7 +190,7 @@ export function appendTravelToMove(
           },
         }
       : carrier
-  const path = shortestTravelPath(state, tip, destination, searchStack, phase)
+  const path = shortestTravelPath(queries, state, tip, destination, searchStack, phase)
   if (!path || path.length < 2) return null
   if (path.length - 1 > remaining) return null
   const travelSteps: MoveAction[] = path.slice(1).map((territory) => ({
@@ -191,6 +202,7 @@ export function appendTravelToMove(
 
 /** Replace with a new origin→destination Travel-only path. */
 export function replaceTravelMove(
+  queries: EngineQueries,
   state: GameState,
   origin: TerritoryId,
   stack: UnitStack,
@@ -198,7 +210,7 @@ export function replaceTravelMove(
   phase: MovePhase,
 ): UnitMove | null {
   if (destination === origin) return null
-  const path = shortestTravelPath(state, origin, destination, stack, phase)
+  const path = shortestTravelPath(queries, state, origin, destination, stack, phase)
   if (!path || path.length < 2 || path[0] !== origin) return null
   return {
     origin,
@@ -209,13 +221,14 @@ export function replaceTravelMove(
 
 /** Replace with a Travel path that is a legal strategic bombing destination. */
 export function replaceStrategicBombingMove(
+  queries: EngineQueries,
   state: GameState,
   origin: TerritoryId,
   stack: UnitStack,
   destination: TerritoryId,
 ): UnitMove | null {
   if (destination === origin) return null
-  const path = shortestStrategicBombingPath(state, origin, destination, stack)
+  const path = shortestStrategicBombingPath(queries, state, origin, destination, stack)
   if (!path || path.length < 2 || path[0] !== origin) return null
   return {
     origin,
@@ -225,11 +238,12 @@ export function replaceStrategicBombingMove(
 }
 
 export function legalStrategicBombingLands(
+  queries: EngineQueries,
   state: GameState,
   origin: TerritoryId,
   stack: UnitStack,
 ): TerritoryId[] {
-  return legalStrategicBombingDestinations(state, origin, stack)
+  return legalStrategicBombingDestinations(queries, state, origin, stack)
 }
 
 export function appendUnloadToMove(move: UnitMove, land: TerritoryId): UnitMove {
@@ -240,6 +254,7 @@ export function appendUnloadToMove(move: UnitMove, land: TerritoryId): UnitMove 
 }
 
 export function appendLoadsToMove(
+  queries: EngineQueries,
   move: UnitMove,
   land: TerritoryId,
   cargos: readonly UnitStack[],
@@ -247,7 +262,7 @@ export function appendLoadsToMove(
   const carrier = carrierAfterPath(move)
   const additions = cargos.filter((c) => c.count > 0)
   if (additions.length === 0) return null
-  if (!carrierCanAcceptCargoes(carrier, additions)) return null
+  if (!carrierCanAcceptCargoes(queries, carrier, additions)) return null
   const steps: MoveAction[] = additions.map((cargo) => ({
     kind: 'Load' as const,
     territory: land,
@@ -275,42 +290,47 @@ export function emptyUnitMove(origin: TerritoryId, stack: UnitStack): UnitMove {
 }
 
 export function loadCargoCandidates(
+  queries: EngineQueries,
   state: GameState,
   tip: TerritoryId,
   land: TerritoryId,
   carrier: UnitStack,
   phase: MovePhase,
 ): UnitStack[] {
-  return legalLoadCargo(state, tip, land, carrier, phase)
+  return legalLoadCargo(queries, state, tip, land, carrier, phase)
 }
 
 export function carrierLoadLands(
+  queries: EngineQueries,
   state: GameState,
   tip: TerritoryId,
   carrier: UnitStack,
   phase: MovePhase,
 ): TerritoryId[] {
-  return legalLoadDestinations(state, tip, carrier, phase)
+  return legalLoadDestinations(queries, state, tip, carrier, phase)
 }
 
 export function carrierUnloadLands(
+  queries: EngineQueries,
   state: GameState,
   tip: TerritoryId,
   carrier: UnitStack,
   phase: MovePhase,
 ): TerritoryId[] {
-  return legalUnloadDestinations(state, tip, carrier, phase)
+  return legalUnloadDestinations(queries, state, tip, carrier, phase)
 }
 
 /** Travel destinations from tip that fit remaining hop budget. */
 export function carrierTravelLands(
+  queries: EngineQueries,
+  gameConfig: GameConfig,
   state: GameState,
   move: UnitMove,
   phase: MovePhase,
 ): TerritoryId[] {
   const tip = pathSeaTip(move)
   const carrier = carrierAfterPath(move)
-  const remaining = remainingTravelHops(move.stack, move)
+  const remaining = remainingTravelHops(gameConfig, move.stack, move)
   if (remaining === 0) return []
   const searchStack =
     carrier.abilities.fuel !== undefined && carrier.abilities.fuel !== null
@@ -319,9 +339,9 @@ export function carrierTravelLands(
           abilities: { ...carrier.abilities, fuel: remaining },
         }
       : carrier
-  const dests = legalTravelDestinations(state, tip, searchStack, phase)
+  const dests = legalTravelDestinations(queries, state, tip, searchStack, phase)
   return dests.filter((dest) => {
-    const path = shortestTravelPath(state, tip, dest, searchStack, phase)
+    const path = shortestTravelPath(queries, state, tip, dest, searchStack, phase)
     if (!path || path.length < 2) return false
     return path.length - 1 <= remaining
   })

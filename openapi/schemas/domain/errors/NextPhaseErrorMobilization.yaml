@@ -1,0 +1,9 @@
+type: object
+required: [kind, error]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [Mobilization]
+  error:
+    $ref: './MobilizationError.yaml'

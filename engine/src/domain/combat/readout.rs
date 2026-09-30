@@ -212,57 +212,48 @@ pub fn combat_roll_preview<'a>(state: &'a GameState<'a>, board: &BoardTopology<'
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::*;
     use crate::domain::active_battle::ActiveBattle;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::test::{
+        BLUE, HOME_A, RED, UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue,
+    };
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
     use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitPred, UnitStack, enemy_has_suppressor};
-    use crate::test_support::ids::{BLUE, HOME_A, RED};
-    use crate::test_support::{UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
 
-    fn support_loaded() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
-            "readout-support",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_INFANTRY.clone(), UNIT_ARTILLERY.clone()],
-            vec![Territory::land("Home A", 2, BLUE)],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("readout-support")
+    fn support_config() -> GameConfig {
+        GameConfigBuilder::new("readout-support")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_INFANTRY, &UNIT_ARTILLERY])
+            .catalog_territories(vec![Territory::land(2, BLUE)])
+            .expect_build("readout-support")
     }
 
-    fn sea_asw_loaded() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
-            "readout-asw",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_DESTROYER.clone(), UNIT_SUBMARINE.clone()],
-            vec![Territory::sea("Sea Zone")],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("readout-asw")
+    fn sea_asw_config() -> GameConfig {
+        GameConfigBuilder::new("readout-asw")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_DESTROYER, &UNIT_SUBMARINE])
+            .catalog_territories(vec![Territory::sea()])
+            .expect_build("readout-asw")
     }
 
     #[test]
     fn preview_assigns_artillery_support_segments() {
-        let loaded = support_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
-        let land = TerritoryDef::expect_from_wire(catalogs, &(crate::domain::catalog::TerritoryId::new(HOME_A)));
-        let red = PowerDef::expect_from_wire(catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(catalogs, &(PowerId::new(BLUE)));
-        let infantry = UnitDef::expect_from_wire(catalogs, &(UnitId::new(0)));
-        let artillery = UnitDef::expect_from_wire(catalogs, &(UnitId::new(1)));
+        let game_config = support_config();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let land = TerritoryDef::expect_from_wire(&catalogs, &(crate::domain::catalog::TerritoryId::new(HOME_A)));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let artillery = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(1)));
         state.board.add_stack(land, UnitStack::new(red, infantry, 3)).unwrap();
         state.board.add_stack(land, UnitStack::new(red, artillery, 1)).unwrap();
         state.board.add_stack(land, UnitStack::new(blue, infantry, 1)).unwrap();
@@ -300,15 +291,15 @@ mod tests {
 
     #[test]
     fn first_strike_suppressed_by_enemy_asw() {
-        let loaded = sea_asw_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
-        let sea = TerritoryDef::expect_from_wire(catalogs, &(crate::domain::catalog::TerritoryId::new(0)));
-        let red = PowerDef::expect_from_wire(catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(catalogs, &(PowerId::new(BLUE)));
-        let destroyer = UnitDef::expect_from_wire(catalogs, &(UnitId::new(0)));
-        let sub = UnitDef::expect_from_wire(catalogs, &(UnitId::new(1)));
+        let game_config = sea_asw_config();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let sea = TerritoryDef::expect_from_wire(&catalogs, &(crate::domain::catalog::TerritoryId::new(0)));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(1)));
         state.board.add_stack(sea, UnitStack::new(red, destroyer, 1)).unwrap();
         state.board.add_stack(sea, UnitStack::new(blue, sub, 1)).unwrap();
         state.phase = TurnPhase::CombatDefenderCasualties;
@@ -326,10 +317,10 @@ mod tests {
 
     #[test]
     fn empty_preview_without_active_battle() {
-        let loaded = support_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = support_config();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(&catalogs, &ruleset);
         let preview = combat_roll_preview(&state, &ruleset.board);
         assert!(preview.groups.is_empty());
         assert!(preview.dice_slots.is_empty());

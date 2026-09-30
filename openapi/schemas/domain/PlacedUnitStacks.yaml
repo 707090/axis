@@ -1,6 +1,6 @@
 type: object
 additionalProperties:
-  $ref: './UnitStacks.yaml'
+  $ref: '../game_config/catalogs/UnitStacks.yaml'
 propertyNames:
   type: string
   pattern: '^[0-9]+$'

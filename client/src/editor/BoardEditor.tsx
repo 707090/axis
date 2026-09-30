@@ -46,8 +46,16 @@ import {
   territoriesSharingDots,
 } from './pathUtils'
 import { TerritoryPanel } from './TerritoryPanel'
+import { territoryOptions } from './territoryOptions'
 import { FeatureBoot } from '../boot'
+import { GameConfig } from '../game/board/gameConfig'
+import { createEngineQueries, type EngineQueries } from '../game/engine'
 import { appPath } from '../routes'
+import {
+  listEditorConfigs,
+  loadEditorConfig,
+  type EditorConfigSummary,
+} from './editorConfigs'
 import './BoardEditor.css'
 
 type ViewTransform = {
@@ -176,9 +184,16 @@ function appendDotToTerritory(
   }
 }
 
-function loadStoredEditor(): Partial<EditorExportPayload> | null {
+const CONFIG_SELECTION_KEY = 'axis-board-editor-config'
+
+/** 1942 keeps the original key so existing authored paths stay attached to it. */
+function editorStorageKey(configId: string): string {
+  return configId === '1942' ? EDITOR_STORAGE_KEY : `${EDITOR_STORAGE_KEY}:${configId}`
+}
+
+function loadStoredEditor(configId: string): Partial<EditorExportPayload> | null {
   try {
-    const raw = localStorage.getItem(EDITOR_STORAGE_KEY)
+    const raw = localStorage.getItem(editorStorageKey(configId))
     if (!raw) return null
     return JSON.parse(raw) as EditorExportPayload
   } catch {
@@ -186,24 +201,149 @@ function loadStoredEditor(): Partial<EditorExportPayload> | null {
   }
 }
 
+function initialConfigId(choices: readonly EditorConfigSummary[]): string {
+  const saved = localStorage.getItem(CONFIG_SELECTION_KEY)
+  if (saved && choices.some((choice) => choice.id === saved)) return saved
+  return choices.find((choice) => choice.id === '1942')?.id ?? choices[0]!.id
+}
+
 export function BoardEditor() {
+  // Match SeatApp: fixed .app-fill must not leave the document free to rubber-band.
+  useEffect(() => {
+    document.documentElement.classList.add('no-page-scroll')
+    return () => document.documentElement.classList.remove('no-page-scroll')
+  }, [])
+
   return (
     <FeatureBoot>
       <div className="app-fill">
-        <BoardEditorInner />
+        <BoardEditorBoot />
       </div>
     </FeatureBoot>
   )
 }
 
-function BoardEditorInner() {
-  const stored = useMemo(() => loadStoredEditor(), [])
+function BoardEditorBoot() {
+  const [choices, setChoices] = useState<EditorConfigSummary[] | null>(null)
+  const [configId, setConfigId] = useState<string | null>(null)
+  const [gameConfig, setGameConfig] = useState<GameConfig | null>(null)
+  const [queries, setQueries] = useState<EngineQueries | null>(null)
+  const [configError, setConfigError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void listEditorConfigs()
+      .then((listed) => {
+        if (cancelled) return
+        if (listed.length === 0) {
+          setChoices([])
+          setConfigError('No game configs on this server.')
+          return
+        }
+        setChoices(listed)
+        setConfigId(initialConfigId(listed))
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setChoices([])
+          setConfigError(err instanceof Error ? err.message : String(err))
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!configId || !choices) return
+    const choice = choices.find((entry) => entry.id === configId)
+    if (!choice) return
+    let cancelled = false
+    setGameConfig(null)
+    setQueries(null)
+    setConfigError(null)
+    localStorage.setItem(CONFIG_SELECTION_KEY, configId)
+    void (async () => {
+      try {
+        const doc = await loadEditorConfig(configId)
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        const loaded = GameConfig.fromDocument(doc.config, 'en')
+        if (cancelled) return
+        const engineQueries = createEngineQueries(loaded.document)
+        setGameConfig(loaded)
+        setQueries(engineQueries)
+      } catch (err: unknown) {
+        if (!cancelled) setConfigError(err instanceof Error ? err.message : String(err))
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [configId, choices])
+
+  const header = (
+    <header className="board-editor-shell-header">
+      <div className="board-editor-shell-heading">
+        <h1>Board editor</h1>
+        {choices && choices.length > 0 && configId ? (
+          <label className="board-editor-config">
+            <span>Game config</span>
+            <select
+              value={configId}
+              aria-label="Game config"
+              onChange={(event) => setConfigId(event.target.value)}
+            >
+              {choices.map((choice) => (
+                <option key={choice.id} value={choice.id}>
+                  {choice.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
+      <a href={appPath('/')}>Home</a>
+    </header>
+  )
+
+  let body: React.ReactNode
+  if (!choices || (configId && !gameConfig && !configError)) {
+    body = <p className="boot-status">Loading…</p>
+  } else if (configError) {
+    body = <p className="boot-status boot-error">{configError}</p>
+  } else if (gameConfig && queries && configId) {
+    // `queries` is retained so the editor owns a WasmQueries for this config (no singleton).
+    void queries
+    body = <BoardEditorInner key={configId} configId={configId} gameConfig={gameConfig} />
+  } else {
+    body = <p className="boot-status">Loading…</p>
+  }
+
+  return (
+    <div className="board-editor-shell">
+      {header}
+      {body}
+    </div>
+  )
+}
+
+function BoardEditorInner({
+  configId,
+  gameConfig,
+}: {
+  configId: string
+  gameConfig: GameConfig
+}) {
+  const stored = useMemo(() => loadStoredEditor(configId), [configId])
+  const options = useMemo(() => territoryOptions(gameConfig), [gameConfig])
 
   const viewportRef = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<EditorMode>('create')
   const [dots, setDots] = useState<IntersectionDot[]>(() => stored?.dots ?? [])
   const [selectedDotId, setSelectedDotId] = useState<string | null>(null)
-  const [selectedTerritoryId, setSelectedTerritoryId] = useState(0)
+  const [selectedTerritoryId, setSelectedTerritoryId] = useState(
+    () => territoryOptions(gameConfig)[0]?.id ?? 0,
+  )
   const [territoryDots, setTerritoryDots] = useState<TerritoryDots>(
     () => stored?.territoryDots ?? {},
   )
@@ -327,7 +467,7 @@ function BoardEditorInner() {
   const territoriesAreNeighbors =
     pathDraft.territory1 !== null &&
     pathDraft.territory2 !== null &&
-    arePathNeighbors(pathDraft.territory1, pathDraft.territory2)
+    arePathNeighbors(gameConfig, pathDraft.territory1, pathDraft.territory2)
 
   const canFinishPath =
     pathDraft.startDotId !== null &&
@@ -347,8 +487,8 @@ function BoardEditorInner() {
       borderSections,
       labels,
     }
-    localStorage.setItem(EDITOR_STORAGE_KEY, JSON.stringify(payload))
-  }, [dots, territoryDots, borderSections, labels, viewBox])
+    localStorage.setItem(editorStorageKey(configId), JSON.stringify(payload))
+  }, [configId, dots, territoryDots, borderSections, labels, viewBox])
 
   // Smooth wheel zoom centered on cursor
   useEffect(() => {
@@ -393,7 +533,7 @@ function BoardEditorInner() {
       draft.territory1 === null ||
       draft.territory2 === null ||
       draft.territory1 === draft.territory2 ||
-      !arePathNeighbors(draft.territory1, draft.territory2)
+      !arePathNeighbors(gameConfig, draft.territory1, draft.territory2)
     ) {
       return
     }
@@ -458,7 +598,7 @@ function BoardEditorInner() {
       section.id,
       section,
     )
-  }, [])
+  }, [gameConfig])
 
   const cancelPathDraft = useCallback(() => {
     setPathDraft(EMPTY_PATH_DRAFT)
@@ -710,7 +850,7 @@ function BoardEditorInner() {
       const a = shared[i]!
       for (let j = i + 1; j < shared.length; j++) {
         const b = shared[j]!
-        if (arePathNeighbors(a, b)) {
+        if (arePathNeighbors(gameConfig, a, b)) {
           setPathDraft((prev) => ({
             ...prev,
             territory1: a,
@@ -733,7 +873,7 @@ function BoardEditorInner() {
   function setPathTerritory1(id: EditorTerritoryRef) {
     setPathDraft((prev) => {
       const territory2 =
-        prev.territory2 !== null && arePathNeighbors(id, prev.territory2)
+        prev.territory2 !== null && arePathNeighbors(gameConfig, id, prev.territory2)
           ? prev.territory2
           : null
       return { ...prev, territory1: id, territory2 }
@@ -743,7 +883,7 @@ function BoardEditorInner() {
   function setPathTerritory2(id: EditorTerritoryRef) {
     setPathDraft((prev) => {
       const territory1 =
-        prev.territory1 !== null && arePathNeighbors(id, prev.territory1)
+        prev.territory1 !== null && arePathNeighbors(gameConfig, id, prev.territory1)
           ? prev.territory1
           : null
       return { ...prev, territory2: id, territory1 }
@@ -1022,11 +1162,6 @@ function BoardEditorInner() {
   const invZoom = 1 / transform.zoom
 
   return (
-    <div className="board-editor-shell">
-      <header className="board-editor-shell-header">
-        <h1>Board editor</h1>
-        <a href={appPath('/')}>Home</a>
-      </header>
       <div className="board-editor">
       <div className="board-editor-main">
         <div className="board-editor-toolbar">
@@ -1299,6 +1434,8 @@ function BoardEditorInner() {
       <aside className="board-editor-sidebar">
         {mode === 'path' ? (
           <PathPanel
+            gameConfig={gameConfig}
+            territoryOptions={options}
             draft={pathDraft}
             onSetTerritory1={setPathTerritory1}
             onSetTerritory2={setPathTerritory2}
@@ -1351,6 +1488,7 @@ function BoardEditorInner() {
         ) : (
           <>
             <TerritoryPanel
+              territoryOptions={options}
               selectedTerritoryId={selectedTerritoryId}
               onSelectTerritory={(id) => {
                 setSelectedTerritoryId(id)
@@ -1448,7 +1586,6 @@ function BoardEditorInner() {
           </>
         )}
       </aside>
-    </div>
     </div>
   )
 }

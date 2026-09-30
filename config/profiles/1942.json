@@ -1,0 +1,74 @@
+{
+  "id": "1942",
+  "name": "Axis & Allies 1942 Second Edition",
+  "layers": [
+    {
+      "component": "1942/base"
+    },
+    {
+      "component": "1942/geometry"
+    },
+    {
+      "slot": "initial_setup"
+    },
+    {
+      "slot": "turkish_straits"
+    },
+    {
+      "slot": "victory"
+    },
+    {
+      "slot": "dice_mode"
+    },
+    {
+      "slot": "sbr_escorts"
+    }
+  ],
+  "options": {
+    "initial_setup": {
+      "default": "standard",
+      "choices": {
+        "standard": null,
+        "larry_harris": {
+          "component": "1942/larry_harris"
+        }
+      }
+    },
+    "turkish_straits": {
+      "default": "off",
+      "choices": {
+        "off": null,
+        "on": {
+          "component": "1942/turkish_straits"
+        }
+      }
+    },
+    "victory": {
+      "default": "standard",
+      "choices": {
+        "standard": null,
+        "total": {
+          "component": "1942/total_victory"
+        }
+      }
+    },
+    "dice_mode": {
+      "default": "Normal",
+      "choices": {
+        "Normal": null,
+        "LowLuck": {
+          "component": "1942/low_luck"
+        }
+      }
+    },
+    "sbr_escorts": {
+      "default": "off",
+      "choices": {
+        "off": null,
+        "on": {
+          "component": "1942/sbr_escorts_on"
+        }
+      }
+    }
+  }
+}

@@ -1,5 +1,5 @@
 type: object
-required: [kind, history_len, action]
+required: [kind, history_len, slug, action]
 properties:
   kind:
     type: string
@@ -8,6 +8,13 @@ properties:
     type: integer
     format: uint64
     description: Must equal the game's current history length; stale drafts are ignored.
+  slug:
+    type: string
+    minLength: 1
+    description: >
+      Client-generated id for this draft publish. The publishing client ignores inbound
+      frames whose slug matches the last slug it sent (echo suppression). The server
+      ignores a draft whose slug matches the currently stored draft for this history length.
   action:
     description: In-progress phase action, or null when the actor cleared the draft.
     oneOf:

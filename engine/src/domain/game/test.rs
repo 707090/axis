@@ -1,0 +1,24 @@
+use super::Game;
+use crate::action::NextPhaseError;
+use crate::domain::api::openapi_gen::{self, GameConfig};
+use crate::random::test::TestCombatRng;
+
+impl<'a> Game<'a> {
+    /// Fresh game with a deterministic test RNG (convenient for non-dice tests).
+    pub fn from_game_config(game_config: &'a GameConfig) -> Self {
+        Self::with_rng(game_config, TestCombatRng::new().into())
+    }
+
+    /// Rebuild a game by replaying OpenAPI wire history with a fresh test RNG.
+    ///
+    /// Prefer [`Self::replay_from_log`] when dice must match a recorded roll log.
+    pub fn replay(game_config: &'a GameConfig, history: impl IntoIterator<Item = openapi_gen::PhaseAction>) -> Result<Self, NextPhaseError> {
+        let history: Vec<openapi_gen::PhaseAction> = history.into_iter().collect();
+        let mut game = Self::from_game_config(game_config);
+        for entry in &history {
+            game.play_wire(entry.clone())?;
+        }
+        game.history = history;
+        Ok(game)
+    }
+}

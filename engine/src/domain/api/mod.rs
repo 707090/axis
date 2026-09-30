@@ -1,9 +1,9 @@
 pub mod action_signing;
+pub mod compose;
 pub mod convert;
+pub mod game_config;
 mod impls;
-pub mod loaded;
 pub mod openapi_gen;
-pub mod overlay;
 
-pub use loaded::{LoadedRuleset, RulesetLoadError};
-pub use overlay::apply_optional_rules_json;
+pub use compose::{ComponentLibrary, ComposeError, compose_derivation, expand_profile, load_library, merge_component_json, project_strings_locale};
+pub use game_config::{GameConfig, GameConfigLoadError};

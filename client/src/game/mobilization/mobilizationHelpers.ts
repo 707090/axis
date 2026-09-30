@@ -1,5 +1,6 @@
 import type {
   GameState,
+  MobilizationAction,
   MobilizationSite,
   PowerId,
   StructureOrder,
@@ -7,14 +8,7 @@ import type {
   UnitId,
   UnitStack,
 } from '../api/types'
-import {
-  adjacentTerritories,
-  catalogEntryIds,
-  describeTerritory,
-  hasTrait,
-  ruleset,
-  unitHasAbility,
-} from '../board/catalog'
+import { catalogEntryIds, type GameConfig } from '../board/gameConfig'
 
 export type MobilizationData = {
   readonly currentPower: PowerId
@@ -36,17 +30,18 @@ export type MobilizeDest = {
  * (edition production value), then name.
  */
 export function compareMobilizationSites(
+  gameConfig: GameConfig,
   left: MobilizationSite,
   right: MobilizationSite,
 ): number {
-  const leftCapital = hasTrait(left.territory, 'Capital') ? 0 : 1
-  const rightCapital = hasTrait(right.territory, 'Capital') ? 0 : 1
+  const leftCapital = gameConfig.hasTrait(left.territory, 'Capital') ? 0 : 1
+  const rightCapital = gameConfig.hasTrait(right.territory, 'Capital') ? 0 : 1
   if (leftCapital !== rightCapital) return leftCapital - rightCapital
 
   if (left.capacity !== right.capacity) return right.capacity - left.capacity
 
-  return describeTerritory(left.territory).name.localeCompare(
-    describeTerritory(right.territory).name,
+  return gameConfig.describeTerritory(left.territory).name.localeCompare(
+    gameConfig.describeTerritory(right.territory).name,
   )
 }
 
@@ -70,10 +65,11 @@ export function pendingStructureSlots(
 }
 
 export function isEligibleStructureTerritory(
+  gameConfig: GameConfig,
   territoryId: TerritoryId,
   state: Pick<GameState, 'control' | 'structures' | 'turn_history' | 'current_power'>,
 ): boolean {
-  const info = describeTerritory(territoryId)
+  const info = gameConfig.describeTerritory(territoryId)
   if (info.kind !== 'Land' || info.ipc < 1) return false
   if (state.structures[territoryId] !== undefined) return false
   if (state.control[territoryId] !== state.current_power) return false
@@ -84,13 +80,14 @@ export function isEligibleStructureTerritory(
 }
 
 export function eligibleStructureTerritories(
+  gameConfig: GameConfig,
   state: Pick<GameState, 'control' | 'structures' | 'turn_history' | 'current_power'>,
 ): TerritoryId[] {
-  return catalogEntryIds(ruleset.catalogs.territories)
+  return catalogEntryIds(gameConfig.catalogs.territories)
     .map((id) => id as TerritoryId)
-    .filter((id) => isEligibleStructureTerritory(id, state))
+    .filter((id) => isEligibleStructureTerritory(gameConfig, id, state))
     .sort((left, right) =>
-      describeTerritory(left).name.localeCompare(describeTerritory(right).name),
+      gameConfig.describeTerritory(left).name.localeCompare(gameConfig.describeTerritory(right).name),
     )
 }
 
@@ -153,6 +150,47 @@ export function buildStructurePlacements(
     placements[String(selections[index])] = { structure: slots[index]!, damage: 0 }
   }
   return placements
+}
+
+/** Inverse of `buildMobilizationPlacements` for multi-client draft hydrate. */
+export function countsFromMobilizationPlacements(
+  placements: MobilizationAction['placements'],
+): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const [factoryKey, destMap] of Object.entries(placements)) {
+    const factory = Number(factoryKey) as TerritoryId
+    if (!Number.isFinite(factory)) continue
+    for (const [destKey, stacks] of Object.entries(destMap)) {
+      const dest = Number(destKey) as TerritoryId
+      if (!Number.isFinite(dest)) continue
+      for (const stack of stacks) {
+        if (stack.count <= 0) continue
+        const key = placementKey(factory, dest, stack)
+        counts[key] = (counts[key] ?? 0) + stack.count
+      }
+    }
+  }
+  return counts
+}
+
+/** Inverse of `buildStructurePlacements` (greedy by slot structure id order). */
+export function structureSelectionsFromPlacements(
+  slots: readonly number[],
+  placements: MobilizationAction['structure_placements'],
+): TerritoryId[] {
+  const used = new Set<string>()
+  const selections: TerritoryId[] = []
+  for (const structureId of slots) {
+    const entry = Object.entries(placements).find(
+      ([key, placement]) => !used.has(key) && placement.structure === structureId,
+    )
+    if (!entry) break
+    used.add(entry[0])
+    const territory = Number(entry[0])
+    if (!Number.isFinite(territory)) break
+    selections.push(territory as TerritoryId)
+  }
+  return selections
 }
 
 /**
@@ -253,38 +291,47 @@ export function draftStacksAtDest(
 }
 
 /** Land IC plus adjacent seas when the site can mobilize sea. */
-export function destinationsForSite(site: MobilizationSite): MobilizeDest[] {
+export function destinationsForSite(gameConfig: GameConfig, site: MobilizationSite): MobilizeDest[] {
   const land: MobilizeDest = { id: site.territory, kind: 'Land' }
   if (!site.can_mobilize_sea) return [land]
-  const seas: MobilizeDest[] = adjacentTerritories(site.territory)
-    .filter((id) => describeTerritory(id).kind === 'Sea')
+  const seas: MobilizeDest[] = gameConfig
+    .adjacentTerritories(site.territory)
+    .filter((id) => gameConfig.describeTerritory(id).kind === 'Sea')
     .map((id) => ({ id, kind: 'Sea' as const }))
   return [land, ...seas]
 }
 
 /** Every owned IC land + every adjacent sea, unique by territory id. */
-export function allDeployableZones(sites: readonly MobilizationSite[]): MobilizeDest[] {
+export function allDeployableZones(
+  gameConfig: GameConfig,
+  sites: readonly MobilizationSite[],
+): MobilizeDest[] {
   const byId = new Map<TerritoryId, MobilizeDest>()
   for (const site of sites) {
-    for (const dest of destinationsForSite(site)) {
+    for (const dest of destinationsForSite(gameConfig, site)) {
       if (!byId.has(dest.id)) byId.set(dest.id, dest)
     }
   }
   return [...byId.values()].sort((a, b) =>
-    describeTerritory(a.id).name.localeCompare(describeTerritory(b.id).name),
+    gameConfig.describeTerritory(a.id).name.localeCompare(gameConfig.describeTerritory(b.id).name),
   )
 }
 
-export function siteCanDeployTo(site: MobilizationSite, destId: TerritoryId): boolean {
-  return destinationsForSite(site).some((d) => d.id === destId)
+export function siteCanDeployTo(
+  gameConfig: GameConfig,
+  site: MobilizationSite,
+  destId: TerritoryId,
+): boolean {
+  return destinationsForSite(gameConfig, site).some((d) => d.id === destId)
 }
 
 /** All factories that can place into `zoneId`. */
 export function producersForZone(
+  gameConfig: GameConfig,
   sites: readonly MobilizationSite[],
   zoneId: TerritoryId,
 ): MobilizationSite[] {
-  return sites.filter((site) => siteCanDeployTo(site, zoneId))
+  return sites.filter((site) => siteCanDeployTo(gameConfig, site, zoneId))
 }
 
 /**
@@ -292,11 +339,12 @@ export function producersForZone(
  * ties broken by territory id ascending.
  */
 export function resolveProducer(
+  gameConfig: GameConfig,
   sites: readonly MobilizationSite[],
   zoneId: TerritoryId,
   currentSiteId: TerritoryId | null,
 ): MobilizationSite | null {
-  const producers = producersForZone(sites, zoneId)
+  const producers = producersForZone(gameConfig, sites, zoneId)
   if (producers.length === 0) return null
   if (currentSiteId !== null) {
     const keep = producers.find((site) => site.territory === currentSiteId)
@@ -309,24 +357,27 @@ export function resolveProducer(
 }
 
 /** Aircraft Carrier catalog units (Cargo hold, not transport MoveLoading). */
-export function isAircraftCarrierUnit(unitId: UnitId): boolean {
-  const unit = ruleset.catalogs.units[unitId]
-  if (!unit || unit.domain !== 'Sea') return false
-  if (!unitHasAbility(unitId, 'Cargo')) return false
-  return !unitHasAbility(unitId, 'MoveLoading')
+export function isAircraftCarrierUnit(gameConfig: GameConfig, unitId: UnitId): boolean {
+  if (gameConfig.unitDomain(unitId) !== 'Sea') return false
+  if (!gameConfig.unitHasAbility(unitId, 'Cargo')) return false
+  return !gameConfig.unitHasAbility(unitId, 'MoveLoading')
 }
 
-function boardHasCarrierAt(state: GameState, destId: TerritoryId): boolean {
+function boardHasCarrierAt(gameConfig: GameConfig, state: GameState, destId: TerritoryId): boolean {
   const stacks = state.board.default[String(destId)] ?? []
-  return stacks.some((stack) => isAircraftCarrierUnit(stack.unit))
+  return stacks.some((stack) => isAircraftCarrierUnit(gameConfig, stack.unit))
 }
 
-function draftHasCarrierAt(counts: Record<string, number>, destId: TerritoryId): boolean {
+function draftHasCarrierAt(
+  gameConfig: GameConfig,
+  counts: Record<string, number>,
+  destId: TerritoryId,
+): boolean {
   for (const [key, n] of Object.entries(counts)) {
     if (n <= 0) continue
     const parsed = parsePlacementKey(key)
     if (!parsed || parsed.dest !== destId) continue
-    if (isAircraftCarrierUnit(parsed.unit)) return true
+    if (isAircraftCarrierUnit(gameConfig, parsed.unit)) return true
   }
   return false
 }
@@ -336,17 +387,21 @@ function draftHasCarrierAt(counts: Record<string, number>, destId: TerritoryId):
  * Sea air requires an existing or draft-placed aircraft carrier at the sea zone.
  */
 export function unitAllowedAt(
+  gameConfig: GameConfig,
   unitId: UnitId,
   dest: MobilizeDest,
   state: GameState,
   counts: Record<string, number>,
 ): boolean {
-  const domain = ruleset.catalogs.units[unitId]?.domain
+  const domain = gameConfig.unitDomain(unitId)
   if (!domain) return false
   if (domain === 'Land' && dest.kind !== 'Land') return false
   if (domain === 'Sea' && dest.kind !== 'Sea') return false
   if (domain === 'Air' && dest.kind === 'Sea') {
-    if (!boardHasCarrierAt(state, dest.id) && !draftHasCarrierAt(counts, dest.id)) {
+    if (
+      !boardHasCarrierAt(gameConfig, state, dest.id) &&
+      !draftHasCarrierAt(gameConfig, counts, dest.id)
+    ) {
       return false
     }
   }

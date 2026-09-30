@@ -1,47 +1,40 @@
 import type { Purchases } from '../api/types'
-import {
-  structureCost,
-  structureName,
-  unitCost,
-  unitName,
-} from '../board/catalog'
-import { unitSilhouetteByName } from '../units/silhouettes'
+import type { GameConfig } from '../board/gameConfig'
 import { pendingStructureCount } from '../mobilization/mobilizationHelpers'
-import type { DockChipItem } from '../ui/DockChip'
+import { chipFromStructure, chipFromUnit, type ChipItem } from '../ui/Chip'
 
 export type PendingPurchaseChip = {
-  readonly item: DockChipItem
+  readonly item: ChipItem
   readonly qty: number
   readonly totalIpc: number
 }
 
-/** DockChip rows from committed `pending_purchases` (units + structures; no repairs). */
-export function pendingPurchaseChips(purchases: Purchases): PendingPurchaseChip[] {
+/** Chip rows from committed `pending_purchases` (units + structures; no repairs). */
+export function pendingPurchaseChips(
+  gameConfig: GameConfig,
+  purchases: Purchases,
+): PendingPurchaseChip[] {
   const chips: PendingPurchaseChip[] = []
   for (const stack of purchases.units) {
     if (stack.count <= 0) continue
-    const name = unitName(stack.unit)
-    const totalIpc = stack.count * unitCost(stack.unit)
+    const totalIpc = stack.count * gameConfig.unitCost(stack.unit)
     chips.push({
-      item: {
+      item: chipFromUnit(gameConfig, stack.unit, {
         id: `u-${stack.unit}`,
-        name,
         costLabel: `${totalIpc} IPC`,
-        wide: unitSilhouetteByName(name)?.aspect === 2,
-      },
+      }),
       qty: stack.count,
       totalIpc,
     })
   }
   for (const order of purchases.structures) {
     if (order.count <= 0) continue
-    const totalIpc = order.count * structureCost(order.structure)
+    const totalIpc = order.count * gameConfig.structureCost(order.structure)
     chips.push({
-      item: {
+      item: chipFromStructure(gameConfig, order.structure, {
         id: `s-${order.structure}`,
-        name: structureName(order.structure),
         costLabel: `${totalIpc} IPC`,
-      },
+      }),
       qty: order.count,
       totalIpc,
     })
@@ -54,13 +47,13 @@ export function pendingPurchaseQty(purchases: Purchases): number {
   return units + pendingStructureCount(purchases.structures)
 }
 
-export function pendingPurchaseIpc(purchases: Purchases): number {
+export function pendingPurchaseIpc(gameConfig: GameConfig, purchases: Purchases): number {
   let total = 0
   for (const stack of purchases.units) {
-    total += stack.count * unitCost(stack.unit)
+    total += stack.count * gameConfig.unitCost(stack.unit)
   }
   for (const order of purchases.structures) {
-    total += order.count * structureCost(order.structure)
+    total += order.count * gameConfig.structureCost(order.structure)
   }
   return total
 }

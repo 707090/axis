@@ -24,3 +24,6 @@ pub use unit_predicate::{
 };
 pub use unit_stack::{AbilityState, UnitStack};
 pub use unit_stacks::UnitStacks;
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;

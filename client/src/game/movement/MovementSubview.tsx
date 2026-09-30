@@ -1,18 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { BoardLayer, GameState, PhaseAction, TerritoryId, UnitMove } from '../api/types'
-import {
-  describeTerritory,
-  stackCount,
-  stackUnit,
-  unitAbbrev,
-  unitCanStrategicBomb,
-  unitName,
-} from '../board/catalog'
+import { useGame } from '../GameContext'
 import { formatTurnPhase } from '../turnPhase'
 import { DockBreakout } from '../ui/DockBreakout'
-import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
-import { unitSilhouetteByName } from '../units/silhouettes'
 import { MoveRemainingBadge } from './MoveRemainingBadge'
 import {
   filterDraftEntries,
@@ -78,10 +70,6 @@ function queuedCount(draft: MoveDraftAction | null): number {
   return assault + sbr
 }
 
-function chipWide(name: string): boolean {
-  return unitSilhouetteByName(name)?.aspect === 2
-}
-
 function confirmLabel(phase: GameState['phase'], count: number): string {
   if (phase === 'StrandedAircraftLanding') {
     if (count === 0) return 'Confirm landings'
@@ -121,6 +109,7 @@ export function MovementSubview({
   listFilter,
   onClearListFilter,
 }: MovementSubviewProps) {
+  const { config: gameConfig } = useGame()
   const [cargoCounts, setCargoCounts] = useState<Record<string, number>>({})
   const [focusedPeel, setFocusedPeel] = useState(false)
   const [focusedCargoId, setFocusedCargoId] = useState<string | null>(null)
@@ -158,16 +147,14 @@ export function MovementSubview({
   const selectedIsBomber =
     phase === 'CombatMove' &&
     selectedUnit !== null &&
-    unitCanStrategicBomb(stackUnit(selectedUnit.stack), state.sbr_escorts_interceptors) &&
+    gameConfig.unitCanStrategicBomb(selectedUnit.stack.unit, state.sbr_escorts_interceptors) &&
     !isCarrierStack(selectedUnit.stack)
 
-  const peelItem: DockChipItem | null = selectedUnit
-    ? {
+  const peelItem: ChipItem | null = selectedUnit
+    ? chipFromUnit(gameConfig, selectedUnit.stack.unit, {
         id: `peel:${selectedStack!.territoryId}:${selectedStack!.stackIndex}`,
-        name: unitName(stackUnit(selectedUnit.stack)),
-        costLabel: unitAbbrev(stackUnit(selectedUnit.stack)),
-        wide: chipWide(unitName(stackUnit(selectedUnit.stack))),
-      }
+        costLabel: gameConfig.unitAbbrev(selectedUnit.stack.unit),
+      })
     : null
 
   const peelQty = selectedStack?.selectedCount ?? 0
@@ -177,20 +164,15 @@ export function MovementSubview({
   const peelCanAdd = selectedUnit !== null && peelQty < Math.max(selectedUnit.remaining, 1)
 
   const cargoChips = useMemo(() => {
-    if (!cargoPick) return [] as { item: DockChipItem; max: number }[]
-    return cargoPick.candidates.map((stack, index) => {
-      const name = unitName(stack.unit)
-      return {
-        item: {
-          id: cargoStepperId(stack, index),
-          name,
-          costLabel: unitAbbrev(stack.unit),
-          wide: chipWide(name),
-        },
-        max: stack.count,
-      }
-    })
-  }, [cargoPick])
+    if (!cargoPick) return [] as { item: ChipItem; max: number }[]
+    return cargoPick.candidates.map((stack, index) => ({
+      item: chipFromUnit(gameConfig, stack.unit, {
+        id: cargoStepperId(stack, index),
+        costLabel: gameConfig.unitAbbrev(stack.unit),
+      }),
+      max: stack.count,
+    }))
+  }, [cargoPick, gameConfig])
 
   if (!inMovePhase) return null
 
@@ -261,7 +243,7 @@ export function MovementSubview({
     ) : (
       <ul className="movement-dock-queue">
         {visibleEntries.map(({ key, move, channel }) => {
-          const budget = moveTravelBudget(move)
+          const budget = moveTravelBudget(gameConfig, move)
           const parsed = parseDraftSlotKey(key)
           const isRowSel =
             selectedStack !== null &&
@@ -287,20 +269,18 @@ export function MovementSubview({
                 }}
               >
                 <div className="movement-dock-row-path">
-                  <span className="movement-dock-row-unit" title={unitName(stackUnit(move.stack))}>
-                    <DockChip
-                      item={{
+                  <span className="movement-dock-row-unit" title={gameConfig.unitName(move.stack.unit)}>
+                    <Chip
+                      item={chipFromUnit(gameConfig, move.stack.unit, {
                         id: `queued:${key}`,
-                        name: unitName(stackUnit(move.stack)),
-                        costLabel: unitAbbrev(stackUnit(move.stack)),
-                        wide: chipWide(unitName(stackUnit(move.stack))),
-                      }}
-                      qty={stackCount(move.stack)}
+                        costLabel: gameConfig.unitAbbrev(move.stack.unit),
+                      })}
+                      qty={move.stack.count}
                       canAdd={false}
                       canRemove={false}
                       busy={busy}
                       mode="desktop"
-                      title={`${unitName(stackUnit(move.stack))} ×${stackCount(move.stack)}`}
+                      title={`${gameConfig.unitName(move.stack.unit)} ×${move.stack.count}`}
                     />
                   </span>
                   <PathMinis
@@ -368,7 +348,7 @@ export function MovementSubview({
           <strong className="dock-title">{title}</strong>
           <span className="dock-meta grow">
             {selectedTerritoryId !== null
-              ? describeTerritory(selectedTerritoryId).name
+              ? gameConfig.describeTerritory(selectedTerritoryId).name
               : count === 0
                 ? 'Select a stack on the board'
                 : `${count} queued`}
@@ -387,7 +367,7 @@ export function MovementSubview({
                   filterOn ? 'dock-meta grow movement-dock-filter-active' : 'dock-meta grow'
                 }
               >
-                {filterOn ? listFilterLabel(listFilter) : count === 0 ? 'None' : `${count}`}
+                {filterOn ? listFilterLabel(gameConfig, listFilter) : count === 0 ? 'None' : `${count}`}
               </span>
               {filterOn ? (
                 <button
@@ -439,7 +419,7 @@ export function MovementSubview({
             <div className="movement-dock-cargo">
               <div className="dock-toolbar">
                 <strong className="dock-title">
-                  Load from {describeTerritory(cargoPick.landId).name}
+                  Load from {gameConfig.describeTerritory(cargoPick.landId).name}
                 </strong>
                 <span className="dock-meta grow" />
                 <button
@@ -462,7 +442,7 @@ export function MovementSubview({
                   {cargoChips.map(({ item, max }) => {
                     const qty = cargoCounts[item.id] ?? 0
                     return (
-                      <DockChip
+                      <Chip
                         key={item.id}
                         item={item}
                         qty={qty}
@@ -497,7 +477,7 @@ export function MovementSubview({
                   busy={busy}
                   title={
                     focusCargo
-                      ? `${focusCargo.item.name} → ${describeTerritory(cargoPick.landId).name}`
+                      ? `${focusCargo.item.name} → ${gameConfig.describeTerritory(cargoPick.landId).name}`
                       : undefined
                   }
                   onAdjust={(delta) => {
@@ -521,10 +501,10 @@ export function MovementSubview({
                 {peelItem && selectedStack ? (
                   <>
                     <span className="movement-dock-peel-label muted">
-                      Peel · {describeTerritory(selectedStack.territoryId).name}
+                      Peel · {gameConfig.describeTerritory(selectedStack.territoryId).name}
                     </span>
                     <div className="movement-dock-chips">
-                      <DockChip
+                      <Chip
                         item={peelItem}
                         qty={peelQty}
                         canAdd={peelCanAdd}
@@ -567,7 +547,7 @@ export function MovementSubview({
                     }
                   >
                     {filterOn
-                      ? listFilterLabel(listFilter)
+                      ? listFilterLabel(gameConfig, listFilter)
                       : count === 0
                         ? 'None'
                         : `${count}`}

@@ -4,28 +4,24 @@
 //! live state (derived field is not on the wire snapshot).
 
 use axis_engine::domain::PendingBattle;
-use axis_engine::domain::api::convert::{
-    game_state_from_openapi, game_state_to_openapi, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel,
-    wire_unload,
-};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::convert::test::{combat_move, combat_move_with_sbr, empty_combat_move};
+use axis_engine::domain::api::convert::test::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
+use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
 use axis_engine::domain::api::openapi_gen::Territory;
+use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{Catalogs, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
+use axis_engine::domain::ruleset::test::GameConfigBuilder;
+use axis_engine::domain::ruleset::test::{contested_land_config, sbr_config, split_bomber_config};
 use axis_engine::domain::state::GameState;
-use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{
-    UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, combat_move, combat_move_with_sbr, contested_land_loaded, empty_combat_move,
-    pending_battle, powers_red_blue, sbr_ruleset, split_bomber_ruleset,
-};
+use axis_engine::random::test::TestCombatRng;
 
-fn assert_pending_battles_parity(catalogs: &Catalogs, ruleset: &Ruleset<'_>, state: &GameState<'_>) {
+fn assert_pending_battles_parity(catalogs: &Catalogs<'_>, ruleset: &Ruleset<'_>, state: &GameState<'_>) {
     let live = state.pending_battles(&ruleset.board);
-    let wire = game_state_to_openapi(catalogs, state).expect("encode");
-    let restored = game_state_from_openapi(catalogs, &wire).expect("decode");
+    let wire = game_state_to_openapi(&catalogs, state).expect("encode");
+    let restored = game_state_from_openapi(&catalogs, &wire).expect("decode");
     assert_eq!(
         restored.pending_battles(&ruleset.board),
         live,
@@ -41,49 +37,40 @@ fn assert_pending_battles_parity(catalogs: &Catalogs, ruleset: &Ruleset<'_>, sta
 #[test]
 fn regular_contested_pending_survives_wire_round_trip() {
     let mut rng = TestCombatRng::new();
-    let loaded = contested_land_loaded();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = contested_land_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
 
     assert_eq!(state.pending_battles(&ruleset.board), vec![PendingBattle::new(HOME_A, BattleKind::Regular)]);
-    assert_pending_battles_parity(catalogs, &ruleset, &state);
+    assert_pending_battles_parity(&catalogs, &ruleset, &state);
 }
 
 #[test]
 fn amphibious_pending_survives_wire_round_trip() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
-        "amphibious-parity",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
-            Territory::sea("Pickup"),
-        ],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16)],
-        vec![
+    let game_config = GameConfigBuilder::new("amphibious-parity")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_DESTROYER])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()])
+        .edges([(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16)])
+        .stacks([
             (0u16, wire_stack_new(RED, 0u16, 2)),
             (3u16, wire_stack_carrier(RED, 1u16, Vec::new())),
             (1u16, wire_stack_new(BLUE, 2u16, 1)),
             (2u16, wire_stack_new(BLUE, 0u16, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("amphibious ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+        ])
+        .expect_build("amphibious ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move(vec![wire_move_with_actions(
                 3u16,
@@ -103,20 +90,20 @@ fn amphibious_pending_survives_wire_round_trip() {
         !pending.iter().any(|b| b.territory == TerritoryId::new(1)),
         "the invading sea zone is subsumed into the land's pending battle, not listed separately"
     );
-    assert_pending_battles_parity(catalogs, &ruleset, &state);
+    assert_pending_battles_parity(&catalogs, &ruleset, &state);
 }
 
 #[test]
 fn sbr_pending_survives_wire_round_trip() {
     let mut rng = TestCombatRng::new();
-    let loaded = sbr_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = sbr_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
             &mut rng,
@@ -125,24 +112,24 @@ fn sbr_pending_survives_wire_round_trip() {
 
     assert_eq!(
         state.pending_battles(&ruleset.board),
-        vec![pending_battle(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)]
+        vec![PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)]
     );
-    assert_pending_battles_parity(catalogs, &ruleset, &state);
+    assert_pending_battles_parity(&catalogs, &ruleset, &state);
 }
 
 #[test]
 fn split_sbr_and_regular_pending_survives_wire_round_trip() {
     let mut rng = TestCombatRng::new();
-    let loaded = split_bomber_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = split_bomber_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     let path = [HOME_A, HOME_B];
     let stack = wire_stack_new(RED, BOMBER, 1);
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(vec![wire_move_new(path, stack.clone())], vec![wire_move_new(path, stack)]),
             &mut rng,
@@ -157,7 +144,7 @@ fn split_sbr_and_regular_pending_survives_wire_round_trip() {
             PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::Regular),
         ]
     );
-    assert_pending_battles_parity(catalogs, &ruleset, &state);
+    assert_pending_battles_parity(&catalogs, &ruleset, &state);
 }
 
 /// A land battle unrelated to an amphibious assault must not be deferred just because it shares a
@@ -180,44 +167,40 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
     const TRANSPORT: u16 = 1;
     const DESTROYER: u16 = 2;
 
-    let loaded = LoadedRuleset::from_parts(
-        "cross-contamination-parity",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Green Isle", 1, BLUE),
-            Territory::land("Blue Beach", 1, BLUE),
-            Territory::sea("Pickup"),
-        ],
-        vec![],
-        vec![
+    let game_config = GameConfigBuilder::new("cross-contamination-parity")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_DESTROYER])
+        .catalog_territories(vec![
+            Territory::land(1, RED),
+            Territory::sea(),
+            Territory::land(1, BLUE),
+            Territory::land(1, BLUE),
+            Territory::sea(),
+        ])
+        .edges([
             (RED_SHORE, CHANNEL),
             (CHANNEL, GREEN_ISLE),
             (CHANNEL, BLUE_BEACH),
             (RED_SHORE, BLUE_BEACH),
             (RED_SHORE, PICKUP),
             (PICKUP, CHANNEL),
-        ],
-        vec![
+        ])
+        .stacks([
             (RED_SHORE, wire_stack_new(RED, INFANTRY, 4)),
             (PICKUP, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
             (CHANNEL, wire_stack_new(BLUE, DESTROYER, 1)),
             (GREEN_ISLE, wire_stack_new(BLUE, INFANTRY, 1)),
             (BLUE_BEACH, wire_stack_new(BLUE, INFANTRY, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("cross-contamination ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+        ])
+        .expect_build("cross-contamination ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move(vec![
                 // Genuine amphibious assault: Channel -> Green Isle, contested by the Blue destroyer.
@@ -250,7 +233,7 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
         !pending.iter().any(|b| b.territory == TerritoryId::new(CHANNEL)),
         "Channel is subsumed into Green Isle's pending battle, not listed separately"
     );
-    assert_pending_battles_parity(catalogs, &ruleset, &state);
+    assert_pending_battles_parity(&catalogs, &ruleset, &state);
 }
 
 #[test]
@@ -262,33 +245,25 @@ fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip
     const INFANTRY: u16 = 0;
     const TRANSPORT: u16 = 1;
 
-    let loaded = LoadedRuleset::from_parts(
-        "land-not-amphibious-parity",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::land("Blue Beach", 1, BLUE),
-            Territory::sea("Channel"),
-        ],
-        vec![],
-        vec![(RED_SHORE, BLUE_BEACH), (BLUE_BEACH, CHANNEL)],
-        vec![
+    let game_config = GameConfigBuilder::new("land-not-amphibious-parity")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::land(1, BLUE), Territory::sea()])
+        .edges([(RED_SHORE, BLUE_BEACH), (BLUE_BEACH, CHANNEL)])
+        .stacks([
             (RED_SHORE, wire_stack_new(RED, INFANTRY, 2)),
             (BLUE_BEACH, wire_stack_new(BLUE, INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+        ])
+        .expect_build("ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move(vec![wire_move_new([RED_SHORE, BLUE_BEACH], wire_stack_new(RED, INFANTRY, 2))]),
             &mut rng,
@@ -298,5 +273,5 @@ fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip
     let pending = state.pending_battles(&ruleset.board);
     assert!(pending.iter().any(|b| b.territory == TerritoryId::new(BLUE_BEACH) && b.kind == BattleKind::Regular));
     assert!(!pending.iter().any(|b| b.kind == BattleKind::Amphibious));
-    assert_pending_battles_parity(catalogs, &ruleset, &state);
+    assert_pending_battles_parity(&catalogs, &ruleset, &state);
 }

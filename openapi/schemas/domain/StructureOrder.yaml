@@ -2,7 +2,7 @@ type: object
 required: [structure, count]
 properties:
   structure:
-    $ref: './StructureId.yaml'
+    $ref: '../game_config/catalogs/StructureId.yaml'
   count:
     type: integer
     format: uint16

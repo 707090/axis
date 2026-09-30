@@ -29,6 +29,14 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub total: i64,", "pub total: u16,"),
     ("pub min: i64,", "pub min: u16,"),
     ("pub max: i64,", "pub max: u16,"),
+    ("pub hops: i64,", "pub hops: u16,"),
+    ("pub movement_limit: i64,", "pub movement_limit: u16,"),
+    ("pub need: i64,", "pub need: u16,"),
+    ("pub have: i64,", "pub have: u16,"),
+    ("pub remaining: i64,", "pub remaining: u16,"),
+    ("pub arriving: i64,", "pub arriving: u16,"),
+    ("pub selected: i64,", "pub selected: u16,"),
+    ("pub cap: i64,", "pub cap: u16,"),
     ("std::collections::BTreeMap<String, i64>", "std::collections::BTreeMap<String, u16>"),
 ];
 

@@ -67,7 +67,7 @@ export function denseSeatKeys(
   return keys
 }
 
-/** Absolute `/game/:id` table URL. Seat keys stay on the session, not in the query string. */
+/** Absolute `/game/:id` table URL. Seat keys stay with the logged-in player, not in the query string. */
 export function seatUrl(
   gameId: string,
   origin: string = typeof window !== 'undefined' ? window.location.origin : 'http://localhost',

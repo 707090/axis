@@ -4,11 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Axis & Allies (1942 Second Edition) implemented as a Rust rules engine + HTTP server, with a React web client. The default loaded ruleset is `engine/config/aa_1942.json` (1942 Second Edition).
+Axis & Allies (1942 Second Edition) implemented as a Rust rules engine + HTTP server, with a React web client. The default composed profile is `1942` (`config/components/1942/base.json` plus string pack / optional layers).
 
 Workspace layout (Cargo workspace at repo root, members `engine` and `server`):
 
 - `openapi/` — OpenAPI 3.1 source of truth: Game API (`openapi.yaml`) and Lobby API (`lobby.yaml`); the game schema drives Rust and game-client TypeScript codegen.
+- `config/` — on-disk game-config library (`components/`, `profiles/`, `strings/`) composed into a `GameConfig`; default for `AXIS_CONFIG_DIR`.
+- `test_config/` — tiny test map library (same layout as `config/`); used by engine/server tests only.
 - `engine/` (`axis-engine`) — the rules engine library. OpenAPI Rust types and (with the `http` feature) Axum router scaffolding are generated into `OUT_DIR` by `engine/build.rs` on every `cargo build` — nothing under `openapi_gen` is hand-written or committed.
 - `server/` (`axis-server`) — Axum HTTP binary; thin adapter over `axis-engine` (in-memory hot cache + durable event-log store via Tigris/S3 or filesystem, Ed25519 action signing/verification, lobby HTTP, static file serving for the SPA at `/`).
 - `client/` — React + Vite + TypeScript SPA (`src/lobby`, `src/game`, `src/editor`, `src/admin`). Compiles `axis-engine` to WASM (`wasm` feature) for client-side query/preview logic, and generates TS API types from `openapi.yaml` (game) and `lobby.yaml` (lobby).
@@ -21,7 +23,7 @@ Workspace layout (Cargo workspace at repo root, members `engine` and `server`):
 
 ```bash
 ./scripts/dev-server                      # preferred interactive run: user-owned supervisor on :3000; agents reload via ./scripts/dev-server-restart
-cargo run -p axis-server                  # one-shot run (0.0.0.0:3000 by default; PORT/AXIS_PORT, AXIS_RULESET env vars)
+cargo run -p axis-server                  # one-shot run (0.0.0.0:3000 by default; PORT/AXIS_PORT, AXIS_CONFIG_DIR env vars)
 cargo build -p axis-engine                # regenerates OpenAPI types/scaffolding from openapi/openapi.yaml via build.rs
 cargo fmt --all                           # from repo root, so the root rustfmt.toml applies — always run before presenting a commit diff
 cargo test -p axis-engine                 # unit tests + integration tests (engine/tests/*.rs)
@@ -30,9 +32,9 @@ cargo test -p axis-engine some_test_name  # run a single test by name (substring
 cargo test -p axis-server                 # server tests
 ```
 
-Integration tests under `engine/tests/` require the `test-support` feature (each is registered in `engine/Cargo.toml` with `required-features = ["test-support"]`); `cargo test -p axis-engine` builds it automatically for the test profile. Shared test helpers live in `engine/src/test_support/` (ruleset builders, wire-format helpers, unit/structure/combat fixtures).
+Integration tests under `engine/tests/` require the `test-support` feature (each is registered in `engine/Cargo.toml` with `required-features = ["test-support"]`); `cargo test -p axis-engine` builds it automatically for the test profile. Shared test helpers live in colocated `test` modules next to their live counterparts (for example `domain/catalog/test.rs`, `domain/ruleset/test/`, `domain/api/convert/test.rs`).
 
-Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_RULESET` (defaults to `engine/config/aa_1942.json`), `AXIS_STATIC_DIR` (SPA at `/`), `AXIS_ENABLE_DEBUG=1` (required for debug-dump endpoints, optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_GAME_STORE_DIR` (filesystem event-log store), or Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`). Lobby passkeys: `AXIS_WEBAUTHN_RP_ID` and `AXIS_WEBAUTHN_RP_ORIGIN` (defaults `localhost` / `http://localhost:5173`). Dev-only name login: `AXIS_DEV_AUTH=1` enables `POST /lobby/dev/session` (never on Fly).
+Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_CONFIG_DIR` (defaults to `config`; loads `components/`, `profiles/`, `strings/`), `AXIS_STATIC_DIR` (SPA at `/`), `AXIS_ENABLE_DEBUG=1` (required for debug-dump endpoints, optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_GAME_STORE_DIR` (filesystem event-log store), or Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`). Lobby passkeys: `AXIS_WEBAUTHN_RP_ID` and `AXIS_WEBAUTHN_RP_ORIGIN` (defaults `localhost` / `http://localhost:5173`). Dev-only name login: `AXIS_DEV_AUTH=1` enables `POST /lobby/dev/session` (never on Fly).
 
 ### Client (TypeScript/React)
 
@@ -47,7 +49,7 @@ npm run dev              # predev runs build:wasm + generate:api + bake:territor
 npm run build             # tsc -b && vite build (prebuild runs the same three generators first)
 npm run build:wasm        # wasm-pack build ../engine --features wasm -> client/src/game/engine/pkg/ (gitignored)
 npm run generate:api      # bundles openapi.yaml + lobby.yaml, regenerates src/game/api/generated/ and src/lobby/api/generated/ (gitignored) via @hey-api/openapi-ts (pinned 0.73 for Node 18)
-npm run bake:territory-paths  # unbaked_*.json → public/geometry/*.json (paths + labels; gitignored)
+npm run bake:territory-paths  # src/data/unbaked_*.json + icon SVGs → public/geometry/*.json (gitignored)
 ```
 
 Dev server (`http://localhost:5173`) proxies `/games`, `/lobby`, and `/debug` to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy for the Game API (lobby cookies need same-origin / the Vite proxy). `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. `/` is the lobby (passkey accounts); play via `/game/{id}` table links. The board editor is typed-URL-only at `/editor`. Admin (list/delete all games) is typed-URL-only at `/admin`.
@@ -60,9 +62,9 @@ Same-origin Docker image (`axis-server` binary serving `client/dist` at `/`); se
 
 ### Rules engine (`engine/`)
 
-- `domain/` — core game model: `Session` (borrowed `Catalogs` + `Ruleset` + `GameState`, append-only wire-format `history`), `GameState`, `catalog/` (data-driven unit/territory/power/structure/alliance definitions loaded from the ruleset JSON), `stack/` (unit stacks, movement, cargo/layering), `phase.rs` (`TurnPhase`), `combat/` (`BattleKind`, `CombatError`, hit/casualty rules), `turn_history.rs`, `purchases.rs`, `structure.rs`, `board.rs`. `domain/api/` bridges internal types to the generated OpenAPI wire types (`convert.rs`), and holds `action_signing.rs` (the Ed25519 signing-message format shared by client and server).
+- `domain/` — core game model: `Game` (borrowed `Catalogs` + `Ruleset` + `GameState`, append-only wire-format `history`), `GameState`, `catalog/` (data-driven unit/territory/power/structure/alliance definitions loaded from the ruleset JSON), `stack/` (unit stacks, movement, cargo/layering), `phase.rs` (`TurnPhase`), `combat/` (`BattleKind`, `CombatError`, hit/casualty rules), `turn_history.rs`, `purchases.rs`, `structure.rs`, `board.rs`. `domain/api/` bridges internal types to the generated OpenAPI wire types (`convert.rs`), and holds `action_signing.rs` (the Ed25519 signing-message format shared by client and server).
 - `action/` — phase-action resolution and rules logic, one module per phase family: `movement/` (combat vs. noncombat move, pathing, travel search, commit), `combat/` (battle order, bombard, resolve, casualties, submerge, decision, strategic bombing), `mobilization/`, `purchase/`, plus `air_landing.rs`, `air_carrier.rs`, `load.rs`, and `transition.rs` (the `TurnPhase` state machine).
-- A turn is a sequence of `TurnPhase` values (`Purchase → CombatMove → CombatSelectBattle → ... → NoncombatMove → Mobilization`); combat phases branch further per pending battle (casualty assignment, AAA, submerge, press/retreat decision). `Session::play`/`play_wire` advance this state machine one `PhaseAction` at a time; `Session::replay` rebuilds a session from wire history.
+- A turn is a sequence of `TurnPhase` values (`Purchase → CombatMove → CombatSelectBattle → ... → NoncombatMove → Mobilization`); combat phases branch further per pending battle (casualty assignment, AAA, submerge, press/retreat decision). `Game::play`/`play_wire` advance this state machine one `PhaseAction` at a time; `Game::replay` rebuilds a game from wire history.
 - OpenAPI-generated types/scaffolding (`openapi_gen`) are regenerated by `build.rs` on every build from `openapi/openapi.yaml` — never hand-edit or expect these files to be visible in the repo (they live in `OUT_DIR`). The `http` feature enables Axum server scaffolding (used only by `axis-server`); the `wasm` feature enables `wasm-bindgen` exports (`WasmQueries` in `wasm.rs`) used only by the client build.
 - `queries.rs` exposes read-only derived-state queries shared between the native engine and the WASM build.
 
@@ -72,7 +74,7 @@ Single-file (`main.rs`) Axum adapter plus `lobby/` and `store/` backends: in-mem
 
 ### Client (`client/`)
 
-Feature-folder structure under `src/`: `lobby/` (rooms and seats), `game/` (play UI, Game OpenAPI, board geometry, WASM queries), `editor/` (unbaked geometry authoring, typed-URL-only). `src/game/engine/pkg/` (gitignored) is the WASM build of `axis-engine`; `src/game/api/generated/` and `src/lobby/api/generated/` (gitignored) are the OpenAPI-generated TS clients. Board rendering uses Pixi.js; playtime `BoardGeometry` is baked from `client/public/geometry/unbaked_*.json` into `client/public/geometry/*.json` and loaded at runtime via ruleset `geometry_url`.
+Feature-folder structure under `src/`: `lobby/` (rooms and seats), `game/` (play UI, Game OpenAPI, board geometry, WASM queries), `editor/` (unbaked geometry authoring, typed-URL-only). `src/game/engine/pkg/` (gitignored) is the WASM build of `axis-engine`; `src/game/api/generated/` and `src/lobby/api/generated/` (gitignored) are the OpenAPI-generated TS clients. Board rendering uses Pixi.js; playtime `BoardGeometry` is baked from `client/src/data/unbaked_*.json` and icon SVGs in that folder into `client/public/geometry/*.json` and loaded at runtime via ruleset `geometry_url`.
 
 ## Working conventions
 

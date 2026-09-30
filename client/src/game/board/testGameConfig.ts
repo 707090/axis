@@ -1,0 +1,21 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { GameConfig as GameConfigDocument } from '../api/types'
+import { GameConfig } from './gameConfig'
+
+const configDir = join(dirname(fileURLToPath(import.meta.url)), '../../../../config')
+const basePath = join(configDir, 'components/1942/base.json')
+const geometryPath = join(configDir, 'components/1942/geometry.json')
+
+/** Offline GameConfig for Node/tsx unit tests (no fetch). */
+export function loadTestGameConfig(): GameConfig {
+  const base = JSON.parse(readFileSync(basePath, 'utf8')) as GameConfigDocument
+  const geometryComponent = JSON.parse(readFileSync(geometryPath, 'utf8')) as { geometry?: GameConfigDocument['geometry'] }
+  const document: GameConfigDocument = {
+    ...base,
+    geometry: geometryComponent.geometry,
+  }
+  // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+  return GameConfig.fromDocument(document, 'en')
+}

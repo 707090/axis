@@ -5,6 +5,8 @@ Rust game engine and HTTP server plus a React web client.
 ## Layout
 
 - `openapi/` — OpenAPI 3.1 source of truth (`openapi.yaml` Game API, `lobby.yaml` Lobby API) and Rust codegen config
+- `config/` — game-config library (`components/`, `profiles/`, `strings/`) loaded via `AXIS_CONFIG_DIR`
+- `test_config/` — tiny test map library (same layout); engine/server tests only
 - `engine/` — `axis-engine` lib (rules engine, OpenAPI types/router generated in `build.rs`)
 - `server/` — `axis-server` HTTP binary (depends on `axis-engine`)
 - `client/` — React + Vite + TypeScript SPA (`lobby/`, `game/`, `editor/`); OpenAPI types/client generated on `predev`/`prebuild`
@@ -25,7 +27,7 @@ One-shot without the supervisor:
 cargo run -p axis-server
 ```
 
-Listens on `0.0.0.0:3000` by default (`PORT` or `AXIS_PORT`; `AXIS_RULESET` optional). Default ruleset is `engine/config/aa_1942.json`.
+Listens on `0.0.0.0:3000` by default (`PORT` or `AXIS_PORT`; `AXIS_CONFIG_DIR` optional). Default library is `config` (profile `1942`).
 
 Game persistence (optional):
 
@@ -55,7 +57,7 @@ npm install
 npm run dev
 ```
 
-`npm run build:wasm` (also hooked as part of `predev` / `prebuild`) builds `axis-engine` with the `wasm` feature into `client/src/game/engine/pkg/` (gitignored). `npm run generate:api` bundles `../openapi/openapi.yaml` and `../openapi/lobby.yaml` then regenerates `src/game/api/generated/` and `src/lobby/api/generated/` (gitignored). `npm run bake:territory-paths` stitches authored `public/geometry/unbaked_aa_1942.json` into baked playtime geometry at `public/geometry/aa_1942.json` (gitignored; served via ruleset `geometry_url`).
+`npm run build:wasm` (also hooked as part of `predev` / `prebuild`) builds `axis-engine` with the `wasm` feature into `client/src/game/engine/pkg/` (gitignored). `npm run generate:api` bundles `../openapi/openapi.yaml` and `../openapi/lobby.yaml` then regenerates `src/game/api/generated/` and `src/lobby/api/generated/` (gitignored). `npm run bake:territory-paths` stitches authored `src/data/unbaked_aa_1942.json` and icon SVGs in `src/data/` into baked playtime geometry at `public/geometry/aa_1942.json` (gitignored; served via ruleset `geometry_url`).
 
 Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games`, `/lobby`, and `/debug` are proxied to `http://127.0.0.1:3000`. `/` is the lobby (passkeys, rooms, seats). Play via `/game/{id}` table links after signing in. The board editor is a typed-URL-only route at `/editor`. Admin (list/delete all games) is typed-URL-only at `/admin`.
 

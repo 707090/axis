@@ -1,23 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GameState, MobilizationAction, TerritoryId, UnitStack } from '../api/types'
 import { MOVE_HIGHLIGHT, paintsForIds, type Highlight } from '../board/boardHighlights'
-import {
-  describeTerritory,
-  structureName,
-  unitAbbrev,
-  unitName,
-} from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import { DockBreakout } from '../ui/DockBreakout'
-import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import { usePortraitLayout } from '../ui/useMediaQuery'
-import { unitSilhouetteByName } from '../units/silhouettes'
+import { useGame } from '../GameContext'
+import type { EngineQueries } from '../engine'
 import {
   allDeployableZones,
   assignedAtSite,
   buildMobilizationPlacements,
   buildStructurePlacements,
+  countsFromMobilizationPlacements,
   countAtPlacement,
   destinationsForSite,
   fetchMobilizationData,
@@ -29,6 +26,7 @@ import {
   resolveProducer,
   siteCanDeployTo,
   structurePlacementsComplete,
+  structureSelectionsFromPlacements,
   toggleStructurePick,
   unitAllowedAt,
   type MobilizeDest,
@@ -54,6 +52,8 @@ export type MobilizationSubviewProps = {
   onExpandedChange: (expanded: boolean) => void
   onMobilize: (action: MobilizationAction) => void
   onDraftChange?: (action: MobilizationAction | null) => void
+  /** Multi-client hydrate when this seat can act. */
+  syncedDraft?: { seq: number; action: MobilizationAction | null } | null
   /** Notify board highlights / selection (draft overlay uses the draft action). */
   onBoardChromeChange?: (chrome: MobilizationBoardChrome) => void
   /** Parent-driven territory click (units: pick dest; facilities: toggle IC land). */
@@ -61,18 +61,15 @@ export type MobilizationSubviewProps = {
   onBoardClickHandled?: () => void
 }
 
-function chipWide(name: string): boolean {
-  return unitSilhouetteByName(name)?.aspect === 2
-}
-
 function destForSite(
+  gameConfig: GameConfig,
   sites: ReturnType<typeof fetchMobilizationData>['territories'],
   siteId: TerritoryId,
   destId: TerritoryId | null,
 ): MobilizeDest | null {
   const site = sites.find((s) => s.territory === siteId)
   if (!site || destId === null) return null
-  return destinationsForSite(site).find((d) => d.id === destId) ?? null
+  return destinationsForSite(gameConfig, site).find((d) => d.id === destId) ?? null
 }
 
 /**
@@ -88,10 +85,12 @@ export function MobilizationSubview({
   onExpandedChange,
   onMobilize,
   onDraftChange,
+  syncedDraft = null,
   onBoardChromeChange,
   boardClickTerritoryId,
   onBoardClickHandled,
 }: MobilizationSubviewProps) {
+  const { config: gameConfig, queries } = useGame()
   const portrait = usePortraitLayout()
   const stackTrays = compact && portrait
   const [uiMode, setUiMode] = useState<MobilizationUiMode>('units')
@@ -103,8 +102,8 @@ export function MobilizationSubview({
 
   const inMobilization = state.phase === 'Mobilization'
   const data = useMemo(
-    () => (inMobilization ? fetchMobilizationData(state) : null),
-    [inMobilization, state],
+    () => (inMobilization ? fetchMobilizationData(queries, gameConfig, state) : null),
+    [inMobilization, queries, gameConfig, state],
   )
 
   const sites = data?.territories ?? []
@@ -128,8 +127,26 @@ export function MobilizationSubview({
     setDestId(id)
   }, [inMobilization, state.current_power])
 
+  // Multi-client: apply inbound Mobilization Draft for our acting seat.
+  useEffect(() => {
+    if (!canAct || !inMobilization || !syncedDraft || !data) return
+    if (syncedDraft.action === null) {
+      setCounts({})
+      setStructureSelections([])
+      return
+    }
+    setCounts(countsFromMobilizationPlacements(syncedDraft.action.placements))
+    setStructureSelections(
+      structureSelectionsFromPlacements(
+        pendingStructureSlots(data.pendingStructures),
+        syncedDraft.action.structure_placements,
+      ),
+    )
+  }, [canAct, inMobilization, syncedDraft, data])
+
   const site = sites.find((s) => s.territory === siteId) ?? null
-  const dest = site && destId !== null ? destForSite(sites, site.territory, destId) : null
+  const dest =
+    site && destId !== null ? destForSite(gameConfig, sites, site.territory, destId) : null
   const siteUsed = site ? assignedAtSite(site.territory, counts) : 0
   const siteRem = site ? site.capacity - siteUsed : 0
 
@@ -140,10 +157,10 @@ export function MobilizationSubview({
       return
     }
     const stack = pendingUnits.find((s) => String(s.unit) === focusedId)
-    if (!stack || !unitAllowedAt(stack.unit, dest, state, counts)) {
+    if (!stack || !unitAllowedAt(gameConfig, stack.unit, dest, state, counts)) {
       setFocusedId(null)
     }
-  }, [destId, siteId, focusedId, counts, dest, pendingUnits, state, data])
+  }, [destId, siteId, focusedId, counts, dest, pendingUnits, state, data, gameConfig])
 
   // Board territory clicks from PlayerGameView.
   useEffect(() => {
@@ -156,7 +173,7 @@ export function MobilizationSubview({
       onBoardClickHandled?.()
       return
     }
-    const producer = resolveProducer(sites, zoneId, siteId)
+    const producer = resolveProducer(gameConfig, sites, zoneId, siteId)
     if (!producer) {
       onBoardClickHandled?.()
       return
@@ -171,6 +188,7 @@ export function MobilizationSubview({
     structureSlotCount,
     sites,
     siteId,
+    gameConfig,
     onBoardClickHandled,
   ])
 
@@ -195,7 +213,7 @@ export function MobilizationSubview({
     const ids =
       uiMode === 'facilities'
         ? eligibleStructures
-        : allDeployableZones(sites).map((z) => z.id)
+        : allDeployableZones(gameConfig, sites).map((z) => z.id)
     onBoardChromeChange({
       mode: uiMode,
       highlights: paintsForIds(ids, MOVE_HIGHLIGHT),
@@ -212,11 +230,12 @@ export function MobilizationSubview({
     destId,
     siteId,
     structureSelections,
+    gameConfig,
   ])
 
   function adjust(stack: UnitStack, delta: number) {
     if (!site || !dest) return
-    if (!unitAllowedAt(stack.unit, dest, state, counts)) return
+    if (!unitAllowedAt(gameConfig, stack.unit, dest, state, counts)) return
     const key = placementKey(site.territory, dest.id, stack)
     setCounts((prev) => {
       const here = prev[key] ?? 0
@@ -225,7 +244,7 @@ export function MobilizationSubview({
       const remCap = site.capacity - used
       if (delta > 0) {
         if (rem <= 0 || remCap <= 0) return prev
-        if (!unitAllowedAt(stack.unit, dest, state, prev)) return prev
+        if (!unitAllowedAt(gameConfig, stack.unit, dest, state, prev)) return prev
         return { ...prev, [key]: here + 1 }
       }
       if (here <= 0) return prev
@@ -242,7 +261,7 @@ export function MobilizationSubview({
     if (!next) return
     setSiteId(nextSiteId)
     setDestId((prevDest) => {
-      if (prevDest !== null && siteCanDeployTo(next, prevDest)) return prevDest
+      if (prevDest !== null && siteCanDeployTo(gameConfig, next, prevDest)) return prevDest
       return nextSiteId
     })
   }
@@ -265,12 +284,12 @@ export function MobilizationSubview({
 
   const chipMode = compact ? 'mobile' : 'desktop'
   const viaClause =
-    dest && producersForZone(sites, dest.id).length > 1 && site
-      ? ` via ${describeTerritory(site.territory).name}`
+    dest && producersForZone(gameConfig, sites, dest.id).length > 1 && site
+      ? ` via ${gameConfig.describeTerritory(site.territory).name}`
       : ''
   const deployedLabel = !dest
     ? 'Deployed to zone'
-    : `Deployed to ${describeTerritory(dest.id).name}${viaClause}`
+    : `Deployed to ${gameConfig.describeTerritory(dest.id).name}${viaClause}`
 
   const focusStack = pendingUnits.find((s) => String(s.unit) === focusedId) ?? null
   const focusHere =
@@ -283,12 +302,12 @@ export function MobilizationSubview({
     !!site &&
     remainingForUnit(focusStack, counts) > 0 &&
     siteRem > 0 &&
-    unitAllowedAt(focusStack.unit, dest, state, counts)
+    unitAllowedAt(gameConfig, focusStack.unit, dest, state, counts)
   const focusTitle =
     focusStack && dest
-      ? producersForZone(sites, dest.id).length > 1 && site
-        ? `${unitName(focusStack.unit)} → ${describeTerritory(dest.id).name} via ${describeTerritory(site.territory).name}`
-        : `${unitName(focusStack.unit)} → ${describeTerritory(dest.id).name}`
+      ? producersForZone(gameConfig, sites, dest.id).length > 1 && site
+        ? `${gameConfig.unitName(focusStack.unit)} → ${gameConfig.describeTerritory(dest.id).name} via ${gameConfig.describeTerritory(site.territory).name}`
+        : `${gameConfig.unitName(focusStack.unit)} → ${gameConfig.describeTerritory(dest.id).name}`
       : undefined
 
   const confirmButton = (
@@ -368,9 +387,9 @@ export function MobilizationSubview({
           <div className="mobilization-dock-structure-slots">
             {Array.from({ length: structureSlotCount }, (_, index) => {
               const tid = structureSelections[index]
-              const name = tid !== undefined ? describeTerritory(tid).name : '—'
+              const name = tid !== undefined ? gameConfig.describeTerritory(tid).name : '—'
               const label = structureSlots[index] !== undefined
-                ? structureName(structureSlots[index]!)
+                ? gameConfig.structureName(structureSlots[index]!)
                 : 'IC'
               return (
                 <button
@@ -413,7 +432,7 @@ export function MobilizationSubview({
                   disabled={busy}
                   onClick={() => selectSite(s.territory)}
                 >
-                  {describeTerritory(s.territory).name} {used}/{s.capacity}
+                  {gameConfig.describeTerritory(s.territory).name} {used}/{s.capacity}
                   {s.can_mobilize_sea ? ' · sea' : ''}
                 </button>
               )
@@ -433,19 +452,16 @@ export function MobilizationSubview({
                   const here =
                     site && dest ? countAtPlacement(site.territory, dest.id, stack, counts) : 0
                   const compatible =
-                    dest !== null && unitAllowedAt(stack.unit, dest, state, counts)
+                    dest !== null && unitAllowedAt(gameConfig, stack.unit, dest, state, counts)
                   const canPlace =
                     dest !== null && rem > 0 && siteRem > 0 && compatible
                   const canUndeploy = dest !== null && here > 0 && compatible
-                  const name = unitName(stack.unit)
-                  const item: DockChipItem = {
+                  const item = chipFromUnit(gameConfig, stack.unit, {
                     id: String(stack.unit),
-                    name,
-                    costLabel: unitAbbrev(stack.unit),
-                    wide: chipWide(name),
-                  }
+                    costLabel: gameConfig.unitAbbrev(stack.unit),
+                  })
                   return (
-                    <DockChip
+                    <Chip
                       key={`p-${stack.unit}`}
                       item={item}
                       qty={rem}
@@ -493,17 +509,14 @@ export function MobilizationSubview({
                       .filter((row) => row.here > 0)
                       .map(({ stack, here }) => {
                         const rem = remainingForUnit(stack, counts)
-                        const compatible = unitAllowedAt(stack.unit, dest, state, counts)
+                        const compatible = unitAllowedAt(gameConfig, stack.unit, dest, state, counts)
                         const canPlace = rem > 0 && siteRem > 0 && compatible
-                        const name = unitName(stack.unit)
-                        const item: DockChipItem = {
+                        const item = chipFromUnit(gameConfig, stack.unit, {
                           id: `d-${stack.unit}`,
-                          name,
-                          costLabel: unitAbbrev(stack.unit),
-                          wide: chipWide(name),
-                        }
+                          costLabel: gameConfig.unitAbbrev(stack.unit),
+                        })
                         return (
-                          <DockChip
+                          <Chip
                             key={`d-${stack.unit}`}
                             item={item}
                             qty={here}
@@ -540,12 +553,10 @@ export function MobilizationSubview({
             <DockBreakout
               item={
                 focusStack
-                  ? {
+                  ? chipFromUnit(gameConfig, focusStack.unit, {
                       id: String(focusStack.unit),
-                      name: unitName(focusStack.unit),
                       costLabel: '',
-                      wide: chipWide(unitName(focusStack.unit)),
-                    }
+                    })
                   : null
               }
               title={focusTitle}
@@ -569,11 +580,13 @@ export function MobilizationSubview({
 
 /** Highlight set for the board while the dock is active. */
 export function mobilizationHighlightIds(
+  queries: EngineQueries,
+  gameConfig: GameConfig,
   state: GameState,
   mode: MobilizationUiMode,
 ): TerritoryId[] {
   if (state.phase !== 'Mobilization') return []
-  const data = fetchMobilizationData(state)
+  const data = fetchMobilizationData(queries, gameConfig, state)
   if (mode === 'facilities') return [...data.eligibleStructureTerritories]
-  return allDeployableZones(data.territories).map((z) => z.id)
+  return allDeployableZones(gameConfig, data.territories).map((z) => z.id)
 }

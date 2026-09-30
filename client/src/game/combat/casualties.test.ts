@@ -9,6 +9,9 @@ import {
   applyDecisionTerritoryClick,
   buildCasualtyAction,
   buildCasualtyStacks,
+  casualtyStacksFromAction,
+  countsFromCasualtyStacks,
+  decisionFromAction,
   chosenDecisionOrder,
   combatStackIdentityKey,
   decisionOrderReady,
@@ -117,6 +120,7 @@ assert(
     destroyFirst.default[0]?.abilities?.sustain_damage === true,
   '2 hits on undamaged capital ship encode as destroy',
 )
+assert(countsFromCasualtyStacks(eligible, destroyFirst)[bbKey] === 2, 'hydrate destroy hits')
 
 const damageOnly = buildCasualtyStacks(eligible, {
   [bbKey]: 1,
@@ -126,6 +130,21 @@ assert(
     damageOnly.default[0]?.count === 1 &&
     damageOnly.default[0]?.abilities?.sustain_damage === false,
   '1 hit on undamaged capital ship encodes as damage',
+)
+assert(countsFromCasualtyStacks(eligible, damageOnly)[bbKey] === 1, 'hydrate damage hits')
+
+const retreatWire = buildCasualtyAction('CombatAttackerDecision', {}, retreatOrder(12))
+assert(retreatWire !== null, 'retreat decision action')
+assert(
+  retreatWire !== null &&
+    decisionFromAction(retreatWire)?.orderKind === 'Retreat' &&
+    decisionFromAction(retreatWire)?.retreatTerritory === 12,
+  'hydrate retreat decision',
+)
+const bombardWire = buildCasualtyAction('CombatBombardCasualties', destroyFirst)
+assert(
+  bombardWire !== null && casualtyStacksFromAction(bombardWire) === destroyFirst,
+  'casualtyStacksFromAction bombard',
 )
 
 const mixed = flattenEligibleStacks({

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AttackOrder, GameState, PhaseAction, TerritoryId } from '../api/types'
-import { describeTerritory, powerName, unitAbbrev, unitName } from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import { casualtySelection, legalRetreatDestinations } from '../engine'
-import { unitSilhouetteByName } from '../units/silhouettes'
+import { useGame } from '../GameContext'
 import { DockBreakout } from '../ui/DockBreakout'
-import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import { BattleReadoutView } from './BattleReadoutView'
@@ -15,7 +15,10 @@ import {
   buildCasualtyAction,
   buildCasualtyStacks,
   casualtyPhaseLabel,
+  casualtyStacksFromAction,
   chosenDecisionOrder,
+  countsFromCasualtyStacks,
+  decisionFromAction,
   decisionOrderReady,
   eligibleCasualtyStacks,
   maxCountsForEligible,
@@ -39,6 +42,8 @@ export type CombatCasualtiesSubviewProps = {
   onAction: (action: PhaseAction) => void | Promise<void>
   /** Live casualty / decision draft for WebSocket publish. */
   onDraftChange?: (action: PhaseAction | null) => void
+  /** Multi-client hydrate when this seat can act. */
+  syncedDraft?: { seq: number; action: PhaseAction | null } | null
   /** Parent-driven territory click during the press/retreat decision. */
   boardClickTerritoryId?: TerritoryId | null
   onBoardClickHandled?: () => void
@@ -48,12 +53,8 @@ function emptyCounts(keys: string[]): Record<string, number> {
   return Object.fromEntries(keys.map((key) => [key, 0]))
 }
 
-function chipWide(name: string): boolean {
-  return unitSilhouetteByName(name)?.aspect === 2
-}
-
-function chipCostLabel(stack: EligibleCasualtyStack): string {
-  const abbr = unitAbbrev(stack.unit)
+function chipCostLabel(gameConfig: GameConfig, stack: EligibleCasualtyStack): string {
+  const abbr = gameConfig.unitAbbrev(stack.unit)
   const parts = [abbr]
   if (stack.abilities.sustain_damage === true) parts.push('dmg')
   else if (stack.abilities.sustain_damage === false) parts.push('2hit')
@@ -83,11 +84,13 @@ export function CombatCasualtiesSubview({
   onExpandedChange,
   onAction,
   onDraftChange,
+  syncedDraft = null,
   boardClickTerritoryId,
   onBoardClickHandled,
 }: CombatCasualtiesSubviewProps) {
+  const { config: gameConfig, queries } = useGame()
   const isDecision = state.phase === 'CombatAttackerDecision'
-  const selection = useMemo(() => casualtySelection(state), [state])
+  const selection = useMemo(() => casualtySelection(queries, state), [queries, state])
   const required = selection.required ?? null
   const battleTerritoryId = state.active_battle?.territory
 
@@ -103,8 +106,8 @@ export function CombatCasualtiesSubview({
   const mustTakeAll = overkill && assignTotal > 0
 
   const retreatDestinations = useMemo(
-    () => (isDecision ? legalRetreatDestinations(state) : []),
-    [isDecision, state],
+    () => (isDecision ? legalRetreatDestinations(queries, state) : []),
+    [isDecision, queries, state],
   )
   const retreatDestKey = retreatDestinations.map(String).join('|')
 
@@ -134,6 +137,41 @@ export function CombatCasualtiesSubview({
     setOrderKind('Press')
     setRetreatTerritory(null)
   }, [state.phase, battleTerritoryId, retreatDestKey])
+
+  // Multi-client: apply inbound casualty / decision Draft for our acting seat.
+  useEffect(() => {
+    if (!canAct || !syncedDraft) return
+    if (syncedDraft.action === null) {
+      if (isDecision) {
+        setOrderKind('Press')
+        setRetreatTerritory(null)
+      } else if (mustTakeAll) {
+        setCounts(maxCountsForEligible(eligible))
+      } else if (assignTotal === 0) {
+        setCounts({})
+      } else {
+        setCounts(emptyCounts(eligible.map((stack) => stack.key)))
+      }
+      return
+    }
+    if (isDecision) {
+      const decision = decisionFromAction(syncedDraft.action)
+      if (!decision) return
+      setOrderKind(decision.orderKind)
+      setRetreatTerritory(decision.retreatTerritory)
+      return
+    }
+    const stacks = casualtyStacksFromAction(syncedDraft.action)
+    if (!stacks) return
+    setCounts(countsFromCasualtyStacks(eligible, stacks))
+  }, [
+    canAct,
+    syncedDraft,
+    isDecision,
+    mustTakeAll,
+    assignTotal,
+    eligible,
+  ])
 
   useEffect(() => {
     if (boardClickTerritoryId === null || boardClickTerritoryId === undefined) return
@@ -200,7 +238,7 @@ export function CombatCasualtiesSubview({
   const orderReady =
     !isDecision || decisionOrderReady(orderKind, retreatTerritory, retreatDestinations)
   const canSubmit = canAct && casualtiesReady && orderReady
-  const battleTerritory = describeTerritory(state.active_battle.territory).name
+  const battleTerritory = gameConfig.describeTerritory(state.active_battle.territory).name
   const sideLabel = required?.side === 'Attacker' || isDecision ? 'attacker' : 'defender'
   const title = isDecision ? 'Combat decision' : 'Casualties'
   const phaseLabel = casualtyPhaseLabel(state.phase)
@@ -211,19 +249,16 @@ export function CombatCasualtiesSubview({
   const chips = eligible.map((stack) => {
     const qty = counts[stack.key] ?? 0
     const maxAllowed = maxForStack(stack, qty, remaining, mustTakeAll)
-    const name = unitName(stack.unit)
-    const item: DockChipItem = {
+    const item = chipFromUnit(gameConfig, stack.unit, {
       id: stack.key,
-      name,
-      costLabel: chipCostLabel(stack),
-      wide: chipWide(name),
-    }
+      costLabel: chipCostLabel(gameConfig, stack),
+    })
     return {
       item,
       qty,
       canAdd: qty < maxAllowed,
       canRemove: qty > 0 && !mustTakeAll,
-      title: `${powerName(stack.power)} · ${stack.shipCount} available`,
+      title: `${gameConfig.powerName(stack.power)} · ${stack.shipCount} available`,
     }
   })
 
@@ -359,7 +394,7 @@ export function CombatCasualtiesSubview({
               >
                 {territory === RETREAT_IN_PLACE
                   ? 'In place (air)'
-                  : describeTerritory(territory).name}
+                  : gameConfig.describeTerritory(territory).name}
               </button>
             )
           })}
@@ -371,7 +406,7 @@ export function CombatCasualtiesSubview({
   if (collapsed) {
     const collapsedSummary = isDecision
       ? orderKind === 'Retreat' && typeof retreatTerritory === 'number'
-        ? `Retreat → ${describeTerritory(retreatTerritory).name}`
+        ? `Retreat → ${gameConfig.describeTerritory(retreatTerritory).name}`
         : orderKind === 'Retreat' && retreatTerritory === RETREAT_IN_PLACE
           ? 'Retreat in place (air)'
           : orderKind === 'Retreat'
@@ -443,7 +478,7 @@ export function CombatCasualtiesSubview({
         <>
           <div className="casualty-dock-chips">
             {chips.map(({ item, qty, canAdd, canRemove }) => (
-              <DockChip
+              <Chip
                 key={item.id}
                 item={item}
                 qty={qty}

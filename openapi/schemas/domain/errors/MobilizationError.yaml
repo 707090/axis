@@ -1,0 +1,26 @@
+oneOf:
+  - $ref: './MobilizationErrorNoMobilizeStructure.yaml'
+  - $ref: './MobilizationErrorExceedsMobilizeCapacity.yaml'
+  - $ref: './MobilizationErrorInvalidMobilizeDestination.yaml'
+  - $ref: './MobilizationErrorPurchaseMismatch.yaml'
+  - $ref: './MobilizationErrorStructurePurchaseMismatch.yaml'
+  - $ref: './MobilizationErrorInvalidStructurePlacement.yaml'
+  - $ref: './MobilizationErrorUnownedPlacement.yaml'
+  - $ref: './MobilizationErrorNotControlledSinceTurnStart.yaml'
+  - $ref: './MobilizationErrorDomainMismatch.yaml'
+  - $ref: './MobilizationErrorNoSeaLanding.yaml'
+  - $ref: './MobilizationErrorUnitCountOverflow.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    NoMobilizeStructure: './MobilizationErrorNoMobilizeStructure.yaml'
+    ExceedsMobilizeCapacity: './MobilizationErrorExceedsMobilizeCapacity.yaml'
+    InvalidMobilizeDestination: './MobilizationErrorInvalidMobilizeDestination.yaml'
+    PurchaseMismatch: './MobilizationErrorPurchaseMismatch.yaml'
+    StructurePurchaseMismatch: './MobilizationErrorStructurePurchaseMismatch.yaml'
+    InvalidStructurePlacement: './MobilizationErrorInvalidStructurePlacement.yaml'
+    UnownedPlacement: './MobilizationErrorUnownedPlacement.yaml'
+    NotControlledSinceTurnStart: './MobilizationErrorNotControlledSinceTurnStart.yaml'
+    DomainMismatch: './MobilizationErrorDomainMismatch.yaml'
+    NoSeaLanding: './MobilizationErrorNoSeaLanding.yaml'
+    UnitCountOverflow: './MobilizationErrorUnitCountOverflow.yaml'

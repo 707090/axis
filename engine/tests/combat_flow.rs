@@ -1,30 +1,35 @@
 use axis_engine::action::NextPhaseError;
-use axis_engine::domain::api::convert::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::convert::test::{
+    combat_move, empty_combat_move, press, resolve_combat, retreat, retreat_in_place, select_aaa_casualty, select_attacker_casualties,
+    select_defender_casualties,
+};
+use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new};
+use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryTrait, UnitDomain};
+use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
+use axis_engine::domain::combat::test::resolve_regular_battle_to_noncombat;
+use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
+use axis_engine::domain::ruleset::test::GameConfigBuilder;
+use axis_engine::domain::ruleset::test::contested_land_config;
 use axis_engine::domain::state::GameState;
-use axis_engine::random::{RecordingRng, RollSeed, TestCombatRng};
-use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{
-    HIT, MISS, POWER_RED, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, combat_move, contested_land_loaded, empty_combat_move, pending_battle,
-    power_blue, powers_red_blue, press, resolve_combat, resolve_regular_battle_to_noncombat, retreat, retreat_in_place, select_aaa_casualty,
-    select_attacker_casualties, select_defender_casualties,
-};
+use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::{RecordingRng, RollSeed};
+use std::collections::BTreeMap;
 
 #[test]
 fn empty_combat_move_skips_to_noncombat_when_uncontested() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::example_tiny();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = GameConfig::example_tiny();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert!(state.pending_battles(&ruleset.board).is_empty());
 }
@@ -32,29 +37,29 @@ fn empty_combat_move_skips_to_noncombat_when_uncontested() {
 #[test]
 fn combat_move_enters_select_battle_when_contested() {
     let mut rng = TestCombatRng::new();
-    let loaded = contested_land_loaded();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = contested_land_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
-    state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    assert_eq!(state.pending_battles(&ruleset.board), vec![pending_battle(HOME_A, BattleKind::Regular)]);
+    assert_eq!(state.pending_battles(&ruleset.board), vec![PendingBattle::new(HOME_A, BattleKind::Regular)]);
 }
 
 #[test]
 fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let loaded = contested_land_loaded();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = contested_land_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
 
     // Infantry has no FirstStrike; forced 6s miss at attack 1 / defense 2, so both sides survive.
     assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
@@ -66,13 +71,13 @@ fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
 fn resolve_combat_marks_attacking_stacks_moved() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let loaded = contested_land_loaded();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = contested_land_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
 
     for stack in state.board.stacks_in(TerritoryId::new(HOME_A)) {
         if stack.power.id == PowerId::new(RED) {
@@ -87,28 +92,24 @@ fn resolve_combat_marks_attacking_stacks_moved() {
 fn resolve_combat_does_not_mark_aircraft_moved() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let loaded = LoadedRuleset::from_parts(
-        "resolve-combat-air-unmoved",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_FIGHTER.clone()],
-        vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![
+    let game_config = GameConfigBuilder::new("resolve-combat-air-unmoved")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_FIGHTER])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([
             (HOME_A, wire_stack_new(RED, INFANTRY, 1)),
             (HOME_A, wire_stack_aircraft(RED, FIGHTER, 1, 4)),
             (HOME_A, wire_stack_new(BLUE, INFANTRY, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("resolve-combat-air-unmoved ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+        ])
+        .expect_build("resolve-combat-air-unmoved ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
 
     let stacks = state.board.stacks_in(TerritoryId::new(HOME_A));
     let infantry = stacks.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Land).unwrap();
@@ -126,40 +127,35 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
     const INFANTRY: u16 = 2;
     const LAND: u16 = 0;
 
-    let loaded = LoadedRuleset::from_parts(
-        "aaa",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_AAA.clone(), UNIT_FIGHTER.clone(), UNIT_INFANTRY.clone()],
-        vec![Territory::land("Field", 2, BLUE)],
-        vec![],
-        Vec::<(u16, u16)>::new(),
-        vec![
+    let game_config = GameConfigBuilder::new("aaa")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_AAA, &UNIT_FIGHTER, &UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, BLUE)])
+        .stacks([
             (LAND, wire_stack_new(RED, FIGHTER, 2)),
             // Two attacking infantry so a same-sized all-infantry selection below is rejected for
             // being on the ground, not for having the wrong count.
             (LAND, wire_stack_new(RED, INFANTRY, 2)),
             (LAND, wire_stack_new(BLUE, AAA, 1)),
             (LAND, wire_stack_new(BLUE, INFANTRY, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("aaa ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
+        ])
+        .expect_build("aaa ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
 
     // AAA opening fire: 1 gun × up to 3, capped by the 2 air units. Forced 1s hit both aircraft.
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
-    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(LAND)), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(LAND)), &mut rng).unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatAaaCasualties);
     assert_eq!(state.active_battle.as_ref().unwrap().defender_hits.total(), 2);
 
-    let err = state.play_wire(catalogs, &ruleset, &select_aaa_casualty(RED, INFANTRY, 2), &mut rng).unwrap_err();
+    let err = state.play_wire(&catalogs, &ruleset, &select_aaa_casualty(RED, INFANTRY, 2), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::BadCasualties));
 
-    state.play_wire(catalogs, &ruleset, &select_aaa_casualty(RED, FIGHTER, 2), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &select_aaa_casualty(RED, FIGHTER, 2), &mut rng).unwrap();
 
     let fighters: u16 = state.board.stacks_in(TerritoryId::new(LAND)).iter().filter(|s| s.unit.id == UnitId::new(FIGHTER)).map(|s| s.count).sum();
     assert_eq!(fighters, 0);
@@ -180,34 +176,29 @@ fn aaa_skipped_on_later_rounds() {
     const INFANTRY: u16 = 2;
     const LAND: u16 = 0;
 
-    let loaded = LoadedRuleset::from_parts(
-        "aaa-round2",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_AAA.clone(), UNIT_FIGHTER.clone(), UNIT_INFANTRY.clone()],
-        vec![Territory::land("Field", 2, BLUE)],
-        vec![],
-        Vec::<(u16, u16)>::new(),
-        vec![
+    let game_config = GameConfigBuilder::new("aaa-round2")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_AAA, &UNIT_FIGHTER, &UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, BLUE)])
+        .stacks([
             (LAND, wire_stack_new(RED, FIGHTER, 3)),
             (LAND, wire_stack_new(BLUE, AAA, 1)),
             (LAND, wire_stack_new(BLUE, INFANTRY, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("aaa round2 ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
+        ])
+        .expect_build("aaa round2 ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
 
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
-    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(LAND)), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(LAND)), &mut rng).unwrap();
 
     // Forced 6s: AAA opening fire (threshold 1) misses, then general combat (fighter 3 / infantry 2)
     // misses. Vanilla AAA is 0/0 and does not roll a general-combat hit.
     if state.phase == TurnPhase::CombatAaaCasualties {
         let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
-        state.play_wire(catalogs, &ruleset, &select_aaa_casualty(RED, FIGHTER, hits), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &select_aaa_casualty(RED, FIGHTER, hits), &mut rng).unwrap();
     }
     // Advance through empty first-strike / general until decision, then press.
     while state.active_battle.is_some() {
@@ -216,7 +207,7 @@ fn aaa_skipped_on_later_rounds() {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 state
                     .play_wire(
-                        catalogs,
+                        &catalogs,
                         &ruleset,
                         &select_defender_casualties(if hits > 0 {
                             unit_stacks_single(wire_stack_new(BLUE, INFANTRY, hits))
@@ -231,7 +222,7 @@ fn aaa_skipped_on_later_rounds() {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 state
                     .play_wire(
-                        catalogs,
+                        &catalogs,
                         &ruleset,
                         &select_attacker_casualties(if hits > 0 {
                             unit_stacks_single(wire_stack_new(RED, FIGHTER, hits))
@@ -243,7 +234,7 @@ fn aaa_skipped_on_later_rounds() {
                     .unwrap();
             }
             TurnPhase::CombatAttackerDecision => {
-                state.play_wire(catalogs, &ruleset, &press(), &mut rng).unwrap();
+                state.play_wire(&catalogs, &ruleset, &press(), &mut rng).unwrap();
                 break;
             }
             TurnPhase::CombatAaaCasualties => {
@@ -262,27 +253,20 @@ fn aaa_skipped_on_later_rounds() {
 fn attacker_win_captures_territory_and_capital_wallet() {
     let mut rng = TestCombatRng::new();
     rng.force_rolls_cycling([HIT, MISS]);
-    let loaded = LoadedRuleset::from_parts(
-        "cap",
-        alliances_axis_allies(),
-        vec![POWER_RED.clone(), power_blue(15)],
-        vec![UNIT_INFANTRY.clone()],
-        vec![
-            Territory::land("Home A", 2, BLUE).with_trait(TerritoryTrait::Capital),
-            Territory::land("Home B", 2, BLUE),
-        ],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![(HOME_A, wire_stack_new(RED, INFANTRY, 1)), (HOME_A, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("cap ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
+    let game_config = GameConfigBuilder::new("cap")
+        .alliances(alliances_axis_allies())
+        .powers(BTreeMap::from([(PowerId::new(0), POWER_RED.clone()), (PowerId::new(1), power_blue(15))]))
+        .units([&UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, BLUE).with_trait(TerritoryTrait::Capital), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 1)), (HOME_A, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("cap ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
 
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
-    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
 
     // Force a decisive general round by clearing to attacker decision with known hits.
     // Walk the pipeline: no FS on infantry → general roll.
@@ -295,7 +279,7 @@ fn attacker_win_captures_territory_and_capital_wallet() {
                 } else {
                     Vec::new()
                 };
-                state.play_wire(catalogs, &ruleset, &select_defender_casualties(casualties), &mut rng).unwrap();
+                state.play_wire(&catalogs, &ruleset, &select_defender_casualties(casualties), &mut rng).unwrap();
             }
             TurnPhase::CombatAttackerCasualties => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
@@ -304,10 +288,10 @@ fn attacker_win_captures_territory_and_capital_wallet() {
                 } else {
                     Vec::new()
                 };
-                state.play_wire(catalogs, &ruleset, &select_attacker_casualties(casualties), &mut rng).unwrap();
+                state.play_wire(&catalogs, &ruleset, &select_attacker_casualties(casualties), &mut rng).unwrap();
             }
             TurnPhase::CombatAttackerDecision => {
-                state.play_wire(catalogs, &ruleset, &press(), &mut rng).unwrap();
+                state.play_wire(&catalogs, &ruleset, &press(), &mut rng).unwrap();
                 if state.phase == TurnPhase::NoncombatMove || state.phase == TurnPhase::CombatSelectBattle {
                     break;
                 }
@@ -345,24 +329,19 @@ fn air_only_win_does_not_capture_territory() {
     const INFANTRY: u16 = 1;
     const FIELD: u16 = 0;
 
-    let loaded = LoadedRuleset::from_parts(
-        "air-only-no-capture",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_FIGHTER.clone(), UNIT_INFANTRY.clone()],
-        vec![Territory::land("Field", 2, BLUE)],
-        vec![],
-        Vec::<(u16, u16)>::new(),
-        vec![(FIELD, wire_stack_aircraft(RED, FIGHTER, 1, 4)), (FIELD, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("air-only-no-capture ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
+    let game_config = GameConfigBuilder::new("air-only-no-capture")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_FIGHTER, &UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, BLUE)])
+        .stacks([(FIELD, wire_stack_aircraft(RED, FIGHTER, 1, 4)), (FIELD, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("air-only-no-capture ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
 
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
-    resolve_regular_battle_to_noncombat(&mut state, catalogs, &ruleset, TerritoryId::new(FIELD), FIGHTER, INFANTRY, &mut rng);
+    resolve_regular_battle_to_noncombat(&mut state, &catalogs, &ruleset, TerritoryId::new(FIELD), FIGHTER, INFANTRY, &mut rng);
 
     assert_eq!(state.owner(TerritoryId::new(FIELD)).unwrap().id, PowerId::new(BLUE));
     let fighters: u16 = state
@@ -381,34 +360,30 @@ fn air_only_win_does_not_capture_territory() {
 fn retreat_moves_attackers_to_adjacent_territory() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let loaded = LoadedRuleset::from_parts(
-        "retreat-combat-flow",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone()],
-        vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("retreat-combat-flow ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = GameConfigBuilder::new("retreat-combat-flow")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("retreat-combat-flow ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 3))]),
             &mut rng,
         )
         .unwrap();
-    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
-    state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -421,29 +396,25 @@ fn retreat_leaves_air_in_battle_territory() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
     const FIGHTER: u16 = 1;
-    let loaded = LoadedRuleset::from_parts(
-        "retreat-leaves-air",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_FIGHTER.clone()],
-        vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![
+    let game_config = GameConfigBuilder::new("retreat-leaves-air")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_FIGHTER])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([
             (HOME_A, wire_stack_new(RED, INFANTRY, 3)),
             (HOME_A, wire_stack_aircraft(RED, FIGHTER, 1, 4)),
             (HOME_B, wire_stack_new(BLUE, INFANTRY, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("retreat-leaves-air ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+        ])
+        .expect_build("retreat-leaves-air ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move(vec![
                 wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 3)),
@@ -452,10 +423,10 @@ fn retreat_leaves_air_in_battle_territory() {
             &mut rng,
         )
         .unwrap();
-    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
 
-    state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -497,38 +468,34 @@ fn air_only_retreat_in_place_without_destination() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
     const FIGHTER: u16 = 1;
-    let loaded = LoadedRuleset::from_parts(
-        "air-only-retreat",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_FIGHTER.clone()],
-        vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![(HOME_A, wire_stack_aircraft(RED, FIGHTER, 1, 4)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("air-only-retreat ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = GameConfigBuilder::new("air-only-retreat")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_FIGHTER])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([(HOME_A, wire_stack_aircraft(RED, FIGHTER, 1, 4)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("air-only-retreat ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
             &mut rng,
         )
         .unwrap();
-    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
     assert_eq!(axis_engine::action::legal_retreat_destinations(&state, &ruleset.board), vec![None]);
 
-    let err = state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap_err();
+    let err = state.play_wire(&catalogs, &ruleset, &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::NoUnitsToRetreat(Some(TerritoryId::new(HOME_A)))));
 
-    state.play_wire(catalogs, &ruleset, &retreat_in_place(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &retreat_in_place(), &mut rng).unwrap();
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
 
@@ -546,34 +513,30 @@ fn air_only_retreat_in_place_without_destination() {
 fn land_retreat_rejects_omitted_destination() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let loaded = LoadedRuleset::from_parts(
-        "land-retreat-needs-dest",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone()],
-        vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("land-retreat-needs-dest ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = GameConfigBuilder::new("land-retreat-needs-dest")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("land-retreat-needs-dest ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 3))]),
             &mut rng,
         )
         .unwrap();
-    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
 
-    let err = state.play_wire(catalogs, &ruleset, &retreat_in_place(), &mut rng).unwrap_err();
+    let err = state.play_wire(&catalogs, &ruleset, &retreat_in_place(), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::LandSeaUnitsRequireRetreatDestination));
 }
 
@@ -581,38 +544,34 @@ fn land_retreat_rejects_omitted_destination() {
 fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
-    let loaded = LoadedRuleset::from_parts(
-        "no-retreat-when-won",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone()],
-        vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = GameConfigBuilder::new("no-retreat-when-won")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 3))]),
             &mut rng,
         )
         .unwrap();
-    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
     let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
     assert!(hits >= 1);
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, INFANTRY, 1))),
             &mut rng,
@@ -624,7 +583,7 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
             let def_hits = state.active_battle.as_ref().unwrap().defender_hits.total();
             state
                 .play_wire(
-                    catalogs,
+                    &catalogs,
                     &ruleset,
                     &select_attacker_casualties(if def_hits > 0 {
                         unit_stacks_single(wire_stack_new(RED, INFANTRY, def_hits.min(3)))
@@ -647,16 +606,16 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
 
 #[test]
 fn same_master_seed_replays_the_same_combat() {
-    fn run_combat<'a>(catalogs: &'a Catalogs, ruleset: &Ruleset<'a>, master: [u8; 32]) -> (GameState<'a>, Vec<RollSeed>) {
+    fn run_combat<'a>(catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>, master: [u8; 32]) -> (GameState<'a>, Vec<RollSeed>) {
         let mut source = TestCombatRng::from_master(master);
         let mut roll_log = Vec::new();
         let mut rng = RecordingRng {
             inner: &mut source,
             log: &mut roll_log,
         };
-        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let mut state = GameState::from_game_config(&catalogs, ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
-        state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+        state.play_wire(&catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
         // Real dice, so hits vary run to run; each side gives up as many infantry as it has left.
         let infantry_left = |state: &GameState<'_>, power: u16| -> u16 {
             state
@@ -673,7 +632,7 @@ fn same_master_seed_replays_the_same_combat() {
                     let hits = state.active_battle.as_ref().unwrap().attacker_hits.total().min(infantry_left(&state, BLUE));
                     state
                         .play_wire(
-                            catalogs,
+                            &catalogs,
                             ruleset,
                             &select_defender_casualties(if hits > 0 {
                                 unit_stacks_single(wire_stack_new(BLUE, INFANTRY, hits))
@@ -688,7 +647,7 @@ fn same_master_seed_replays_the_same_combat() {
                     let hits = state.active_battle.as_ref().unwrap().defender_hits.total().min(infantry_left(&state, RED));
                     state
                         .play_wire(
-                            catalogs,
+                            &catalogs,
                             ruleset,
                             &select_attacker_casualties(if hits > 0 {
                                 unit_stacks_single(wire_stack_new(RED, INFANTRY, hits))
@@ -700,7 +659,7 @@ fn same_master_seed_replays_the_same_combat() {
                         .unwrap();
                 }
                 TurnPhase::CombatAttackerDecision => {
-                    state.play_wire(catalogs, ruleset, &press(), &mut rng).unwrap();
+                    state.play_wire(&catalogs, ruleset, &press(), &mut rng).unwrap();
                 }
                 other => panic!("unexpected phase {other:?}"),
             }
@@ -709,11 +668,11 @@ fn same_master_seed_replays_the_same_combat() {
         (state, roll_log)
     }
 
-    let loaded = contested_land_loaded();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let (a, a_log) = run_combat(catalogs, &ruleset, [42u8; 32]);
-    let (b, b_log) = run_combat(catalogs, &ruleset, [42u8; 32]);
+    let game_config = contested_land_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let (a, a_log) = run_combat(&catalogs, &ruleset, [42u8; 32]);
+    let (b, b_log) = run_combat(&catalogs, &ruleset, [42u8; 32]);
     assert_eq!(a.board, b.board);
     assert_eq!(a.control, b.control);
     assert_eq!(a.ipc, b.ipc);
@@ -721,6 +680,6 @@ fn same_master_seed_replays_the_same_combat() {
     assert!(!a_log.is_empty(), "a fought battle publishes at least one batch seed");
 
     // A different master seed drives different dice, so the published log differs too.
-    let (_, other_log) = run_combat(catalogs, &ruleset, [43u8; 32]);
+    let (_, other_log) = run_combat(&catalogs, &ruleset, [43u8; 32]);
     assert_ne!(a_log, other_log);
 }

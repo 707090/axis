@@ -1,8 +1,16 @@
 type: object
-required: [options]
+required: [selections]
+additionalProperties: false
 properties:
-  options:
-    $ref: '../domain/GameOptions.yaml'
+  selections:
+    type: object
+    additionalProperties:
+      type: string
+      minLength: 1
+    propertyNames:
+      type: string
+      minLength: 1
     description: >
-      Replaces RoomSettings.options. ruleset_id is immutable after create.
+      Replaces RoomSettings.selections. profile_id is immutable after create.
+      Omitted option keys mean the profile default.
 description: Host-only body for PATCH /lobby/rooms/{id}/settings while the room is open.

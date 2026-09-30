@@ -3,6 +3,7 @@
 import type {
   BattleSide,
   CasualtySelection,
+  GameConfig,
   GameState,
   LayeredUnitStacks,
   MobilizationSite,
@@ -15,7 +16,6 @@ import type {
 } from '../api/types'
 import type { CombatRollPreview } from './combatRollPreview'
 import type { BombardSelectionQuery } from './bombardSelection'
-import rulesetJson from '../../data/aa_1942.json'
 
 /** Asset URL without a static `.wasm` import — Node/tsx unit tests import this module without loading WASM. */
 const wasmUrl = new URL('./pkg/axis_engine_bg.wasm', import.meta.url).href
@@ -25,7 +25,7 @@ export type { BombardSeaOption, BombardSelectionQuery } from './bombardSelection
 
 export type MovePhase = 'CombatMove' | 'NoncombatMove' | 'StrandedAircraftLanding'
 
-type WasmQueriesCtor = new (rulesetJson: string) => {
+type WasmQueriesCtor = new (gameConfigJson: string) => {
   pending_battles(stateJson: string): string
   resolvable_battles(stateJson: string): string
   mobilization_sites(stateJson: string): string
@@ -37,6 +37,7 @@ type WasmQueriesCtor = new (rulesetJson: string) => {
   submerge_selection(stateJson: string): string
   bombard_selection(stateJson: string): string
   acting_power(stateJson: string): number
+  format_next_phase_error(errorJson: string, locale: string): string
   action_signing_message(gameId: string, historyLen: bigint, actionJson: string): Uint8Array
   legal_travel_destinations(
     stateJson: string,
@@ -93,11 +94,14 @@ type WasmModule = {
   WasmQueries: WasmQueriesCtor
 }
 
+/** Per-game WASM query handle bound to one composed GameConfig document. */
+export type EngineQueries = InstanceType<WasmQueriesCtor>
+
 let initPromise: Promise<void> | null = null
-let queries: InstanceType<WasmQueriesCtor> | null = null
+let WasmQueries: WasmQueriesCtor | null = null
 
 /**
- * Load the wasm module and construct `WasmQueries` with the client ruleset.
+ * Load the wasm module bytes once. Does not construct {@link EngineQueries}.
  * Safe to call multiple times; initializes once.
  * The app root awaits this before mounting React.
  */
@@ -112,7 +116,7 @@ export function ensureEngine(): Promise<void> {
         throw new Error(`Failed to load engine wasm: ${wasmResponse.status} ${wasmResponse.statusText}`)
       }
       await mod.default(await wasmResponse.arrayBuffer())
-      queries = new mod.WasmQueries(JSON.stringify(rulesetJson))
+      WasmQueries = mod.WasmQueries
     })().catch((err) => {
       initPromise = null
       throw err
@@ -121,43 +125,44 @@ export function ensureEngine(): Promise<void> {
   return initPromise
 }
 
-function requireQueries(): InstanceType<WasmQueriesCtor> {
-  if (!queries) {
+/**
+ * Construct a per-game query handle from a composed GameConfig document
+ * (`GET /games/{id}/config` or the static 1942 base for the editor).
+ * Requires a prior successful [`ensureEngine`].
+ */
+export function createEngineQueries(document: GameConfig): EngineQueries {
+  if (!WasmQueries) {
     throw new Error('WASM engine not initialized; await ensureEngine() first')
   }
-  return queries
+  return new WasmQueries(JSON.stringify(document))
 }
 
 /**
  * Engine-derived pending battles for the given wire `GameState`.
- * Requires a prior successful [`ensureEngine`].
  */
-export function pendingBattles(state: GameState): PendingBattle[] {
-  return JSON.parse(requireQueries().pending_battles(JSON.stringify(state))) as PendingBattle[]
+export function pendingBattles(queries: EngineQueries, state: GameState): PendingBattle[] {
+  return JSON.parse(queries.pending_battles(JSON.stringify(state))) as PendingBattle[]
 }
 
 /**
  * Engine-derived battles that may be resolved now (battle-order filtered).
- * Requires a prior successful [`ensureEngine`].
  */
-export function resolvableBattles(state: GameState): PendingBattle[] {
-  return JSON.parse(requireQueries().resolvable_battles(JSON.stringify(state))) as PendingBattle[]
+export function resolvableBattles(queries: EngineQueries, state: GameState): PendingBattle[] {
+  return JSON.parse(queries.resolvable_battles(JSON.stringify(state))) as PendingBattle[]
 }
 
 /**
  * Engine-derived mobilization sites for the given wire `GameState`.
- * Requires a prior successful [`ensureEngine`].
  */
-export function mobilizationSites(state: GameState): MobilizationSite[] {
-  return JSON.parse(requireQueries().mobilization_sites(JSON.stringify(state))) as MobilizationSite[]
+export function mobilizationSites(queries: EngineQueries, state: GameState): MobilizationSite[] {
+  return JSON.parse(queries.mobilization_sites(JSON.stringify(state))) as MobilizationSite[]
 }
 
 /**
  * Engine-derived required casualty assignment and eligible stacks.
- * Requires a prior successful [`ensureEngine`].
  */
-export function casualtySelection(state: GameState): CasualtySelection {
-  return JSON.parse(requireQueries().casualty_selection(JSON.stringify(state))) as CasualtySelection
+export function casualtySelection(queries: EngineQueries, state: GameState): CasualtySelection {
+  return JSON.parse(queries.casualty_selection(JSON.stringify(state))) as CasualtySelection
 }
 
 /**
@@ -167,67 +172,60 @@ export const RETREAT_IN_PLACE = 'in-place' as const
 
 /**
  * Legal retreat options for the attacker combat decision.
- * Maps engine `null` → {@link RETREAT_IN_PLACE}. Requires a prior successful [`ensureEngine`].
+ * Maps engine `null` → {@link RETREAT_IN_PLACE}.
  */
 export function legalRetreatDestinations(
+  queries: EngineQueries,
   state: GameState,
 ): Array<TerritoryId | typeof RETREAT_IN_PLACE> {
   const raw = JSON.parse(
-    requireQueries().legal_retreat_destinations(JSON.stringify(state)),
+    queries.legal_retreat_destinations(JSON.stringify(state)),
   ) as Array<TerritoryId | null>
   return raw.map((id) => (id === null ? RETREAT_IN_PLACE : id))
 }
 
 /**
  * Eligible submersible stacks for the current submerge phase.
- * Requires a prior successful [`ensureEngine`].
  */
-export function submergeSelection(state: GameState): LayeredUnitStacks {
-  return JSON.parse(
-    requireQueries().submerge_selection(JSON.stringify(state)),
-  ) as LayeredUnitStacks
+export function submergeSelection(queries: EngineQueries, state: GameState): LayeredUnitStacks {
+  return JSON.parse(queries.submerge_selection(JSON.stringify(state))) as LayeredUnitStacks
 }
 
 /**
  * Per-sea shore-bombardment firers, unload caps, and min-arrived.
- * Requires a prior successful [`ensureEngine`]. Empty `seas` outside CombatSelectBombardment.
+ * Empty `seas` outside CombatSelectBombardment.
  */
-export function bombardSelection(state: GameState): BombardSelectionQuery {
-  return JSON.parse(
-    requireQueries().bombard_selection(JSON.stringify(state)),
-  ) as BombardSelectionQuery
+export function bombardSelection(queries: EngineQueries, state: GameState): BombardSelectionQuery {
+  return JSON.parse(queries.bombard_selection(JSON.stringify(state))) as BombardSelectionQuery
 }
 
 /** Engine `GameState::acting_power` for the given wire state. */
-export function actingPower(state: GameState): PowerId {
-  return requireQueries().acting_power(JSON.stringify(state)) as PowerId
+export function actingPower(queries: EngineQueries, state: GameState): PowerId {
+  return queries.acting_power(JSON.stringify(state)) as PowerId
 }
 
 /** Canonical Ed25519 signing message bytes for `playAction`. */
 export function actionSigningMessage(
+  queries: EngineQueries,
   gameId: string,
   historyLen: number,
   action: PhaseAction,
 ): Uint8Array {
-  return requireQueries().action_signing_message(
-    gameId,
-    BigInt(historyLen),
-    JSON.stringify(action),
-  )
+  return queries.action_signing_message(gameId, BigInt(historyLen), JSON.stringify(action))
 }
 
 /**
  * Travel-only legal destinations for `origin` + `stack` in a move phase.
- * Requires a prior successful [`ensureEngine`].
  */
 export function legalTravelDestinations(
+  queries: EngineQueries,
   state: GameState,
   origin: TerritoryId,
   stack: UnitStack,
   phase: MovePhase,
 ): TerritoryId[] {
   return JSON.parse(
-    requireQueries().legal_travel_destinations(
+    queries.legal_travel_destinations(
       JSON.stringify(state),
       origin,
       JSON.stringify(stack),
@@ -238,9 +236,10 @@ export function legalTravelDestinations(
 
 /**
  * Shortest Travel-only path including `origin`, or `null` if unreachable.
- * Client Travel hops are `path.slice(1)`. Requires [`ensureEngine`].
+ * Client Travel hops are `path.slice(1)`.
  */
 export function shortestTravelPath(
+  queries: EngineQueries,
   state: GameState,
   origin: TerritoryId,
   destination: TerritoryId,
@@ -248,7 +247,7 @@ export function shortestTravelPath(
   phase: MovePhase,
 ): TerritoryId[] | null {
   return JSON.parse(
-    requireQueries().shortest_travel_path(
+    queries.shortest_travel_path(
       JSON.stringify(state),
       origin,
       destination,
@@ -260,15 +259,16 @@ export function shortestTravelPath(
 
 /**
  * Legal strategic bombing destinations for `origin` + bomber stack (Combat Move).
- * Empty for non-bombers. Requires [`ensureEngine`].
+ * Empty for non-bombers.
  */
 export function legalStrategicBombingDestinations(
+  queries: EngineQueries,
   state: GameState,
   origin: TerritoryId,
   stack: UnitStack,
 ): TerritoryId[] {
   return JSON.parse(
-    requireQueries().legal_strategic_bombing_destinations(
+    queries.legal_strategic_bombing_destinations(
       JSON.stringify(state),
       origin,
       JSON.stringify(stack),
@@ -278,16 +278,17 @@ export function legalStrategicBombingDestinations(
 
 /**
  * Shortest SBR Travel path including `origin`, or `null` if unreachable.
- * Client Travel hops are `path.slice(1)`. Requires [`ensureEngine`].
+ * Client Travel hops are `path.slice(1)`.
  */
 export function shortestStrategicBombingPath(
+  queries: EngineQueries,
   state: GameState,
   origin: TerritoryId,
   destination: TerritoryId,
   stack: UnitStack,
 ): TerritoryId[] | null {
   return JSON.parse(
-    requireQueries().shortest_strategic_bombing_path(
+    queries.shortest_strategic_bombing_path(
       JSON.stringify(state),
       origin,
       destination,
@@ -298,13 +299,14 @@ export function shortestStrategicBombingPath(
 
 /** Legal load lands adjacent to `at` for a carrier stack. */
 export function legalLoadDestinations(
+  queries: EngineQueries,
   state: GameState,
   at: TerritoryId,
   stack: UnitStack,
   phase: MovePhase,
 ): TerritoryId[] {
   return JSON.parse(
-    requireQueries().legal_load_destinations(
+    queries.legal_load_destinations(
       JSON.stringify(state),
       at,
       JSON.stringify(stack),
@@ -315,13 +317,14 @@ export function legalLoadDestinations(
 
 /** Legal unload lands adjacent to `at` for a carrier stack. */
 export function legalUnloadDestinations(
+  queries: EngineQueries,
   state: GameState,
   at: TerritoryId,
   stack: UnitStack,
   phase: MovePhase,
 ): TerritoryId[] {
   return JSON.parse(
-    requireQueries().legal_unload_destinations(
+    queries.legal_unload_destinations(
       JSON.stringify(state),
       at,
       JSON.stringify(stack),
@@ -332,6 +335,7 @@ export function legalUnloadDestinations(
 
 /** Max loadable stacks from `land` onto carrier at `at` (solo capacity maxima). */
 export function legalLoadCargo(
+  queries: EngineQueries,
   state: GameState,
   at: TerritoryId,
   land: TerritoryId,
@@ -339,7 +343,7 @@ export function legalLoadCargo(
   phase: MovePhase,
 ): UnitStack[] {
   return JSON.parse(
-    requireQueries().legal_load_cargo(
+    queries.legal_load_cargo(
       JSON.stringify(state),
       at,
       land,
@@ -351,39 +355,46 @@ export function legalLoadCargo(
 
 /** Whether `carrier` plus `additions` still match the cargo profile. */
 export function carrierCanAcceptCargoes(
+  queries: EngineQueries,
   carrier: UnitStack,
   additions: readonly UnitStack[],
 ): boolean {
-  return requireQueries().carrier_can_accept_cargoes(
-    JSON.stringify(carrier),
-    JSON.stringify(additions),
-  )
+  return queries.carrier_can_accept_cargoes(JSON.stringify(carrier), JSON.stringify(additions))
 }
 
 /**
  * Expand a published roll-batch seed into `count` d6 faces (presentation only).
- * Requires a prior successful [`ensureEngine`].
  */
-export function combatDice(seedHex: string, count: number): number[] {
-  return Array.from(requireQueries().combat_dice(seedHex, count))
+export function combatDice(queries: EngineQueries, seedHex: string, count: number): number[] {
+  return Array.from(queries.combat_dice(seedHex, count))
 }
 
 /**
  * Support-expanded combat roll groups, selected bombard firers, and current-batch dice slots.
- * Requires a prior successful [`ensureEngine`]. Empty when there is no active battle.
+ * Empty when there is no active battle.
  */
-export function combatRollPreview(state: GameState): CombatRollPreview {
-  return JSON.parse(requireQueries().combat_roll_preview(JSON.stringify(state))) as CombatRollPreview
+export function combatRollPreview(queries: EngineQueries, state: GameState): CombatRollPreview {
+  return JSON.parse(queries.combat_roll_preview(JSON.stringify(state))) as CombatRollPreview
 }
 
 /** Whether `ability` is present and unsuppressed on `stack` in the active battle. */
-export function abilityIsActive(state: GameState, stack: UnitStack, ability: UnitAbilityTag): boolean {
-  return requireQueries().ability_is_active(JSON.stringify(state), JSON.stringify(stack), JSON.stringify(ability))
+export function abilityIsActive(
+  queries: EngineQueries,
+  state: GameState,
+  stack: UnitStack,
+  ability: UnitAbilityTag,
+): boolean {
+  return queries.ability_is_active(JSON.stringify(state), JSON.stringify(stack), JSON.stringify(ability))
 }
 
 /** Whether the enemy of `holderSide` has `ability` among the active battle's stacks. */
-export function enemyHasAbility(state: GameState, holderSide: BattleSide, ability: UnitAbilityTag): boolean {
-  return requireQueries().enemy_has_ability(
+export function enemyHasAbility(
+  queries: EngineQueries,
+  state: GameState,
+  holderSide: BattleSide,
+  ability: UnitAbilityTag,
+): boolean {
+  return queries.enemy_has_ability(
     JSON.stringify(state),
     JSON.stringify(holderSide),
     JSON.stringify(ability),

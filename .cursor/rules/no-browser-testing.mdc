@@ -1,39 +1,50 @@
 ---
-description: Do not use the browser for QA; expose a local URL for the user to test
+description: Local vs cloud rules for browser QA and who starts axis-server / Vite
 alwaysApply: true
 ---
 
-# No Unsolicited Browser Testing
+# Browser testing and local stack
 
 Do **not** open, drive, or screenshot the app in the browser unless the user **explicitly** asks you to test in the browser.
 
 This overrides any general “verify UI in the browser” instruction for this repository.
 
-## Visual / UI confirmation
+Automated tests (`cargo test`, unit/integration tests, curl against the API) remain the default verification.
+
+## Which agent am I?
+
+Treat the run as a **Cursor Cloud Agent** when this environment is a Cloud Agent VM (e.g. workspace under `/workspace`, Cloud `environment.json` / install under `/tmp/cursor/`, or the task is running via Cursor Cloud). Otherwise treat it as a **local agent** (Desktop / user machine).
+
+## Visual / UI confirmation (both)
 
 When a change needs visual confirmation (layout, routing, client state, rendered data):
 
-1. Prefer an already-running local stack. Check `:3000` / a live `.dev/supervisor.pid` for `axis-server`, and `:5173` for Vite.
+1. Ensure the local stack is up (see **Local agents** vs **Cloud agents** below).
 2. Give the user a **clickable local URL** (path + query if the flow is not `/`) and a one-line note of what to look at.
-3. Do **not** click through the UI yourself.
+3. Do **not** click through the UI yourself unless they explicitly asked for browser testing.
 
-Automated tests (`cargo test`, unit/integration tests, curl against the API) remain the default verification. A local instance is only for human visual QA.
-
-## axis-server lifecycle (user-owned supervisor)
+## Local agents — user-owned `./scripts/dev-server`
 
 Interactive Rust server work uses the user-owned supervisor in **their** terminal:
 
 - User starts: `./scripts/dev-server` (keeps rebuild+restart in that terminal)
 - Agents reload after server/engine changes: `./scripts/dev-server-restart` (touches `.dev/restart`; never `kill` / re-`cargo run` on `:3000`)
 
-Rules for agents:
+Rules for **local** agents:
 
 - If `:3000` is listening **or** `.dev/supervisor.pid` is alive: **do not** start a competing `axis-server`. Use `./scripts/dev-server-restart` when a rebuild is needed.
 - If nothing is listening and there is no live supervisor: tell the user to run `./scripts/dev-server` in **their** terminal. Only start the server in an agent terminal if the user **explicitly** asks.
 - Do not free `:3000` by killing processes you did not start, unless the user asks.
+- Vite (`npm run dev` on **5173**) may be started when needed for UI; it hot-reloads on its own.
+- Do **not** stop the user’s `./scripts/dev-server` supervisor unless they ask. If you started Vite (or an explicitly requested agent-owned server), leave it running until the user **commits** the change or **merges** the PR, then stop only what you started (do not kill unrelated terminals). If they ask to shut it down earlier, do so immediately.
 
-Vite (`npm run dev` on **5173**) may be started when needed for UI; it hot-reloads on its own.
+## Cloud agents — start the stack yourself
 
-## Shutdown
+Cloud Agents have no user-owned supervisor terminal. When the user needs to browser-test, or when verifying HTTP/UI behavior:
 
-Do **not** stop the user’s `./scripts/dev-server` supervisor unless they ask. If you started Vite (or an explicitly requested agent-owned server), leave it running until the user **commits** the change or **merges** the PR, then stop only what you started (do not kill unrelated terminals). If they ask to shut it down earlier, do so immediately.
+1. Start **`axis-server`** yourself with `cargo run -p axis-server` (default `:3000`) if nothing is already listening on `:3000`. Prefer a dedicated tmux/session so it stays up; do **not** use `./scripts/dev-server` / `./scripts/dev-server-restart` unless you started that supervisor in this VM.
+2. Start Vite with `npm run dev` in `client/` (`:5173`) if nothing is already listening on `:5173`.
+3. Reuse an already-listening process on those ports; do not kill a healthy stack you (or a prior cloud step) started just to restart, unless a rebuild requires it.
+4. Leave the stack running so the user can keep testing; stop only what you started when the user asks, or after they commit/merge if you are cleaning up agent-owned processes.
+
+See also [AGENTS.md](../../AGENTS.md) **Cursor Cloud specific instructions**.

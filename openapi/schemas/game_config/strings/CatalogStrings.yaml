@@ -1,0 +1,13 @@
+type: object
+required:
+  - catalogs
+properties:
+  catalogs:
+    $ref: './CatalogStringMaps.yaml'
+description: >
+  One locale's display strings for catalog entries. Nested under
+  [`GameConfig.strings`](../GameConfig.yaml) keyed by locale code (e.g. `en`).
+  Mirrors [`Catalogs`](../catalogs/Catalogs.yaml) nesting and decimal-string
+  ids; each entry is a [`NamedEntry`](./NamedEntry.yaml) (`name`, optional
+  `abbrev`). Canal names and the scenario title (`ruleset.name`) stay on the
+  ruleset document, not in this pack.

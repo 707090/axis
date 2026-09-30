@@ -9,7 +9,7 @@ python3 scripts/unit-silhouettes/vectorize.py --split
 python3 scripts/unit-silhouettes/vectorize.py
 ```
 
-`--split` only crops masters into `{name}.png`. No flags (or `--vectorize`) traces those PNGs into `client/src/game/units/icons/`. Both:
+`--split` only crops masters into `{name}.png`. No flags (or `--vectorize`) traces those PNGs into `client/src/data/`. Both:
 
 ```bash
 python3 scripts/unit-silhouettes/vectorize.py --split --vectorize
@@ -30,7 +30,7 @@ Needs system **Python 3** with **OpenCV**, **NumPy**, and **Pillow**. The first 
 
 Masters are kept. Crops are the source of truth for tracing — vectorize does **not** re-cluster the sheet.
 
-Client SVGs live in `client/src/game/units/icons/`. Wiring is `client/src/game/units/silhouettes.ts` (catalog **name** → SVG). Board chips use `icon.aspect`; the purchase/casualty stepper uses the same lookup.
+Client SVGs live in `client/src/data/`. The bake script maps catalog names onto those files and writes `aspect`, `view_box`, and `path` into the playtime geometry catalog. Board chips read that catalog.
 
 ## Process we ran
 
@@ -39,7 +39,7 @@ Client SVGs live in `client/src/game/units/icons/`. Wiring is `client/src/game/u
 3. `--split` finds large ink blobs (caption letters are ignored), merges nearby parts of the **same** unit (wheels, tracks), groups rows by vertical gaps, and writes `{name}.png` with a small pad that stops at the neighbor’s box.
 4. Default run traces each crop with potrace (`fill="currentColor"`, even-odd holes).
 5. Land and air SVGs get a **square** viewBox. Naval SVGs get a **2:1** viewBox (same height as land, twice the width).
-6. Map catalog names in `silhouettes.ts`. Names that are not in 1942 2e yet are still stored so a later edition can pick them up.
+6. Map catalog names in `UNIT_SYMBOLS` in the bake script. Names that are not in 1942 2e yet stay as SVG files in `src/data/` until a catalog id exists.
 
 Sheets we processed:
 
@@ -68,7 +68,7 @@ Sheets we processed:
 | Aircraft Carrier | `aircraft-carrier.svg` | 2:1 |
 | Battleship | `battleship.svg` | 2:1 |
 
-After adding a name, also register it in `silhouettes.ts` and, if it is naval, in `NAVAL_NAMES` in `vectorize.py`.
+After adding a name, register it in `UNIT_SYMBOLS` in the bake script and, if it is naval, in `NAVAL_NAMES` in `vectorize.py`.
 
 ## Adding another sheet
 
@@ -76,7 +76,7 @@ After adding a name, also register it in `silhouettes.ts` and, if it is naval, i
 2. Append `(filename, [names…])` to `SHEETS`. Names must match the reading order above.
 3. If the units are ships, add those names to `NAVAL_NAMES`.
 4. Run `--split --vectorize` and check the crops (no captions, no neighbor ink).
-5. Import the new SVGs in `client/src/game/units/silhouettes.ts`.
+5. Add the catalog name to `UNIT_SYMBOLS` in `client/scripts/bake-territory-outlines.mjs` and re-bake.
 
 ## Split behavior (when crops look wrong)
 

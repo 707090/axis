@@ -1,84 +1,43 @@
 import type { GameState, MoveAction, TerritoryId, UnitMove, UnitStack } from '../api/types'
-import {
-  describeTerritory,
-  stackCount,
-  stackUnit,
-  unitName,
-} from '../board/catalog'
-import { unitSilhouette } from '../units/silhouettes'
+import { type GameConfig } from '../board/gameConfig'
+import { useGame } from '../GameContext'
 import type { CombatOrderKind } from './types'
+import bombSvg from './icons/bomb.svg?raw'
+import loadSvg from './icons/load.svg?raw'
+import unloadSvg from './icons/unload.svg?raw'
 import { TerritoryMini } from './TerritoryMini'
 import './PathMinis.css'
 
 function CargoArrow({ kind }: { kind: 'Load' | 'Unload' }) {
   const label = kind === 'Load' ? 'Load' : 'Unload'
   return (
-    <svg
+    <span
       className="path-cargo-arrow"
-      width={14}
-      height={14}
-      viewBox="0 0 16 16"
-      aria-label={label}
       role="img"
-    >
-      {kind === 'Load' ? (
-        <path
-          d="M8 2 v9 M4.5 8.5 L8 12 L11.5 8.5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ) : (
-        <path
-          d="M8 14 v-9 M4.5 7.5 L8 4 L11.5 7.5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      )}
-    </svg>
+      aria-label={label}
+      dangerouslySetInnerHTML={{ __html: kind === 'Load' ? loadSvg : unloadSvg }}
+    />
   )
 }
 
 function BombIcon() {
   return (
-    <svg
+    <span
       className="path-bomb-icon"
-      width={14}
-      height={14}
-      viewBox="0 0 16 16"
-      aria-label="Strategic bombing"
       role="img"
-    >
-      <path
-        d="M8 1.5 L8.8 3 M6.8 2.2 L8.6 3.2"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.4}
-        strokeLinecap="round"
-      />
-      <ellipse cx="8" cy="9" rx="4.2" ry="5" fill="none" stroke="currentColor" strokeWidth={1.5} />
-      <path
-        d="M5.2 13.2 L3.8 15 M8 13.8 L8 15.4 M10.8 13.2 L12.2 15"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.4}
-        strokeLinecap="round"
-      />
-    </svg>
+      aria-label="Strategic bombing"
+      dangerouslySetInnerHTML={{ __html: bombSvg }}
+    />
   )
 }
 
 function UnitGlyph({ unitId, size = 14 }: { unitId: number; size?: number }) {
-  const silhouette = unitSilhouette(unitId)
+  const { config: gameConfig } = useGame()
+  const silhouette = gameConfig.geometry.unitSilhouette(unitId)
   if (!silhouette) {
     return (
       <span className="path-unit-glyph" style={{ fontSize: size * 0.7 }}>
-        {unitName(unitId).slice(0, 3)}
+        {gameConfig.unitName(unitId).slice(0, 3)}
       </span>
     )
   }
@@ -96,11 +55,16 @@ function UnitGlyph({ unitId, size = 14 }: { unitId: number; size?: number }) {
 
 type ChipKind = 'origin' | 'Travel' | 'Load' | 'Unload'
 
-function stepTitle(kind: ChipKind, territoryId: TerritoryId, cargo?: UnitStack): string {
-  const name = describeTerritory(territoryId).name
+function stepTitle(
+  gameConfig: GameConfig,
+  kind: ChipKind,
+  territoryId: TerritoryId,
+  cargo?: UnitStack,
+): string {
+  const name = gameConfig.describeTerritory(territoryId).name
   if (kind === 'origin') return name
   if (kind === 'Load' && cargo) {
-    return `Load ${unitName(stackUnit(cargo))} ×${stackCount(cargo)} @ ${name}`
+    return `Load ${gameConfig.unitName(cargo.unit)} ×${cargo.count} @ ${name}`
   }
   if (kind === 'Unload') return `Unload @ ${name}`
   return name
@@ -121,8 +85,9 @@ function PathStepChip({
   bomb?: boolean
   onContextMenu?: () => void
 }) {
+  const { config: gameConfig } = useGame()
   const isCargo = kind === 'Load' || kind === 'Unload'
-  const titleBase = stepTitle(kind, territoryId, cargo)
+  const titleBase = stepTitle(gameConfig, kind, territoryId, cargo)
   const title = bomb ? `Strategic bombing · ${titleBase}` : titleBase
   const hint = onContextMenu ? `${title} · right-click to truncate path here` : title
   const className = [
@@ -149,14 +114,14 @@ function PathStepChip({
       {isCargo ? <CargoArrow kind={kind} /> : null}
       {bomb && !isCargo ? <BombIcon /> : null}
       <TerritoryMini territoryId={territoryId} state={state} height={22} />
-      <span className="path-step-name">{describeTerritory(territoryId).name}</span>
+      <span className="path-step-name">{gameConfig.describeTerritory(territoryId).name}</span>
       {kind === 'Load' && cargo ? (
         <span
           className="path-step-cargo"
-          aria-label={`${unitName(stackUnit(cargo))} ×${stackCount(cargo)}`}
+          aria-label={`${gameConfig.unitName(cargo.unit)} ×${cargo.count}`}
         >
-          <UnitGlyph unitId={stackUnit(cargo)} size={14} />
-          <span className="path-step-cargo-count">{stackCount(cargo)}</span>
+          <UnitGlyph unitId={cargo.unit} size={14} />
+          <span className="path-step-cargo-count">{cargo.count}</span>
         </span>
       ) : null}
     </span>

@@ -2,7 +2,7 @@ type: object
 required: [territory, kind, trivial]
 properties:
   territory:
-    $ref: './TerritoryId.yaml'
+    $ref: '../game_config/catalogs/TerritoryId.yaml'
   kind:
     $ref: './BattleKind.yaml'
   trivial:

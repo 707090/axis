@@ -1,5 +1,5 @@
 import type { TerritoryId, UnitMove } from '../api/types'
-import { describeTerritory } from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import type { CombatOrderKind, DraftSlotKey } from './types'
 
 /** Queued-move list filter driven by board clicks (territory / stack / travel edge). */
@@ -70,15 +70,15 @@ export function filterDraftEntries(
 }
 
 /** Short label for the dock filter chip. */
-export function listFilterLabel(filter: ListFilter): string {
+export function listFilterLabel(gameConfig: GameConfig, filter: ListFilter): string {
   switch (filter.kind) {
     case 'none':
       return 'All moves'
     case 'territory':
-      return describeTerritory(filter.territoryId).name
+      return gameConfig.describeTerritory(filter.territoryId).name
     case 'stack':
-      return `Stack @ ${describeTerritory(filter.origin).name}`
+      return `Stack @ ${gameConfig.describeTerritory(filter.origin).name}`
     case 'edge':
-      return `${describeTerritory(filter.from).name} → ${describeTerritory(filter.to).name}`
+      return `${gameConfig.describeTerritory(filter.from).name} → ${gameConfig.describeTerritory(filter.to).name}`
   }
 }

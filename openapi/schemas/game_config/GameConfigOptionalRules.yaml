@@ -1,0 +1,13 @@
+type: object
+additionalProperties: false
+properties:
+  dice_mode:
+    $ref: '../domain/DiceMode.yaml'
+  sbr_escorts_interceptors:
+    type: boolean
+    description: When true, fighter escorts and interceptors participate in SBR.
+description: >
+  Behavioral flags on a GameConfig document (or a component that contributes
+  them). Either property may be omitted; omitted flags keep the engine defaults
+  (dice Normal, sbr_escorts_interceptors false) unless a later component sets
+  them. Merged by key across layers; later values win.

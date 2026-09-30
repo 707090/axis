@@ -1,20 +1,21 @@
-use axis_engine::domain::api::convert::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::convert::test::{
+    combat_move_with_sbr, commit_interceptor_at, commit_interceptors_empty, resolve_combat_kind, select_sbr_attacker_casualties_on,
+    select_sbr_defender_casualty_on, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new,
+};
 use axis_engine::domain::api::openapi_gen::Territory;
+use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{TerritoryId, UnitId};
+use axis_engine::domain::check_battle_order;
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
+use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::ruleset::test::GameConfigBuilder;
+use axis_engine::domain::ruleset::test::{sbr_config, sbr_escorts_config, split_bomber_config};
 use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::state::GameState;
-use axis_engine::domain::{PendingBattle, check_battle_order};
-use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{
-    HIT, MISS, UNIT_AAA, UNIT_BOMBER, alliances_axis_allies, combat_move_with_sbr, commit_interceptor_at, commit_interceptors_empty, industrial_complex,
-    pending_battle, powers_red_blue, resolve_combat_kind, sbr_escorts_ruleset, sbr_ruleset, select_sbr_attacker_casualties_on, select_sbr_defender_casualty_on,
-    split_bomber_ruleset,
-};
+use axis_engine::domain::structure::test::industrial_complex;
+use axis_engine::random::test::TestCombatRng;
 
 const SBR_BOMBER: u16 = 1;
 const SBR_FIGHTER: u16 = 2;
@@ -22,15 +23,15 @@ const SBR_FIGHTER: u16 = 2;
 #[test]
 fn sbr_combat_move_places_bomber_in_structure_airspace() {
     let mut rng = TestCombatRng::new();
-    let loaded = sbr_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = sbr_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
             &mut rng,
@@ -45,14 +46,14 @@ fn sbr_combat_move_places_bomber_in_structure_airspace() {
 #[test]
 fn sbr_pending_after_combat_move() {
     let mut rng = TestCombatRng::new();
-    let loaded = sbr_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = sbr_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
             &mut rng,
@@ -62,23 +63,23 @@ fn sbr_pending_after_combat_move() {
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     assert_eq!(
         state.pending_battles(&ruleset.board),
-        vec![pending_battle(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)]
+        vec![PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)]
     );
 }
 
 #[test]
 fn split_bombers_identical_path_create_regular_and_sbr_pending() {
     let mut rng = TestCombatRng::new();
-    let loaded = split_bomber_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = split_bomber_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     let path = [HOME_A, HOME_B];
     let stack = wire_stack_new(RED, BOMBER, 1);
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(vec![wire_move_new(path, stack.clone())], vec![wire_move_new(path, stack)]),
             &mut rng,
@@ -122,14 +123,14 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
     // die is worth 2 points of damage.
     let mut rng = TestCombatRng::new();
     rng.constant(2);
-    let loaded = sbr_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = sbr_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
             &mut rng,
@@ -138,7 +139,7 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
             &mut rng,
@@ -163,27 +164,25 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
     const SBR_BOMBER: u16 = 0;
     const SBR_AAA: u16 = 1;
 
-    let loaded = LoadedRuleset::from_parts(
-        "sbr-ground-aaa",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_BOMBER.clone(), UNIT_AAA.clone()],
-        vec![Territory::land("Home A", 3, RED), Territory::land("Home B", 2, BLUE)],
-        vec![industrial_complex()],
-        vec![(HOME_A, HOME_B)],
-        vec![(HOME_A, wire_stack_new(RED, SBR_BOMBER, 1)), (HOME_B, wire_stack_new(BLUE, SBR_AAA, 3))],
-        vec![(HOME_B, 0u16)],
-    )
-    .expect("sbr-ground-aaa ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
+    let game_config = GameConfigBuilder::new("sbr-ground-aaa")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_BOMBER, &UNIT_AAA])
+        .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
+        .catalog_structures(vec![industrial_complex()])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([(HOME_A, wire_stack_new(RED, SBR_BOMBER, 1)), (HOME_B, wire_stack_new(BLUE, SBR_AAA, 3))])
+        .structure_placements([(HOME_B, 0u16)])
+        .expect_build("sbr-ground-aaa ruleset");
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
 
     // Three ground AAA would roll three dice and score three hits on a regular battle.
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_BOMBER, 1))]),
             &mut rng,
@@ -192,7 +191,7 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
             &mut rng,
@@ -203,66 +202,19 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
     assert_eq!(state.phase, TurnPhase::StrategicBombingAaaCasualties);
     assert_eq!(state.active_battle.as_ref().unwrap().defender_hits.total(), 1);
 }
-
-#[test]
-fn sbr_surviving_bombers_retreat_while_regular_pending() {
-    // AA miss (2 > 1), then bombing damage die = 2. Regular battle remains pending so overlays
-    // are not flattened yet — bombers stay on Retreated.
-    let mut rng = TestCombatRng::new();
-    rng.constant(2);
-    let loaded = split_bomber_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
-    state.phase = TurnPhase::CombatMove;
-    let path = [HOME_A, HOME_B];
-    let stack = wire_stack_new(RED, BOMBER, 1);
-    state
-        .play_wire(
-            catalogs,
-            &ruleset,
-            &combat_move_with_sbr(vec![wire_move_new(path, stack.clone())], vec![wire_move_new(path, stack)]),
-            &mut rng,
-        )
-        .unwrap();
-
-    state
-        .play_wire(
-            catalogs,
-            &ruleset,
-            &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
-            &mut rng,
-        )
-        .unwrap();
-
-    assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    assert!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).is_empty());
-    assert_eq!(
-        state
-            .board
-            .stacks_in_layer(axis_engine::domain::stack::BoardLayer::Retreated, TerritoryId::new(HOME_B))
-            .iter()
-            .filter(|s| s.unit.id == UnitId::new(BOMBER))
-            .map(|s| s.count)
-            .sum::<u16>(),
-        1
-    );
-    assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("IC").damage, 2);
-}
-
 #[test]
 fn escort_sbr_move_rejected_when_flag_off() {
     let mut rng = TestCombatRng::new();
-    let loaded = sbr_escorts_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = sbr_escorts_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     assert!(!state.sbr_escorts_interceptors);
     state.phase = TurnPhase::CombatMove;
 
     let err = state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(
                 Vec::new(),
@@ -282,16 +234,16 @@ fn escort_sbr_move_and_commit_when_flag_on() {
     let mut rng = TestCombatRng::new();
     // AA miss then damage 2; air-duel rolls unused when interceptor commits after move.
     rng.constant(2);
-    let loaded = sbr_escorts_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = sbr_escorts_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.sbr_escorts_interceptors = true;
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(
                 Vec::new(),
@@ -309,7 +261,7 @@ fn escort_sbr_move_and_commit_when_flag_on() {
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &commit_interceptor_at(TerritoryId::new(HOME_B), wire_stack_new(BLUE, SBR_FIGHTER, 2)),
             &mut rng,
@@ -328,16 +280,16 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
     // Attacker fire @1: one hit (escort+bomber roll); interceptor return @2 hits; AA miss; damage 2.
     let mut rng = TestCombatRng::new();
     rng.force_rolls_cycling([HIT, MISS, HIT, 3, 2]);
-    let loaded = sbr_escorts_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = sbr_escorts_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.sbr_escorts_interceptors = true;
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(
                 Vec::new(),
@@ -351,7 +303,7 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
         .unwrap();
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &commit_interceptor_at(TerritoryId::new(HOME_B), wire_stack_new(BLUE, SBR_FIGHTER, 2)),
             &mut rng,
@@ -359,7 +311,7 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
         .unwrap();
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
             &mut rng,
@@ -370,7 +322,7 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
     // Kill one interceptor; the other returns fire @2.
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &select_sbr_defender_casualty_on(BoardLayer::StructureAirspace, BLUE, SBR_FIGHTER, 1),
             &mut rng,
@@ -381,7 +333,7 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
     // Escort spent 1 fuel on the raid path; wire identity must include remaining fuel.
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &select_sbr_attacker_casualties_on(BoardLayer::StructureAirspace, unit_stacks_single(wire_stack_aircraft(RED, SBR_FIGHTER, 1, 3))),
             &mut rng,
@@ -402,16 +354,16 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
 fn flag_on_no_interceptors_still_withdraws_escorts_before_aa() {
     let mut rng = TestCombatRng::new();
     rng.constant(2); // AA miss, damage 2
-    let loaded = sbr_escorts_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = sbr_escorts_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.sbr_escorts_interceptors = true;
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(
                 Vec::new(),
@@ -424,10 +376,10 @@ fn flag_on_no_interceptors_still_withdraws_escorts_before_aa() {
         )
         .unwrap();
     // Empty commit — no interceptors.
-    state.play_wire(catalogs, &ruleset, &commit_interceptors_empty(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &commit_interceptors_empty(), &mut rng).unwrap();
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
             &mut rng,

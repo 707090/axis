@@ -8,11 +8,11 @@ properties:
   optional_rules:
     type: object
     additionalProperties:
-      $ref: '../domain/OptionalRuleCategory.yaml'
+      $ref: '../game_config/catalogs/OptionalRuleCategory.yaml'
     propertyNames:
       type: string
       minLength: 1
     description: >
       Optional-rule categories from the loaded base ruleset JSON (choice id →
-      overlay id per category). Omitted when the base has no categories.
+      label per category). Omitted when the base has no categories.
       Clients use this to render room settings selects.

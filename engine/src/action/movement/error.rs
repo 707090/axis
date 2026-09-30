@@ -1,13 +1,12 @@
 use std::fmt;
 
-use crate::domain::api::openapi_gen::{Territory, Unit};
-use crate::domain::catalog::{Catalogs, TerritoryId, UnitId, territory_name, unit_name};
+use crate::domain::catalog::{CatalogStrings, TerritoryId, UnitId};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MovementError {
     DomainMismatch {
-        unit: Unit,
-        territory: Territory,
+        unit: UnitId,
+        territory: TerritoryId,
     },
     InvalidPath,
     NotAdjacent {
@@ -142,126 +141,123 @@ pub enum MovementError {
 }
 
 impl MovementError {
-    pub fn format_with_catalogs(&self, catalogs: &Catalogs) -> String {
+    pub fn format_with_strings(&self, strings: &CatalogStrings) -> String {
         match self {
-            Self::DomainMismatch { unit, territory } => format!("unit `{}` cannot occupy territory `{}` due to domain mismatch", unit.name, territory.name()),
+            Self::DomainMismatch { unit, territory } => format!(
+                "unit `{}` cannot occupy territory `{}` due to domain mismatch",
+                strings.unit_name(*unit),
+                strings.territory_name(*territory)
+            ),
             Self::InvalidPath => "invalid movement path".to_string(),
             Self::NotAdjacent { from, to } => format!(
                 "territories `{}` and `{}` are not adjacent",
-                territory_name(catalogs, *from),
-                territory_name(catalogs, *to)
+                strings.territory_name(*from),
+                strings.territory_name(*to)
             ),
             Self::CanalClosed { canal, from, to, blocker } => format!(
                 "cannot transit `{canal}` from `{}` to `{}`: `{}` is not friendly-controlled",
-                territory_name(catalogs, *from),
-                territory_name(catalogs, *to),
-                territory_name(catalogs, *blocker)
+                strings.territory_name(*from),
+                strings.territory_name(*to),
+                strings.territory_name(*blocker)
             ),
-            Self::PassedHostileTerritory(territory) => format!("movement path passes through hostile territory `{}`", territory_name(catalogs, *territory)),
-            Self::InvalidMovementDestination(territory) => format!("territory `{}` is not a valid movement destination", territory_name(catalogs, *territory)),
+            Self::PassedHostileTerritory(territory) => format!("movement path passes through hostile territory `{}`", strings.territory_name(*territory)),
+            Self::InvalidMovementDestination(territory) => format!("territory `{}` is not a valid movement destination", strings.territory_name(*territory)),
             Self::ExceedsMovement { unit, hops, movement_limit } => format!(
                 "unit `{}` path has {hops} hops but movement limit is {movement_limit}",
-                unit_name(catalogs, *unit)
+                strings.unit_name(*unit)
             ),
-            Self::InsufficientFuel { unit, need, have } => format!("unit `{}` path requires {need} fuel but only {have} remaining", unit_name(catalogs, *unit)),
-            Self::MissingFuelAbility(unit) => format!("unit `{}` does not have a fuel ability", unit_name(catalogs, *unit)),
+            Self::InsufficientFuel { unit, need, have } => format!("unit `{}` path requires {need} fuel but only {have} remaining", strings.unit_name(*unit)),
+            Self::MissingFuelAbility(unit) => format!("unit `{}` does not have a fuel ability", strings.unit_name(*unit)),
             Self::NonGenericStack => "only generic stacks can move in this phase".to_string(),
             Self::AlreadyMoved { territory, unit } => format!(
                 "unit `{}` in `{}` has already moved this turn",
-                unit_name(catalogs, *unit),
-                territory_name(catalogs, *territory)
+                strings.unit_name(*unit),
+                strings.territory_name(*territory)
             ),
             Self::StackOvercommitted { origin, unit, need, have } => format!(
                 "unit `{}` at `{}` overcommitted: need {need}, have {have}",
-                unit_name(catalogs, *unit),
-                territory_name(catalogs, *origin)
+                strings.unit_name(*unit),
+                strings.territory_name(*origin)
             ),
-            Self::NotBombingTarget(territory) => format!("territory `{}` is not a valid strategic bombing target", territory_name(catalogs, *territory)),
+            Self::NotBombingTarget(territory) => format!("territory `{}` is not a valid strategic bombing target", strings.territory_name(*territory)),
             Self::IneligibleForStructureAirspace(unit) => {
-                format!("unit `{}` cannot enter structure airspace", unit_name(catalogs, *unit))
+                format!("unit `{}` cannot enter structure airspace", strings.unit_name(*unit))
             }
             Self::NoLandingReachable { unit, destination, remaining } => format!(
                 "unit `{}` at `{}` has {remaining} fuel remaining but no legal landing zone in range",
-                unit_name(catalogs, *unit),
-                territory_name(catalogs, *destination)
+                strings.unit_name(*unit),
+                strings.territory_name(*destination)
             ),
             Self::InvalidAirLandingDestination(territory) => {
-                format!("territory `{}` is not a valid air landing destination", territory_name(catalogs, *territory))
+                format!("territory `{}` is not a valid air landing destination", strings.territory_name(*territory))
             }
             Self::AirNotLanded { unit, territory } => format!(
                 "unit `{}` at `{}` is not on a valid landing (ally land held since turn start, or a carrier)",
-                unit_name(catalogs, *unit),
-                territory_name(catalogs, *territory)
+                strings.unit_name(*unit),
+                strings.territory_name(*territory)
             ),
-            Self::NotStrandedOwner { unit } => format!("unit `{}` is not owned by the power landing stranded aircraft", unit_name(catalogs, *unit)),
+            Self::NotStrandedOwner { unit } => format!("unit `{}` is not owned by the power landing stranded aircraft", strings.unit_name(*unit)),
             Self::NoStrandedAircraft => "no stranded defending aircraft require a landing action".to_string(),
-            Self::NoMoveLoading { unit } => format!("unit `{}` cannot load or unload during movement", unit_name(catalogs, *unit)),
-            Self::NonCarrierUnit { unit } => format!("unit `{}` is not a cargo carrier", unit_name(catalogs, *unit)),
+            Self::NoMoveLoading { unit } => format!("unit `{}` cannot load or unload during movement", strings.unit_name(*unit)),
+            Self::NonCarrierUnit { unit } => format!("unit `{}` is not a cargo carrier", strings.unit_name(*unit)),
             Self::HostileUnloadRequired => "combat move load/unload requires a hostile or neutral unload in the path".to_string(),
             Self::LoadInNonFriendlySea { territory } => {
-                format!("cannot load in non-friendly sea zone `{}`", territory_name(catalogs, *territory))
+                format!("cannot load in non-friendly sea zone `{}`", strings.territory_name(*territory))
             }
             Self::UnloadToNonHostileInCombat { territory } => {
-                format!(
-                    "cannot unload to non-hostile land `{}` during combat move",
-                    territory_name(catalogs, *territory)
-                )
+                format!("cannot unload to non-hostile land `{}` during combat move", strings.territory_name(*territory))
             }
             Self::UnloadToNonFriendlyInNoncombat { territory } => {
                 format!(
                     "noncombat offload must be into a friendly territory; `{}` is not friendly",
-                    territory_name(catalogs, *territory)
+                    strings.territory_name(*territory)
                 )
             }
             Self::InvalidCargoComposition => "cargo does not match carrier profile".to_string(),
-            Self::UnitAlreadyMoved { unit } => format!("unit `{}` has already moved and cannot load", unit_name(catalogs, *unit)),
+            Self::UnitAlreadyMoved { unit } => format!("unit `{}` has already moved and cannot load", strings.unit_name(*unit)),
             Self::EmptyCargo => "carrier has no cargo to unload".to_string(),
             Self::CargoNotPresent { territory, unit } => format!(
                 "unit `{}` not present in territory `{}`",
-                unit_name(catalogs, *unit),
-                territory_name(catalogs, *territory)
+                strings.unit_name(*unit),
+                strings.territory_name(*territory)
             ),
-            Self::LandNotAdjacent { at, land } => format!(
-                "land `{}` is not adjacent to `{}`",
-                territory_name(catalogs, *land),
-                territory_name(catalogs, *at)
-            ),
-            Self::NotLandTerritory { territory } => format!("territory `{}` is not land", territory_name(catalogs, *territory)),
+            Self::LandNotAdjacent { at, land } => format!("land `{}` is not adjacent to `{}`", strings.territory_name(*land), strings.territory_name(*at)),
+            Self::NotLandTerritory { territory } => format!("territory `{}` is not land", strings.territory_name(*territory)),
             Self::ForeignCargo => "cargo must belong to the active power".to_string(),
             Self::ForeignCarrier => "carrier must belong to the active power or a friendly power".to_string(),
-            Self::ForeignStack { unit } => format!("unit `{}` does not belong to the active power", unit_name(catalogs, *unit)),
+            Self::ForeignStack { unit } => format!("unit `{}` does not belong to the active power", strings.unit_name(*unit)),
             Self::NotCarrierOwner => "cannot travel a transport belonging to another power".to_string(),
             Self::AllyCarrierSameTurnLoadUnload => "land units on a friendly transport must load and offload on separate turns".to_string(),
             Self::InvalidLoadPhase => "load/unload not allowed in this phase".to_string(),
             Self::InsufficientUnits { territory, unit, need, have } => format!(
                 "insufficient units in `{}`: need {need} of `{}`, have {have}",
-                territory_name(catalogs, *territory),
-                unit_name(catalogs, *unit)
+                strings.territory_name(*territory),
+                strings.unit_name(*unit)
             ),
             Self::MultipleUnloadSteps => "movement path has more than one unload step".to_string(),
             Self::AntiAircraftCombatMove { unit } => {
-                format!("unit `{}` cannot move during combat move", unit_name(catalogs, *unit))
+                format!("unit `{}` cannot move during combat move", strings.unit_name(*unit))
             }
-            Self::ImpassableTerritory(territory) => format!("territory `{}` is impassable", territory_name(catalogs, *territory)),
+            Self::ImpassableTerritory(territory) => format!("territory `{}` is impassable", strings.territory_name(*territory)),
             Self::BombardArrivalOverCap { sea, arriving, cap } => format!(
                 "cannot combat-move {arriving} bombard-capable ships into `{}`: unload cap is {cap}",
-                territory_name(catalogs, *sea)
+                strings.territory_name(*sea)
             ),
             Self::DisengageNoEnemies { territory } => format!(
                 "cannot disengage `{}`: no enemy units present after combat move",
-                territory_name(catalogs, *territory)
+                strings.territory_name(*territory)
             ),
             Self::DisengageNotEligible { territory } => format!(
                 "cannot disengage `{}`: enemy units include non-Passive forces",
-                territory_name(catalogs, *territory)
+                strings.territory_name(*territory)
             ),
             Self::DisengageNoAttackers { territory } => format!(
                 "cannot disengage `{}`: no attacking units present after combat move",
-                territory_name(catalogs, *territory)
+                strings.territory_name(*territory)
             ),
             Self::AmphibiousIgnoredSubsNeedWarship { sea } => format!(
                 "cannot amphibious-assault from `{}`: ignored enemy submarines require a warship of the attacking power",
-                territory_name(catalogs, *sea)
+                strings.territory_name(*sea)
             ),
         }
     }
@@ -270,12 +266,7 @@ impl MovementError {
 impl fmt::Display for MovementError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::DomainMismatch { unit, territory } => write!(
-                f,
-                "unit `{0}` cannot occupy territory `{1}` due to domain mismatch",
-                unit.name,
-                territory.name()
-            ),
+            Self::DomainMismatch { unit, territory } => write!(f, "unit `{unit}` cannot occupy territory `{territory}` due to domain mismatch"),
             Self::InvalidPath => write!(f, "invalid movement path"),
             Self::NotAdjacent { from, to } => {
                 write!(f, "territories `{from}` and `{to}` are not adjacent")

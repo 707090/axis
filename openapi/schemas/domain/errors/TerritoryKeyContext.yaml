@@ -1,0 +1,14 @@
+type: string
+enum:
+  - UnitSetup
+  - StructureSetup
+  - UnitStackPlacements
+  - StructureMobilizationPlacements
+  - TurnHistoryControl
+  - TurnHistoryAttackSources
+  - GameStateControl
+  - GameStateBoardDefault
+  - GameStateBoardAirspace
+  - GameStateBoardBeaches
+  - GameStateBoardRetreated
+  - GameStateStructures

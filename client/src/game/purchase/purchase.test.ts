@@ -2,9 +2,10 @@
  * Purchase order helpers (no WASM). Run:
  *   npx --yes tsx src/game/purchase/purchase.test.ts
  */
-import { structureCost, unitCost, unitName } from '../board/catalog'
+import { loadTestGameConfig } from '../board/testGameConfig'
 import {
   buildPurchaseOrders,
+  countsFromPurchaseOrders,
   damagedOwnedStructures,
   deployCapsFromSites,
   maxAffordableCount,
@@ -21,11 +22,13 @@ function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg)
 }
 
-assert(repairKey(81, 0) === '81:0', 'repair key format')
-assert(unitCost(0) === 3, 'infantry cost')
-assert(structureCost(0) === 15, 'IC cost')
+const gameConfig = loadTestGameConfig()
 
-const mixedCost = purchaseOrdersCost([1, 0, 0], [1], { '81:0': 2 })
+assert(repairKey(81, 0) === '81:0', 'repair key format')
+assert(gameConfig.unitCost(0) === 3, 'infantry cost')
+assert(gameConfig.structureCost(0) === 15, 'IC cost')
+
+const mixedCost = purchaseOrdersCost(gameConfig, [1, 0, 0], [1], { '81:0': 2 })
 assert(mixedCost === 3 + 15 + 2, `mixed units/IC/repairs cost, got ${mixedCost}`)
 
 const remaining = 24 - mixedCost
@@ -41,6 +44,21 @@ assert(orders.structures[0]?.structure === 0 && orders.structures[0]?.count === 
 assert(orders.repairs['81:0'] === 2, 'keep positive repairs')
 assert(orders.repairs['90:0'] === undefined, 'omit zero repairs')
 
+const hydrated = countsFromPurchaseOrders(orders, emptyUnits.length, 2)
+assert(hydrated.unitCounts[0] === 1, 'hydrate infantry count')
+assert(hydrated.structureCounts[0] === 1, 'hydrate IC count')
+assert(hydrated.repairs['81:0'] === 2, 'hydrate repairs')
+assert(hydrated.repairs['90:0'] === undefined, 'hydrate omits zero repairs')
+const roundTrip = buildPurchaseOrders(
+  0,
+  hydrated.unitCounts,
+  hydrated.structureCounts,
+  hydrated.repairs,
+)
+assert(roundTrip.units[0]?.count === 1, 'round-trip unit count')
+assert(roundTrip.structures[0]?.count === 1, 'round-trip structure count')
+assert(roundTrip.repairs['81:0'] === 2, 'round-trip repairs')
+
 assert(maxAffordableCount(0, 14, 15) === 0, 'cannot afford IC')
 assert(maxAffordableCount(0, 15, 15) === 1, 'exactly one IC')
 assert(maxAffordableCount(1, 14, 15) === 1, 'keep current when unaffordable')
@@ -51,7 +69,7 @@ assert(maxRepairPoints(2, 5, 0) === 2, 'cannot increase repair with 0 IPC')
 assert(maxRepairPoints(0, 5, 8) === 5, 'repair capped by damage')
 assert(maxRepairPoints(4, 4, 10) === 4, 'cannot over-repair')
 
-const damaged = damagedOwnedStructures({
+const damaged = damagedOwnedStructures(gameConfig, {
   current_power: 0,
   control: { 81: 0, 90: 1, 101: 0 },
   structures: {
@@ -82,14 +100,14 @@ assert(maxPurchasableCount(0, 30, 3, 2, 5, false) === 2, 'land capped by total s
 assert(maxPurchasableCount(0, 30, 3, 5, 1, true) === 1, 'sea capped by sea slots')
 assert(maxPurchasableCount(1, 0, 3, 2, 2, false) === 1, 'keep current when unaffordable')
 
-assert(unitPurchaseCategory(0) === 'land', 'infantry land')
-assert(unitPurchaseCategory(4) === 'air', 'fighter air')
-assert(unitPurchaseCategory(11) === 'sea', 'transport sea')
-assert(unitPurchaseCategory(6) === 'sea', 'submarine sea')
+assert(unitPurchaseCategory(gameConfig, 0) === 'land', 'infantry land')
+assert(unitPurchaseCategory(gameConfig, 4) === 'air', 'fighter air')
+assert(unitPurchaseCategory(gameConfig, 11) === 'sea', 'transport sea')
+assert(unitPurchaseCategory(gameConfig, 6) === 'sea', 'submarine sea')
 
 // Catalog id order is the canonical dock order (land → air → sea, transport last).
 assert(
-  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(unitName).join(',') ===
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((id) => gameConfig.unitName(id)).join(',') ===
     'Infantry,Artillery,Tank,Antiaircraft Artillery,Fighter,Bomber,Submarine,Destroyer,Cruiser,Aircraft Carrier,Battleship,Transport',
   'catalog unit order matches purchase chip order',
 )

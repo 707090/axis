@@ -1,5 +1,6 @@
 import type { GameState, MobilizationSite } from '../api/types'
-import { mobilizationSites } from '../engine'
+import type { GameConfig } from '../board/gameConfig'
+import { mobilizationSites, type EngineQueries } from '../engine'
 import type { MobilizationData } from './mobilizationHelpers'
 import {
   compareMobilizationSites,
@@ -12,19 +13,29 @@ export type { MobilizeDest, MobilizationData } from './mobilizationHelpers'
 export * from './mobilizationHelpers'
 
 /** Eligible mobilize factories from the shared engine query (same list action validation uses). */
-export function mobilizationTerritories(state: GameState): readonly MobilizationSite[] {
-  return mobilizationSites(state).sort(compareMobilizationSites)
+export function mobilizationTerritories(
+  queries: EngineQueries,
+  gameConfig: GameConfig,
+  state: GameState,
+): readonly MobilizationSite[] {
+  return mobilizationSites(queries, state).sort((left, right) =>
+    compareMobilizationSites(gameConfig, left, right),
+  )
 }
 
-/** Fetches mobilization action data from game state for a mobilization session. */
-export function fetchMobilizationData(state: GameState): MobilizationData {
+/** Fetches mobilization action data from game state for the mobilization phase. */
+export function fetchMobilizationData(
+  queries: EngineQueries,
+  gameConfig: GameConfig,
+  state: GameState,
+): MobilizationData {
   const pendingStructures = state.pending_purchases.structures
   return {
     currentPower: state.current_power,
-    territories: mobilizationTerritories(state),
+    territories: mobilizationTerritories(queries, gameConfig, state),
     pendingUnits: pendingPurchaseUnits(state),
     pendingStructures,
     pendingStructuresCount: pendingStructureCount(pendingStructures),
-    eligibleStructureTerritories: eligibleStructureTerritories(state),
+    eligibleStructureTerritories: eligibleStructureTerritories(gameConfig, state),
   }
 }

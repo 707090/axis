@@ -8,7 +8,6 @@ import type {
   TerritoryId,
 } from './api/types'
 import { Board } from './board/Board'
-import { BoardLegend } from './board/BoardLegend'
 import {
   MOVE_HIGHLIGHT,
   SBR_MOVE_HIGHLIGHT,
@@ -28,6 +27,7 @@ import {
   pendingBattles,
   resolvableBattles,
 } from './engine'
+import { useGame } from './GameContext'
 import { BoardGameHeader } from './header/BoardGameHeader'
 import {
   draftEntriesFromMoves,
@@ -37,9 +37,10 @@ import {
   trailMovesFromPhaseAction,
 } from './movement/draftOverlay'
 import { listFilterActive, NO_LIST_FILTER, type ListFilter } from './movement/listFilter'
-import { isMovePhase, moveTargetIds, useMoveDraft } from './movement/moveQueue'
+import { isMovePhase, moveTargetIds, useMoveDraft, type MoveDraftAction } from './movement/moveQueue'
 import type { DockMovementProps } from './movement/MovementSubview'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
+import { isCombatDraftAction } from './combat/casualties'
 import { actingSeatPower } from './auth/seatKeys'
 import './PlayerGameView.css'
 
@@ -52,6 +53,11 @@ export type PlayerGameViewProps = {
   busy: boolean
   /** Opponent in-progress action from the game WebSocket; ignored while this seat can act. */
   remoteDraft?: PhaseAction | null
+  /**
+   * Inbound draft when this client owns the acting seat (multi-client sync).
+   * `null` means none since the last snapshot; otherwise `seq` bumps on each WS Draft.
+   */
+  ownDraftSync?: { seq: number; action: PhaseAction | null } | null
   onDraftChange?: (action: PhaseAction | null) => void
   onAction: (action: PhaseAction) => void | Promise<void>
 }
@@ -59,6 +65,8 @@ export type PlayerGameViewProps = {
 /**
  * Full player-facing game chrome: perspective header, board, and action panels.
  * Auth signing stays in the parent; this only gates UI on owned seats vs the acting seat.
+ *
+ * Reads `{ config, queries }` from {@link useGame} (mounted by SeatApp).
  */
 export function PlayerGameView({
   game,
@@ -66,9 +74,11 @@ export function PlayerGameView({
   ownedPowers,
   busy,
   remoteDraft = null,
+  ownDraftSync = null,
   onDraftChange,
   onAction,
 }: PlayerGameViewProps) {
+  const { config: gameConfig, queries } = useGame()
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
   /** Mobile dock expanded — board taps dismiss it. */
   const [dockExpanded, setDockExpanded] = useState(false)
@@ -83,9 +93,9 @@ export function PlayerGameView({
   const [boardClickTerritoryId, setBoardClickTerritoryId] = useState<TerritoryId | null>(null)
   /** Queued-move list filter (board-driven; cleared on empty-board click). */
   const [listFilter, setListFilter] = useState<ListFilter>(NO_LIST_FILTER)
-  const moveDraft = useMoveDraft(game.state)
+  const moveDraft = useMoveDraft(queries, gameConfig, game.state)
 
-  const acting = actingSeatPower(game.state)
+  const acting = actingSeatPower(queries, game.state)
   const phase = game.state.phase
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
@@ -139,12 +149,67 @@ export function PlayerGameView({
     [canAct, remoteTrailMoves],
   )
   const observerMoveDraft = !canAct && isMoveDraftAction(remoteDraft) ? remoteDraft : null
+  const observerPurchaseDraft =
+    !canAct && remoteDraft?.kind === 'Purchase' ? remoteDraft.orders : null
+  const syncedPurchaseDraft = useMemo(() => {
+    if (!canAct || !ownDraftSync) return null
+    if (ownDraftSync.action === null) {
+      return { seq: ownDraftSync.seq, orders: null as Purchases | null }
+    }
+    if (ownDraftSync.action.kind === 'Purchase') {
+      return { seq: ownDraftSync.seq, orders: ownDraftSync.action.orders }
+    }
+    return null
+  }, [canAct, ownDraftSync])
+  const syncedMoveDraft = useMemo(() => {
+    if (!canAct || !ownDraftSync) return null
+    if (ownDraftSync.action === null) {
+      return { seq: ownDraftSync.seq, action: null as MoveDraftAction | null }
+    }
+    if (isMoveDraftAction(ownDraftSync.action)) {
+      return { seq: ownDraftSync.seq, action: ownDraftSync.action }
+    }
+    return null
+  }, [canAct, ownDraftSync])
+  const syncedMobilizationDraft = useMemo(() => {
+    if (!canAct || !ownDraftSync) return null
+    if (ownDraftSync.action === null) {
+      return { seq: ownDraftSync.seq, action: null as MobilizationAction | null }
+    }
+    if (ownDraftSync.action.kind === 'Mobilization') {
+      return {
+        seq: ownDraftSync.seq,
+        action: {
+          placements: ownDraftSync.action.placements,
+          structure_placements: ownDraftSync.action.structure_placements,
+        },
+      }
+    }
+    return null
+  }, [canAct, ownDraftSync])
+  const syncedCombatDraft = useMemo(() => {
+    if (!canAct || !ownDraftSync) return null
+    if (ownDraftSync.action === null) {
+      return { seq: ownDraftSync.seq, action: null as PhaseAction | null }
+    }
+    if (isCombatDraftAction(ownDraftSync.action)) {
+      return { seq: ownDraftSync.seq, action: ownDraftSync.action }
+    }
+    return null
+  }, [canAct, ownDraftSync])
+
+  useEffect(() => {
+    if (!syncedMoveDraft) return
+    moveDraft.replaceDraft(syncedMoveDraft.action)
+  }, [syncedMoveDraft, moveDraft.replaceDraft])
 
   const combatMoveHighlights = useMemo(
     () =>
       paintsForIds(
         canAct
           ? moveTargetIds(
+              queries,
+              gameConfig,
               game.state,
               moveDraft.selectedStack,
               moveDraft.selectedDraftMove,
@@ -155,6 +220,8 @@ export function PlayerGameView({
       ),
     [
       canAct,
+      queries,
+      gameConfig,
       game.state,
       moveDraft.selectedStack,
       moveDraft.selectedDraftMove,
@@ -177,13 +244,12 @@ export function PlayerGameView({
     return {
       highlights: combatHighlights({
         phase,
-        pending: inSelect || inCommitInterceptors ? pendingBattles(game.state) : [],
-        resolvable: inSelect ? resolvableBattles(game.state) : [],
-        selectedTerritoryId,
+        pending: inSelect || inCommitInterceptors ? pendingBattles(queries, game.state) : [],
+        resolvable: inSelect ? resolvableBattles(queries, game.state) : [],        selectedTerritoryId,
         activeTerritoryId,
         retreatDestinationIds:
           phase === 'CombatAttackerDecision'
-            ? legalRetreatDestinations(game.state).filter(
+            ? legalRetreatDestinations(queries, game.state).filter(
                 (id): id is TerritoryId => typeof id === 'number',
               )
             : [],
@@ -193,7 +259,7 @@ export function PlayerGameView({
             : relatedSeaIdsForLand(game.state.turn_history.combat_unloads, landForSeas),
       }),
     }
-  }, [phase, game.state, selectedTerritoryId])
+  }, [phase, queries, game.state, selectedTerritoryId])
   const territoryHighlights = useBoardHighlights(game.state, {
     canAct,
     mobilizationChrome: canAct ? mobilizationChrome : null,
@@ -288,6 +354,10 @@ export function PlayerGameView({
               onSelectStack={(stack) => {
                 if (!canAct) return
                 if (dockExpanded) setDockExpanded(false)
+                if (stack === null) {
+                  moveDraft.selectStack(null)
+                  return
+                }
                 const same =
                   moveDraft.selectedStack !== null &&
                   moveDraft.selectedStack.territoryId === stack.territoryId &&
@@ -337,8 +407,12 @@ export function PlayerGameView({
             canAct={canAct}
             onAction={onAction}
             onPurchaseDraftChange={setPurchaseDraft}
+            observerPurchaseDraft={observerPurchaseDraft}
+            syncedPurchaseDraft={syncedPurchaseDraft}
             onMobilizationDraftChange={setMobilizationDraft}
+            syncedMobilizationDraft={syncedMobilizationDraft}
             onCombatDraftChange={setCombatDraft}
+            syncedCombatDraft={syncedCombatDraft}
             onExpandedChange={setDockExpanded}
             onSelectTerritory={setSelectedTerritoryId}
             mobilizeInstanceKey={`${game.id}:${game.history.length}:mobilize`}
@@ -349,10 +423,6 @@ export function PlayerGameView({
           />
         </div>
       </div>
-
-      <aside className="player-game-sidebar">
-        <BoardLegend />
-      </aside>
     </div>
   )
 }

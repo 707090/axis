@@ -1,0 +1,8 @@
+type: object
+required: [alliance, starting_ipc]
+properties:
+  alliance:
+    $ref: './AllianceId.yaml'
+  starting_ipc:
+    type: integer
+    format: uint16

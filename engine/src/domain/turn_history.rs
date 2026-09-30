@@ -8,23 +8,23 @@ use crate::domain::api::openapi_gen::UnitDomain;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TurnHistory<'a> {
-    control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    pub control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
     /// Sea zones friendly to the active power at turn start (no enemy surface warships).
-    sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
+    pub sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
     /// Sea zone → hostile land unload events during combat move, with unit count: amphibious
     /// assault classification (edge presence) and shore-bombardment ship caps (edge count).
     /// Multiple entries for the same (sea, land) pair accumulate rather than merge — sum matching
     /// entries to get the total unloaded from a given sea zone into a given land this turn.
-    combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
+    pub combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
     /// Battle territory → territories attackers entered from during combat move.
-    combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
+    pub combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
     /// Territories where Conduct Combat has been fought this turn. Shore bombardment is
     /// ineligible from seas in this set even after the zone is cleared.
-    concluded_combats: BTreeSet<TerritoryId>,
-    /// Territories the attacker opted out of Passive-only combat during Combat Move.
-    disengaged_territories: BTreeSet<TerritoryId>,
+    pub concluded_combats: BTreeSet<TerritoryId>,
+    /// Territories the attacker opted out of Air-only combat during Combat Move.
+    pub disengaged_territories: BTreeSet<TerritoryId>,
     /// Defending powers that have submitted CommitInterceptors this turn (including empty).
-    sbr_interceptor_commit_done: BTreeSet<PowerId>,
+    pub sbr_interceptor_commit_done: BTreeSet<PowerId>,
 }
 
 impl<'a> TurnHistory<'a> {
@@ -52,41 +52,9 @@ impl<'a> TurnHistory<'a> {
         }
     }
 
-    pub fn from_parts(
-        control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
-        sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
-        combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
-        combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
-        concluded_combats: BTreeSet<TerritoryId>,
-        disengaged_territories: BTreeSet<TerritoryId>,
-        sbr_interceptor_commit_done: BTreeSet<PowerId>,
-    ) -> Self {
-        Self {
-            control_at_turn_start,
-            sea_friendly_at_turn_start,
-            combat_unloads,
-            combat_attack_sources,
-            concluded_combats,
-            disengaged_territories,
-            sbr_interceptor_commit_done,
-        }
-    }
-
-    pub fn control_at_turn_start(&self) -> &BTreeMap<TerritoryDef<'a>, PowerDef<'a>> {
-        &self.control_at_turn_start
-    }
-
-    pub fn sea_friendly_at_turn_start(&self) -> &BTreeSet<TerritoryId> {
-        &self.sea_friendly_at_turn_start
-    }
-
     /// Whether `sea` was friendly to the active power at the start of this turn.
     pub fn sea_was_friendly_at_turn_start(&self, sea: TerritoryId) -> bool {
         self.sea_friendly_at_turn_start.contains(&sea)
-    }
-
-    pub fn combat_unloads(&self) -> &[(TerritoryId, TerritoryId, u16)] {
-        &self.combat_unloads
     }
 
     /// Total units unloaded from `sea` into `land` this turn (0 if no such edge exists).
@@ -98,14 +66,6 @@ impl<'a> TurnHistory<'a> {
         self.combat_unloads.iter().filter(|&&(s, l, _)| s == sea && l == land).map(|&(_, _, count)| count).sum()
     }
 
-    pub fn combat_attack_sources(&self) -> &BTreeMap<TerritoryId, BTreeSet<TerritoryId>> {
-        &self.combat_attack_sources
-    }
-
-    pub fn concluded_combats(&self) -> &BTreeSet<TerritoryId> {
-        &self.concluded_combats
-    }
-
     pub fn has_combat_concluded(&self, territory: TerritoryId) -> bool {
         self.concluded_combats.contains(&territory)
     }
@@ -114,20 +74,12 @@ impl<'a> TurnHistory<'a> {
         self.concluded_combats.insert(territory);
     }
 
-    pub fn disengaged_territories(&self) -> &BTreeSet<TerritoryId> {
-        &self.disengaged_territories
-    }
-
     pub fn is_disengaged(&self, territory: TerritoryId) -> bool {
         self.disengaged_territories.contains(&territory)
     }
 
     pub fn set_disengaged_territories(&mut self, territories: BTreeSet<TerritoryId>) {
         self.disengaged_territories = territories;
-    }
-
-    pub fn sbr_interceptor_commit_done(&self) -> &BTreeSet<PowerId> {
-        &self.sbr_interceptor_commit_done
     }
 
     pub fn mark_sbr_interceptor_commit_done(&mut self, power: PowerId) {
@@ -190,21 +142,22 @@ impl<'a> TurnHistory<'a> {
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::*;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerId};
     use crate::domain::stack::UnitMove;
     use crate::domain::state::GameState;
-    use crate::test_support::ids::*;
-    use crate::test_support::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
 
     #[test]
     fn begin_turn_snapshots_control_and_clears_combat_log() {
-        let loaded = LoadedRuleset::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = GameConfig::example_tiny();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.turn_history.record_attack_source(TerritoryId::new(WESTLAND), TerritoryId::new(EASTLAND));
 
         state.turn_history = TurnHistory::begin_turn(&state.control, &state.board, state.current_power(), catalogs.iter_territories());
@@ -218,21 +171,15 @@ mod tests {
 
     #[test]
     fn controlled_at_turn_start_reads_snapshot_only() {
-        let loaded = LoadedRuleset::from_parts(
-            "turn-history-control",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land("East", 1, RED), Territory::land("West", 1, BLUE)],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = GameConfigBuilder::new("turn-history-control")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED), Territory::land(1, BLUE)])
+            .expect_build("ruleset");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(&catalogs, &ruleset);
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
@@ -247,10 +194,10 @@ mod tests {
 
     #[test]
     fn record_combat_unit_move_tracks_multihop_attack_source() {
-        let loaded = LoadedRuleset::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = GameConfig::example_tiny();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(&catalogs, &ruleset);
         let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
         let stack = state.board.stacks_in(east.id)[0].clone();

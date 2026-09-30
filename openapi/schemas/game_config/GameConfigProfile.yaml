@@ -1,0 +1,26 @@
+type: object
+required: [id, name, layers, options]
+properties:
+  id:
+    type: string
+    minLength: 1
+    description: Profile id (also the stem of `profiles/{id}.json`).
+  name:
+    type: string
+    minLength: 1
+    description: Human-readable profile title.
+  layers:
+    type: array
+    items:
+      $ref: './GameConfigProfileLayer.yaml'
+  options:
+    type: object
+    additionalProperties:
+      $ref: './GameConfigProfileOption.yaml'
+    propertyNames:
+      type: string
+      minLength: 1
+description: >
+  On-disk game-config profile: a named menu that expands (with a choice map)
+  into a `GameConfigDerivation`. Server data under `config/profiles/`;
+  not the lobby HTTP room shape.

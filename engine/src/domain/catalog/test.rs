@@ -1,0 +1,318 @@
+//! Shared 1942 2e catalog values for tests.
+//!
+//! Combat stats and abilities match `config/components/1942/base.json`. Cargo / support filters that
+//! point at other unit ids assume the usual test ordering (infantry is id 0 unless a helper
+//! takes an explicit id).
+//!
+//! Catalog wire types are [`LazyLock`] [`Unit`] / alliance / power values — pass `&UNIT_INFANTRY`
+//! into [`crate::domain::ruleset::test::IntoRulesetUnit`].
+
+// --- id constants ---
+
+pub const AXIS: u16 = 0;
+pub const ALLIES: u16 = 1;
+pub const RED: u16 = 0;
+pub const BLUE: u16 = 1;
+pub const INFANTRY: u16 = 0;
+pub const FIGHTER: u16 = 1;
+pub const TRANSPORT: u16 = 2;
+pub const DESTROYER: u16 = 3;
+pub const BOMBER: u16 = 1;
+pub const CARGO_SHIP: u16 = 1;
+pub const EASTLAND: u16 = 0;
+pub const WESTLAND: u16 = 1;
+pub const NARROW_SEA: u16 = 2;
+pub const HOME_A: u16 = 0;
+pub const HOME_B: u16 = 1;
+pub const HOME_C: u16 = 2;
+
+// --- catalog fixtures ---
+
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+use super::{AllianceId, CatalogStrings, Catalogs, NamedEntry, PowerId, StructureId, TerritoryDef, TerritoryId, UnitId};
+use crate::domain::api::openapi_gen::{
+    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryKind, Unit, UnitAbility, UnitAbilitySupportStat, UnitAbilityTag,
+    UnitDomain, UnitFilter, UnitFilterInclude,
+};
+
+/// Forced d6 that hits any unit with attack or defense ≥ 1.
+pub const HIT: u8 = 1;
+/// Forced d6 that misses every unit (above any catalog threshold).
+pub const MISS: u8 = 6;
+
+pub static ALLIANCE_AXIS: LazyLock<Alliance> = LazyLock::new(|| Alliance::new());
+pub static ALLIANCE_ALLIES: LazyLock<Alliance> = LazyLock::new(|| Alliance::new());
+
+pub static POWER_RED: LazyLock<Power> = LazyLock::new(|| power_red(20));
+pub static POWER_BLUE: LazyLock<Power> = LazyLock::new(|| power_blue(20));
+
+pub fn power_red(starting_ipc: u16) -> Power {
+    Power::new(AXIS, starting_ipc)
+}
+
+pub fn power_blue(starting_ipc: u16) -> Power {
+    Power::new(ALLIES, starting_ipc)
+}
+
+pub fn alliances_axis() -> BTreeMap<AllianceId, Alliance> {
+    BTreeMap::from([(AllianceId::new(AXIS), ALLIANCE_AXIS.clone())])
+}
+
+pub fn alliances_axis_allies() -> BTreeMap<AllianceId, Alliance> {
+    BTreeMap::from([
+        (AllianceId::new(AXIS), ALLIANCE_AXIS.clone()),
+        (AllianceId::new(ALLIES), ALLIANCE_ALLIES.clone()),
+    ])
+}
+
+pub fn powers_red() -> BTreeMap<PowerId, Power> {
+    BTreeMap::from([(PowerId::new(RED), POWER_RED.clone())])
+}
+
+pub fn powers_red_blue() -> BTreeMap<PowerId, Power> {
+    BTreeMap::from([(PowerId::new(RED), POWER_RED.clone()), (PowerId::new(BLUE), POWER_BLUE.clone())])
+}
+
+pub static UNIT_INFANTRY: LazyLock<Unit> = LazyLock::new(|| Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []));
+
+pub static UNIT_ARTILLERY: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
+        UnitDomain::Land,
+        CombatStats::new(2, 2, 1, 4),
+        HitConstraint::Any,
+        [UnitAbility::support(
+            UnitAbilitySupportStat::Attack,
+            1,
+            1,
+            UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
+        )],
+    )
+});
+
+pub static UNIT_TANK: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
+        UnitDomain::Land,
+        CombatStats::new(3, 3, 2, 6),
+        HitConstraint::Any,
+        [UnitAbility::named(UnitAbilityTag::Blitz)],
+    )
+});
+
+pub static UNIT_AAA: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
+        UnitDomain::Land,
+        CombatStats::new(0, 0, 1, 5),
+        HitConstraint::Any,
+        [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
+    )
+});
+
+pub static UNIT_FIGHTER: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
+        UnitDomain::Air,
+        CombatStats::new(3, 4, 4, 10),
+        HitConstraint::Any,
+        [UnitAbility::named(UnitAbilityTag::BomberEscort)],
+    )
+});
+
+pub static UNIT_BOMBER: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
+        UnitDomain::Air,
+        CombatStats::new(4, 1, 6, 12),
+        HitConstraint::Any,
+        [UnitAbilityTag::StrategicBomber.into()],
+    )
+});
+
+pub static UNIT_TRANSPORT: LazyLock<Unit> = LazyLock::new(transport_unit);
+
+pub static UNIT_SUBMARINE: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
+        UnitDomain::Sea,
+        CombatStats::new(2, 1, 2, 6),
+        HitConstraint::Sea,
+        [
+            UnitAbility::named(UnitAbilityTag::Submersible).suppressed(UnitAbilityTag::AntiSubmarine),
+            UnitAbility::named(UnitAbilityTag::FirstStrike).suppressed(UnitAbilityTag::AntiSubmarine),
+            UnitAbility::named(UnitAbilityTag::Passive),
+            UnitAbility::named(UnitAbilityTag::SubnauticalMovement).suppressed(UnitAbilityTag::AntiSubmarine),
+        ],
+    )
+});
+
+pub static UNIT_DESTROYER: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
+        UnitDomain::Sea,
+        CombatStats::new(2, 2, 2, 8),
+        HitConstraint::Any,
+        [UnitAbility::named(UnitAbilityTag::AntiSubmarine)],
+    )
+});
+
+pub static UNIT_CRUISER: LazyLock<Unit> =
+    LazyLock::new(|| Unit::new(UnitDomain::Sea, CombatStats::new(3, 3, 2, 12), HitConstraint::Any, [UnitAbility::bombard(3)]));
+
+pub static UNIT_CARRIER: LazyLock<Unit> = LazyLock::new(|| carrier_for_fighter(FIGHTER));
+
+pub static UNIT_BATTLESHIP: LazyLock<Unit> = LazyLock::new(|| battleship_with_bombard(4));
+
+fn transport_cargo_for_infantry() -> CargoLayout {
+    CargoLayout {
+        slots: vec![
+            CargoSlot {
+                min: 0,
+                max: 1,
+                filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
+            },
+            CargoSlot {
+                min: 0,
+                max: 1,
+                filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
+            },
+        ],
+    }
+}
+
+fn transport_unit() -> Unit {
+    Unit::new(
+        UnitDomain::Sea,
+        CombatStats::new(0, 0, 2, 7),
+        HitConstraint::Any,
+        [
+            UnitAbility::named(UnitAbilityTag::LastCasualty),
+            UnitAbility::named(UnitAbilityTag::MoveLoading),
+            UnitAbility::named(UnitAbilityTag::Passive),
+            UnitAbility::cargo(vec![transport_cargo_for_infantry()]),
+        ],
+    )
+}
+
+pub fn carrier_for_fighter(fighter_id: u16) -> Unit {
+    Unit::new(
+        UnitDomain::Sea,
+        CombatStats::new(1, 2, 2, 14),
+        HitConstraint::Any,
+        [UnitAbility::cargo([CargoLayout {
+            slots: vec![CargoSlot {
+                min: 0,
+                max: 2,
+                filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![fighter_id] }),
+            }],
+        }])],
+    )
+}
+
+fn battleship_with_bombard(bombard_attack: u16) -> Unit {
+    Unit::new(
+        UnitDomain::Sea,
+        CombatStats::new(4, 4, 2, 20),
+        HitConstraint::Any,
+        [UnitAbility::bombard(bombard_attack), UnitAbility::named(UnitAbilityTag::SustainDamage)],
+    )
+}
+
+/// Standard test catalog units keyed by id constants in [`crate::domain::catalog::test`].
+///
+/// Note: [`crate::domain::catalog::test::BOMBER`] shares the same id as [`FIGHTER`]; pass
+/// [`UNIT_BOMBER`] for bombers.
+pub fn catalog_unit(id: u16) -> Unit {
+    match id {
+        INFANTRY => UNIT_INFANTRY.clone(),
+        FIGHTER => UNIT_FIGHTER.clone(),
+        TRANSPORT => UNIT_TRANSPORT.clone(),
+        DESTROYER => UNIT_DESTROYER.clone(),
+        other => panic!("unknown catalog unit id {other}"),
+    }
+}
+
+/// Static land territory stub for unit tests that have no catalogs (battle-order tables, etc.).
+pub fn stub_land_territory(id: u16) -> TerritoryDef<'static> {
+    let wire = Box::leak(Box::new(Territory::land(0, 0u16)));
+    TerritoryDef::from_parts(TerritoryId::new(id), TerritoryKind::Land, None, 0, &[], wire)
+}
+
+// --- string helpers ---
+
+impl NamedEntry {
+    pub fn named(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            abbrev: None,
+        }
+    }
+}
+
+impl CatalogStrings {
+    pub fn insert_alliance(&mut self, id: u16, name: impl Into<String>) {
+        self.catalogs.alliances.additional_properties.insert(id.to_string(), NamedEntry::named(name));
+    }
+
+    pub fn insert_power(&mut self, id: u16, name: impl Into<String>) {
+        self.catalogs.powers.additional_properties.insert(id.to_string(), NamedEntry::named(name));
+    }
+
+    pub fn insert_unit(&mut self, id: u16, name: impl Into<String>) {
+        self.catalogs.units.additional_properties.insert(id.to_string(), NamedEntry::named(name));
+    }
+
+    pub fn insert_territory(&mut self, id: u16, name: impl Into<String>) {
+        self.catalogs.territories.additional_properties.insert(id.to_string(), NamedEntry::named(name));
+    }
+
+    pub fn insert_structure(&mut self, id: u16, name: impl Into<String>) {
+        self.catalogs.structures.additional_properties.insert(id.to_string(), NamedEntry::named(name));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::ruleset::ValidateError;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn validate_rejects_duplicate_power_names() {
+        let alliances = alliances_axis_allies();
+        let powers = powers_red_blue();
+        let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
+        let territories = BTreeMap::from([(TerritoryId::new(0), Territory::land(1, RED))]);
+        let structures = BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new();
+        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures).expect("catalogs");
+        let mut strings = CatalogStrings::default();
+        strings.insert_alliance(0, "Axis");
+        strings.insert_alliance(1, "Allies");
+        strings.insert_power(0, "Red");
+        strings.insert_power(1, "Red");
+        strings.insert_unit(0, "Infantry");
+        strings.insert_territory(0, "Home");
+        let errors = strings.validate_against(&catalogs).unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateName { .. })));
+    }
+
+    #[test]
+    fn retain_for_catalogs_drops_orphan_entries() {
+        let alliances = alliances_axis_allies();
+        let powers = powers_red_blue();
+        let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
+        let territories = BTreeMap::from([(TerritoryId::new(0), Territory::land(1, RED))]);
+        let structures = BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new();
+        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures).expect("catalogs");
+        let mut strings = CatalogStrings::default();
+        strings.insert_alliance(0, "Axis");
+        strings.insert_alliance(1, "Allies");
+        strings.insert_alliance(9, "Orphan Alliance");
+        strings.insert_power(0, "Red");
+        strings.insert_power(1, "Blue");
+        strings.insert_unit(0, "Infantry");
+        strings.insert_territory(0, "Home");
+        strings.insert_territory(99, "Ghost");
+        strings.retain_for_catalogs(&catalogs);
+        strings.validate_against(&catalogs).expect("orphans dropped");
+        assert!(!strings.catalogs.alliances.additional_properties.contains_key("9"));
+        assert!(!strings.catalogs.territories.additional_properties.contains_key("99"));
+    }
+}

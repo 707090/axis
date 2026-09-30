@@ -1,0 +1,21 @@
+type: object
+required:
+  - aspect
+  - view_box
+  - path
+properties:
+  aspect:
+    type: number
+    exclusiveMinimum: 0
+    description: >
+      Slot width relative to height 1 (land icons typically 1; naval often 2).
+  view_box:
+    type: string
+    description: >
+      SVG viewBox string (`min-x min-y width height`) for `path` coordinates.
+  path:
+    type: string
+    description: SVG path `d` in `view_box` local coordinates.
+description: >
+  Unit or structure icon. Coordinates are local to `view_box`, then scaled
+  into a slot of `aspect` × 1. They are not in board space.

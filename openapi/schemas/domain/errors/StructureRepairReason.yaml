@@ -1,0 +1,7 @@
+type: string
+enum:
+  - NoStructure
+  - StructureMismatch
+  - NoDamage
+  - OverRepair
+  - NotControlled

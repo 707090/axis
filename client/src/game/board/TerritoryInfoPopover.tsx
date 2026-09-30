@@ -1,29 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { GameState, TerritoryId, TerritoryTrait, UnitStack } from '../api/types'
 import { readUiScale, subscribeUiScale } from '../../uiScale'
-import { structureSilhouette } from '../structures/silhouettes'
-import { unitSilhouetteByName } from '../units/silhouettes'
-import '../ui/DockChip.css'
+import { ChipIcon } from '../ui/ChipIcon'
+import '../ui/Chip.css'
 import {
   BOARD_LAYERS,
   stacksAt,
 } from '../movement/moveQueue'
-import {
-  contrastInk,
-  controlFill,
-  darkenHex,
-  describeTerritory,
-  labelPosition,
-  POWER_COLORS,
-  powerName,
-  stackCount,
-  stackPower,
-  stackUnit,
-  structureAbbrev,
-  structureName,
-  unitAbbrev,
-  unitName,
-} from './catalog'
+import { contrastInk } from './gameConfig'
+import { useGame } from '../GameContext'
 import mountainSvg from './icons/mountain.svg?raw'
 import wavesSvg from './icons/waves.svg?raw'
 import './TerritoryInfoPopover.css'
@@ -59,13 +44,6 @@ function contrastInkCss(hex: string): string {
   return `#${contrastInk(hex).toString(16).padStart(6, '0')}`
 }
 
-/** Left stripe on cream chips — darken light power fills so the bar reads. */
-function chipStripe(power: number): string {
-  const base = POWER_COLORS[power] ?? '#888888'
-  // United Kingdom (2) is near-yellow; darken for contrast on chip fill.
-  return power === 2 ? darkenHex(base, 0.72) : base
-}
-
 function layerLabel(layer: string): string {
   switch (layer) {
     case 'beaches':
@@ -91,37 +69,26 @@ function KindIcon({ kind }: { kind: 'Land' | 'Sea' }) {
 }
 
 function StackChipView({ stack }: { stack: UnitStack }) {
-  const power = stackPower(stack)
-  const unit = stackUnit(stack)
-  const name = unitName(unit)
-  const abbrev = unitAbbrev(unit)
-  const qty = stackCount(stack)
-  const silhouette = unitSilhouetteByName(name)
+  const { config: gameConfig } = useGame()
+  const { geometry } = gameConfig
+  const power = stack.power
+  const unit = stack.unit
+  const name = gameConfig.unitName(unit)
+  const abbrev = gameConfig.unitAbbrev(unit)
+  const qty = stack.count
   const fuel = stack.abilities.fuel
   const cargo = stack.abilities.cargo
-  const title = `${powerName(power)} ${name} ×${qty}${fuel !== undefined ? ` (fuel ${fuel})` : ''}`
+  const title = `${gameConfig.powerName(power)} ${name} ×${qty}${fuel !== undefined ? ` (fuel ${fuel})` : ''}`
 
   return (
     <div className="territory-popover-chip-wrap">
       <div
-        className="dock-chip is-active territory-popover-chip"
-        style={{ borderLeftColor: chipStripe(power) }}
+        className="chip is-active territory-popover-chip"
+        style={{ borderLeftColor: geometry.powerColor(power, 'territory_popover_stripe') }}
         title={title}
       >
-        {silhouette ? (
-          <span
-            className={
-              silhouette.aspect === 2 ? 'dock-chip-icon dock-chip-icon-wide' : 'dock-chip-icon'
-            }
-            aria-hidden="true"
-            dangerouslySetInnerHTML={{ __html: silhouette.svg }}
-          />
-        ) : (
-          <span className="dock-chip-glyph" aria-hidden="true">
-            {abbrev}
-          </span>
-        )}
-        <span className="dock-chip-qty">{qty}</span>
+        <ChipIcon unitId={unit} fallback={abbrev} />
+        <span className="chip-qty">{qty}</span>
       </div>
       <span className="territory-popover-chip-abbrev">{abbrev}</span>
       {fuel !== undefined ? (
@@ -130,7 +97,7 @@ function StackChipView({ stack }: { stack: UnitStack }) {
       {cargo && cargo.length > 0 ? (
         <div className="territory-popover-cargo">
           {cargo.map((child, i) => (
-            <StackChipView key={`${stackUnit(child)}:${i}`} stack={child} />
+            <StackChipView key={`${child.unit}:${i}`} stack={child} />
           ))}
         </div>
       ) : null}
@@ -147,31 +114,22 @@ function StructureChipView({
   damage: number
   power: number | null
 }) {
-  const abbrev = structureAbbrev(structureId)
-  const name = structureName(structureId)
+  const { config: gameConfig } = useGame()
+  const { geometry } = gameConfig
+  const abbrev = gameConfig.structureAbbrev(structureId)
+  const name = gameConfig.structureName(structureId)
   const title = damage > 0 ? `${name} (${damage} damage)` : name
-  const stripe = power === null ? '#b8c4d0' : chipStripe(power)
-  const silhouette = structureSilhouette(structureId)
+  const stripe = power === null ? '#b8c4d0' : geometry.powerColor(power, 'territory_popover_stripe')
 
   return (
     <div className="territory-popover-chip-wrap territory-popover-structure-chip">
       <div
-        className="dock-chip is-active territory-popover-chip"
+        className="chip is-active territory-popover-chip"
         style={{ borderLeftColor: stripe }}
         title={title}
       >
-        {silhouette ? (
-          <span
-            className="dock-chip-icon"
-            aria-hidden="true"
-            dangerouslySetInnerHTML={{ __html: silhouette.svg }}
-          />
-        ) : (
-          <span className="dock-chip-glyph" aria-hidden="true">
-            {abbrev}
-          </span>
-        )}
-        {damage > 0 ? <span className="dock-chip-qty">{damage}</span> : null}
+        <ChipIcon structureId={structureId} fallback={abbrev} />
+        {damage > 0 ? <span className="chip-qty">{damage}</span> : null}
       </div>
       {damage > 0 ? (
         <span className="territory-popover-chip-note">{damage} dmg</span>
@@ -188,16 +146,18 @@ export function TerritoryInfoPopover({
   viewportHeight,
   onClose,
 }: TerritoryInfoPopoverProps) {
+  const { config: gameConfig } = useGame()
+  const { geometry } = gameConfig
   const rootRef = useRef<HTMLDivElement>(null)
   const uiScale = useSyncExternalStore(subscribeUiScale, readUiScale, () => 1)
   const [box, setBox] = useState({ width: POPOVER_WIDTH_FALLBACK, height: 0 })
 
-  const info = describeTerritory(selectedId)
+  const info = gameConfig.describeTerritory(selectedId)
   const owner = state?.control[selectedId] ?? null
   const structure = state?.structures[String(selectedId)] ?? null
-  const headerFill = controlFill(owner, info.kind)
+  const headerFill = geometry.controlFill(owner, info.kind)
   const headerInk = contrastInkCss(headerFill)
-  const ownerLabel = powerName(owner)
+  const ownerLabel = gameConfig.powerName(owner)
 
   const stacks: Array<{ layer: string; stack: UnitStack; index: number }> = []
   if (state) {
@@ -215,7 +175,7 @@ export function TerritoryInfoPopover({
     else groups.push({ layer: row.layer, items: [row] })
   }
 
-  const label = labelPosition(selectedId)
+  const label = geometry.labelPosition(selectedId)
   const anchorX = label ? transform.pan.x + label[0]! * transform.zoom : 16
   const anchorY = label ? transform.pan.y + label[1]! * transform.zoom : 16
 

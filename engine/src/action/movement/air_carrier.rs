@@ -216,32 +216,32 @@ pub fn stow_aircraft_on_carriers_for(board: &mut BoardPlacements<'_>, power: Pow
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::convert::{empty_purchases, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
+    use crate::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, purchase_orders, resolve_combat_kind};
+    use crate::domain::api::convert::test::{empty_purchases, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::TerritoryId;
+    use crate::domain::catalog::test::*;
     use crate::domain::combat::BattleKind;
     use crate::domain::phase::TurnPhase;
+    use crate::domain::ruleset::test::carrier_sea_setup_with_fighter_in_cargo;
+    use crate::domain::stack::test::{air_fuel_in_carrier_cargo, air_fuel_on_map};
     use crate::domain::state::GameState;
-    use crate::random::TestCombatRng;
-    use crate::test_support::ids::*;
-    use crate::test_support::{
-        UNIT_FIGHTER, air_fuel_in_carrier_cargo, air_fuel_on_map, alliances_axis_allies, carrier_for_fighter, carrier_sea_setup_with_fighter_in_cargo,
-        empty_combat_move, empty_noncombat_move, powers_red_blue, purchase_orders, resolve_combat_kind,
-    };
+    use crate::random::test::TestCombatRng;
 
     #[test]
     fn active_power_aircraft_take_off_at_combat_move_start() {
         let mut rng = TestCombatRng::new();
-        let loaded = carrier_sea_setup_with_fighter_in_cargo(4);
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = carrier_sea_setup_with_fighter_in_cargo(4);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(4));
         assert_eq!(air_fuel_on_map(&state, 1), None);
 
-        state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
 
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), None);
@@ -255,13 +255,11 @@ mod tests {
         const SUB: u16 = 0;
         const AIR_FIGHTER: u16 = 1;
         const CARRIER: u16 = 2;
-        let loaded = LoadedRuleset::from_parts(
-            "defender-carrier-fighter",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![
+        let game_config = GameConfigBuilder::new("defender-carrier-fighter")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![
                 Unit::new(
-                    "Submarine",
                     UnitDomain::Sea,
                     CombatStats::new(2, 1, 2, 6),
                     HitConstraint::Any,
@@ -269,31 +267,27 @@ mod tests {
                 ),
                 UNIT_FIGHTER.clone(),
                 carrier_for_fighter(AIR_FIGHTER),
-            ],
-            vec![Territory::sea("Channel")],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![
+            ])
+            .catalog_territories(vec![Territory::sea()])
+            .stacks([
                 (CHANNEL, wire_stack_new(RED, SUB, 1)),
                 (
                     CHANNEL,
                     wire_stack_carrier(BLUE, CARRIER, unit_stacks_single(wire_stack_aircraft(BLUE, AIR_FIGHTER, 1, 4))),
                 ),
-            ],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("defender-carrier-fighter ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+            ])
+            .expect_build("defender-carrier-fighter ruleset");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-        state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         assert_eq!(air_fuel_in_carrier_cargo(&state, CHANNEL), Some(4));
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &resolve_combat_kind(TerritoryId::new(CHANNEL), BattleKind::Regular),
                 &mut rng,
@@ -307,16 +301,16 @@ mod tests {
     #[test]
     fn stows_aircraft_on_carriers_after_noncombat_move() {
         let mut rng = TestCombatRng::new();
-        let loaded = carrier_sea_setup_with_fighter_in_cargo(4);
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = carrier_sea_setup_with_fighter_in_cargo(4);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-        state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
         assert_eq!(air_fuel_on_map(&state, 1), Some(4));
 
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
 
         assert_eq!(air_fuel_on_map(&state, 1), None);
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(4));

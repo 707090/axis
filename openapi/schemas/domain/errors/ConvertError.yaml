@@ -1,0 +1,24 @@
+oneOf:
+  - $ref: './ConvertErrorUnknownPower.yaml'
+  - $ref: './ConvertErrorUnknownUnit.yaml'
+  - $ref: './ConvertErrorUnknownTerritory.yaml'
+  - $ref: './ConvertErrorUnknownStructure.yaml'
+  - $ref: './ConvertErrorInvalidStructureRepairKey.yaml'
+  - $ref: './ConvertErrorEmptyMovementPath.yaml'
+  - $ref: './ConvertErrorMovementPathTooLong.yaml'
+  - $ref: './ConvertErrorInvalidTerritoryKey.yaml'
+  - $ref: './ConvertErrorNonCarrierLoadUnload.yaml'
+  - $ref: './ConvertErrorInvalidWire.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    UnknownPower: './ConvertErrorUnknownPower.yaml'
+    UnknownUnit: './ConvertErrorUnknownUnit.yaml'
+    UnknownTerritory: './ConvertErrorUnknownTerritory.yaml'
+    UnknownStructure: './ConvertErrorUnknownStructure.yaml'
+    InvalidStructureRepairKey: './ConvertErrorInvalidStructureRepairKey.yaml'
+    EmptyMovementPath: './ConvertErrorEmptyMovementPath.yaml'
+    MovementPathTooLong: './ConvertErrorMovementPathTooLong.yaml'
+    InvalidTerritoryKey: './ConvertErrorInvalidTerritoryKey.yaml'
+    NonCarrierLoadUnload: './ConvertErrorNonCarrierLoadUnload.yaml'
+    InvalidWire: './ConvertErrorInvalidWire.yaml'

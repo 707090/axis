@@ -1,33 +1,33 @@
 use std::collections::BTreeMap;
 
 use axis_engine::action::MobilizationAction;
-use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack};
+use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
+use axis_engine::domain::api::openapi_gen::GameConfig;
+use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders};
 use axis_engine::domain::stack::UnitStacks;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::{PlacedStructures, StructurePlacement};
-use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack};
+use axis_engine::random::test::TestCombatRng;
 
 #[test]
 fn full_turn_purchase_skip_moves_mobilize() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::example_tiny();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = GameConfig::example_tiny();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-    state.play_wire(catalogs, &ruleset, &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
-    state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))),
             &mut rng,
@@ -47,10 +47,10 @@ fn full_turn_purchase_skip_moves_mobilize() {
 
 #[test]
 fn purchase_structure_and_mobilize_on_eligible_territory() {
-    let loaded = LoadedRuleset::example_tiny();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = GameConfig::example_tiny();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
     let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
     state.structures = PlacedStructures::new();
@@ -65,7 +65,7 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
 
     state.phase = TurnPhase::Mobilization;
     let action = MobilizationAction::new(BTreeMap::new(), BTreeMap::from([(eastland, StructurePlacement { structure: ic, damage: 0 })]));
-    axis_engine::action::mobilization::apply(&mut state, &loaded.ruleset().board, action).unwrap();
+    axis_engine::action::mobilization::apply(&mut state, &game_config.ruleset().board, action).unwrap();
     assert!(state.pending_purchases.is_empty());
     let placement = state.structure_at(eastland.id).expect("IC placed");
     assert_eq!(placement.structure, ic);

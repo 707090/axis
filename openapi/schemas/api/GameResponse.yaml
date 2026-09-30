@@ -1,5 +1,5 @@
 type: object
-required: [id, state, history, roll_log, seat_keys]
+required: [id, state, history, roll_log]
 properties:
   id:
     type: string
@@ -21,8 +21,3 @@ properties:
     type: array
     items:
       $ref: '../domain/RollSeed.yaml'
-  seat_keys:
-    type: array
-    description: Ed25519 public keys (unpadded base64) bound to each catalog power at create.
-    items:
-      type: string

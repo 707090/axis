@@ -7,8 +7,6 @@ import type {
   TerritoryId,
   UnitStackIds,
 } from '../api/types'
-import { structureSilhouette } from '../structures/silhouettes'
-import { unitSilhouette, type UnitSilhouette } from '../units/silhouettes'
 import {
   BOARD_LAYERS,
   canSelectStackAfterDraft,
@@ -19,16 +17,11 @@ import {
   type StackDraftKey,
 } from '../movement/moveQueue'
 import {
-  POWER_COLORS,
   contrastInk,
-  darkenHex,
-  labelPosition,
-  stackCount,
-  stackPower,
-  stackUnit,
-  structureAbbrev,
-  unitAbbrev,
-} from './catalog'
+  type GameConfig,
+} from './gameConfig'
+import type { EngineQueries } from '../engine'
+import type { Geometry, UnitSilhouette } from './geometry'
 import { beginLongPress } from './touchGestures'
 
 /** Sizes are in 0–100 board space (height is always 100). */
@@ -84,6 +77,9 @@ export type TokenLayer = {
   shapes: Graphics
   texts: Text[]
   hits: Container
+  geometry: Geometry
+  gameConfig: GameConfig
+  queries: EngineQueries
 }
 
 /**
@@ -101,13 +97,18 @@ export function setTokenTextResolution(
   for (const text of layer.texts) text.resolution = next
 }
 
-function stackLabel(stack: UnitStackIds, displayCount: number, hasIcon: boolean): string {
+function stackLabel(
+  gameConfig: GameConfig,
+  stack: UnitStackIds,
+  displayCount: number,
+  hasIcon: boolean,
+): string {
   const damaged = stack.abilities?.sustain_damage === true
   if (hasIcon) {
     if (displayCount > 0) return damaged ? `${displayCount}*` : String(displayCount)
     return damaged ? '*' : ''
   }
-  const abbrev = unitAbbrev(stackUnit(stack))
+  const abbrev = gameConfig.unitAbbrev(stack.unit)
   // Bare abbrev means 0 remaining (emptied-by-draft origin chip). Count ≥ 1 always shows ×N.
   const base = displayCount > 0 ? `${abbrev}×${displayCount}` : abbrev
   return damaged ? `${base}*` : base
@@ -179,6 +180,7 @@ function finishChipSpec(
 }
 
 function measureStackChip(
+  gameConfig: GameConfig,
   stack: UnitStackIds,
   boardLayer: BoardLayer,
   selected: boolean,
@@ -186,15 +188,16 @@ function measureStackChip(
   selectable: boolean,
   displayCount: number,
 ): ChipSpec {
-  const power = stackPower(stack)
-  const fill = darkenHex(POWER_COLORS[power] ?? '#888888')
+  const geometry = gameConfig.geometry
+  const power = stack.power
+  const fill = geometry.powerColor(power, 'chip_fill')
   const ink = contrastInk(fill)
-  const icon = unitSilhouette(stackUnit(stack))
+  const icon = geometry.unitSilhouette(stack.unit)
   return finishChipSpec(
     fill,
     ink,
     icon,
-    stackLabel(stack, displayCount, icon !== undefined),
+    stackLabel(gameConfig, stack, displayCount, icon !== undefined),
     LAYER_BADGE[boardLayer],
     selected,
     queued,
@@ -203,11 +206,17 @@ function measureStackChip(
 }
 
 /** IC (and other structures): power-colored body + factory icon; damage count when > 0. */
-function measureStructureChip(power: number, structureId: StructureId, damage: number): ChipSpec {
-  const fill = darkenHex(POWER_COLORS[power] ?? '#888888')
+function measureStructureChip(
+  gameConfig: GameConfig,
+  power: number,
+  structureId: StructureId,
+  damage: number,
+): ChipSpec {
+  const geometry = gameConfig.geometry
+  const fill = geometry.powerColor(power, 'chip_fill')
   const ink = contrastInk(fill)
-  const icon = structureSilhouette(structureId)
-  const abbrev = structureAbbrev(structureId)
+  const icon = geometry.structureSilhouette(structureId)
+  const abbrev = gameConfig.structureAbbrev(structureId)
   const label = icon
     ? damage > 0
       ? String(damage)
@@ -293,7 +302,8 @@ export type TokenLayerHandlers = {
  * others use a muted border and pass hits through to territory inspect /
  * destination queue.
  */
-export function buildTokenLayer(): TokenLayer {
+export function buildTokenLayer(gameConfig: GameConfig, queries: EngineQueries): TokenLayer {
+  const geometry = gameConfig.geometry
   const container = new Container()
   container.eventMode = 'passive'
   const shapes = new Graphics()
@@ -301,7 +311,7 @@ export function buildTokenLayer(): TokenLayer {
   const hits = new Container()
   hits.eventMode = 'passive'
   container.addChild(shapes, hits)
-  return { container, shapes, texts: [], hits }
+  return { container, shapes, texts: [], hits, geometry, gameConfig, queries }
 }
 
 type LaidOutStack = {
@@ -383,7 +393,7 @@ export function syncTokenLayer(
     const structure = structureForTerritory(state, id)
     const stacks = stacksForTerritory(state, id)
     if (!structure && stacks.length === 0) continue
-    const pos = labelPosition(id)
+    const pos = layer.geometry.labelPosition(id)
     if (!pos) continue
 
     // Structures sort above unit stacks; stacks keep layer → unit → power order.
@@ -392,9 +402,9 @@ export function syncTokenLayer(
       ...[...stacks].sort((a, b) => {
         const layerCmp = BOARD_LAYERS.indexOf(a.layer) - BOARD_LAYERS.indexOf(b.layer)
         if (layerCmp !== 0) return layerCmp
-        const unitCmp = stackUnit(a.stack) - stackUnit(b.stack)
+        const unitCmp = a.stack.unit - b.stack.unit
         if (unitCmp !== 0) return unitCmp
-        return stackPower(a.stack) - stackPower(b.stack)
+        return a.stack.power - b.stack.power
       }),
     ]
 
@@ -410,7 +420,12 @@ export function syncTokenLayer(
     ordered.forEach((entry, layoutIndex) => {
       let spec: ChipSpec
       if (entry.kind === 'structure') {
-        spec = measureStructureChip(entry.power, entry.structureId, entry.damage)
+        spec = measureStructureChip(
+          layer.gameConfig,
+          entry.power,
+          entry.structureId,
+          entry.damage,
+        )
       } else {
         const { stack, layer: boardLayer, stackIndex } = entry
         const selected =
@@ -421,9 +436,9 @@ export function syncTokenLayer(
           boardLayer === 'default'
             ? (draftedByStack.get(stackDraftKey(id, stackIndex)) ?? 0)
             : 0
-        const remaining = Math.max(0, stackCount(stack) - drafted)
+        const remaining = Math.max(0, stack.count - drafted)
         const queued = drafted > 0
-        const movable = isMovableStack(state, {
+        const movable = isMovableStack(layer.queries, layer.gameConfig, state, {
           territoryId: id,
           layer: boardLayer,
           stackIndex,
@@ -435,7 +450,15 @@ export function syncTokenLayer(
         const displayCount = selected
           ? selectedStack.selectedCount
           : stackDraftDisplayCount(stack, remaining, drafted)
-        spec = measureStackChip(stack, boardLayer, selected, queued, selectable, displayCount)
+        spec = measureStackChip(
+          layer.gameConfig,
+          stack,
+          boardLayer,
+          selected,
+          queued,
+          selectable,
+          displayCount,
+        )
       }
       maxColWidth = Math.max(maxColWidth, spec.width * (spec.selected ? SELECTED_SCALE : 1))
       chips.push({
@@ -512,12 +535,12 @@ export function syncTokenLayer(
     }
     for (const [id, unitCounts] of byDest) {
       if (unitCounts.size === 0) continue
-      const pos = labelPosition(id as TerritoryId)
+      const pos = layer.geometry.labelPosition(id as TerritoryId)
       if (!pos) continue
       const [cx, cy] = pos
       const label = [...unitCounts.entries()]
         .sort((a, b) => a[0] - b[0])
-        .map(([unit, count]) => `${unitAbbrev(unit)}×${count}`)
+        .map(([unit, count]) => `${layer.gameConfig.unitAbbrev(unit)}×${count}`)
         .join(' ')
       const text = new Text({
         text: `▸ ${label}`,

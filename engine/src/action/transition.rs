@@ -23,7 +23,7 @@ impl<'a> GameState<'a> {
     /// batch (see [`crate::random`]).
     pub fn next_phase(
         &mut self,
-        catalogs: &'a Catalogs,
+        catalogs: &Catalogs<'a>,
         ruleset: &Ruleset<'a>,
         action: PhaseAction<'a>,
         rng: &mut dyn CombatRng,
@@ -64,8 +64,8 @@ impl<'a> GameState<'a> {
             PhaseAction::SelectStrategicBombingAttackerCasualties(casualties) => self.attempt_sbr_attacker_casualties(board, &casualties, rng)?,
             PhaseAction::SelectStrategicBombingAaaCasualties(casualties) => self.attempt_sbr_aaa_casualties(board, &casualties, rng)?,
             PhaseAction::StrandedAircraftLanding(movement) => self.attempt_stranded_aircraft_landing(board, movement)?,
-            PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(board, movement, catalogs, ruleset)?,
-            PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, catalogs, ruleset)?,
+            PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(board, movement, &catalogs, ruleset)?,
+            PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, &catalogs, ruleset)?,
         };
         Ok(())
     }
@@ -73,17 +73,17 @@ impl<'a> GameState<'a> {
     /// Resolve an OpenAPI wire action and apply via [`GameState::next_phase`].
     pub fn play_wire(
         &mut self,
-        catalogs: &'a Catalogs,
+        catalogs: &Catalogs<'a>,
         ruleset: &Ruleset<'a>,
         wire: &openapi_gen::PhaseAction,
         rng: &mut dyn CombatRng,
     ) -> Result<(), NextPhaseError> {
-        self.next_phase(catalogs, ruleset, convert::phase_action_from_openapi(catalogs, ruleset, wire)?, rng)
+        self.next_phase(&catalogs, ruleset, convert::phase_action_from_openapi(&catalogs, ruleset, wire)?, rng)
     }
 
     /// Start the active power's turn: refresh air fuel, snapshot turn history, and enter Purchase
     /// or skip straight to Combat Move when the capital is enemy-held (1942 2e p.19).
-    pub(crate) fn begin_turn_state(&mut self, catalogs: &'a Catalogs) -> TurnPhase {
+    pub(crate) fn begin_turn_state(&mut self, catalogs: &Catalogs<'a>) -> TurnPhase {
         self.board.refresh_air_fuel_for_power(self.current_power);
         self.turn_history = TurnHistory::begin_turn(&self.control, &self.board, self.current_power, catalogs.iter_territories());
         if self.capital_controlled_by_original_owner(self.current_power) {
@@ -101,7 +101,7 @@ impl<'a> GameState<'a> {
     }
 
     /// Collect income (when allowed), advance to the next power, then [`begin_turn_state`].
-    fn end_turn(&mut self, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> TurnPhase {
+    fn end_turn(&mut self, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>) -> TurnPhase {
         // Capital held: no Collect Income phase (1942 2e p.21); turn routing already skipped Purchase.
         if self.capital_controlled_by_original_owner(self.current_power) {
             self.collect_income();
@@ -118,7 +118,7 @@ impl<'a> GameState<'a> {
     }
 
     /// After Noncombat Move: Mobilization, or end the turn when Purchase was skipped (capital held).
-    fn after_noncombat(&mut self, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> TurnPhase {
+    fn after_noncombat(&mut self, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>) -> TurnPhase {
         if self.capital_controlled_by_original_owner(self.current_power) {
             TurnPhase::Mobilization
         } else {
@@ -195,7 +195,7 @@ impl<'a> GameState<'a> {
         &mut self,
         board: &BoardTopology<'a>,
         movement: UnitMoves<'a>,
-        catalogs: &'a Catalogs,
+        catalogs: &Catalogs<'a>,
         ruleset: &Ruleset<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
         self.board.flatten_overlays_to_default()?;
@@ -213,7 +213,7 @@ impl<'a> GameState<'a> {
         &mut self,
         board: &BoardTopology<'a>,
         action: MobilizationAction<'a>,
-        catalogs: &'a Catalogs,
+        catalogs: &Catalogs<'a>,
         ruleset: &Ruleset<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
         mobilization::apply(self, board, action)?;

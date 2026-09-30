@@ -14,7 +14,6 @@ const game = {
   history: [],
   state: { phase: 'Purchase' },
   roll_log: [],
-  seat_keys: [],
 } as unknown as GameResponse
 
 const snapshot = parseGameWsMessage(
@@ -30,7 +29,7 @@ assert(
 )
 assert(parseGameWsMessage('{') === null, 'invalid json')
 
-const draftJson = serializeGameWsDraft(3, {
+const draftJson = serializeGameWsDraft(3, 'slug-a', {
   kind: 'CombatMove',
   moves: [],
   strategic_bombing_moves: [],
@@ -39,10 +38,25 @@ const draftJson = serializeGameWsDraft(3, {
 const draft = parseGameWsMessage(draftJson)
 assert(draft?.kind === 'Draft', 'draft kind')
 assert(draft.history_len === 3, 'draft history_len')
+assert(draft.slug === 'slug-a', 'draft slug')
 assert(draft.action?.kind === 'CombatMove', 'draft action kind')
 
-const cleared = parseGameWsMessage(serializeGameWsDraft(0, null))
+assert(
+  parseGameWsMessage(
+    JSON.stringify({ kind: 'Draft', history_len: 0, action: null }),
+  ) === null,
+  'draft without slug is invalid',
+)
+assert(
+  parseGameWsMessage(
+    JSON.stringify({ kind: 'Draft', history_len: 0, slug: '', action: null }),
+  ) === null,
+  'empty slug is invalid',
+)
+
+const cleared = parseGameWsMessage(serializeGameWsDraft(0, 'clear-1', null))
 assert(cleared?.kind === 'Draft', 'cleared draft kind')
+assert(cleared.slug === 'clear-1', 'cleared draft slug')
 assert(cleared.action === null, 'cleared draft action')
 
 console.log('gameWs tests ok')

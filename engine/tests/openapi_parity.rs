@@ -1,34 +1,34 @@
 //! OpenAPI wire action resolve and GameState encoding checks.
 
 use axis_engine::action::PhaseAction;
+use axis_engine::domain::api::convert::test::{
+    combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty, select_bombard_casualty, select_bombardment,
+};
+use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
 use axis_engine::domain::api::convert::{
     ConvertError, TerritoryKeyContext, game_state_from_openapi, game_state_to_openapi, phase_action_from_openapi, turn_history_from_openapi,
-    unit_stacks_single, wire_stack_new,
 };
-use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen;
+use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::purchases::Purchases;
 use axis_engine::domain::stack::UnitStacks;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::turn_history::TurnHistory;
-use axis_engine::test_support::{
-    combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty, select_bombard_casualty, select_bombardment,
-};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[test]
 fn purchase_action_resolves() {
-    let loaded = LoadedRuleset::example_tiny();
+    let game_config = GameConfig::example_tiny();
     let wire = purchase_stacks([wire_stack_new(0u16, 0u16, 2), wire_stack_new(0u16, 1u16, 1)]);
-    let action = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset(), &wire).unwrap();
+    let action = phase_action_from_openapi(&game_config.try_catalogs().expect("validated"), &game_config.ruleset(), &wire).unwrap();
     assert!(matches!(action, PhaseAction::Purchase(_)));
 }
 
 #[test]
 fn combat_and_decision_actions_resolve() {
-    let loaded = LoadedRuleset::example_tiny();
+    let game_config = GameConfig::example_tiny();
     let cases = [
         resolve_combat(TerritoryId::new(0)),
         select_bombardment(Vec::new()),
@@ -40,13 +40,13 @@ fn combat_and_decision_actions_resolve() {
         mobilization_on(TerritoryId::new(0), unit_stacks_single(wire_stack_new(0u16, UnitId::new(0), 2))),
     ];
     for wire in cases {
-        phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset(), &wire).expect("wire resolves");
+        phase_action_from_openapi(&game_config.try_catalogs().expect("validated"), &game_config.ruleset(), &wire).expect("wire resolves");
     }
 }
 
 #[test]
 fn invalid_mobilization_territory_key_is_rejected() {
-    let loaded = LoadedRuleset::example_tiny();
+    let game_config = GameConfig::example_tiny();
     let mut additional_properties = BTreeMap::new();
     additional_properties.insert(
         "not-a-number".to_string(),
@@ -60,7 +60,7 @@ fn invalid_mobilization_territory_key_is_rejected() {
             additional_properties: BTreeMap::new(),
         },
     });
-    let err = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset(), &wire).unwrap_err();
+    let err = phase_action_from_openapi(&game_config.try_catalogs().expect("validated"), &game_config.ruleset(), &wire).unwrap_err();
     assert!(matches!(
         err,
         ConvertError::InvalidTerritoryKey {
@@ -73,9 +73,9 @@ fn invalid_mobilization_territory_key_is_rejected() {
 
 #[test]
 fn game_state_with_null_control_converts_to_openapi() {
-    let loaded = LoadedRuleset::example_tiny();
-    let catalogs = &loaded.catalogs;
-    let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
+    let game_config = GameConfig::example_tiny();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
     state.control = BTreeMap::new();
     state.control.insert(
         TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0))),
@@ -91,14 +91,14 @@ fn game_state_with_null_control_converts_to_openapi() {
         ..Purchases::new()
     };
 
-    let openapi = game_state_to_openapi(catalogs, &state).unwrap();
+    let openapi = game_state_to_openapi(&catalogs, &state).unwrap();
     assert_eq!(openapi.current_power, 0);
     assert_eq!(openapi.control.additional_properties.get("0"), Some(&0));
     assert!(!openapi.control.additional_properties.contains_key("1"));
     assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
     assert_eq!(openapi.pending_purchases.units.len(), 1);
     assert!(openapi.active_battle.is_none());
-    // turn_history keeps the begin-turn snapshot from from_loaded, not the mutated control map.
+    // turn_history keeps the begin-turn snapshot from from_game_config, not the mutated control map.
     assert!(!openapi.turn_history.control_at_turn_start.additional_properties.is_empty());
     assert!(openapi.turn_history.combat_unloads.is_empty());
     assert!(openapi.turn_history.combat_attack_sources.additional_properties.is_empty());
@@ -106,8 +106,8 @@ fn game_state_with_null_control_converts_to_openapi() {
 
 #[test]
 fn turn_history_wire_round_trips() {
-    let loaded = LoadedRuleset::example_tiny();
-    let catalogs = &loaded.catalogs;
+    let game_config = GameConfig::example_tiny();
+    let catalogs = game_config.try_catalogs().expect("validated");
     let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
     let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(1)));
     let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
@@ -121,17 +121,17 @@ fn turn_history_wire_round_trips() {
     let mut sources = BTreeMap::new();
     sources.insert(west.id, BTreeSet::from([east.id, sea.id]));
 
-    let history = TurnHistory::from_parts(
-        control,
-        BTreeSet::from([sea.id]),
-        vec![(sea.id, west.id, 2)],
-        sources,
-        BTreeSet::from([sea.id]),
-        BTreeSet::new(),
-        BTreeSet::new(),
-    );
-    let wire = game_state_to_openapi(catalogs, &{
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
+    let history = TurnHistory {
+        control_at_turn_start: control,
+        sea_friendly_at_turn_start: BTreeSet::from([sea.id]),
+        combat_unloads: vec![(sea.id, west.id, 2)],
+        combat_attack_sources: sources,
+        concluded_combats: BTreeSet::from([sea.id]),
+        disengaged_territories: BTreeSet::new(),
+        sbr_interceptor_commit_done: BTreeSet::new(),
+    };
+    let wire = game_state_to_openapi(&catalogs, &{
+        let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
         state.turn_history = history.clone();
         state
     })
@@ -146,13 +146,13 @@ fn turn_history_wire_round_trips() {
     );
     assert_eq!(wire.concluded_combats, vec![sea.id.get()]);
 
-    let restored = turn_history_from_openapi(catalogs, &wire).unwrap();
+    let restored = turn_history_from_openapi(&catalogs, &wire).unwrap();
     assert_eq!(restored, history);
 }
 
 #[test]
 fn turn_history_rejects_unknown_control_territory_key() {
-    let loaded = LoadedRuleset::example_tiny();
+    let game_config = GameConfig::example_tiny();
     let wire = openapi_gen::TurnHistory {
         control_at_turn_start: openapi_gen::TurnHistoryControlAtTurnStart {
             additional_properties: BTreeMap::from([("nope".to_string(), 0u16)]),
@@ -166,7 +166,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
         disengaged_territories: Vec::new(),
         sbr_interceptor_commit_done: Vec::new(),
     };
-    let err = turn_history_from_openapi(&loaded.catalogs, &wire).unwrap_err();
+    let err = turn_history_from_openapi(&game_config.try_catalogs().expect("validated"), &wire).unwrap_err();
     assert!(matches!(
         err,
         ConvertError::InvalidTerritoryKey {
@@ -178,40 +178,40 @@ fn turn_history_rejects_unknown_control_territory_key() {
 
 #[test]
 fn game_state_wire_round_trips() {
-    let loaded = LoadedRuleset::example_tiny();
-    let catalogs = &loaded.catalogs;
-    let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
+    let game_config = GameConfig::example_tiny();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
     state.phase = TurnPhase::CombatSelectBattle;
     state.pending_purchases = Purchases {
         units: UnitStacks::from_wire(&catalogs, &unit_stacks_single(wire_stack_new(0u16, 0u16, 1))).unwrap(),
         ..Purchases::new()
     };
 
-    let wire = game_state_to_openapi(catalogs, &state).unwrap();
-    let restored = game_state_from_openapi(catalogs, &wire).unwrap();
+    let wire = game_state_to_openapi(&catalogs, &state).unwrap();
+    let restored = game_state_from_openapi(&catalogs, &wire).unwrap();
     assert_eq!(restored, state);
     assert_eq!(
-        restored.pending_battles(&loaded.ruleset().board),
-        state.pending_battles(&loaded.ruleset().board)
+        restored.pending_battles(&game_config.ruleset().board),
+        state.pending_battles(&game_config.ruleset().board)
     );
 }
 
 #[test]
 fn game_state_from_openapi_rejects_bad_ipc_len() {
-    let loaded = LoadedRuleset::example_tiny();
-    let catalogs = &loaded.catalogs;
-    let state = GameState::from_loaded(catalogs, &loaded.ruleset());
-    let mut wire = game_state_to_openapi(catalogs, &state).unwrap();
+    let game_config = GameConfig::example_tiny();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let state = GameState::from_game_config(&catalogs, &game_config.ruleset());
+    let mut wire = game_state_to_openapi(&catalogs, &state).unwrap();
     wire.ipc.push(1);
-    let err = game_state_from_openapi(catalogs, &wire).unwrap_err();
+    let err = game_state_from_openapi(&catalogs, &wire).unwrap_err();
     assert!(matches!(err, ConvertError::InvalidWire(_)));
 }
 
 #[test]
 fn tiny_ruleset_json_deserializes_as_openapi_file() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/tiny.json");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test_config/tiny.json");
     let json = std::fs::read_to_string(&path).unwrap();
-    let file: openapi_gen::RulesetFile = serde_json::from_str(&json).unwrap();
+    let file: openapi_gen::GameConfig = serde_json::from_str(&json).unwrap();
     assert_eq!(file.ruleset.name, "tiny");
     assert_eq!(file.catalogs.alliances.additional_properties.len(), 2);
     assert_eq!(file.catalogs.powers.additional_properties.len(), 2);
@@ -220,16 +220,4 @@ fn tiny_ruleset_json_deserializes_as_openapi_file() {
     assert_eq!(file.ruleset.unit_setup.additional_properties.len(), 3);
     let stack_count: usize = file.ruleset.unit_setup.additional_properties.values().map(|stacks| stacks.len()).sum();
     assert_eq!(stack_count, 4);
-}
-
-#[test]
-fn aa_1942_ruleset_json_deserializes_as_openapi_file() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
-    let json = std::fs::read_to_string(&path).unwrap();
-    let file: openapi_gen::RulesetFile = serde_json::from_str(&json).unwrap();
-    assert_eq!(file.ruleset.name, "Axis & Allies 1942 Second Edition");
-    assert_eq!(file.catalogs.powers.additional_properties.len(), 5);
-    assert_eq!(file.catalogs.units.additional_properties.len(), 12);
-    assert_eq!(file.catalogs.territories.additional_properties.len(), 161);
-    assert_eq!(file.ruleset.geometry_url.as_deref(), Some("/geometry/aa_1942.json"));
 }

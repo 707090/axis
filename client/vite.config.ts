@@ -18,6 +18,7 @@ export default defineConfig({
         ws: true,
       },
       '/debug': 'http://127.0.0.1:3000',
+      '/configs': 'http://127.0.0.1:3000',
     },
   },
 })

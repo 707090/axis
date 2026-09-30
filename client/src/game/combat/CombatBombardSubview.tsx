@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GameState, PhaseAction, UnitId } from '../api/types'
-import { describeTerritory, ruleset, unitAbbrev, unitName } from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import { bombardSelection } from '../engine'
-import { unitSilhouetteByName } from '../units/silhouettes'
+import { useGame } from '../GameContext'
 import { DockBreakout } from '../ui/DockBreakout'
-import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import { BattleReadoutView } from './BattleReadoutView'
@@ -19,6 +19,7 @@ import {
   buildBombardAction,
   canPlaceBombard,
   canUndeployBombard,
+  countsFromBombardAction,
   defaultFillCounts,
   isBombardSelectPhase,
   seaSelectedTotal,
@@ -41,15 +42,13 @@ export type CombatBombardSubviewProps = {
   onAction: (action: PhaseAction) => void | Promise<void>
   /** Live firer draft for WebSocket publish (same pattern as casualties). */
   onDraftChange?: (action: PhaseAction | null) => void
-}
-
-function chipWide(name: string): boolean {
-  return unitSilhouetteByName(name)?.aspect === 2
+  /** Multi-client hydrate when this seat can act. */
+  syncedDraft?: { seq: number; action: PhaseAction | null } | null
 }
 
 /** Catalog `Bombard.attack` for default-fill ordering (0 when missing). */
-function unitBombardAttack(unitId: UnitId): number {
-  const unit = ruleset.catalogs.units[unitId]
+function unitBombardAttack(gameConfig: GameConfig, unitId: UnitId): number {
+  const unit = gameConfig.catalogs.units[unitId]
   if (!unit) return 0
   for (const entry of unit.abilities) {
     const base = entry.ability as { ability?: string; attack?: number } | undefined
@@ -65,15 +64,14 @@ function unitBombardAttack(unitId: UnitId): number {
   return 0
 }
 
-function chipItem(row: BombardChipRow): DockChipItem {
-  const name = unitName(row.unit)
-  const abbrev = unitAbbrev(row.unit)
-  return {
+function chipItem(gameConfig: GameConfig, row: BombardChipRow): ChipItem {
+  const name = gameConfig.unitName(row.unit)
+  const abbrev = gameConfig.unitAbbrev(row.unit)
+  return chipFromUnit(gameConfig, row.unit, {
     id: row.key,
     name: row.moved ? `${name} (moved)` : name,
     costLabel: bombardChipLabel(abbrev, row.moved),
-    wide: chipWide(name),
-  }
+  })
 }
 
 /** Combat-family dock subview for shore-bombardment firer selection. */
@@ -86,18 +84,20 @@ export function CombatBombardSubview({
   onExpandedChange,
   onAction,
   onDraftChange,
+  syncedDraft = null,
 }: CombatBombardSubviewProps) {
+  const { config: gameConfig, queries } = useGame()
   const inBombard = isBombardSelectPhase(state.phase)
   const landId = state.active_battle?.territory
 
   const query = useMemo(() => {
     if (!inBombard) return { land: 0, seas: [] }
-    return bombardSelection(state)
-  }, [inBombard, state])
+    return bombardSelection(queries, state)
+  }, [inBombard, queries, state])
 
   const sections = useMemo(
-    () => sectionsFromQuery(query, unitBombardAttack),
-    [query],
+    () => sectionsFromQuery(query, (unitId) => unitBombardAttack(gameConfig, unitId)),
+    [query, gameConfig],
   )
   const sectionKey = sections
     .map(
@@ -115,6 +115,16 @@ export function CombatBombardSubview({
     setCounts(defaultFillCounts(sections))
     setFocusedId(null)
   }, [state.phase, landId, sectionKey])
+
+  // Multi-client: apply inbound SelectBombardment Draft for our acting seat.
+  useEffect(() => {
+    if (!canAct || !inBombard || !syncedDraft) return
+    if (syncedDraft.action === null) {
+      setCounts(defaultFillCounts(sections))
+      return
+    }
+    setCounts(countsFromBombardAction(sections, syncedDraft.action))
+  }, [canAct, inBombard, syncedDraft, sections])
 
   const draftAction = useMemo(() => {
     if (!inBombard || landId === undefined) return null
@@ -139,7 +149,7 @@ export function CombatBombardSubview({
     return null
   }
 
-  const landName = describeTerritory(landId).name
+  const landName = gameConfig.describeTerritory(landId).name
   const selectedTotal = totalSelected(sections, counts)
   const valid = bombardSelectionValid(sections, counts)
   const title = 'Shore bombardment'
@@ -252,12 +262,13 @@ function BombardSeaBlock({
   setFocusedId,
   onAdjust,
 }: BombardSeaBlockProps) {
+  const { config: gameConfig } = useGame()
   const assigned = seaSelectedTotal(section, counts)
   const cap = section.unloadCap
-  const seaName = describeTerritory(section.sea).name
+  const seaName = gameConfig.describeTerritory(section.sea).name
   const showTicker = compact && focusedId !== null && section.stacks.some((row) => row.key === focusedId)
   const focusRow = section.stacks.find((row) => row.key === focusedId) ?? null
-  const focusItem = focusRow ? chipItem(focusRow) : null
+  const focusItem = focusRow ? chipItem(gameConfig, focusRow) : null
   const focusSelected = focusRow ? selectedOnRow(counts, focusRow.key) : 0
   const focusCanPlace = focusRow
     ? canPlaceBombard(section, focusRow, counts, 'sea')
@@ -286,9 +297,9 @@ function BombardSeaBlock({
               const rem = atSeaRemaining(row, counts)
               const enabled = canAct && bombardChipEnabled(row, counts, 'sea')
               const locked = row.moved && rem === 0
-              const item = chipItem(row)
+              const item = chipItem(gameConfig, row)
               return (
-                <DockChip
+                <Chip
                   key={`sea-${row.key}`}
                   item={item}
                   qty={rem}
@@ -326,9 +337,9 @@ function BombardSeaBlock({
               .map((row) => {
                 const here = selectedOnRow(counts, row.key)
                 const enabled = canAct && bombardChipEnabled(row, counts, 'battlefield')
-                const item = chipItem(row)
+                const item = chipItem(gameConfig, row)
                 return (
-                  <DockChip
+                  <Chip
                     key={`bf-${row.key}`}
                     item={item}
                     qty={here}

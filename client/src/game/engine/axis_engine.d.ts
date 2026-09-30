@@ -6,7 +6,7 @@ declare module '*axis_engine.js' {
   ): Promise<unknown>
 
   export class WasmQueries {
-    constructor(ruleset_json: string)
+    constructor(game_config_json: string)
     pending_battles(state_json: string): string
     resolvable_battles(state_json: string): string
     mobilization_sites(state_json: string): string
@@ -17,6 +17,7 @@ declare module '*axis_engine.js' {
     legal_retreat_destinations(state_json: string): string
     submerge_selection(state_json: string): string
     acting_power(state_json: string): number
+    format_next_phase_error(error_json: string, locale: string): string
     action_signing_message(
       game_id: string,
       history_len: bigint,

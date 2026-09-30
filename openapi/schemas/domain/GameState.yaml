@@ -12,7 +12,7 @@ properties:
   control:
     type: object
     additionalProperties:
-      $ref: './PowerId.yaml'
+      $ref: '../game_config/catalogs/PowerId.yaml'
     propertyNames:
       type: string
       pattern: '^[0-9]+$'
@@ -21,7 +21,7 @@ properties:
   structures:
     type: object
     additionalProperties:
-      $ref: './StructurePlacement.yaml'
+      $ref: '../game_config/catalogs/StructurePlacement.yaml'
     propertyNames:
       type: string
       pattern: '^[0-9]+$'
@@ -31,7 +31,7 @@ properties:
       type: integer
       format: uint16
   current_power:
-    $ref: './PowerId.yaml'
+    $ref: '../game_config/catalogs/PowerId.yaml'
   phase:
     $ref: './TurnPhase.yaml'
   pending_purchases:

@@ -1,0 +1,14 @@
+type: object
+required: [ipc_value, original_owner, traits]
+properties:
+  ipc_value:
+    type: integer
+    format: uint16
+  original_owner:
+    oneOf:
+      - type: 'null'
+      - $ref: './PowerId.yaml'
+  traits:
+    type: array
+    items:
+      $ref: './TerritoryTrait.yaml'

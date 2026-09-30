@@ -12,15 +12,11 @@ import {
 } from 'pixi.js'
 import type { GameState, TerritoryId } from '../api/types'
 import { beginLongPress } from './touchGestures'
-import {
-  BOARD_HEIGHT,
-  BOARD_WIDTH,
-  controlFill,
-  describeTerritory,
-} from './catalog'
+import type { GameConfig } from './gameConfig'
+import type { Geometry, TerritoryPath } from './geometry'
 import { EMPTY_HIGHLIGHTS, type Highlight } from './boardHighlights'
 
-export { BOARD_HEIGHT, BOARD_WIDTH }
+export type { TerritoryPath }
 
 const FILL_ALPHA = 1
 const STROKE = 0x2a3324
@@ -34,11 +30,6 @@ const HATCH_SCALE = 0.125
 
 let hatchFill: FillPattern | null | undefined
 let hatchPaintKey = ''
-
-export type TerritoryPath = {
-  id: TerritoryId
-  d: string
-}
 
 type TerritoryShape = {
   id: TerritoryId
@@ -65,6 +56,8 @@ export type TerritoryLayer = {
   hover: Graphics
   glowFilter: Filter | null
   shapes: TerritoryShape[]
+  geometry: Geometry
+  gameConfig: GameConfig
   /** Identity of the last state whose control map was painted into `fills`; undefined before the first paint. */
   paintedState: GameState | null | undefined
   paintedSelected: TerritoryId | null
@@ -159,17 +152,18 @@ export function territoryAt(
 
 /**
  * Build the batched territory layer from SVG path strings.
- * Logical coordinates match the baked board space (`BOARD_WIDTH`×`BOARD_HEIGHT`).
+ * Logical coordinates match the baked board space.
  * A single board-sized hit area routes pointer events; the territory under the
  * pointer is resolved with per-shape `containsPoint` tests.
  */
 export function buildTerritoryLayer(
-  paths: TerritoryPath[],
+  gameConfig: GameConfig,
   glowFilter: Filter | null,
   onSelect: (id: TerritoryId | null, event: FederatedPointerEvent) => void,
   onHover: (id: TerritoryId | null) => void,
   onRightClick?: (id: TerritoryId) => void,
 ): TerritoryLayer {
+  const geometry = gameConfig.geometry
   const container = new Container()
   const fills = new Graphics()
   const highlights = new Graphics()
@@ -181,7 +175,7 @@ export function buildTerritoryLayer(
   hover.visible = false
   container.addChild(fills, highlights, selection, hover)
 
-  const shapes: TerritoryShape[] = paths.map(({ id, d }) => {
+  const shapes: TerritoryShape[] = geometry.territoryPaths().map(({ id, d }) => {
     const path = new GraphicsPath(d)
     const hit = new GraphicsContext()
     hit.path(path).fill(0)
@@ -195,6 +189,8 @@ export function buildTerritoryLayer(
     selection,
     hover,
     glowFilter,
+    geometry,
+    gameConfig,
     shapes,
     paintedState: undefined,
     paintedSelected: null,
@@ -204,7 +200,7 @@ export function buildTerritoryLayer(
 
   fills.eventMode = 'static'
   fills.cursor = 'pointer'
-  fills.hitArea = new Rectangle(0, 0, BOARD_WIDTH, BOARD_HEIGHT)
+  fills.hitArea = new Rectangle(0, 0, geometry.width, geometry.height)
   let pointerId: TerritoryId | null = null
   const resolve = (event: FederatedPointerEvent): TerritoryId | null => {
     const local = event.getLocalPosition(fills)
@@ -257,9 +253,9 @@ export function syncTerritoryFills(
     layer.paintedState = state
     layer.fills.clear()
     for (const { id, path } of layer.shapes) {
-      const info = describeTerritory(id)
+      const info = layer.gameConfig.describeTerritory(id)
       const owner = state?.control[id] ?? null
-      drawTerritory(layer.fills, path, controlFill(owner, info.kind), STROKE_W, STROKE)
+      drawTerritory(layer.fills, path, layer.geometry.controlFill(owner, info.kind), STROKE_W, STROKE)
     }
   }
 
@@ -306,13 +302,13 @@ export function syncTerritoryFills(
     layer.hover.visible = shape !== undefined
     if (shape) {
       layer.hover.filters = layer.glowFilter ? [layer.glowFilter] : null
-      const info = describeTerritory(shape.id)
+      const info = layer.gameConfig.describeTerritory(shape.id)
       const owner = state?.control[shape.id] ?? null
       const selected = hoveredId === selectedId
       drawTerritory(
         layer.hover,
         shape.path,
-        controlFill(owner, info.kind),
+        layer.geometry.controlFill(owner, info.kind),
         selected ? STROKE_SELECTED_W : STROKE_HOVER_W,
         selected ? STROKE_SELECTED : STROKE,
       )
