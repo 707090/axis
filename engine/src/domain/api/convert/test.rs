@@ -134,6 +134,10 @@ pub fn phase_action_combat_move(moves: Vec<openapi_gen::UnitMove>, strategic_bom
     phase_action_combat_move_disengaged(moves, strategic_bombing_moves, Vec::new())
 }
 
+pub fn phase_action_commit_interceptors(stacks: openapi_gen::TerritoryUnitStacks) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionCommitInterceptors(openapi_gen::PhaseActionCommitInterceptors { commit_interceptors: stacks })
+}
+
 pub fn phase_action_combat_move_disengaged(
     moves: Vec<openapi_gen::UnitMove>,
     strategic_bombing_moves: Vec<openapi_gen::UnitMove>,
@@ -234,6 +238,24 @@ pub fn phase_action_select_attacker_casualties(stacks: openapi_gen::LayeredUnitS
     })
 }
 
+pub fn phase_action_select_strategic_bombing_defender_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingDefenderCasualties(openapi_gen::PhaseActionSelectStrategicBombingDefenderCasualties {
+        select_strategic_bombing_defender_casualties: stacks,
+    })
+}
+
+pub fn phase_action_select_strategic_bombing_attacker_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingAttackerCasualties(openapi_gen::PhaseActionSelectStrategicBombingAttackerCasualties {
+        select_strategic_bombing_attacker_casualties: stacks,
+    })
+}
+
+pub fn phase_action_select_strategic_bombing_aaa_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingAaaCasualties(openapi_gen::PhaseActionSelectStrategicBombingAaaCasualties {
+        select_strategic_bombing_aaa_casualties: stacks,
+    })
+}
+
 pub fn phase_action_attacker_press() -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(openapi_gen::PhaseActionAttackerCombatDecision {
         order: openapi_gen::AttackOrder::AttackOrderPress(openapi_gen::AttackOrderPress {}),
@@ -284,6 +306,47 @@ pub fn combat_move_disengaged(moves: Vec<openapi_gen::UnitMove>, disengaged_terr
 
 pub fn combat_move_with_sbr(moves: Vec<openapi_gen::UnitMove>, strategic_bombing_moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
     phase_action_combat_move(moves, strategic_bombing_moves)
+}
+
+pub fn commit_interceptors(stacks: openapi_gen::TerritoryUnitStacks) -> openapi_gen::PhaseAction {
+    phase_action_commit_interceptors(stacks)
+}
+
+pub fn commit_interceptors_empty() -> openapi_gen::PhaseAction {
+    commit_interceptors(openapi_gen::TerritoryUnitStacks {
+        additional_properties: BTreeMap::new(),
+    })
+}
+
+pub fn commit_interceptor_at(territory: impl Into<TerritoryId>, stack: openapi_gen::UnitStack) -> openapi_gen::PhaseAction {
+    let territory = territory.into().get().to_string();
+    commit_interceptors(openapi_gen::TerritoryUnitStacks {
+        additional_properties: BTreeMap::from([(territory, Box::new(unit_stacks_single(stack)))]),
+    })
+}
+
+pub fn select_sbr_defender_casualties_on(layer: BoardLayer, stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+    phase_action_select_strategic_bombing_defender_casualties(layered_unit_stacks_on(layer, stacks))
+}
+
+pub fn select_sbr_defender_casualty_on(layer: BoardLayer, power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+    select_sbr_defender_casualties_on(layer, unit_stacks_single(wire_stack_new(power, unit, count)))
+}
+
+pub fn select_sbr_attacker_casualties_on(layer: BoardLayer, stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+    phase_action_select_strategic_bombing_attacker_casualties(layered_unit_stacks_on(layer, stacks))
+}
+
+pub fn select_sbr_attacker_casualty_on(layer: BoardLayer, power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+    select_sbr_attacker_casualties_on(layer, unit_stacks_single(wire_stack_new(power, unit, count)))
+}
+
+pub fn select_sbr_aaa_casualties_on(layer: BoardLayer, stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+    phase_action_select_strategic_bombing_aaa_casualties(layered_unit_stacks_on(layer, stacks))
+}
+
+pub fn select_sbr_aaa_casualty_on(layer: BoardLayer, power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+    select_sbr_aaa_casualties_on(layer, unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
 pub fn noncombat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {

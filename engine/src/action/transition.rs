@@ -4,7 +4,7 @@ use crate::action::{AttackOrder, MobilizationAction, NextPhaseError, PhaseAction
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen::UnitDomain;
-use crate::domain::api::openapi_gen::{self, TerritoryKind};
+use crate::domain::api::openapi_gen::{self, TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{Catalogs, TerritoryDef};
 use crate::domain::combat::BattleKind;
@@ -12,10 +12,11 @@ use crate::domain::combat::CombatError;
 use crate::domain::combat::{with_active_first_strike, with_active_submersible};
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::Ruleset;
-use crate::domain::stack::{BattleSide, LayeredUnitStacks, UnitMoves, UnitStackSlice};
+use crate::domain::stack::{BattleSide, BoardLayer, LayeredUnitStacks, PlacedUnitStacks, UnitMoves, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::turn_history::TurnHistory;
 use crate::random::CombatRng;
+use std::collections::BTreeSet;
 
 impl<'a> GameState<'a> {
     /// Apply one action. `rng` supplies combat dice; it mints a fresh public sub-seed per roll
@@ -31,11 +32,8 @@ impl<'a> GameState<'a> {
             return Err(NextPhaseError::GameOver { victor });
         }
 
-        if action.phase() != self.phase {
-            return Err(NextPhaseError::WrongPhase {
-                expected: self.phase,
-                got: action.phase(),
-            });
+        if !action.valid_for(self.phase) {
+            return Err(NextPhaseError::WrongPhase { expected: self.phase });
         }
 
         let board = &ruleset.board;
@@ -43,6 +41,7 @@ impl<'a> GameState<'a> {
         self.phase = match action {
             PhaseAction::Purchase(action) => self.attempt_purchase(board, action)?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(board, movement)?,
+            PhaseAction::CommitInterceptors(committed) => self.attempt_commit_interceptors(board, committed)?,
             PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(board, territory, kind, rng)?,
             PhaseAction::SelectBombardment(commitments) => self.attempt_select_bombardment(board, &commitments, rng)?,
             PhaseAction::SelectBombardCasualties(casualties) => self.attempt_bombard_casualties(board, &casualties, rng)?,
@@ -58,6 +57,9 @@ impl<'a> GameState<'a> {
             PhaseAction::SelectDefenderCasualties(casualties) => self.attempt_casualties(board, &casualties, BattleSide::Defender, rng)?,
             PhaseAction::SelectAttackerCasualties(casualties) => self.attempt_casualties(board, &casualties, BattleSide::Attacker, rng)?,
             PhaseAction::AttackerCombatDecision { order } => self.attempt_attacker_combat_decision(board, order, rng)?,
+            PhaseAction::SelectStrategicBombingDefenderCasualties(casualties) => self.attempt_sbr_defender_casualties(board, &casualties, rng)?,
+            PhaseAction::SelectStrategicBombingAttackerCasualties(casualties) => self.attempt_sbr_attacker_casualties(board, &casualties, rng)?,
+            PhaseAction::SelectStrategicBombingAaaCasualties(casualties) => self.attempt_sbr_aaa_casualties(board, &casualties, rng)?,
             PhaseAction::StrandedAircraftLanding(movement) => self.attempt_stranded_aircraft_landing(board, movement)?,
             PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(board, movement, &catalogs, ruleset)?,
             PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, &catalogs, ruleset)?,
@@ -128,7 +130,62 @@ impl<'a> GameState<'a> {
 
     fn attempt_combat_move(&mut self, board: &BoardTopology<'a>, orders: CombatMoveOrders<'a>) -> Result<TurnPhase, NextPhaseError> {
         movement::apply_combat_move_orders(self, board, &orders)?;
-        self.after_pending_resolved(board)
+        if self.sbr_escorts_interceptors && self.pending_battles(board).iter().any(|battle| battle.kind == BattleKind::StrategicBombing) {
+            self.enter_commit_interceptors_or_after(board, None)
+        } else {
+            self.after_pending_resolved(board)
+        }
+    }
+
+    fn enter_commit_interceptors_or_after(
+        &mut self,
+        board: &BoardTopology<'a>,
+        after: Option<crate::domain::catalog::PowerId>,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        let next = self.powers_needing_sbr_interceptor_commit().into_iter().find(|power| after.is_none_or(|prior| power.id > prior));
+        match next {
+            Some(power) => Ok(TurnPhase::CommitInterceptors { power: power.id }),
+            None => self.after_pending_resolved(board),
+        }
+    }
+
+    fn attempt_commit_interceptors(&mut self, board: &BoardTopology<'a>, committed: PlacedUnitStacks<'a>) -> Result<TurnPhase, NextPhaseError> {
+        let TurnPhase::CommitInterceptors { power: acting_id } = self.phase else {
+            return Err(NextPhaseError::WrongPhase { expected: self.phase });
+        };
+        let Some(acting) = self.powers_needing_sbr_interceptor_commit().into_iter().find(|power| power.id == acting_id) else {
+            return Err(CombatError::InvalidUnitMovement.into());
+        };
+
+        let pending_sbr: BTreeSet<_> =
+            self.pending_battles(board).into_iter().filter(|battle| battle.kind == BattleKind::StrategicBombing).map(|battle| battle.territory).collect();
+
+        let mut scratch = self.board.layer(BoardLayer::Default).clone();
+        for (territory, stacks) in &committed {
+            if !pending_sbr.contains(&territory.id) {
+                return Err(CombatError::NotContested(territory.id).into());
+            }
+            for stack in stacks.iter() {
+                if stack.power.id != acting.id {
+                    return Err(CombatError::NonActingPowerUnits.into());
+                }
+                if !stack.unit.has_ability(UnitAbilityTag::BomberInterceptor) {
+                    return Err(CombatError::InvalidUnitMovement.into());
+                }
+                let Some(default_stacks) = scratch.get_mut(&territory.id) else {
+                    return Err(CombatError::InvalidUnitMovement.into());
+                };
+                default_stacks.take_unit(stack).map_err(|_| CombatError::InvalidUnitMovement)?;
+            }
+        }
+
+        for (territory, stacks) in committed {
+            self.board
+                .transfer_stacks_board_layer(territory, BoardLayer::Default, BoardLayer::StructureAirspace, stacks)
+                .map_err(|_| CombatError::InvalidUnitMovement)?;
+        }
+
+        self.enter_commit_interceptors_or_after(board, Some(acting_id))
     }
 
     fn attempt_noncombat_move(
@@ -251,10 +308,71 @@ impl<'a> GameState<'a> {
     }
 
     fn begin_sbr_raid(&mut self, board: &BoardTopology<'a>, rng: &mut dyn CombatRng) -> Result<TurnPhase, NextPhaseError> {
-        match combat::strategic_bombing::begin_raid(self, rng)? {
-            combat::strategic_bombing::SbrRaidStep::FacilityAaaCasualties => Ok(TurnPhase::CombatAaaCasualties),
-            combat::strategic_bombing::SbrRaidStep::Complete => self.end_battle(board, rng),
+        let step = combat::strategic_bombing::begin_raid(self, rng)?;
+        self.after_sbr_raid_step(board, step, rng)
+    }
+
+    fn after_sbr_raid_step(
+        &mut self,
+        board: &BoardTopology<'a>,
+        step: Option<crate::domain::phase::SbrRaidStep>,
+        rng: &mut dyn CombatRng,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        match step {
+            Some(step) => Ok(TurnPhase::StrategicBombing { step }),
+            None => self.end_battle(board, rng),
         }
+    }
+
+    fn attempt_sbr_defender_casualties(
+        &mut self,
+        board: &BoardTopology<'a>,
+        casualties: &LayeredUnitStacks<'a>,
+        rng: &mut dyn CombatRng,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        let battle_stacks = self.active_battle_stacks_owned()?;
+        let casualties = ValidatedCasualties::new(casualties.clone());
+        let current = self.current_power();
+        {
+            let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+            combat::casualties::apply(&mut self.board, battle, current, &battle_stacks, &casualties, BattleSide::Defender)?;
+        }
+        let step = combat::strategic_bombing::after_defender_intercept_casualties(self, rng)?;
+        self.after_sbr_raid_step(board, step, rng)
+    }
+
+    fn attempt_sbr_attacker_casualties(
+        &mut self,
+        board: &BoardTopology<'a>,
+        casualties: &LayeredUnitStacks<'a>,
+        rng: &mut dyn CombatRng,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        let battle_stacks = self.active_battle_stacks_owned()?;
+        let casualties = ValidatedCasualties::new(casualties.clone());
+        let current = self.current_power();
+        {
+            let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+            combat::casualties::apply(&mut self.board, battle, current, &battle_stacks, &casualties, BattleSide::Attacker)?;
+        }
+        let step = combat::strategic_bombing::after_attacker_intercept_casualties(self, rng)?;
+        self.after_sbr_raid_step(board, step, rng)
+    }
+
+    fn attempt_sbr_aaa_casualties(
+        &mut self,
+        board: &BoardTopology<'a>,
+        casualties: &LayeredUnitStacks<'a>,
+        rng: &mut dyn CombatRng,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        let battle_stacks = self.active_battle_stacks_owned()?;
+        let casualties = ValidatedCasualties::new(casualties.clone());
+        let current = self.current_power();
+        {
+            let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+            combat::casualties::apply_aaa(&mut self.board, battle, current, &battle_stacks, &casualties)?;
+        }
+        combat::strategic_bombing::apply_structure_damage(self, rng)?;
+        self.end_battle(board, rng)
     }
 
     fn attempt_submerge(
@@ -279,17 +397,17 @@ impl<'a> GameState<'a> {
         casualties: &LayeredUnitStacks<'a>,
         rng: &mut dyn CombatRng,
     ) -> Result<TurnPhase, NextPhaseError> {
+        if self.active_battle.as_ref().is_some_and(|battle| battle.kind == BattleKind::StrategicBombing) {
+            return Err(NextPhaseError::InvalidWire(
+                "SBR facility AA casualties must use SelectStrategicBombingAaaCasualties".into(),
+            ));
+        }
         let battle_stacks = self.active_battle_stacks_owned()?;
         let casualties = ValidatedCasualties::new(casualties.clone());
-        let is_sbr = self.active_battle.as_ref().is_some_and(|battle| battle.kind == BattleKind::StrategicBombing);
         let current = self.current_power();
         {
             let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
             combat::casualties::apply_aaa(&mut self.board, battle, current, &battle_stacks, &casualties)?;
-        }
-        if is_sbr {
-            combat::strategic_bombing::apply_structure_damage(self, rng)?;
-            return self.end_battle(board, rng);
         }
         self.begin_combat_round(board, rng)
     }

@@ -1,5 +1,5 @@
 import type { TurnPhase } from '../api/types'
-import { isGameOverPhase } from '../turnPhase'
+import { isCommitInterceptorsPhase, isGameOverPhase, isStrategicBombingPhase } from '../turnPhase'
 
 export type DockSubviewId =
   | 'purchase'
@@ -9,12 +9,15 @@ export type DockSubviewId =
   | 'combat-bombard'
   | 'combat-casualties'
   | 'combat-submerge'
+  | 'commit-interceptors'
 
 /**
  * Which bottom-dock subview (if any) is active for a turn phase.
  */
 export function subviewForPhase(phase: TurnPhase): DockSubviewId | null {
   if (isGameOverPhase(phase)) return null
+  if (isCommitInterceptorsPhase(phase)) return 'commit-interceptors'
+  if (isStrategicBombingPhase(phase)) return 'combat-casualties'
   switch (phase) {
     case 'Purchase':
       return 'purchase'

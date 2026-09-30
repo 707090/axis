@@ -106,7 +106,18 @@
           "cost": 10
         },
         "hit_constraint": "Any",
-        "abilities": []
+        "abilities": [
+          {
+            "ability": {
+              "ability": "BomberEscort"
+            }
+          },
+          {
+            "ability": {
+              "ability": "BomberInterceptor"
+            }
+          }
+        ]
       },
       "5": {
         "domain": "Air",

@@ -1,0 +1,8 @@
+type: string
+enum:
+  - DefenderCasualties
+  - AttackerCasualties
+  - FacilityAaaCasualties
+description: >
+  Active strategic-bombing raid casualty step (air duel or facility AA).
+  Raid completion is internal-only (end_battle), not a wire phase step.

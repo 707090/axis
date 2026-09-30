@@ -39,8 +39,11 @@ fn is_valid_strategic_bombing_destination(
     structures: &PlacedStructures<'_>,
     dest: TerritoryDef<'_>,
     stack: &UnitStack<'_>,
+    escorts_allowed: bool,
 ) -> bool {
-    if !stack.unit.has_ability(UnitAbilityTag::StrategicBomber) {
+    let is_bomber = stack.unit.has_ability(UnitAbilityTag::StrategicBomber);
+    let is_escort = escorts_allowed && stack.unit.has_ability(UnitAbilityTag::BomberEscort);
+    if !is_bomber && !is_escort {
         return false;
     }
     if dest.kind != TerritoryKind::Land {
@@ -160,11 +163,14 @@ fn bfs_strategic_bombing_travel<'a>(
     origin: TerritoryId,
     stack: &UnitStack<'a>,
 ) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
-    if !stack.unit.has_ability(UnitAbilityTag::StrategicBomber) {
+    let escorts_allowed = state.sbr_escorts_interceptors;
+    let is_bomber = stack.unit.has_ability(UnitAbilityTag::StrategicBomber);
+    let is_escort = escorts_allowed && stack.unit.has_ability(UnitAbilityTag::BomberEscort);
+    if !is_bomber && !is_escort {
         return (Vec::new(), HashMap::new());
     }
     bfs_travel(state, board, origin, stack, TurnPhase::CombatMove, |dest| {
-        is_valid_strategic_bombing_destination(&state.control, &state.structures, dest, stack)
+        is_valid_strategic_bombing_destination(&state.control, &state.structures, dest, stack, escorts_allowed)
     })
 }
 

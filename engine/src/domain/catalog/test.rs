@@ -109,7 +109,17 @@ pub static UNIT_AAA: LazyLock<Unit> = LazyLock::new(|| {
     )
 });
 
-pub static UNIT_FIGHTER: LazyLock<Unit> = LazyLock::new(|| Unit::new(UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []));
+pub static UNIT_FIGHTER: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
+        UnitDomain::Air,
+        CombatStats::new(3, 4, 4, 10),
+        HitConstraint::Any,
+        [
+            UnitAbility::named(UnitAbilityTag::BomberEscort),
+            UnitAbility::named(UnitAbilityTag::BomberInterceptor),
+        ],
+    )
+});
 
 pub static UNIT_BOMBER: LazyLock<Unit> = LazyLock::new(|| {
     Unit::new(

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::active_battle::ActiveBattle;
 use super::board::BoardTopology;
@@ -157,17 +157,53 @@ impl<'a> GameState<'a> {
     /// Seat entitled to submit the next phase action (for auth / client signing).
     ///
     /// Defender-controlled combat phases use [`ActiveBattle::defender_actor`];
-    /// [`TurnPhase::StrandedAircraftLanding`] uses the lowest-id power that still has stranded
-    /// defending fighters on the board; all other phases use [`Self::current_power`].
+    /// [`TurnPhase::CommitInterceptors`] uses the power embedded in the phase;
+    /// [`TurnPhase::StrandedAircraftLanding`] uses the lowest-id power that still
+    /// has stranded defending fighters on the board; all other phases use [`Self::current_power`].
     pub fn acting_power(&self) -> PowerDef<'a> {
-        use crate::domain::phase::TurnPhase;
+        use crate::domain::phase::{SbrRaidStep, TurnPhase};
         match self.phase {
             TurnPhase::CombatDefenderSubmerge
             | TurnPhase::CombatDefenderFirstStrikeCasualties
             | TurnPhase::CombatDefenderCasualties
-            | TurnPhase::CombatBombardCasualties => self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power),
+            | TurnPhase::CombatBombardCasualties
+            | TurnPhase::StrategicBombing {
+                step: SbrRaidStep::DefenderCasualties,
+            } => self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power),
+            TurnPhase::CommitInterceptors { power } => self
+                .powers_needing_sbr_interceptor_commit()
+                .into_iter()
+                .find(|p| p.id == power)
+                .or_else(|| self.control.values().copied().find(|p| p.id == power))
+                .unwrap_or(self.current_power),
             TurnPhase::StrandedAircraftLanding => self.next_stranded_aircraft_owner().unwrap_or(self.current_power),
             _ => self.current_power,
+        }
+    }
+
+    /// Powers that own BomberInterceptor fighters on Default in a pending-SBR territory on the
+    /// defending side (enemy of the current attacker). Ordered by lowest [`PowerId`] first.
+    pub fn powers_needing_sbr_interceptor_commit(&self) -> Vec<PowerDef<'a>> {
+        if !self.sbr_escorts_interceptors {
+            return Vec::new();
+        }
+        let attacker = self.current_power;
+        let mut owners = BTreeSet::new();
+        for (territory, airspace) in self.board.layer(BoardLayer::StructureAirspace).iter() {
+            if !airspace.filter_units(BattleSide::attacking(attacker)).has_any() {
+                continue;
+            }
+            for stack in self.board.stacks_in(territory.id).filter_units(BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor) {
+                owners.insert(stack.power);
+            }
+        }
+        owners.into_iter().collect()
+    }
+
+    pub fn next_sbr_interceptor_commit_power(&self) -> Option<PowerDef<'a>> {
+        match self.phase {
+            TurnPhase::CommitInterceptors { power } => self.powers_needing_sbr_interceptor_commit().into_iter().find(|p| p.id == power),
+            _ => self.powers_needing_sbr_interceptor_commit().into_iter().next(),
         }
     }
 
@@ -497,13 +533,7 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let err = state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::WrongPhase {
-                expected: TurnPhase::Purchase,
-                got: TurnPhase::CombatMove,
-            }
-        );
+        assert_eq!(err, NextPhaseError::WrongPhase { expected: TurnPhase::Purchase });
     }
 
     #[test]

@@ -4,6 +4,7 @@ import { CombatBombardSubview } from '../combat/CombatBombardSubview'
 import { CombatCasualtiesSubview } from '../combat/CombatCasualtiesSubview'
 import { CombatSelectBattleSubview } from '../combat/CombatSelectBattleSubview'
 import { CombatSubmergeSubview } from '../combat/CombatSubmergeSubview'
+import { CommitInterceptorsSubview } from '../combat/CommitInterceptorsSubview'
 import { MobilizationSubview, type MobilizationBoardChrome } from '../mobilization/MobilizationSubview'
 import {
   MovementSubview,
@@ -187,6 +188,19 @@ export function Dock({
     case 'combat-submerge':
       content = (
         <CombatSubmergeSubview
+          state={state}
+          busy={busy}
+          canAct={canAct}
+          compact={compact}
+          collapsed={collapsed}
+          onExpandedChange={setExpanded}
+          onAction={onAction}
+        />
+      )
+      break
+    case 'commit-interceptors':
+      content = (
+        <CommitInterceptorsSubview
           state={state}
           busy={busy}
           canAct={canAct}

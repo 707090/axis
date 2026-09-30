@@ -25,7 +25,7 @@ pub fn apply<'a>(
         battle_stacks.filter_units(side.relative_to(current) & with_active_submersible(battle_stacks, current)).collect_stacks();
     for stack in default_layer_selection.iter() {
         submersibles.take_unit(stack).map_err(|_| CombatError::InvalidSubmerge)?;
-        board.transfer_board_layer(territory, BoardLayer::Default, BoardLayer::Retreated, stack.clone()).map_err(|_| CombatError::InvalidSubmerge)?;
+        board.transfer_stack_board_layer(territory, BoardLayer::Default, BoardLayer::Retreated, stack.clone()).map_err(|_| CombatError::InvalidSubmerge)?;
     }
     Ok(())
 }

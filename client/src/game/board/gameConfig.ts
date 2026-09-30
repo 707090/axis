@@ -132,6 +132,19 @@ export class GameConfig {
     return this.unitHasAbility(id, 'StrategicBomber')
   }
 
+  unitIsBomberEscort(id: UnitId): boolean {
+    return this.unitHasAbility(id, 'BomberEscort')
+  }
+
+  unitIsBomberInterceptor(id: UnitId): boolean {
+    return this.unitHasAbility(id, 'BomberInterceptor')
+  }
+
+  /** Units that may enter the SBR combat-move channel (bombers, or escorts when the option is on). */
+  unitCanStrategicBomb(id: UnitId, sbrEscortsInterceptors: boolean | undefined): boolean {
+    return this.unitIsStrategicBomber(id) || (Boolean(sbrEscortsInterceptors) && this.unitIsBomberEscort(id))
+  }
+
   /** Catalog unit that provides AntiAircraft (ground AAA and facility-AA silhouette). */
   antiAircraftUnitId(): UnitId | null {
     for (const id of catalogEntryIds(this.file.catalogs.units)) {

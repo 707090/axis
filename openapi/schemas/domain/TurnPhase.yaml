@@ -1,6 +1,9 @@
 oneOf:
   - $ref: './TurnPhaseLive.yaml'
+  - $ref: './TurnPhaseCommitInterceptors.yaml'
+  - $ref: './TurnPhaseStrategicBombing.yaml'
   - $ref: './TurnPhaseGameOver.yaml'
 description: >
-  Live phases are JSON strings (e.g. "Purchase"). Game over is internally tagged:
-  {"kind":"GameOver","victor":<AllianceId>}.
+  Live phases without context are JSON strings (e.g. "Purchase").
+  CommitInterceptors and StrategicBombing carry context as internally tagged objects.
+  Game over is {"kind":"GameOver","victor":<AllianceId>}.

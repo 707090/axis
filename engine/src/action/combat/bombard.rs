@@ -520,7 +520,6 @@ mod tests {
             err,
             NextPhaseError::WrongPhase {
                 expected: TurnPhase::CombatSelectBattle,
-                got: TurnPhase::CombatSelectBombardment,
             }
         );
     }

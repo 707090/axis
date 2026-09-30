@@ -1,7 +1,7 @@
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitDomain};
 use crate::domain::combat::{BattleKind, BattleSide};
-use crate::domain::phase::TurnPhase;
+use crate::domain::phase::{SbrRaidStep, TurnPhase};
 use crate::domain::stack::{BattleSidePred, BoardLayer, LayeredUnitStacks, UnitStack, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
 
@@ -15,12 +15,18 @@ pub fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], side: BattleSidePred<'a
 /// Phase-driven required casualty assignment for the UI / WASM query ABI.
 pub fn required_casualty_selection(phase: TurnPhase, battle: &ActiveBattle<'_>) -> Option<RequiredCasualtySelection> {
     let (side, hits) = match phase {
-        TurnPhase::CombatBombardCasualties => (BattleSide::Defender, &battle.attacker_hits),
-        TurnPhase::CombatAaaCasualties => (BattleSide::Attacker, &battle.defender_hits),
-        TurnPhase::CombatDefenderFirstStrikeCasualties => (BattleSide::Defender, &battle.attacker_hits),
-        TurnPhase::CombatAttackerFirstStrikeCasualties => (BattleSide::Attacker, &battle.defender_hits),
-        TurnPhase::CombatDefenderCasualties => (BattleSide::Defender, &battle.attacker_hits),
-        TurnPhase::CombatAttackerCasualties => (BattleSide::Attacker, &battle.defender_hits),
+        TurnPhase::CombatBombardCasualties
+        | TurnPhase::CombatDefenderFirstStrikeCasualties
+        | TurnPhase::CombatDefenderCasualties
+        | TurnPhase::StrategicBombing {
+            step: SbrRaidStep::DefenderCasualties,
+        } => (BattleSide::Defender, &battle.attacker_hits),
+        TurnPhase::CombatAaaCasualties
+        | TurnPhase::CombatAttackerFirstStrikeCasualties
+        | TurnPhase::CombatAttackerCasualties
+        | TurnPhase::StrategicBombing {
+            step: SbrRaidStep::AttackerCasualties | SbrRaidStep::FacilityAaaCasualties,
+        } => (BattleSide::Attacker, &battle.defender_hits),
         _ => return None,
     };
     Some(RequiredCasualtySelection { side, hits: hits.clone() })
@@ -42,7 +48,13 @@ pub fn eligible_casualty_stacks<'a>(state: &'a GameState<'a>) -> LayeredUnitStac
         return LayeredUnitStacks::new();
     };
     let attacker = state.current_power();
-    let aaa_phase = matches!(state.phase, TurnPhase::CombatAaaCasualties);
+    let aaa_phase = matches!(
+        state.phase,
+        TurnPhase::CombatAaaCasualties
+            | TurnPhase::StrategicBombing {
+                step: SbrRaidStep::FacilityAaaCasualties
+            }
+    );
 
     let layers = if battle.kind == BattleKind::StrategicBombing {
         &[BoardLayer::StructureAirspace][..]

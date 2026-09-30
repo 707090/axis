@@ -141,12 +141,15 @@ pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: Option<Terr
             }
             for stack in nonair_to_retreat {
                 state.remove_matching_in_active_battle(&stack)?;
-                state.board.add_stack(destination, stack).map_err(|_| CombatError::BadCasualties)?;
+                state.board.add_stack(destination, stack).map_err(|_| CombatError::InvalidUnitMovement)?;
             }
         }
     }
     for stack in air_to_retreat {
-        state.board.transfer_board_layer(battle_territory, BoardLayer::Default, BoardLayer::Retreated, stack).map_err(|_| CombatError::BadCasualties)?;
+        state
+            .board
+            .transfer_stack_board_layer(battle_territory, BoardLayer::Default, BoardLayer::Retreated, stack)
+            .map_err(|_| CombatError::InvalidUnitMovement)?;
     }
     Ok(())
 }

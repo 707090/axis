@@ -29,6 +29,16 @@ for (const phase of [
 ] as const) {
   assert(subviewForPhase(phase) === 'combat-casualties', `${phase} routes to combat-casualties`)
 }
+for (const step of ['FacilityAaaCasualties', 'DefenderCasualties', 'AttackerCasualties'] as const) {
+  assert(
+    subviewForPhase({ kind: 'StrategicBombing', step }) === 'combat-casualties',
+    `StrategicBombing ${step} routes to combat-casualties`,
+  )
+}
+assert(
+  subviewForPhase({ kind: 'CommitInterceptors', power: 1 }) === 'commit-interceptors',
+  'commit interceptors routes to commit-interceptors',
+)
 assert(
   subviewForPhase('CombatAttackerSubmerge') === 'combat-submerge',
   'attacker submerge routes to combat-submerge',

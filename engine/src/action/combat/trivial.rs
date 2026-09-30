@@ -68,7 +68,7 @@ fn destroy_defending_aaa<'a>(board: &mut BoardPlacements<'a>, attacker: PowerDef
     for stack in aaa {
         for layer in [BoardLayer::Default, BoardLayer::Beaches] {
             if board.stacks_in_layer(layer, territory.id).iter().any(|s| s.same_unit_identity(&stack)) {
-                board.remove_matching_in_layer(layer, territory.id, &stack).map_err(|_| CombatError::BadCasualties)?;
+                board.remove_matching_in_layer(layer, territory.id, &stack).map_err(|_| CombatError::InvalidUnitMovement)?;
                 break;
             }
         }
@@ -80,7 +80,7 @@ fn resolve_trivial_transport_sea<'a>(board: &mut BoardPlacements<'a>, attacker: 
     let transports: Vec<UnitStack<'a>> =
         board.stacks_in(territory.id).filter_units(BattleSide::defending(attacker)).filter(|s| s.unit.is_1942_transport()).cloned().collect();
     for stack in transports {
-        board.remove_matching_in_layer(BoardLayer::Default, territory.id, &stack).map_err(|_| CombatError::BadCasualties)?;
+        board.remove_matching_in_layer(BoardLayer::Default, territory.id, &stack).map_err(|_| CombatError::InvalidUnitMovement)?;
     }
     Ok(())
 }

@@ -1,0 +1,12 @@
+type: object
+required: [kind, power]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [CommitInterceptors]
+  power:
+    $ref: '../game_config/catalogs/PowerId.yaml'
+description: >
+  Defender seat that must commit (or skip) SBR interceptors.
+  Wire: {"kind":"CommitInterceptors","power":<PowerId>}.

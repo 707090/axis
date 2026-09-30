@@ -1,11 +1,9 @@
 type: object
-required: [kind, expected, got]
+required: [kind, expected]
 additionalProperties: false
 properties:
   kind:
     type: string
     enum: [WrongPhase]
   expected:
-    $ref: '../TurnPhase.yaml'
-  got:
     $ref: '../TurnPhase.yaml'

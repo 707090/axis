@@ -29,6 +29,18 @@ function battle(
 
 assert(isCombatFamilyPhase('CombatSelectBattle'), 'select battle is combat family')
 assert(isCombatFamilyPhase('CombatAttackerDecision'), 'decision is combat family')
+assert(
+  isCombatFamilyPhase({ kind: 'CommitInterceptors', power: 1 }),
+  'commit interceptors is combat family',
+)
+assert(
+  isCombatFamilyPhase({ kind: 'StrategicBombing', step: 'FacilityAaaCasualties' }),
+  'SBR AA casualties is combat family',
+)
+assert(
+  isCombatFamilyPhase({ kind: 'StrategicBombing', step: 'DefenderCasualties' }),
+  'SBR defender casualties is combat family',
+)
 assert(!isCombatFamilyPhase('CombatMove'), 'combat move is not combat family')
 assert(!isCombatFamilyPhase('Purchase'), 'purchase is not combat family')
 assert(!isCombatFamilyPhase({ kind: 'GameOver', victor: 0 }), 'game over is not combat family')

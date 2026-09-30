@@ -201,7 +201,7 @@ impl<'a> BoardPlacements<'a> {
     }
 
     /// Take `stack` from `from_layer` at `territory` and merge it into `to_layer`.
-    pub(crate) fn transfer_board_layer(
+    pub(crate) fn transfer_stack_board_layer(
         &mut self,
         territory: TerritoryDef<'a>,
         from_layer: BoardLayer,
@@ -225,6 +225,20 @@ impl<'a> BoardPlacements<'a> {
             taken
         };
         self[to_layer].merge(territory, taken)
+    }
+
+    /// Transfer each stack from `from_layer` to `to_layer` at `territory`.
+    pub(crate) fn transfer_stacks_board_layer(
+        &mut self,
+        territory: TerritoryDef<'a>,
+        from_layer: BoardLayer,
+        to_layer: BoardLayer,
+        stacks: impl IntoIterator<Item = UnitStack<'a>>,
+    ) -> Result<(), MovementError> {
+        for stack in stacks {
+            self.transfer_stack_board_layer(territory, from_layer, to_layer, stack)?;
+        }
+        Ok(())
     }
 
     /// Clear damaged markers on all SustainDamage units (end of combat phase).

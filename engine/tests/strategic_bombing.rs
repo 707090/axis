@@ -1,18 +1,24 @@
-use axis_engine::domain::api::convert::test::{combat_move_with_sbr, resolve_combat_kind};
-use axis_engine::domain::api::convert::test::{wire_move_new, wire_stack_new};
+use axis_engine::domain::api::convert::test::{
+    combat_move_with_sbr, commit_interceptor_at, commit_interceptors_empty, resolve_combat_kind, select_sbr_attacker_casualties_on,
+    select_sbr_defender_casualty_on, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new,
+};
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{TerritoryId, UnitId};
+use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::check_battle_order;
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::pending_battle::PendingBattle;
-use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::phase::{SbrRaidStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
-use axis_engine::domain::ruleset::test::{sbr_config, split_bomber_config};
+use axis_engine::domain::ruleset::test::{sbr_config, sbr_escorts_config, split_bomber_config};
+use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::test::industrial_complex;
 use axis_engine::random::test::TestCombatRng;
+
+const SBR_BOMBER: u16 = 1;
+const SBR_FIGHTER: u16 = 2;
 
 #[test]
 fn sbr_combat_move_places_bomber_in_structure_airspace() {
@@ -141,8 +147,14 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
         .unwrap();
 
     assert!(state.active_battle.is_none());
-    assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+    assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("bombed territory has IC").damage, 2);
+    assert!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).is_empty());
+    // Surviving bombers retreat then flatten into Default when combat ends.
+    assert_eq!(
+        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit.id == UnitId::new(BOMBER)).map(|s| s.count).sum::<u16>(),
+        1
+    );
 }
 
 #[test]
@@ -187,6 +199,224 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
         .unwrap();
 
     // Facility AA rolls one die per bomber (not three from ground guns), so exactly one hit lands.
-    assert_eq!(state.phase, TurnPhase::CombatAaaCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::StrategicBombing {
+            step: SbrRaidStep::FacilityAaaCasualties
+        }
+    );
     assert_eq!(state.active_battle.as_ref().unwrap().defender_hits.total(), 1);
+}
+#[test]
+fn escort_sbr_move_rejected_when_flag_off() {
+    let mut rng = TestCombatRng::new();
+    let game_config = sbr_escorts_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    assert!(!state.sbr_escorts_interceptors);
+    state.phase = TurnPhase::CombatMove;
+
+    let err = state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &combat_move_with_sbr(
+                Vec::new(),
+                vec![
+                    wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_BOMBER, 1)),
+                    wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_FIGHTER, 1)),
+                ],
+            ),
+            &mut rng,
+        )
+        .unwrap_err();
+    let _ = err;
+}
+
+#[test]
+fn escort_sbr_move_and_commit_when_flag_on() {
+    let mut rng = TestCombatRng::new();
+    // AA miss then damage 2; air-duel rolls unused when interceptor commits after move.
+    rng.constant(2);
+    let game_config = sbr_escorts_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    state.sbr_escorts_interceptors = true;
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &combat_move_with_sbr(
+                Vec::new(),
+                vec![
+                    wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_BOMBER, 1)),
+                    wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_FIGHTER, 1)),
+                ],
+            ),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(state.phase, TurnPhase::CommitInterceptors { power: PowerId::new(BLUE) });
+    assert_eq!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).iter().map(|s| s.count).sum::<u16>(), 2);
+
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &commit_interceptor_at(TerritoryId::new(HOME_B), wire_stack_new(BLUE, SBR_FIGHTER, 2)),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+    assert_eq!(
+        state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).iter().filter(|s| s.power.id.get() == BLUE).map(|s| s.count).sum::<u16>(),
+        2
+    );
+}
+
+#[test]
+fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
+    // Attacker fire @1: one hit (escort+bomber roll); interceptor return @2 hits; AA miss; damage 2.
+    let mut rng = TestCombatRng::new();
+    rng.force_rolls_cycling([HIT, MISS, HIT, 3, 2]);
+    let game_config = sbr_escorts_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    state.sbr_escorts_interceptors = true;
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &combat_move_with_sbr(
+                Vec::new(),
+                vec![
+                    wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_BOMBER, 1)),
+                    wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_FIGHTER, 1)),
+                ],
+            ),
+            &mut rng,
+        )
+        .unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &commit_interceptor_at(TerritoryId::new(HOME_B), wire_stack_new(BLUE, SBR_FIGHTER, 2)),
+            &mut rng,
+        )
+        .unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(
+        state.phase,
+        TurnPhase::StrategicBombing {
+            step: SbrRaidStep::DefenderCasualties
+        }
+    );
+    // Kill one interceptor; the other returns fire @2.
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &select_sbr_defender_casualty_on(BoardLayer::StructureAirspace, BLUE, SBR_FIGHTER, 1),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(
+        state.phase,
+        TurnPhase::StrategicBombing {
+            step: SbrRaidStep::AttackerCasualties
+        }
+    );
+    // Escort spent 1 fuel on the raid path; wire identity must include remaining fuel.
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &select_sbr_attacker_casualties_on(BoardLayer::StructureAirspace, unit_stacks_single(wire_stack_aircraft(RED, SBR_FIGHTER, 1, 3))),
+            &mut rng,
+        )
+        .unwrap();
+
+    // Escort destroyed; bomber retreated then flattened when combat ended.
+    assert!(state.active_battle.is_none());
+    assert!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).is_empty());
+    assert_eq!(
+        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit.id == UnitId::new(SBR_BOMBER)).map(|s| s.count).sum::<u16>(),
+        1
+    );
+    assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("IC").damage, 2);
+}
+
+#[test]
+fn flag_on_no_interceptors_still_withdraws_escorts_before_aa() {
+    let mut rng = TestCombatRng::new();
+    rng.constant(2); // AA miss, damage 2
+    let game_config = sbr_escorts_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    state.sbr_escorts_interceptors = true;
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &combat_move_with_sbr(
+                Vec::new(),
+                vec![
+                    wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_BOMBER, 1)),
+                    wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_FIGHTER, 1)),
+                ],
+            ),
+            &mut rng,
+        )
+        .unwrap();
+    // Empty commit — no interceptors.
+    state.play_wire(&catalogs, &ruleset, &commit_interceptors_empty(), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert!(state.active_battle.is_none());
+    // Combat ended → overlays flattened; escort + bomber land on Default at the raid site.
+    assert!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).is_empty());
+    assert_eq!(
+        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit.id == UnitId::new(SBR_BOMBER)).map(|s| s.count).sum::<u16>(),
+        1
+    );
+    assert_eq!(
+        state
+            .board
+            .stacks_in(TerritoryId::new(HOME_B))
+            .iter()
+            .filter(|s| s.unit.id == UnitId::new(SBR_FIGHTER) && s.power.id.get() == RED)
+            .map(|s| s.count)
+            .sum::<u16>(),
+        1
+    );
+    assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("IC").damage, 2);
 }

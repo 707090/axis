@@ -6,6 +6,7 @@ required:
   - combat_attack_sources
   - concluded_combats
   - disengaged_territories
+  - sbr_interceptor_commit_done
 properties:
   control_at_turn_start:
     type: object

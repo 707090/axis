@@ -21,5 +21,13 @@ assert(formatTurnPhase('NoncombatMove') === 'Noncombat Move', 'noncombat label')
 assert(formatTurnPhase('StrandedAircraftLanding') === 'Stranded Aircraft', 'stranded label')
 assert(formatTurnPhase('CombatSelectBattle') === 'Select Battle', 'select battle label')
 assert(formatTurnPhase(over) === 'Game over', 'game over label')
+assert(
+  formatTurnPhase({ kind: 'CommitInterceptors', power: 1 }) === 'Commit Interceptors',
+  'commit interceptors label',
+)
+assert(
+  formatTurnPhase({ kind: 'StrategicBombing', step: 'FacilityAaaCasualties' }) === 'SBR AA Casualties',
+  'SBR AA step label',
+)
 
 console.log('turnPhase tests passed')
