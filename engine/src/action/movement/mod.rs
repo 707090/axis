@@ -45,6 +45,16 @@ pub fn apply_noncombat_move<'a>(state: &mut GameState<'a>, board: &BoardTopology
     commit::commit_relocation(state, board, movement, TurnPhase::NoncombatMove)
 }
 
+/// Commit already-validated relocation moves (submerge / interceptor commit after phase validators).
+pub(crate) fn apply_relocation<'a>(
+    state: &mut GameState<'a>,
+    board: &BoardTopology<'_>,
+    movement: &UnitMoves<'a>,
+    phase: TurnPhase,
+) -> Result<(), MovementError> {
+    commit::commit_relocation(state, board, movement, phase)
+}
+
 /// Relocate `movement` on a scratch copy of the board (planning only; no validation).
 pub(crate) fn apply_relocation_scratch<'a>(
     scratch: &mut GameState<'a>,
@@ -52,5 +62,5 @@ pub(crate) fn apply_relocation_scratch<'a>(
     movement: &UnitMoves<'a>,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
-    commit::commit_relocation(scratch, board, movement, phase)
+    apply_relocation(scratch, board, movement, phase)
 }

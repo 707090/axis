@@ -8,7 +8,7 @@ mod transition;
 use crate::domain::catalog::TerritoryDef;
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::{CombatStep, TurnPhase};
-use crate::domain::stack::{LayeredUnitStacks, PlacedUnitStacks, UnitMoves};
+use crate::domain::stack::{LayeredUnitStacks, UnitMoves};
 
 use movement::{BombardSelection, CombatMoveOrders};
 
@@ -23,21 +23,19 @@ pub use purchase::PurchaseError;
 pub enum PhaseAction<'a> {
     Purchase(PurchaseAction<'a>),
     CombatMove(CombatMoveOrders<'a>),
-    /// Defending power commits fighters as SBR interceptors (keyed by raided territory).
-    CommitInterceptors(PlacedUnitStacks<'a>),
     ResolveCombat {
         territory: TerritoryDef<'a>,
         kind: BattleKind,
     },
     SelectBombardment(Vec<BombardSelection<'a>>),
-    /// Stack selection for any stack-shaped combat pause (casualties, submerge, bombard/AAA, SBR).
-    /// Semantics come from [`TurnPhase`], not from this action.
+    /// Stack selection for any stack-shaped combat pause (casualties, bombard/AAA, SBR).
+    /// Semantics come from [`TurnPhase`], not from this action. Submerge uses [`Self::Move`].
     SelectStacks(LayeredUnitStacks<'a>),
     AttackerCombatDecision {
         order: AttackOrder<'a>,
     },
-    /// Relocation for Noncombat Move or Stranded Aircraft Landing. Semantics come from
-    /// [`TurnPhase`], not from this action. Combat Move stays [`Self::CombatMove`].
+    /// Relocation for Noncombat Move, Stranded Aircraft Landing, Submerge, or Commit Interceptors.
+    /// Semantics come from [`TurnPhase`], not from this action. Combat Move stays [`Self::CombatMove`].
     Move(UnitMoves<'a>),
     Mobilization(MobilizationAction<'a>),
 }
@@ -49,7 +47,6 @@ impl<'a> PhaseAction<'a> {
         match (self, phase) {
             (Self::Purchase(_), TurnPhase::Purchase)
             | (Self::CombatMove(_), TurnPhase::CombatMove)
-            | (Self::CommitInterceptors(_), TurnPhase::CommitInterceptors { .. })
             | (Self::ResolveCombat { .. }, TurnPhase::CombatSelectBattle)
             | (
                 Self::SelectBombardment(_),
@@ -60,7 +57,7 @@ impl<'a> PhaseAction<'a> {
             | (
                 Self::SelectStacks(_),
                 TurnPhase::Combat {
-                    step: CombatStep::BombardCasualties | CombatStep::AaaCasualties | CombatStep::Submerge { .. } | CombatStep::Casualties { .. },
+                    step: CombatStep::BombardCasualties | CombatStep::AaaCasualties | CombatStep::Casualties { .. },
                 },
             )
             | (Self::SelectStacks(_), TurnPhase::StrategicBombing { .. })
@@ -70,7 +67,15 @@ impl<'a> PhaseAction<'a> {
                     step: CombatStep::AttackerDecision,
                 },
             )
-            | (Self::Move(_), TurnPhase::StrandedAircraftLanding | TurnPhase::NoncombatMove)
+            | (
+                Self::Move(_),
+                TurnPhase::StrandedAircraftLanding
+                | TurnPhase::NoncombatMove
+                | TurnPhase::CommitInterceptors { .. }
+                | TurnPhase::Combat {
+                    step: CombatStep::Submerge { .. },
+                },
+            )
             | (Self::Mobilization(_), TurnPhase::Mobilization) => true,
             _ => false,
         }

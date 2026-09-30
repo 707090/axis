@@ -1,31 +1,34 @@
-use crate::domain::active_battle::ActiveBattle;
-use crate::domain::catalog::PowerDef;
-use crate::domain::combat::{BattleSide, with_active_submersible};
-use crate::domain::stack::{BoardLayer, BoardPlacements, LayeredUnitStacks, UnitStackSlice, UnitStacks};
-
 use crate::domain::combat::CombatError;
+use crate::domain::combat::eligible_submerge_stacks;
+use crate::domain::phase::{CombatStep, TurnPhase};
+use crate::domain::stack::{BoardLayer, UnitMoves, UnitStacks};
+use crate::domain::state::GameState;
 
-/// Move selected stacks from Default into the Retreated board layer (submerge).
-pub fn apply<'a>(
-    battle: &ActiveBattle<'a>,
-    board: &mut BoardPlacements<'a>,
-    current: PowerDef<'a>,
-    selection: &LayeredUnitStacks<'a>,
-    side: BattleSide,
-) -> Result<(), CombatError> {
-    if selection.iter().any(|(layer, stacks)| *layer != BoardLayer::Default && !stacks.is_empty()) {
+/// Validate submerge `Move` orders against the active battle and eligible submersibles.
+///
+/// Requires same-territory empty paths with `destination_layer: retreated`, originating in the
+/// active battle territory, and stacks drawable from [`eligible_submerge_stacks`].
+pub fn validate_for_submerge<'a>(state: &GameState<'a>, movement: &UnitMoves<'a>) -> Result<(), CombatError> {
+    let TurnPhase::Combat {
+        step: CombatStep::Submerge { .. },
+    } = state.phase
+    else {
         return Err(CombatError::InvalidSubmerge);
-    }
-    let Some(default_layer_selection) = selection.get(&BoardLayer::Default) else {
-        return Ok(());
     };
-    let territory = battle.territory;
-    let battle_stacks = board.stacks_in_layer(BoardLayer::Default, territory.id);
-    let mut submersibles: UnitStacks<'_> =
-        battle_stacks.filter_units(side.relative_to(current) & with_active_submersible(battle_stacks, current)).collect_stacks();
-    for stack in default_layer_selection.iter() {
-        submersibles.take_unit(stack).map_err(|_| CombatError::InvalidSubmerge)?;
-        board.transfer_stack_board_layer(territory, BoardLayer::Default, BoardLayer::Retreated, stack.clone()).map_err(|_| CombatError::InvalidSubmerge)?;
+    let territory = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
+    let eligible = eligible_submerge_stacks(state);
+    let mut submersibles: UnitStacks<'_> = eligible.get(&BoardLayer::Default).cloned().unwrap_or_else(UnitStacks::new);
+    for unit_move in &movement.moves {
+        if unit_move.destination_layer != BoardLayer::Retreated {
+            return Err(CombatError::InvalidSubmerge);
+        }
+        if !unit_move.path().is_empty() {
+            return Err(CombatError::InvalidSubmerge);
+        }
+        if unit_move.origin.id != territory.id {
+            return Err(CombatError::InvalidSubmerge);
+        }
+        submersibles.take_unit(&unit_move.stack).map_err(|_| CombatError::InvalidSubmerge)?;
     }
     Ok(())
 }
@@ -35,22 +38,22 @@ mod tests {
     use crate::domain::game_options::GameOptions;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
-    use super::apply;
+    use super::validate_for_submerge;
     use crate::domain::api::convert::test::wire_stack_new;
-    use crate::domain::api::convert::test::{resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
+    use crate::domain::api::convert::test::{phase_action_move, resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::combat::BattleSide;
     use crate::domain::combat::CombatError;
     use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::stack::BoardLayer;
-    use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
+    use crate::domain::stack::{UnitMove, UnitMoves, UnitStack};
     use crate::domain::state::GameState;
     use crate::random::test::TestCombatRng;
 
     #[test]
-    fn rejects_submerge_selection_from_non_default_layer() {
+    fn rejects_submerge_move_to_non_retreated_layer() {
         let mut rng = TestCombatRng::new();
         const SUB: u16 = 0;
         const SEA: u16 = 0;
@@ -75,16 +78,25 @@ mod tests {
         state.phase = TurnPhase::CombatSelectBattle;
         state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
 
+        // Advance to defender submerge with empty attacker submerge.
+        assert!(matches!(
+            state.phase,
+            TurnPhase::Combat {
+                step: CombatStep::Submerge {
+                    battleside: BattleSide::Attacker
+                }
+            }
+        ));
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &phase_action_move(Vec::new()), &mut rng).unwrap();
+
         let blue = PowerDef::expect_from_wire(&catalogs, &PowerId::new(BLUE));
         let sub = UnitDef::expect_from_wire(&catalogs, &UnitId::new(SUB));
-        let selection = LayeredUnitStacks::from_layer(BoardLayer::Retreated, UnitStacks::single(UnitStack::new(blue, sub, 1)));
+        let sea = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(SEA));
+        let movement = UnitMoves::new(vec![
+            UnitMove::new(sea, vec![], UnitStack::new(blue, sub, 1), BoardLayer::StructureAirspace).expect("empty path ok"),
+        ]);
 
-        let battle = state.active_battle.as_ref().expect("active battle");
-        let current = state.current_power();
-        assert_eq!(
-            apply(battle, &mut state.board, current, &selection, BattleSide::Defender),
-            Err(CombatError::InvalidSubmerge)
-        );
+        assert_eq!(validate_for_submerge(&state, &movement), Err(CombatError::InvalidSubmerge));
     }
 
     #[test]
@@ -127,7 +139,7 @@ mod tests {
                 &catalogs,
                 &ruleset,
                 &GameOptions::default(),
-                &select_attacker_submerge_stack(RED, SUB, 2),
+                &select_attacker_submerge_stack(SEA, RED, SUB, 2),
                 &mut rng,
             )
             .unwrap();
@@ -141,7 +153,7 @@ mod tests {
                 &catalogs,
                 &ruleset,
                 &GameOptions::default(),
-                &select_defender_submerge_stack(BLUE, SUB, 1),
+                &select_defender_submerge_stack(SEA, BLUE, SUB, 1),
                 &mut rng,
             )
             .unwrap();

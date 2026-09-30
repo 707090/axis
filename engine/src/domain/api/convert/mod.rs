@@ -544,9 +544,8 @@ pub fn wire_stack_try_add_count(stack: &openapi_gen::UnitStack, count: u16) -> R
 }
 
 pub fn validate_wire_move(mv: &openapi_gen::UnitMove) -> Result<(), ConvertError> {
-    if mv.path.is_empty() {
-        return Err(ConvertError::EmptyMovementPath);
-    }
+    // Empty path is legal for same-territory layer transfers (submerge / interceptors).
+    // Ordinary Combat/Noncombat/stranded planners reject empty paths themselves.
     if mv.path.len() > MAX_UNIT_MOVE_PATH_LEN {
         return Err(ConvertError::MovementPathTooLong);
     }
@@ -650,14 +649,6 @@ fn parse_territory_unit_stacks_wire(
         }
     }
     Ok(out)
-}
-
-fn placed_unit_stacks_from_territory_unit_stacks<'a>(
-    catalogs: &Catalogs<'a>,
-    wire: &openapi_gen::TerritoryUnitStacks,
-) -> Result<PlacedUnitStacks<'a>, ConvertError> {
-    let placements = parse_territory_unit_stacks_wire(&wire.additional_properties)?;
-    PlacedUnitStacks::from_wire(&catalogs, &placements).map_err(ConvertError::from_validate)
 }
 
 pub fn placed_unit_stacks_to_openapi(placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> openapi_gen::PlacedUnitStacks {
@@ -789,9 +780,6 @@ pub fn phase_action_from_openapi<'a>(
         openapi_gen::PhaseAction::PhaseActionCombatMove(action) => {
             validate_wire_moves(&action.moves)?;
             PhaseAction::CombatMove(combat_move_orders_from_openapi(catalogs, action)?)
-        }
-        openapi_gen::PhaseAction::PhaseActionCommitInterceptors(action) => {
-            PhaseAction::CommitInterceptors(placed_unit_stacks_from_territory_unit_stacks(catalogs, &action.commit_interceptors)?)
         }
         openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => PhaseAction::ResolveCombat {
             territory: TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(action.resolve_combat.territory))).map_err(ConvertError::from_validate)?,

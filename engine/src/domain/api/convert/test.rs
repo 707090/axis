@@ -113,6 +113,16 @@ pub fn wire_move_sbr(territories: impl IntoIterator<Item = impl Into<TerritoryId
     mv
 }
 
+/// Same-territory layer transfer (empty path) for submerge / interceptor commit.
+pub fn wire_move_in_place(origin: impl Into<TerritoryId>, stack: openapi_gen::UnitStack, destination_layer: openapi_gen::BoardLayer) -> openapi_gen::UnitMove {
+    openapi_gen::UnitMove {
+        origin: origin.into().get(),
+        path: Vec::new(),
+        stack: Box::new(stack),
+        destination_layer: Some(destination_layer),
+    }
+}
+
 pub fn empty_purchases() -> openapi_gen::Purchases {
     openapi_gen::Purchases {
         units: Box::new(Vec::new()),
@@ -139,10 +149,6 @@ pub fn phase_action_purchase(orders: openapi_gen::Purchases) -> openapi_gen::Pha
 
 pub fn phase_action_combat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
     phase_action_combat_move_disengaged(moves, Vec::new())
-}
-
-pub fn phase_action_commit_interceptors(stacks: openapi_gen::TerritoryUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionCommitInterceptors(openapi_gen::PhaseActionCommitInterceptors { commit_interceptors: stacks })
 }
 
 pub fn phase_action_combat_move_disengaged(moves: Vec<openapi_gen::UnitMove>, disengaged_territories: Vec<u16>) -> openapi_gen::PhaseAction {
@@ -176,7 +182,7 @@ pub fn phase_action_select_bombardment(selections: Vec<openapi_gen::BombardSelec
     })
 }
 
-/// Wrap `stacks` under a single board-layer key for casualty / submerge wire payloads.
+/// Wrap `stacks` under a single board-layer key for casualty wire payloads.
 pub fn layered_unit_stacks_on(layer: impl IntoBoardLayerKey, stacks: openapi_gen::UnitStacks) -> openapi_gen::LayeredUnitStacks {
     let mut additional_properties = BTreeMap::new();
     if !stacks.is_empty() {
@@ -216,14 +222,6 @@ pub fn phase_action_select_bombard_casualties(stacks: openapi_gen::LayeredUnitSt
 }
 
 pub fn phase_action_select_aaa_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    phase_action_select_stacks(stacks)
-}
-
-pub fn phase_action_select_attacker_submerge(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    phase_action_select_stacks(stacks)
-}
-
-pub fn phase_action_select_defender_submerge(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
     phase_action_select_stacks(stacks)
 }
 
@@ -306,21 +304,16 @@ pub fn combat_move_with_sbr(moves: Vec<openapi_gen::UnitMove>, strategic_bombing
     phase_action_combat_move(all)
 }
 
-pub fn commit_interceptors(stacks: openapi_gen::TerritoryUnitStacks) -> openapi_gen::PhaseAction {
-    phase_action_commit_interceptors(stacks)
+pub fn commit_interceptors(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
+    phase_action_move(moves)
 }
 
 pub fn commit_interceptors_empty() -> openapi_gen::PhaseAction {
-    commit_interceptors(openapi_gen::TerritoryUnitStacks {
-        additional_properties: BTreeMap::new(),
-    })
+    phase_action_move(Vec::new())
 }
 
 pub fn commit_interceptor_at(territory: impl Into<TerritoryId>, stack: openapi_gen::UnitStack) -> openapi_gen::PhaseAction {
-    let territory = territory.into().get().to_string();
-    commit_interceptors(openapi_gen::TerritoryUnitStacks {
-        additional_properties: BTreeMap::from([(territory, Box::new(unit_stacks_single(stack)))]),
-    })
+    phase_action_move(vec![wire_move_in_place(territory, stack, openapi_gen::BoardLayer::StructureAirspace)])
 }
 
 pub fn select_sbr_defender_casualties_on(layer: BoardLayer, stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
@@ -395,20 +388,22 @@ pub fn select_aaa_casualty_on(layer: BoardLayer, power: u16, unit: u16, count: u
     select_aaa_casualties_on(layer, unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
-pub fn select_attacker_submerge(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
-    phase_action_select_attacker_submerge(layered_unit_stacks_on(BoardLayer::Default, stacks))
+pub fn select_attacker_submerge(territory: impl Into<TerritoryId>, stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+    let territory = territory.into();
+    let moves = stacks.into_iter().map(|stack| wire_move_in_place(territory, *stack, openapi_gen::BoardLayer::Retreated)).collect();
+    phase_action_move(moves)
 }
 
-pub fn select_attacker_submerge_stack(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
-    select_attacker_submerge(unit_stacks_single(wire_stack_new(power, unit, count)))
+pub fn select_attacker_submerge_stack(territory: impl Into<TerritoryId>, power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+    select_attacker_submerge(territory, unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
-pub fn select_defender_submerge(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
-    phase_action_select_defender_submerge(layered_unit_stacks_on(BoardLayer::Default, stacks))
+pub fn select_defender_submerge(territory: impl Into<TerritoryId>, stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+    select_attacker_submerge(territory, stacks)
 }
 
-pub fn select_defender_submerge_stack(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
-    select_defender_submerge(unit_stacks_single(wire_stack_new(power, unit, count)))
+pub fn select_defender_submerge_stack(territory: impl Into<TerritoryId>, power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+    select_defender_submerge(territory, unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
 pub fn select_defender_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {

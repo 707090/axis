@@ -103,23 +103,26 @@ const flat = eligibleSubmergeStacks({
 })
 assert(flat.length === 1 && flat[0]?.max === 2, 'eligibleSubmergeStacks flattens selection')
 
+const battleSea = 42
 const action = buildSubmergeAction(
   attackerSubmerge,
+  battleSea,
   buildSubmergeStacks(eligibleRows, { [eligibleRows[0]!.key]: 1 }),
 )
-assert(action?.kind === 'SelectStacks', 'attacker confirm builds SelectStacks')
+assert(action?.kind === 'Move', 'attacker confirm builds Move')
 assert(
-  action?.kind === 'SelectStacks' && action.SelectStacks.default?.[0]?.count === 1,
-  'partial submerge count is encoded',
+  action?.kind === 'Move' &&
+    action.moves.length === 1 &&
+    action.moves[0]?.origin === battleSea &&
+    action.moves[0]?.path.length === 0 &&
+    action.moves[0]?.destination_layer === 'retreated' &&
+    action.moves[0]?.stack.count === 1,
+  'partial submerge is a same-territory retreated move',
 )
 
-const stay = buildSubmergeAction(defenderSubmerge, buildSubmergeStacks(eligibleRows, {}))
-assert(stay?.kind === 'SelectStacks', 'all-zero still builds defender submerge action')
-assert(
-  stay?.kind === 'SelectStacks' &&
-    (stay.SelectStacks.default === undefined || stay.SelectStacks.default.length === 0),
-  'all-zero encodes empty selection (stay surfaced)',
-)
+const stay = buildSubmergeAction(defenderSubmerge, battleSea, buildSubmergeStacks(eligibleRows, {}))
+assert(stay?.kind === 'Move', 'all-zero still builds defender submerge action')
+assert(stay?.kind === 'Move' && stay.moves.length === 0, 'all-zero encodes empty moves (stay surfaced)')
 
 const rows: SubmergeChipRow[] = [
   { ...eligibleRows[0]!, selectable: true },
