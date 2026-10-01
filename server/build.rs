@@ -1,7 +1,5 @@
-//! Generate `OUT_DIR/scenario_catalog.rs` from `AXIS_SCENARIO_DERIVATION` when set.
-//!
-//! Ordinary Cargo build scripting: `cargo build` / `cargo run` runs this first, then compiles
-//! the crate (including `axis-scenario`). Unset env → stub catalog so `axis-server` still builds.
+//! Discover `server/scenario/*/`, call each `get_derivation` in-process (via `registry.rs`),
+//! and emit per-scenario catalogs + `scenario_modules.rs` for `axis-scenario`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::env;
@@ -9,39 +7,22 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use axis_engine::domain::api::compose::compose_derivation;
-use axis_engine::domain::api::openapi_gen::{CatalogStrings, GameConfigDerivation, NamedEntry};
+use axis_engine::domain::api::openapi_gen::CatalogStrings;
 
-#[allow(dead_code)] // `resolve_config_dir` is for the server crate; build only needs `load_library`.
-#[path = "src/config_library.rs"]
-mod config_library;
-use config_library::load_library;
+#[path = "scenario/registry.rs"]
+mod registry;
 
 fn main() {
-    println!("cargo:rerun-if-env-changed=AXIS_SCENARIO_DERIVATION");
     println!("cargo:rerun-if-env-changed=AXIS_CONFIG_DIR");
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rustc-check-cfg=cfg(axis_scenario_catalog)");
-    println!("cargo:rustc-check-cfg=cfg(axis_scenario_stub)");
+    println!("cargo:rerun-if-changed=scenario");
 
+    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    let scenario_root = manifest_dir.join("scenario");
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
-    let catalog_path = out_dir.join("scenario_catalog.rs");
 
-    let Some(derivation_env) = env::var_os("AXIS_SCENARIO_DERIVATION") else {
-        write_stub(&catalog_path);
-        println!("cargo:rustc-cfg=axis_scenario_stub");
-        return;
-    };
-    let derivation_env = derivation_env.to_string_lossy();
-    if derivation_env.is_empty() {
-        write_stub(&catalog_path);
-        println!("cargo:rustc-cfg=axis_scenario_stub");
-        return;
-    }
-
-    let derivation_path = resolve_path(derivation_env.as_ref()).unwrap_or_else(|err| {
-        panic!("AXIS_SCENARIO_DERIVATION={derivation_env}: {err}");
-    });
-    println!("cargo:rerun-if-changed={}", derivation_path.display());
+    let discovered = discover_scenarios(&scenario_root);
+    sync_registry(&scenario_root, &discovered);
 
     let config_dir = match env::var_os("AXIS_CONFIG_DIR") {
         Some(value) => {
@@ -55,27 +36,164 @@ fn main() {
     }
     println!("cargo:rerun-if-changed={}", config_dir.display());
 
-    let derivation_text =
-        fs::read_to_string(&derivation_path).unwrap_or_else(|err| panic!("failed to read AXIS_SCENARIO_DERIVATION {}: {err}", derivation_path.display()));
-    let derivation: GameConfigDerivation =
-        serde_json::from_str(&derivation_text).unwrap_or_else(|err| panic!("failed to parse GameConfigDerivation from {}: {err}", derivation_path.display()));
+    for &(name, get_derivation) in registry::SCENARIOS {
+        let scenario_dir = scenario_root.join(name);
+        println!("cargo:rerun-if-changed={}", scenario_dir.join("derivation.rs").display());
+        println!("cargo:rerun-if-changed={}", scenario_dir.join("build.rs").display());
 
-    let library = load_library(&config_dir).unwrap_or_else(|err| panic!("load_library({}): {err}", config_dir.display()));
-    let game_config = compose_derivation(&library, &derivation).unwrap_or_else(|err| panic!("compose_derivation: {err}"));
+        let (derivation, library) = get_derivation();
+        let game_config = compose_derivation(&library, &derivation).unwrap_or_else(|err| panic!("scenario `{name}`: compose_derivation: {err}"));
+        let packs = game_config.strings.as_ref().unwrap_or_else(|| panic!("scenario `{name}`: composed game config missing strings"));
+        let en = packs.additional_properties.get("en").unwrap_or_else(|| panic!("scenario `{name}`: composed game config missing strings locale `en`"));
 
-    let packs = game_config.strings.as_ref().unwrap_or_else(|| panic!("composed game config missing strings"));
-    let en = packs.additional_properties.get("en").unwrap_or_else(|| panic!("composed game config missing strings locale `en`"));
+        let body = generate_catalog(name, en).unwrap_or_else(|err| panic!("scenario `{name}` catalog codegen failed: {err}"));
+        let catalog_path = out_dir.join(format!("scenario_{name}_catalog.rs"));
+        fs::write(&catalog_path, body).unwrap_or_else(|err| panic!("failed to write {}: {err}", catalog_path.display()));
+    }
 
-    let body = generate_catalog(en, &derivation_text).unwrap_or_else(|err| panic!("scenario catalog codegen failed: {err}"));
-    fs::write(&catalog_path, body).unwrap_or_else(|err| panic!("failed to write {}: {err}", catalog_path.display()));
-    println!("cargo:rustc-cfg=axis_scenario_catalog");
+    write_scenario_modules(&out_dir, &scenario_root, &discovered);
+}
+
+struct ScenarioName(String);
+
+impl ScenarioName {
+    fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+fn discover_scenarios(scenario_root: &Path) -> Vec<ScenarioName> {
+    if !scenario_root.is_dir() {
+        return Vec::new();
+    }
+    let mut names = Vec::new();
+    let entries = fs::read_dir(scenario_root).unwrap_or_else(|err| panic!("failed to read {}: {err}", scenario_root.display()));
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|err| panic!("failed to read scenario dir entry: {err}"));
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let derivation = path.join("derivation.rs");
+        let build = path.join("build.rs");
+        if !derivation.is_file() || !build.is_file() {
+            continue;
+        }
+        validate_scenario_ident(&name);
+        names.push(ScenarioName(name));
+    }
+    names.sort_by(|a, b| a.0.cmp(&b.0));
+    names
+}
+
+fn validate_scenario_ident(name: &str) {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        panic!("scenario folder name must not be empty");
+    };
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        panic!("scenario folder `{name}` must start with an ASCII letter or `_` (Rust module name)");
+    }
+    if !chars.all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        panic!("scenario folder `{name}` must be a valid Rust module identifier");
+    }
+}
+
+fn sync_registry(scenario_root: &Path, discovered: &[ScenarioName]) {
+    let registry_path = scenario_root.join("registry.rs");
+    println!("cargo:rerun-if-changed={}", registry_path.display());
+
+    let registry_names: Vec<&str> = registry::SCENARIOS.iter().map(|(n, _)| *n).collect();
+    let discovered_names: Vec<&str> = discovered.iter().map(|s| s.as_str()).collect();
+    if registry_names == discovered_names {
+        return;
+    }
+
+    let desired = render_registry(discovered);
+    fs::write(&registry_path, &desired).unwrap_or_else(|err| panic!("failed to write {}: {err}", registry_path.display()));
+    panic!(
+        "updated {}; run cargo build again so the build script recompiles with the new scenario registry",
+        registry_path.display()
+    );
+}
+
+fn render_registry(discovered: &[ScenarioName]) -> String {
+    let mut out = String::new();
+    out.push_str("//! Auto-maintained by `server/build.rs` — lists `derivation.rs` modules for in-process catalog codegen.\n");
+    out.push_str("//! Do not hand-edit; add a scenario folder and rebuild (may take two cargo invocations).\n\n");
+    out.push_str("use axis_engine::domain::api::compose::ComponentLibrary;\n");
+    out.push_str("use axis_engine::domain::api::openapi_gen::GameConfigDerivation;\n\n");
+    out.push_str("pub type GetDerivationFn = fn() -> (GameConfigDerivation, ComponentLibrary);\n\n");
+    for scenario in discovered {
+        let name = scenario.as_str();
+        out.push_str(&format!("#[path = \"{name}/derivation.rs\"]\n"));
+        out.push_str(&format!("pub mod {name};\n"));
+    }
+    out.push('\n');
+    out.push_str("pub const SCENARIOS: &[(&str, GetDerivationFn)] = &[\n");
+    for scenario in discovered {
+        let name = scenario.as_str();
+        out.push_str(&format!("    (\"{name}\", {name}::get_derivation),\n"));
+    }
+    out.push_str("];\n");
+    out
+}
+
+fn write_scenario_modules(out_dir: &Path, scenario_root: &Path, discovered: &[ScenarioName]) {
+    let mut out = String::new();
+    out.push_str("// Generated by server/build.rs — discovered scenario modules.\n");
+    out.push_str("// Do not edit by hand.\n\n");
+    out.push_str("pub type GetDerivationFn = fn() -> (axis_engine::domain::api::openapi_gen::GameConfigDerivation, axis_engine::domain::api::compose::ComponentLibrary);\n");
+    out.push_str("pub type BuildFn = fn(&mut crate::scenario::ctx::ScenarioCtx<'_>) -> Result<(), Box<dyn std::error::Error>>;\n\n");
+    out.push_str("pub struct ScenarioEntry {\n");
+    out.push_str("    pub name: &'static str,\n");
+    out.push_str("    pub get_derivation: GetDerivationFn,\n");
+    out.push_str("    pub build: BuildFn,\n");
+    out.push_str("}\n\n");
+
+    for scenario in discovered {
+        let name = scenario.as_str();
+        let dir = scenario_root.join(name);
+        let derivation_path = dir.join("derivation.rs");
+        let build_path = dir.join("build.rs");
+        let derivation_disp = derivation_path.to_str().unwrap_or_else(|| panic!("non-utf8 path: {}", derivation_path.display()));
+        let build_disp = build_path.to_str().unwrap_or_else(|| panic!("non-utf8 path: {}", build_path.display()));
+
+        out.push_str(&format!("pub mod {name} {{\n"));
+        out.push_str("    #![allow(dead_code)]\n");
+        out.push_str(&format!("    include!(concat!(env!(\"OUT_DIR\"), \"/scenario_{name}_catalog.rs\"));\n"));
+        out.push_str(&format!("    #[path = {derivation_disp:?}]\n"));
+        out.push_str("    pub mod derivation;\n");
+        out.push_str(&format!("    #[path = {build_disp:?}]\n"));
+        out.push_str("    mod build_script;\n");
+        out.push_str("    pub use derivation::get_derivation;\n");
+        out.push_str("    pub use build_script::build;\n");
+        out.push_str("}\n\n");
+    }
+
+    out.push_str("pub static SCENARIOS: &[ScenarioEntry] = &[\n");
+    for scenario in discovered {
+        let name = scenario.as_str();
+        out.push_str("    ScenarioEntry {\n");
+        out.push_str(&format!("        name: \"{name}\",\n"));
+        out.push_str(&format!("        get_derivation: {name}::get_derivation,\n"));
+        out.push_str(&format!("        build: {name}::build,\n"));
+        out.push_str("    },\n");
+    }
+    out.push_str("];\n");
+
+    let path = out_dir.join("scenario_modules.rs");
+    fs::write(&path, out).unwrap_or_else(|err| panic!("failed to write {}: {err}", path.display()));
 }
 
 fn workspace_root() -> PathBuf {
     PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR")).parent().expect("server crate nested under workspace").to_path_buf()
 }
 
-/// Resolve a path that may be workspace-relative (`config`, `server/scenario/…`) or package-relative.
 fn resolve_path(raw: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(raw);
     if path.is_absolute() {
@@ -96,39 +214,10 @@ fn resolve_path(raw: &str) -> Result<PathBuf, String> {
     Err(format!("path not found (tried cwd, workspace root, package root): {raw}"))
 }
 
-fn write_stub(path: &Path) {
-    let stub = r#"// STUB scenario catalog — `AXIS_SCENARIO_DERIVATION` was unset during this build.
-// Set `AXIS_SCENARIO_DERIVATION` to a GameConfigDerivation JSON path and rebuild to generate real consts.
-
-pub const STUB: bool = true;
-pub const DERIVATION_JSON: &str = "";
-
-pub mod power {
-    pub const COUNT: usize = 0;
-}
-pub mod territory {
-    pub const COUNT: usize = 0;
-}
-pub mod unit {
-    pub const COUNT: usize = 0;
-}
-pub mod structure {
-    pub const COUNT: usize = 0;
-}
-pub mod alliance {
-    pub const COUNT: usize = 0;
-}
-"#;
-    fs::write(path, stub).unwrap_or_else(|err| panic!("failed to write stub {}: {err}", path.display()));
-}
-
-fn generate_catalog(en: &CatalogStrings, derivation_json: &str) -> Result<String, String> {
+fn generate_catalog(scenario_name: &str, en: &CatalogStrings) -> Result<String, String> {
     let mut out = String::new();
-    out.push_str("// Generated scenario catalog consts from AXIS_SCENARIO_DERIVATION (locale `en`).\n");
-    out.push_str("// Do not edit by hand — regenerate via `cargo build` with the env set.\n\n");
-    out.push_str("pub const STUB: bool = false;\n\n");
-    out.push_str("// Exact GameConfigDerivation JSON used for this catalog build.\n");
-    out.push_str(&format!("pub const DERIVATION_JSON: &str = {};\n\n", rust_string_literal(derivation_json)));
+    out.push_str(&format!("// Generated scenario catalog consts for `{scenario_name}` (locale `en`).\n"));
+    out.push_str("// Do not edit by hand — regenerate via `cargo build`.\n\n");
 
     emit_module(&mut out, "power", &en.catalogs.powers.additional_properties)?;
     emit_module(&mut out, "territory", &en.catalogs.territories.additional_properties)?;
@@ -138,7 +227,7 @@ fn generate_catalog(en: &CatalogStrings, derivation_json: &str) -> Result<String
     Ok(out)
 }
 
-fn emit_module(out: &mut String, module: &str, entries: &BTreeMap<String, NamedEntry>) -> Result<(), String> {
+fn emit_module(out: &mut String, module: &str, entries: &BTreeMap<String, axis_engine::domain::api::openapi_gen::NamedEntry>) -> Result<(), String> {
     let mut parsed: Vec<(u16, &str)> = Vec::with_capacity(entries.len());
     for (id_str, entry) in entries {
         let id: u16 = id_str.parse().map_err(|_| format!("{module}: catalog string id `{id_str}` is not a u16"))?;
@@ -158,8 +247,6 @@ fn emit_module(out: &mut String, module: &str, entries: &BTreeMap<String, NamedE
     Ok(())
 }
 
-/// Map display names → unique Rust idents: uppercase, non-alnum → `_`, collapse `_`.
-/// Collisions get `_2`, `_3`, …; fail if a name cannot form a unique unambiguous ident.
 fn assign_identifiers(module: &str, entries: &[(u16, &str)]) -> Result<Vec<String>, String> {
     let bases: Vec<String> = entries
         .iter()
@@ -177,7 +264,6 @@ fn assign_identifiers(module: &str, entries: &[(u16, &str)]) -> Result<Vec<Strin
         })
         .collect::<Result<_, _>>()?;
 
-    // Natural bases that appear more than once need explicit disambiguation.
     let mut base_counts: HashMap<&str, usize> = HashMap::new();
     for base in &bases {
         *base_counts.entry(base.as_str()).or_insert(0) += 1;
@@ -190,13 +276,11 @@ fn assign_identifiers(module: &str, entries: &[(u16, &str)]) -> Result<Vec<Strin
         let candidate = if base_counts.get(base.as_str()).copied().unwrap_or(0) == 1 {
             base.clone()
         } else {
-            // First occurrence keeps the bare name; later ones get _2, _3, …
             let occurrence = entries[..i].iter().zip(bases[..i].iter()).filter(|((_, _), b)| b.as_str() == base.as_str()).count() + 1;
             if occurrence == 1 { base.clone() } else { format!("{base}_{occurrence}") }
         };
 
         let final_ident = if used.contains(&candidate) {
-            // Candidate taken by another natural name (e.g. "Foo 2" → FOO_2 while "Foo" collision also wants FOO_2).
             let mut n = 2u32;
             loop {
                 let alt = format!("{base}_{n}");
@@ -246,9 +330,4 @@ fn sanitize_ident(name: &str) -> String {
         out.pop();
     }
     out
-}
-
-fn rust_string_literal(s: &str) -> String {
-    // Debug formatting yields a valid Rust string literal with escapes.
-    format!("{s:?}")
 }
