@@ -1,0 +1,20 @@
+{
+  "ruleset": {
+    "unit_setup": {
+      "14": [
+        {
+          "power": 1,
+          "unit": 11,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 10,
+          "count": 2,
+          "abilities": {}
+        }
+      ]
+    }
+  }
+}
