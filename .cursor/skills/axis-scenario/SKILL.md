@@ -31,16 +31,23 @@ Optimize for **edit scratch → run binary → play**. Avoid expensive side path
 
 | Do | Don't |
 | --- | --- |
-| Edit `scratch.rs` only; reuse the checked-in `scratch.json` derivation (or a side-branch copy) | Add new `config/components/…` layers for one-off unit counts (rebuild + compose cost) |
-| Reach positions with play + `force_hit_miss` | Edit `config/components/1942/base.json` (or other shared components) for a temporary setup |
+| Edit `scratch.rs` only; reuse the checked-in `scratch.json` derivation (or a side-branch copy) | Edit `config/components/1942/base.json` (or other shared product components) for a temporary setup |
+| Reach positions with play + `force_hit_miss` (prefer over new layers) | Long explore loops of the whole 1942 JSON before scripting |
 | Keep `axis-server` + Vite already running | Restart the server unless Scott’s player blob is new/changed **and** hydrate is stale |
-| One `cargo run … --bin axis-scenario -- scratch` after edits | Long explore loops of the whole 1942 JSON before scripting |
-| Verify with `curl` `/games/{id}` or `/debug` | Browser-driving unless the user asked for browser testing |
-| Skip git commit/push on scratch try-outs unless asked | Bundling unrelated refactors into the scratch loop |
+| One `cargo run … --bin axis-scenario -- scratch` after edits | Browser-driving unless the user asked for browser testing |
+| Verify with `curl` `/games/{id}` or `/debug`; skip commit/push on scratch try-outs unless asked | Bundling unrelated refactors into the scratch loop |
 
 **Known pain (backlog):** lobby hydrate loads Scott once at boot — today a **new** Scott/`PlayerGame` write often needs a server restart. Games themselves lazy-load from the filesystem. Prefer not cycling the server for game-only rewrites when Scott already exists with keys.
 
-**Setup mutation not landed:** there is no `ScenarioCtx` API yet to mutate starting `unit_setup` in-memory. Until that exists, prefer play-through on the existing derivation — do not patch `base.json` or add one-off component layers for temporary counts.
+## Durable setup: play-through (not in-memory mutation)
+
+A persisted game is **derivation → composed `unit_setup` → replay `history`**. There is no durable `ScenarioCtx` setup-mutation API: patching the live board or an in-memory config does **not** survive server load, because the store never saves `GameState` or an overlay—only derivation + history (+ roll log / master).
+
+**Prefer play-through** on the existing derivation so the history itself encodes the position:
+
+Example — “2 German BB in the Med” without a setup overlay: standard start already has 1 BB + transport in SZ15. Have every other power pass round 1; Germany purchases + mobilizes one extra BB into SZ15; begin the interesting script in round 2 (now 2 BB + transport). Same idea for other reachable deltas: empty turns, buys, moves, and `force_hit_miss` as needed.
+
+**One-off component layers** (`config/components/1942/scratch_….json` referenced from a side-branch derivation): discouraged for iteration cost (compose + rebuild). They *are* fine when the desired start is **unreachable** (or painfully expensive) via legal play—keep them on the side branch, not the product PR. Never patch shared `base.json` for a temporary setup.
 
 ## Env + rebuild
 
@@ -99,15 +106,6 @@ AXIS_GAME_STORE_DIR=./.game-store AXIS_DEV_AUTH=1 cargo run -p axis-server   # i
 - Open `http://localhost:5173/game/{id}`
 - Dev-login as **Scott** (`AXIS_DEV_AUTH=1`)
 - Scott holds **all** seats for that game
-
-## Setup changes without new components (prefer)
-
-Adding a one-off `config/components/1942/scratch_….json` layer works but is **slow to iterate** (compose + rebuild) and belongs on a **side branch**, not the product PR. Prefer:
-
-1. Reuse the checked-in `scratch.json` (base) setup and reach the position with moves + `force_hit_miss`, or
-2. Future `ScenarioCtx` setup APIs (backlog) once available
-
-Only add a component overlay when the starting `unit_setup` truly cannot be reached cheaply with play — and keep it off the product PR.
 
 ## Verify quickly
 
