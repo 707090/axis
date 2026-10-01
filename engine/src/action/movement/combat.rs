@@ -214,10 +214,10 @@ pub(super) fn plan_combat_move_orders(
     for unit_move in &orders.moves.moves {
         scratch.board.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
     }
-    // Re-apply assault moves onto a second scratch to validate disengage eligibility against
-    // post-Combat-Move positions (supply check above only removes stacks from origins).
+    // Dry-run the full relocation (assault + SBR) so commit-time load/unload and layer
+    // failures are caught before any live mutation. Disengage checks use post-move positions.
     let mut post_move = state.clone();
-    super::commit::commit_relocation(&mut post_move, board, &assault, TurnPhase::CombatMove)?;
+    super::commit::commit_relocation(&mut post_move, board, &orders.moves, TurnPhase::CombatMove)?;
     validate_disengaged_territories(&post_move.board, post_move.current_power(), &orders.disengaged_territories)?;
     validate_amphibious_ignored_sub_warship(&post_move, &assault, &orders.disengaged_territories)?;
     Ok(())
@@ -1215,5 +1215,42 @@ mod tests {
                 unit: UnitId::new(ARRIVAL_BATTLESHIP),
             })
         );
+    }
+
+    /// Multi-move combat orders that fail supply must not leave earlier takes applied.
+    #[test]
+    fn errored_combat_orders_leave_board_unchanged() {
+        let mut rng = TestCombatRng::new();
+        let game_config = GameConfig::example_tiny();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+        let before = state.clone();
+
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move(vec![
+                    wire_move_new([EASTLAND, NARROW_SEA], wire_stack_aircraft(RED, FIGHTER, 1, 4)),
+                    wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 4)),
+                ]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::InsufficientUnits {
+                territory: TerritoryId::new(EASTLAND),
+                unit: UnitId::new(FIGHTER),
+                need: 1,
+                have: 0,
+            })
+        );
+        assert_eq!(state.board, before.board, "failed combat orders must not relocate any stacks");
+        assert!(state.turn_history.disengaged_territories.is_empty());
+        assert_eq!(state.phase, TurnPhase::CombatMove);
     }
 }

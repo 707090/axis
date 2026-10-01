@@ -126,6 +126,9 @@ fn plan_stranded_moves<'a>(state: &GameState<'a>, board: &BoardTopology<'a>, pow
 
 /// Apply stranded landing moves for `power`, stow onto carriers, then destroy any of `power`'s
 /// aircraft that still cannot safely land.
+///
+/// Planning validates against live state; relocation, stow, and destroy run on a scratch copy
+/// that replaces live state only when the full sequence succeeds.
 pub fn apply_stranded_aircraft_landing<'a>(
     state: &mut GameState<'a>,
     board: &BoardTopology<'a>,
@@ -136,9 +139,11 @@ pub fn apply_stranded_aircraft_landing<'a>(
         return Err(MovementError::NoStrandedAircraft);
     }
     plan_stranded_moves(state, board, power, movement)?;
-    super::commit::commit_relocation(state, board, movement, TurnPhase::StrandedAircraftLanding)?;
-    air_carrier::stow_aircraft_on_carriers_for(&mut state.board, power);
-    destroy_unlanded_stranded_aircraft(state, power);
+    let mut scratch = state.clone();
+    super::commit::commit_relocation(&mut scratch, board, movement, TurnPhase::StrandedAircraftLanding)?;
+    air_carrier::stow_aircraft_on_carriers_for(&mut scratch.board, power);
+    destroy_unlanded_stranded_aircraft(&mut scratch, power);
+    *state = scratch;
     Ok(())
 }
 

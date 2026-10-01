@@ -155,12 +155,17 @@ impl<'a> GameState<'a> {
     }
 
     fn attempt_combat_move(&mut self, board: &BoardTopology<'a>, orders: CombatMoveOrders<'a>, escorts_allowed: bool) -> Result<TurnPhase, NextPhaseError> {
-        movement::apply_combat_move_orders(self, board, &orders, escorts_allowed)?;
-        if escorts_allowed && self.pending_battles(board).iter().any(|battle| battle.kind == BattleKind::StrategicBombing) {
-            self.enter_commit_interceptors_or_after(board, None, escorts_allowed)
+        // Scratch the whole combat-move + pending-resolution sequence so a late failure
+        // (trivial drain / flatten) cannot leave relocated units on the live board.
+        let mut scratch = self.clone();
+        movement::apply_combat_move_orders(&mut scratch, board, &orders, escorts_allowed)?;
+        let next = if escorts_allowed && scratch.pending_battles(board).iter().any(|battle| battle.kind == BattleKind::StrategicBombing) {
+            scratch.enter_commit_interceptors_or_after(board, None, escorts_allowed)?
         } else {
-            self.after_pending_resolved(board)
-        }
+            scratch.after_pending_resolved(board)?
+        };
+        *self = scratch;
+        Ok(next)
     }
 
     fn enter_commit_interceptors_or_after(
@@ -181,9 +186,12 @@ impl<'a> GameState<'a> {
             return Err(NextPhaseError::WrongPhase { expected: self.phase });
         };
         combat::strategic_bombing::validate_for_commit_interceptors(self, board, &movement, escorts_allowed)?;
-        let phase = self.phase;
-        movement::apply_relocation(self, board, &movement, phase)?;
-        self.enter_commit_interceptors_or_after(board, Some(acting_id), escorts_allowed)
+        let mut scratch = self.clone();
+        let phase = scratch.phase;
+        movement::apply_relocation(&mut scratch, board, &movement, phase)?;
+        let next = scratch.enter_commit_interceptors_or_after(board, Some(acting_id), escorts_allowed)?;
+        *self = scratch;
+        Ok(next)
     }
 
     fn attempt_noncombat_move(
@@ -193,15 +201,20 @@ impl<'a> GameState<'a> {
         catalogs: &Catalogs<'a>,
         ruleset: &Ruleset<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        self.board.flatten_overlays_to_default()?;
-        movement::apply_noncombat_move(self, board, &movement)?;
-        let power = self.current_power();
-        air_carrier::stow_aircraft_on_carriers(&mut self.board, power);
-        air_landing::check_active_power_aircraft_landed(self)?;
+        // Scratch flatten + relocate + stow + landing check so an unlanded-aircraft rejection
+        // cannot leave partial noncombat relocation on the live board.
+        let mut scratch = self.clone();
+        scratch.board.flatten_overlays_to_default()?;
+        movement::apply_noncombat_move(&mut scratch, board, &movement)?;
+        let power = scratch.current_power();
+        air_carrier::stow_aircraft_on_carriers(&mut scratch.board, power);
+        air_landing::check_active_power_aircraft_landed(&scratch)?;
         // Land/sea cannot move again this turn; collapse moved vs unmoved splits now
-        // instead of waiting until after mobilization.
-        self.board.merge_up_moved(self.current_power);
-        Ok(self.after_noncombat(catalogs, ruleset))
+        // instead of waiting after mobilization.
+        scratch.board.merge_up_moved(scratch.current_power);
+        let next = scratch.after_noncombat(catalogs, ruleset);
+        *self = scratch;
+        Ok(next)
     }
 
     fn attempt_mobilization(
@@ -219,8 +232,11 @@ impl<'a> GameState<'a> {
         let Some(power) = self.next_stranded_aircraft_owner() else {
             return Err(MovementError::NoStrandedAircraft.into());
         };
-        movement::apply_stranded_aircraft_landing(self, board, power, &movement)?;
-        self.enter_stranded_landing_or_noncombat()
+        let mut scratch = self.clone();
+        movement::apply_stranded_aircraft_landing(&mut scratch, board, power, &movement)?;
+        let next = scratch.enter_stranded_landing_or_noncombat()?;
+        *self = scratch;
+        Ok(next)
     }
 
     /// Opens the next battle — a fresh caller-issued pick, or `end_battle` auto-chaining into the
