@@ -17,6 +17,7 @@ Source of truth is the **Axis** Trello board — not markdown under `docs/` (tha
 | **Backend** | Rules engine (`engine/`) and HTTP server (`server/`). Not client/full-stack unless a Frontend card says so. |
 | **Frontend** | Game client UI (`client/`) only. |
 | **Lobby** | Lobby SPA (`lobby/`), lobby OpenAPI (`openapi/lobby.yaml`), and lobby HTTP that is not game-rules work. |
+| **Testing** | Scenario authoring / playtest tooling (`axis-scenario`, store hydrate for Scott, agent wrappers, ScenarioCtx APIs). Not product play-UI unless a Frontend card says so. |
 | **RL** | Agent / self-play training path: legal-action generators, gym-like `Session` env, baselines, eval harnesses, and related curriculum rulesets. Not play-UI work unless a Frontend card says so. |
 | **Later Editions** | Other A&A editions or cross-edition infrastructure not required for 1942 2e. Prefer engine-generic designs. |
 | **Low Priority** | Deferrable / polish / speculative engine work. |
@@ -30,7 +31,7 @@ If a plan or discussion defines future work that is **out of scope** or not in c
 
 When the user says this (or equivalent) about in-scope plan content:
 
-1. Create a card on the correct list (Backend / Frontend / Lobby / RL / Later Editions / Low Priority / Shared).
+1. Create a card on the correct list (Backend / Frontend / Lobby / Testing / RL / Later Editions / Low Priority / Shared).
 2. **Remove that item from the current plan/todos**—do not leave it in both places.
 3. Apply the **Launch links** procedure below so the new card is immediately actionable.
 
