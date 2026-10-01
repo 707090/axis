@@ -4,10 +4,10 @@ use axis_engine::domain::api::convert::test::{
     combat_move, empty_mobilization, empty_noncombat_move, empty_purchase, resolve_combat, retreat, wire_move_new, wire_stack_new,
 };
 
-use super::ctx::ScenarioCtx;
+use crate::scenario::ctx::ScenarioCtx;
 use super::{power, territory, unit};
 
-pub fn run(ctx: &mut ScenarioCtx<'_>) -> Result<(), Box<dyn std::error::Error>> {
+pub fn build(ctx: &mut ScenarioCtx<'_>) -> Result<(), Box<dyn std::error::Error>> {
     // Already USSR's turn at setup; keeps pass_until_power / consts wired in the sample.
     ctx.pass_until_power(power::SOVIET_UNION)?;
 

@@ -38,20 +38,21 @@ Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_CONFIG_DIR` (defaults to `
 
 #### Offline scenarios (`axis-scenario`)
 
-Build-time catalog consts + embedded derivation JSON for the `axis-scenario` binary:
+Each scenario is a folder under `server/scenario/<name>/` with `derivation.rs` (`get_derivation`) and `build.rs` (`build`). `server/build.rs` discovers folders, calls `get_derivation` for per-scenario catalog consts, and wires the binary — no `AXIS_SCENARIO_DERIVATION` env.
 
 ```bash
-AXIS_SCENARIO_DERIVATION=server/scenario/scratch.json AXIS_CONFIG_DIR=config \
+AXIS_CONFIG_DIR=config \
   AXIS_GAME_STORE_DIR=./.game-store \
-  cargo run -p axis-server --bin axis-scenario -- sample
+  cargo run -p axis-server --bin axis-scenario -- run sample
 ```
 
-- `AXIS_SCENARIO_DERIVATION` — path to a `GameConfigDerivation` JSON file; required **at compile time** so `server/build.rs` emits `power` / `territory` / `unit` / … consts and embeds `DERIVATION_JSON`. Unset → stub catalog (binary exits 1 with rebuild instructions). Checked-in default: `server/scenario/scratch.json` (1942 base + geometry).
-- `AXIS_CONFIG_DIR` — config library root for compose at build time and when the binary runs (defaults to workspace `config/`).
-- `AXIS_GAME_STORE_DIR` — required at **run** time; writes `games/{uuid}.json` and upserts lobby player **Scott** (`lobby/players/{id}.json`) with seat keys for every power.
+CLI: `list`, `run <name|path>`, `expand <derivation.json>`, `expand --profile <id>`.
+
+- `AXIS_CONFIG_DIR` — config library root for compose at build time and when the binary runs (defaults to workspace `config/`). Layer ids in `get_derivation` must exist on disk (resume-safe).
+- `AXIS_GAME_STORE_DIR` — required for `run`; writes `games/{uuid}.json` and upserts lobby player **Scott** (`lobby/players/{id}.json`) with seat keys for every power.
 - Play: start `axis-server` with the same `AXIS_GAME_STORE_DIR` and `AXIS_DEV_AUTH=1`, then log in as **Scott** and open `/game/{id}`. If the server was already running when the scenario was written, **restart it** so lobby hydrate picks up Scott’s keys (game blobs lazy-load; player keys do not).
 
-Scenarios live under `server/src/bin/scenario/` (`scratch` for one-offs — keep empty on product PRs; `sample` for a minimal scripted combat). Playtest scenario bodies belong on a side branch off the PR tip, not in the product PR.
+`scratch` is the agent one-off (keep `build.rs` empty on product PRs); `sample` is a minimal scripted combat. Playtest bodies belong on a side branch off the PR tip, not in the product PR.
 
 ### Client (TypeScript/React)
 

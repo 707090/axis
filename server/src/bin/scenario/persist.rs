@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use axis_engine::domain::Game;
 use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation};
 use axis_engine::domain::api::openapi_gen::GameConfigDerivation;
-use axis_server::{FsGameStore, GameStore, PersistedGame, PersistedPlayer, PlayerGame, load_library, load_lobby, persist_player};
+use axis_server::{FsGameStore, GameStore, PersistedGame, PersistedPlayer, PlayerGame, load_library, load_lobby, persist_player, resolve_config_dir};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use ed25519_dalek::SigningKey;
@@ -21,15 +21,13 @@ pub struct PersistOutcome {
 }
 
 /// Write the scenario game + Scott's seat keys under `AXIS_GAME_STORE_DIR`, then verify resume.
-pub async fn persist_scenario(game: &Game<'_>, master: [u8; 32], derivation_json: &str, config_dir: &std::path::Path) -> Result<PersistOutcome, String> {
+pub async fn persist_scenario(game: &Game<'_>, master: [u8; 32], derivation: &GameConfigDerivation) -> Result<PersistOutcome, String> {
     let store_dir =
         std::env::var_os("AXIS_GAME_STORE_DIR").map(PathBuf::from).ok_or_else(|| "AXIS_GAME_STORE_DIR must be set (filesystem game store root)".to_string())?;
 
-    let derivation: GameConfigDerivation =
-        serde_json::from_str(derivation_json).map_err(|err| format!("embedded DERIVATION_JSON is not valid GameConfigDerivation: {err}"))?;
-
-    let library = load_library(config_dir).map_err(|err| format!("load_library({}): {err}", config_dir.display()))?;
-    let game_config = compose_derivation(&library, &derivation).map_err(|err| format!("compose_derivation: {err}"))?;
+    let config_dir = resolve_config_dir();
+    let library = load_library(&config_dir).map_err(|err| format!("load_library({}): {err}", config_dir.display()))?;
+    let game_config = compose_derivation(&library, derivation).map_err(|err| format!("compose_derivation: {err}"))?;
     let en = game_config.strings.as_ref().and_then(|packs| packs.locale("en")).ok_or_else(|| "composed game config missing strings locale `en`".to_string())?;
 
     let mut seat_public = Vec::with_capacity(game.catalogs.powers.len());
@@ -52,7 +50,7 @@ pub async fn persist_scenario(game: &Game<'_>, master: [u8; 32], derivation_json
         });
     }
 
-    let record = PersistedGame::new(game_id, master, seat_public, game.history.clone(), &game.roll_log, derivation);
+    let record = PersistedGame::new(game_id, master, seat_public, game.history.clone(), &game.roll_log, derivation.clone());
 
     let store = FsGameStore::new(&store_dir);
     store.put(&record).await?;

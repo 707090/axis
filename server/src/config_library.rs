@@ -60,8 +60,37 @@ fn load_components_dir(root: &Path, dir: &Path, library: &mut ComponentLibrary) 
 }
 
 /// Resolve `AXIS_CONFIG_DIR` or the workspace `config/` directory next to the server crate.
+///
+/// Relative `AXIS_CONFIG_DIR` values are resolved against the process cwd, the workspace root
+/// (parent of the server crate), and the server package root — same search order as `server/build.rs`.
 pub fn resolve_config_dir() -> PathBuf {
-    std::env::var_os("AXIS_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config"))
+    if let Some(raw) = std::env::var_os("AXIS_CONFIG_DIR") {
+        let raw = raw.to_string_lossy();
+        return resolve_config_path(raw.as_ref()).unwrap_or_else(|err| panic!("AXIS_CONFIG_DIR={raw}: {err}"));
+    }
+    let default = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
+    default.canonicalize().unwrap_or(default)
+}
+
+fn resolve_config_path(raw: &str) -> Result<PathBuf, String> {
+    let path = PathBuf::from(raw);
+    if path.is_absolute() {
+        return if path.exists() {
+            Ok(path)
+        } else {
+            Err(format!("path does not exist: {}", path.display()))
+        };
+    }
+
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let workspace_root = manifest_dir.parent().map(Path::to_path_buf).unwrap_or_else(|| manifest_dir.clone());
+    let candidates = [PathBuf::from(raw), workspace_root.join(raw), manifest_dir.join(raw)];
+    for candidate in &candidates {
+        if candidate.exists() {
+            return Ok(candidate.canonicalize().unwrap_or_else(|_| candidate.clone()));
+        }
+    }
+    Err(format!("path not found (tried cwd, workspace root, package root): {raw}"))
 }
 
 #[cfg(test)]
