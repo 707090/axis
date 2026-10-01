@@ -1,108 +1,117 @@
-//! Random-search ChaCha20 batch seeds for every 6-die HIT/MISS pattern.
+//! Random-search ChaCha20 batch seeds for every N-die HIT/MISS pattern (GPU via wgpu).
 //!
 //! Faces: HIT=1, MISS=6. Mask bit `i` set ⇒ roll `i` is HIT; clear ⇒ MISS; roll 0 = LSB.
-//! Writes `engine/src/random/hit_miss_seeds.rs` (64 seeds).
+//! Writes `engine/src/random/hit_miss_seeds.rs`.
 //!
-//! Run from the repo root (do not commit this crate's `target/`):
+//! Stream length is configurable (default **10**, max **16** = one ChaCha20 block).
+//! Seeds that would need rejection sampling (`draw >= D6_LIMIT`) are discarded outright.
 //!
 //! ```bash
-//! cargo run --release --manifest-path scripts/gen_hit_miss_seeds/Cargo.toml
+//! cargo run --release --manifest-path scripts/gen_hit_miss_seeds/Cargo.toml -- --length 10
+//! cargo run --release --manifest-path scripts/gen_hit_miss_seeds/Cargo.toml -- --length 6 --cpu
 //! ```
-//!
-//! Progress is logged to stderr as each mask's seed is found.
 
+mod gpu;
+mod search;
+
+use std::env;
 use std::fs;
 use std::io::{self, Write};
 use std::path::PathBuf;
+use std::sync::atomic::AtomicU64;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use rand_chacha::ChaCha20Rng;
-use rand_chacha::rand_core::{Rng, SeedableRng};
+use rayon::prelude::*;
 
-/// Same rejection bound as `axis_engine::random` — must stay in lockstep.
-const D6_LIMIT: u32 = u32::MAX - (u32::MAX % 6);
-const HIT: u8 = 1;
-const MISS: u8 = 6;
-const PATTERN_LEN: usize = 6;
-const MASK_COUNT: usize = 1 << PATTERN_LEN; // 64
+use search::{
+    MAX_PATTERN_LEN, assert_chacha_matches_rand_chacha, candidate_key, dice_from_seed, faces_for_mask, format_faces, mask_count, seed_bytes_from_key_words,
+    try_hit_miss_mask,
+};
 
-fn roll_d6(rng: &mut ChaCha20Rng) -> u8 {
-    loop {
-        let draw = rng.next_u32();
-        if draw < D6_LIMIT {
-            return (draw % 6) as u8 + 1;
+#[derive(Clone, Debug)]
+struct Args {
+    length: usize,
+    cpu: bool,
+    batch_size: u32,
+}
+
+impl Args {
+    fn parse(argv: &[String]) -> Result<Self, String> {
+        let mut length = 10usize;
+        let mut cpu = false;
+        let mut batch_size = 1u32 << 20; // 1_048_576
+        let mut i = 1;
+        while i < argv.len() {
+            match argv[i].as_str() {
+                "--length" | "-n" => {
+                    i += 1;
+                    let v = argv.get(i).ok_or("--length needs a value")?;
+                    length = v.parse().map_err(|_| format!("invalid --length {v}"))?;
+                }
+                "--cpu" => cpu = true,
+                "--batch-size" => {
+                    i += 1;
+                    let v = argv.get(i).ok_or("--batch-size needs a value")?;
+                    batch_size = v.parse().map_err(|_| format!("invalid --batch-size {v}"))?;
+                }
+                "--help" | "-h" => {
+                    eprintln!(
+                        "\
+Usage: gen-hit-miss-seeds [options]
+
+  --length, -n <1..=16>   HIT/MISS stream length (default: 10)
+  --batch-size <u32>      trials per GPU/CPU batch (default: 1048576)
+  --cpu                   force multi-core CPU search (skip wgpu)
+  --help, -h              show this help
+"
+                    );
+                    std::process::exit(0);
+                }
+                other => return Err(format!("unknown argument: {other}")),
+            }
+            i += 1;
         }
-    }
-}
-
-fn dice_from_seed(seed: [u8; 32], count: usize) -> Vec<u8> {
-    let mut rng = ChaCha20Rng::from_seed(seed);
-    (0..count).map(|_| roll_d6(&mut rng)).collect()
-}
-
-fn faces_for_mask(mask: usize) -> [u8; PATTERN_LEN] {
-    let mut faces = [MISS; PATTERN_LEN];
-    for i in 0..PATTERN_LEN {
-        if mask & (1 << i) != 0 {
-            faces[i] = HIT;
+        if !(1..=MAX_PATTERN_LEN).contains(&length) {
+            return Err(format!("--length must be 1..={MAX_PATTERN_LEN} (one ChaCha20 block)"));
         }
-    }
-    faces
-}
-
-fn format_faces(faces: &[u8]) -> String {
-    faces
-        .iter()
-        .map(|&f| if f == HIT { "HIT" } else { "MISS" })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Seed the search RNG from wall-clock time (no extra entropy crate needed).
-fn new_search_rng() -> ChaCha20Rng {
-    let mut seed = [0u8; 32];
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).expect("system clock before UNIX_EPOCH").as_nanos();
-    seed[..16].copy_from_slice(&nanos.to_le_bytes());
-    // Mix a second sample so two launches in the same nanosecond still differ.
-    let nanos2 = SystemTime::now().duration_since(UNIX_EPOCH).expect("system clock before UNIX_EPOCH").as_nanos();
-    seed[16..].copy_from_slice(&nanos2.wrapping_mul(0x9E37_79B9_7F4A_7C15).to_le_bytes());
-    ChaCha20Rng::from_seed(seed)
-}
-
-/// Random-search until `dice_from_seed(seed, 6)` matches `target`.
-fn find_seed(search: &mut ChaCha20Rng, target: &[u8; PATTERN_LEN]) -> ([u8; 32], u64) {
-    let mut attempts = 0u64;
-    loop {
-        attempts += 1;
-        let mut seed = [0u8; 32];
-        search.fill_bytes(&mut seed);
-        if dice_from_seed(seed, PATTERN_LEN).as_slice() == target.as_slice() {
-            return (seed, attempts);
+        if batch_size == 0 || !batch_size.is_multiple_of(256) {
+            return Err("--batch-size must be a positive multiple of 256 (workgroup size)".into());
         }
+        Ok(Self { length, cpu, batch_size })
     }
 }
 
 fn repo_root() -> PathBuf {
-    // scripts/gen_hit_miss_seeds/ → repo root
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("scripts/")
-        .parent()
-        .expect("repo root")
-        .to_path_buf()
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().expect("scripts/").parent().expect("repo root").to_path_buf()
 }
 
-fn write_seeds_rs(path: &std::path::Path, seeds: &[[u8; 32]; MASK_COUNT]) -> io::Result<()> {
+fn fresh_nonce() -> [u32; 6] {
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).expect("clock").as_nanos();
+    [
+        nanos as u32,
+        (nanos >> 32) as u32,
+        (nanos >> 64) as u32,
+        (nanos >> 96) as u32,
+        0xA5A5_5A5A,
+        0xC3C3_3C3C,
+    ]
+}
+
+fn write_seeds_rs(path: &std::path::Path, pattern_len: usize, seeds: &[[u8; 32]]) -> io::Result<()> {
+    let mask_count = mask_count(pattern_len);
+    assert_eq!(seeds.len(), mask_count);
     let mut out = String::new();
-    out.push_str("//! Precached ChaCha20 batch seeds for every 6-die HIT/MISS pattern.\n");
+    out.push_str("//! Precached ChaCha20 batch seeds for every N-die HIT/MISS pattern.\n");
     out.push_str("//!\n");
     out.push_str("//! Faces: HIT=1, MISS=6. Mask bit `i` set ⇒ roll `i` is HIT; clear ⇒ MISS; roll 0 = LSB.\n");
-    out.push_str("//! Generated by `scripts/gen_hit_miss_seeds` (random seed search). Do not edit by hand.\n");
+    out.push_str("//! Generated by `scripts/gen_hit_miss_seeds` (GPU/CPU random seed search). Do not edit by hand.\n");
     out.push('\n');
-    out.push_str("/// Precached `[u8; 32]` batch seeds indexed by HIT/MISS mask `0..64`.\n");
-    out.push_str("pub const HIT_MISS_SEEDS: [[u8; 32]; 64] = [\n");
+    out.push_str(&format!("pub const HIT_MISS_PATTERN_LEN: usize = {pattern_len};\n"));
+    out.push_str(&format!("pub const HIT_MISS_MASK_COUNT: usize = {mask_count};\n"));
+    out.push_str(&format!("/// Precached `[u8; 32]` batch seeds indexed by HIT/MISS mask `0..{mask_count}`.\n"));
+    out.push_str(&format!("pub const HIT_MISS_SEEDS: [[u8; 32]; {mask_count}] = [\n"));
     for (mask, seed) in seeds.iter().enumerate() {
-        let faces = faces_for_mask(mask);
+        let faces = faces_for_mask(mask as u32, pattern_len);
         out.push_str("    [");
         for (i, byte) in seed.iter().enumerate() {
             if i > 0 {
@@ -116,54 +125,108 @@ fn write_seeds_rs(path: &std::path::Path, seeds: &[[u8; 32]; MASK_COUNT]) -> io:
     fs::write(path, out)
 }
 
-fn main() {
-    let out_path = repo_root().join("engine/src/random/hit_miss_seeds.rs");
-    eprintln!("gen-hit-miss-seeds: writing {}", out_path.display());
-    eprintln!("gen-hit-miss-seeds: searching {MASK_COUNT} masks (HIT=1, MISS=6, pattern length {PATTERN_LEN})");
-    eprintln!("gen-hit-miss-seeds: expected ~46k attempts/mask ((1/6)^6); logs each find below");
-    eprintln!();
-
+fn search_cpu(pattern_len: usize, batch_size: u32, nonce: [u32; 6]) -> Vec<[u8; 32]> {
+    let masks = mask_count(pattern_len);
+    let mut seeds: Vec<Option<[u8; 32]>> = vec![None; masks];
+    let mut found = 0usize;
+    let mut batch_base: u64 = 0;
     let wall = Instant::now();
-    let mut search = new_search_rng();
-    let mut seeds = [[0u8; 32]; MASK_COUNT];
-    let mut total_attempts = 0u64;
+    let mut batches = 0u64;
 
-    for mask in 0..MASK_COUNT {
-        let target = faces_for_mask(mask);
+    eprintln!("gen-hit-miss-seeds: CPU (rayon) search length={pattern_len} masks={masks} batch_size={batch_size}");
+
+    while found < masks {
         let started = Instant::now();
-        eprintln!(
-            "searching mask {mask:2}/{}  faces=[{}] ...",
-            MASK_COUNT - 1,
-            format_faces(&target),
-        );
-        let _ = io::stderr().flush();
+        let claims: Vec<(u32, [u8; 32])> = (0..batch_size)
+            .into_par_iter()
+            .filter_map(|gid| {
+                let key = candidate_key(batch_base, &nonce, gid);
+                let mask = try_hit_miss_mask(&key, pattern_len)?;
+                Some((mask, seed_bytes_from_key_words(&key)))
+            })
+            .collect();
 
-        let (seed, attempts) = find_seed(&mut search, &target);
-        assert_eq!(
-            dice_from_seed(seed, PATTERN_LEN).as_slice(),
-            target.as_slice(),
-            "verify failed for mask {mask}"
-        );
-        seeds[mask] = seed;
-        total_attempts += attempts;
+        let mut newly = 0usize;
+        for (mask, seed) in claims {
+            let m = mask as usize;
+            if seeds[m].is_some() {
+                continue;
+            }
+            let expected = faces_for_mask(mask, pattern_len);
+            assert_eq!(dice_from_seed(seed, pattern_len), expected);
+            seeds[m] = Some(seed);
+            found += 1;
+            newly += 1;
+            let hex: String = seed.iter().map(|b| format!("{b:02x}")).collect();
+            eprintln!("found    mask {mask:4}/{}  faces=[{}]  seed={hex}", masks - 1, format_faces(&expected),);
+            let _ = io::stderr().flush();
+        }
 
-        let hex: String = seed.iter().map(|b| format!("{b:02x}")).collect();
+        batches += 1;
+        batch_base = batch_base.wrapping_add(u64::from(batch_size));
         eprintln!(
-            "found    mask {mask:2}/{}  faces=[{}]  attempts={attempts}  elapsed={:.2?}  seed={hex}",
-            MASK_COUNT - 1,
-            format_faces(&target),
+            "batch {batches}: +{newly} masks  total={found}/{masks}  batch_elapsed={:.2?}  wall={:.2?}",
             started.elapsed(),
+            wall.elapsed(),
         );
         let _ = io::stderr().flush();
     }
 
-    write_seeds_rs(&out_path, &seeds).unwrap_or_else(|err| {
-        panic!("failed to write {}: {err}", out_path.display());
+    seeds.into_iter().map(|s| s.expect("filled")).collect()
+}
+
+fn main() {
+    let argv: Vec<String> = env::args().collect();
+    let args = Args::parse(&argv).unwrap_or_else(|e| {
+        eprintln!("error: {e}");
+        eprintln!("try --help");
+        std::process::exit(2);
+    });
+
+    assert_chacha_matches_rand_chacha();
+    eprintln!("gen-hit-miss-seeds: ChaCha20 block matches rand_chacha ✓");
+
+    let out_path = repo_root().join("engine/src/random/hit_miss_seeds.rs");
+    let masks = mask_count(args.length);
+    // Rough: P(valid HIT/MISS seed) = (1/3)^n; coupon collector × masks.
+    let expected_per_mask = 6f64.powi(args.length as i32);
+    eprintln!("gen-hit-miss-seeds: writing {}", out_path.display());
+    eprintln!(
+        "gen-hit-miss-seeds: length={} masks={}  (~{:.3e} trials/mask sequential; all-mask search is faster)",
+        args.length, masks, expected_per_mask
+    );
+    eprintln!("gen-hit-miss-seeds: rejecting seeds that need D6 rejection sampling");
+    eprintln!();
+
+    let nonce = fresh_nonce();
+    let wall = Instant::now();
+    let attempts = AtomicU64::new(0);
+
+    let seeds = if args.cpu {
+        let _ = &attempts;
+        search_cpu(args.length, args.batch_size, nonce)
+    } else {
+        match gpu::search_all(args.length, args.batch_size, nonce) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("gen-hit-miss-seeds: GPU unavailable ({err}); falling back to --cpu");
+                search_cpu(args.length, args.batch_size, nonce)
+            }
+        }
+    };
+
+    for (mask, seed) in seeds.iter().enumerate() {
+        let expected = faces_for_mask(mask as u32, args.length);
+        assert_eq!(dice_from_seed(*seed, args.length), expected, "final verify mask {mask}");
+    }
+
+    write_seeds_rs(&out_path, args.length, &seeds).unwrap_or_else(|e| {
+        panic!("write {}: {e}", out_path.display());
     });
 
     eprintln!();
     eprintln!(
-        "gen-hit-miss-seeds: done — wrote {} (total attempts={total_attempts}, wall={:.2?})",
+        "gen-hit-miss-seeds: done — wrote {} (masks={masks}, wall={:.2?})",
         out_path.display(),
         wall.elapsed(),
     );
