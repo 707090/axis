@@ -11,9 +11,6 @@ use rand_chacha::ChaCha20Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use sha2::Sha256;
 
-mod hit_miss_seeds;
-pub use hit_miss_seeds::{HIT_MISS_MASK_COUNT, HIT_MISS_PATTERN_LEN, HIT_MISS_SEEDS};
-
 /// Domain separation for batch-seed derivation. Bump if the derivation changes meaning.
 const BATCH_INFO: &[u8] = b"axis-roll-batch-v1";
 
@@ -287,6 +284,7 @@ pub mod test;
 #[cfg(test)]
 mod tests {
     use super::test::TestCombatRng;
+    use super::test::hit_miss_seeds::{HIT_MISS_MASK_COUNT, HIT_MISS_PATTERN_LEN, HIT_MISS_SEEDS};
     use super::*;
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::catalog::test::{HIT, MISS};

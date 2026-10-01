@@ -1,7 +1,7 @@
 //! Random-search ChaCha20 batch seeds for every N-die HIT/MISS pattern (GPU via wgpu).
 //!
 //! Faces: HIT=1, MISS=6. Mask bit `i` set ⇒ roll `i` is HIT; clear ⇒ MISS; roll 0 = LSB.
-//! Writes `engine/src/random/hit_miss_seeds.rs`.
+//! Writes `engine/src/random/test/hit_miss_seeds.rs`.
 //!
 //! Stream length is configurable (default **10**, max **16** = one ChaCha20 block).
 //! Seeds that would need rejection sampling (`draw >= D6_LIMIT`) are discarded outright.
@@ -186,7 +186,7 @@ fn main() {
     assert_chacha_matches_rand_chacha();
     eprintln!("gen-hit-miss-seeds: ChaCha20 block matches rand_chacha ✓");
 
-    let out_path = repo_root().join("engine/src/random/hit_miss_seeds.rs");
+    let out_path = repo_root().join("engine/src/random/test/hit_miss_seeds.rs");
     let masks = mask_count(args.length);
     // Rough: P(valid HIT/MISS seed) = (1/3)^n; coupon collector × masks.
     let expected_per_mask = 6f64.powi(args.length as i32);

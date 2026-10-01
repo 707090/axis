@@ -1,4 +1,6 @@
-use super::hit_miss_seeds::{HIT_MISS_MASK_COUNT, HIT_MISS_PATTERN_LEN, HIT_MISS_SEEDS};
+pub mod hit_miss_seeds;
+use hit_miss_seeds::{HIT_MISS_MASK_COUNT, HIT_MISS_PATTERN_LEN, HIT_MISS_SEEDS};
+
 use super::{BatchStream, CombatRng, RollSeed, SecureMasterRng};
 
 /// Test RNG that can be swapped between reproducible dice and forced rolls mid-game.
