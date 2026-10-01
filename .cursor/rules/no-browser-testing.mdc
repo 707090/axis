@@ -42,7 +42,7 @@ Rules for **local** agents:
 
 Cloud Agents have no user-owned supervisor terminal. When the user needs to browser-test, or when verifying HTTP/UI behavior:
 
-1. Start **`axis-server`** yourself with `cargo run -p axis-server` (default `:3000`) if nothing is already listening on `:3000`. Prefer a dedicated tmux/session so it stays up; do **not** use `./scripts/dev-server` / `./scripts/dev-server-restart` unless you started that supervisor in this VM.
+1. Start **`axis-server`** yourself with `AXIS_GAME_STORE_DIR=./.game-store AXIS_DEV_AUTH=1 cargo run -p axis-server` (default `:3000`) if nothing is already listening on `:3000`. Prefer a dedicated tmux/session so it stays up; do **not** use `./scripts/dev-server` / `./scripts/dev-server-restart` unless you started that supervisor in this VM. Always set `AXIS_GAME_STORE_DIR` (repo-root `./.game-store` is gitignored) so games persist under `$AXIS_GAME_STORE_DIR/games/{uuid}.json` and stay inspectable after restart; omit it only if the user explicitly wants an in-memory store.
 2. Start Vite with `npm run dev` in `client/` (`:5173`) if nothing is already listening on `:5173`.
 3. Reuse an already-listening process on those ports; do not kill a healthy stack you (or a prior cloud step) started just to restart, unless a rebuild requires it.
 4. Leave the stack running so the user can keep testing; stop only what you started when the user asks, or after they commit/merge if you are cleaning up agent-owned processes.
