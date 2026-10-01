@@ -3,8 +3,7 @@
 //! Locale display strings and optional-rule flags merge into the document like other layer fields.
 //! [`compose_derivation`] trims string packs to catalogs, validates the document (including
 //! required locale strings), and returns the play document used to build a
-//! [`Game`](crate::domain::game::Game) (which projects [`GameOptions`](crate::domain::GameOptions)
-//! from `optional_rules` itself).
+//! [`Game`](crate::domain::game::Game).
 
 mod component_library;
 mod profile;
@@ -344,7 +343,6 @@ mod tests {
 
     use serde_json::json;
 
-    use crate::domain::GameOptions;
     use crate::domain::api::openapi_gen::{DiceMode, GameConfigLayer};
     use crate::domain::ruleset::test::edition_fixture_library;
 
@@ -366,9 +364,8 @@ mod tests {
         };
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(file.ruleset.name, "Edition Fixture");
-        let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
-        assert_eq!(options.dice_mode, DiceMode::LowLuck);
-        assert!(options.sbr_escorts_interceptors);
+        assert_eq!(file.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
+        assert_eq!(file.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors), Some(true));
         assert_eq!(
             file.strings.as_ref().expect("strings").additional_properties.get("en").expect("en").power_name(crate::domain::catalog::PowerId::new(0)),
             "Red Empire"

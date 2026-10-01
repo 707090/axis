@@ -140,9 +140,9 @@ mod tests {
     use crate::domain::api::convert::test::{purchase as wire_purchase, purchase_stack};
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
+    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::catalog::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
-    use crate::domain::game_options::GameOptions;
     use crate::domain::phase::TurnPhase;
     use crate::domain::purchases::{Purchases, StructureRepairs};
     use crate::domain::stack::{UnitStack, UnitStacks};
@@ -156,7 +156,15 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(RED, INFANTRY, 1),
+                &mut rng,
+            )
+            .unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)))), 17);
         assert_eq!(
@@ -219,7 +227,15 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(BLUE, INFANTRY, 2), &mut rng).unwrap_err();
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(BLUE, INFANTRY, 2),
+                &mut rng,
+            )
+            .unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ForeignPlacement));
     }
 
@@ -234,7 +250,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &wire_purchase(unit_stacks_single(wire_stack_carrier(
                     RED,
                     TRANSPORT,
@@ -253,7 +269,15 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, INFANTRY, 4), &mut rng).unwrap_err();
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(RED, INFANTRY, 4),
+                &mut rng,
+            )
+            .unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 4, cap: 3 }));
     }
 
@@ -264,7 +288,15 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, INFANTRY, 3), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(RED, INFANTRY, 3),
+                &mut rng,
+            )
+            .unwrap();
         assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(3));
     }
 
@@ -293,7 +325,7 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-        let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, 1, 3), &mut rng).unwrap_err();
+        let err = state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &purchase_stack(RED, 1, 3), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsSeaDeployCapacity { count: 3, cap: 2 }));
     }
 
@@ -305,7 +337,15 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         // Destroyers cost 8 IPC; wallet is 20 so buy 2 (under Eastland sea cap of 3).
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, DESTROYER, 2), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(RED, DESTROYER, 2),
+                &mut rng,
+            )
+            .unwrap();
         assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(2));
     }
 
@@ -321,7 +361,15 @@ mod tests {
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
-        let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, INFANTRY, 2), &mut rng).unwrap_err();
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(RED, INFANTRY, 2),
+                &mut rng,
+            )
+            .unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 2, cap: 1 }));
 
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));

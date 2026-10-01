@@ -7,10 +7,10 @@ use axis_engine::domain::api::convert::test::{
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
+use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, UnitDomain};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
-use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
@@ -60,9 +60,17 @@ fn resolve_sink_carrier_fighter_survives<'a>(
     let mut rng = TestCombatRng::new();
     rng.force_rolls_cycling([HIT, HIT]);
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(&catalogs, ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    state.play_wire(&catalogs, ruleset, &GameOptions::default(), &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            ruleset,
+            &GameConfigOptionalRules::default(),
+            &resolve_combat(TerritoryId::new(SEA)),
+            &mut rng,
+        )
+        .unwrap();
 
     // Defender aircraft take off before casualties.
     assert!(
@@ -84,7 +92,7 @@ fn resolve_sink_carrier_fighter_survives<'a>(
                     .play_wire(
                         &catalogs,
                         ruleset,
-                        &GameOptions::default(),
+                        &GameConfigOptionalRules::default(),
                         &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, CARRIER, 1))),
                         &mut rng,
                     )
@@ -102,7 +110,7 @@ fn resolve_sink_carrier_fighter_survives<'a>(
                     .play_wire(
                         &catalogs,
                         ruleset,
-                        &GameOptions::default(),
+                        &GameConfigOptionalRules::default(),
                         &select_attacker_casualties(unit_stacks_single(wire_stack_new(RED, DESTROYER, 1))),
                         &mut rng,
                     )
@@ -111,7 +119,7 @@ fn resolve_sink_carrier_fighter_survives<'a>(
             TurnPhase::Combat {
                 step: CombatStep::AttackerDecision,
             } => {
-                state.play_wire(&catalogs, ruleset, &GameOptions::default(), &press(), &mut rng).unwrap();
+                state.play_wire(&catalogs, ruleset, &GameConfigOptionalRules::default(), &press(), &mut rng).unwrap();
             }
             other => panic!("unexpected phase {other:?}"),
         }
@@ -144,7 +152,7 @@ fn sunk_carrier_leaves_launched_fighter_for_stranded_landing_then_noncombat() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &stranded_aircraft_landing(vec![wire_move_new(
                 [SEA, BLUE_LAND],
                 wire_stack_aircraft(BLUE, AIR_FIGHTER, 1, fighter.abilities.fuel.unwrap_or(1)),
@@ -265,7 +273,15 @@ fn stranded_action_errors_when_no_stranded_aircraft() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::StrandedAircraftLanding;
-    let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_stranded_aircraft_landing(), &mut rng).unwrap_err();
+    let err = state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &empty_stranded_aircraft_landing(),
+            &mut rng,
+        )
+        .unwrap_err();
     assert_eq!(err, NextPhaseError::MovementError(MovementError::NoStrandedAircraft));
 }
 
@@ -294,7 +310,15 @@ fn stranded_fighter_destroyed_when_no_legal_landing() {
     assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit.id == UnitId::new(AIR_FIGHTER)));
 
     let mut rng = TestCombatRng::new();
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_stranded_aircraft_landing(), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &empty_stranded_aircraft_landing(),
+            &mut rng,
+        )
+        .unwrap();
 
     assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit.id != UnitId::new(AIR_FIGHTER)));
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -308,7 +332,7 @@ fn no_stranded_fighters_skips_directly_to_noncombat() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert!(!state.has_stranded_aircraft());
 }
@@ -345,12 +369,20 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
     rng.force_rolls_cycling([HIT, HIT, HIT, HIT]);
 
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
 
     for sea in [SEA, SEA_B] {
         let defender = if sea == SEA { BLUE } else { GREEN };
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &resolve_combat(TerritoryId::new(sea)), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &resolve_combat(TerritoryId::new(sea)),
+                &mut rng,
+            )
+            .unwrap();
         while state.active_battle.is_some() {
             match state.phase {
                 TurnPhase::Combat {
@@ -364,7 +396,7 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
                         .play_wire(
                             &catalogs,
                             &ruleset,
-                            &GameOptions::default(),
+                            &GameConfigOptionalRules::default(),
                             &select_defender_casualties(unit_stacks_single(wire_stack_new(defender, CARRIER, 1))),
                             &mut rng,
                         )
@@ -381,7 +413,7 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
                         .play_wire(
                             &catalogs,
                             &ruleset,
-                            &GameOptions::default(),
+                            &GameConfigOptionalRules::default(),
                             &select_attacker_casualties(unit_stacks_single(wire_stack_new(RED, DESTROYER, 1))),
                             &mut rng,
                         )
@@ -390,7 +422,7 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
                 TurnPhase::Combat {
                     step: CombatStep::AttackerDecision,
                 } => {
-                    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &press(), &mut rng).unwrap();
+                    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &press(), &mut rng).unwrap();
                 }
                 other => panic!("unexpected phase {other:?} for sea {sea}"),
             }
@@ -411,7 +443,7 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &stranded_aircraft_landing(vec![wire_move_new([SEA, BLUE_LAND], wire_stack_aircraft(BLUE, AIR_FIGHTER, 1, blue_fuel))]),
             &mut rng,
         )
@@ -431,7 +463,7 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &stranded_aircraft_landing(vec![wire_move_new([SEA_B, GREEN_LAND], wire_stack_aircraft(GREEN, AIR_FIGHTER, 1, green_fuel))]),
             &mut rng,
         )

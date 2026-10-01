@@ -1,5 +1,4 @@
 use super::catalog::Catalogs;
-use super::game_options::GameOptions;
 use super::ruleset::Ruleset;
 use super::state::GameState;
 use crate::action::{NextPhaseError, PhaseAction};
@@ -14,8 +13,8 @@ use crate::random::{CombatRngBox, RecordingRng, ReplayRng, RollSeed, SecureMaste
 /// outlive that document borrow.
 ///
 /// Display strings live on the owning [`GameConfig`](openapi_gen::GameConfig) (`strings`).
-/// Behavioral flags (`dice_mode`, SBR escorts) are projected from `optional_rules` into
-/// [`GameOptions`](super::game_options::GameOptions) at construction.
+/// Behavioral flags (`dice_mode`, SBR escorts) are copied from
+/// [`GameConfig::optional_rules`](openapi_gen::GameConfig) at construction.
 ///
 /// History stores OpenAPI wire actions ([`openapi_gen::PhaseAction`]). Prefer
 /// [`Game::play_wire`] for the typical flow (resolve, play, append wire form).
@@ -30,8 +29,8 @@ pub struct Game<'a> {
     pub roll_log: Vec<RollSeed>,
     /// Secret in production. Never serialized — publishing it would let clients predict future dice.
     pub rng: CombatRngBox,
-    /// Per-game behavioral flags projected from [`GameConfig::optional_rules`](openapi_gen::GameConfig).
-    pub options: GameOptions,
+    /// Per-game behavioral flags from [`GameConfig::optional_rules`](openapi_gen::GameConfig).
+    pub optional_rules: openapi_gen::GameConfigOptionalRules,
 }
 
 /// Replaying recorded history against a recorded roll log went off the rails.
@@ -53,7 +52,7 @@ impl<'a> Game<'a> {
     pub fn with_rng(game_config: &'a openapi_gen::GameConfig, rng: CombatRngBox) -> Self {
         let catalogs = game_config.try_catalogs().expect("GameConfig must be validated before Game::with_rng");
         let ruleset = game_config.ruleset();
-        let options = GameOptions::from_optional_rules(game_config.optional_rules.as_ref());
+        let optional_rules = game_config.optional_rules.clone().unwrap_or_default();
         let state = GameState::from_game_config(&catalogs, &ruleset);
         Self {
             catalogs,
@@ -62,7 +61,7 @@ impl<'a> Game<'a> {
             history: Vec::new(),
             roll_log: Vec::new(),
             rng,
-            options,
+            optional_rules,
         }
     }
 
@@ -79,11 +78,11 @@ impl<'a> Game<'a> {
             state,
             roll_log,
             rng,
-            options,
+            optional_rules,
             ..
         } = self;
         let mut recording = RecordingRng { inner: rng, log: roll_log };
-        state.next_phase(&catalogs, ruleset, options, action, &mut recording)
+        state.next_phase(&catalogs, ruleset, optional_rules, action, &mut recording)
     }
 
     /// Resolve a wire action, apply it, and append the wire payload to history on success.
@@ -197,14 +196,14 @@ mod tests {
     }
 
     #[test]
-    fn game_options_project_from_optional_rules() {
+    fn optional_rules_copied_from_game_config() {
         let mut game_config = tiny();
         game_config.optional_rules = Some(openapi_gen::GameConfigOptionalRules {
             dice_mode: None,
             sbr_escorts_interceptors: Some(true),
         });
         let game = Game::from_game_config(&game_config);
-        assert!(game.options.sbr_escorts_interceptors);
+        assert_eq!(game.optional_rules.sbr_escorts_interceptors, Some(true));
     }
 
     fn live_red_turn(game_config: &GameConfig) -> Game<'_> {

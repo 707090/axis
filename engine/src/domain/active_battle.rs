@@ -129,7 +129,7 @@ pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker:
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::game_options::GameOptions;
+    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use super::*;
@@ -166,7 +166,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &resolve_combat(TerritoryId::new(HOME_B)),
                 &mut rng,
             )
@@ -196,7 +196,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &resolve_combat(TerritoryId::new(HOME_A)),
                 &mut rng,
             )

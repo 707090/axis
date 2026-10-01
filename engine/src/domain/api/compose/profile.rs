@@ -54,7 +54,6 @@ mod tests {
     use super::super::compose_derivation;
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::catalog::{AllianceId, TerritoryId};
-    use crate::domain::game_options::GameOptions;
     use crate::domain::ruleset::test::edition_fixture_library;
 
     #[test]
@@ -67,9 +66,8 @@ mod tests {
 
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert!(file.geometry.is_some());
-        let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
-        assert_eq!(options.dice_mode, DiceMode::Normal);
-        assert!(!options.sbr_escorts_interceptors);
+        assert!(file.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()).is_none_or(|m| m == DiceMode::Normal));
+        assert!(!file.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors).unwrap_or(false));
 
         assert_eq!(file.ruleset.name, "Edition Fixture");
         let ruleset = file.ruleset();
@@ -137,9 +135,6 @@ mod tests {
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(file.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
         assert_eq!(file.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors), Some(true));
-        let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
-        assert_eq!(options.dice_mode, DiceMode::LowLuck);
-        assert!(options.sbr_escorts_interceptors);
         assert_eq!(file.ruleset().victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
     }
 
