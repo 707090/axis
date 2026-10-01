@@ -5,9 +5,13 @@
 //! `GameResponse` on hello and after each successful signed `POST /games/{id}/actions` commit) and
 //! `Draft` (ephemeral in-progress `PhaseAction`, inbound from clients and fanned out to subscribers).
 
+mod config_library;
 mod game_entry;
 mod lobby;
 mod store;
+
+/// Load `components/` + `profiles/` from a config directory into a [`ComponentLibrary`].
+pub use config_library::{load_library, resolve_config_dir};
 
 /// Lobby hydrate helpers used by `axis-scenario` when upserting the Scott player.
 pub use lobby::persist::{load_lobby, persist_player};
@@ -26,7 +30,7 @@ use async_trait::async_trait;
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::Game;
 use axis_engine::domain::api::action_signing::action_signing_message;
-use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, load_library, project_strings_locale};
+use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, project_strings_locale};
 use axis_engine::domain::api::convert::{self, ConvertError, next_phase_error_to_openapi};
 use axis_engine::domain::api::game_config::GameConfig;
 use axis_engine::domain::api::openapi_gen::server::{
@@ -71,7 +75,7 @@ const GAME_NOT_FOUND: &str = "game not found";
 const INVALID_GAME_ID: &str = "invalid game id";
 
 pub(crate) struct AppState {
-    /// Component / profile / strings library loaded from `AXIS_CONFIG_DIR`.
+    /// Preloaded component / profile library (from disk via [`load_library`] or built in-memory).
     library: ComponentLibrary,
     /// Standard composition for lobby seat lists until PR3 (profile `1942` or test `tiny/base`).
     #[cfg_attr(not(test), allow(dead_code))]
@@ -692,7 +696,7 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
 }
 
 fn load_config_library() -> (ComponentLibrary, Arc<GameConfig>) {
-    let config_dir = env::var_os("AXIS_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config"));
+    let config_dir = resolve_config_dir();
     let library = load_library(&config_dir).unwrap_or_else(|err| panic!("failed to load config library from {}: {err}", config_dir.display()));
     let profile_id = "1942".to_string();
     let derivation = expand_profile(&library, &profile_id, &std::collections::BTreeMap::new())

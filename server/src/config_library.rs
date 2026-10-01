@@ -1,0 +1,92 @@
+//! Load an on-disk game-config library (`components/` + `profiles/`) into a [`ComponentLibrary`].
+//!
+//! The engine compose path accepts any preloaded [`ComponentLibrary`]; this module is the server's
+//! filesystem adapter so other hosts can supply libraries built differently.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use axis_engine::domain::api::compose::{ComponentLibrary, ComposeError};
+use axis_engine::domain::api::openapi_gen::GameConfigProfile;
+use serde_json::Value;
+
+/// Load `components/` and `profiles/` under `config_dir` into an in-memory [`ComponentLibrary`].
+pub fn load_library(config_dir: &Path) -> Result<ComponentLibrary, ComposeError> {
+    let mut library = ComponentLibrary::default();
+    let components_dir = config_dir.join("components");
+    if components_dir.is_dir() {
+        load_components_dir(&components_dir, &components_dir, &mut library)?;
+    }
+    load_profiles_into(&config_dir.join("profiles"), &mut library)?;
+    Ok(library)
+}
+
+fn load_profiles_into(profiles_dir: &Path, library: &mut ComponentLibrary) -> Result<(), ComposeError> {
+    if !profiles_dir.is_dir() {
+        return Ok(());
+    }
+    for entry in fs::read_dir(profiles_dir).map_err(|err| ComposeError::Invalid(format!("failed to read game config: {err}")))? {
+        let entry = entry.map_err(|err| ComposeError::Invalid(format!("failed to read game config: {err}")))?;
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).map_err(|err| ComposeError::Invalid(format!("failed to read {}: {err}", path.display())))?;
+        let profile: GameConfigProfile = serde_json::from_str(&text)?;
+        library.insert_profile(profile)?;
+    }
+    Ok(())
+}
+
+fn load_components_dir(root: &Path, dir: &Path, library: &mut ComponentLibrary) -> Result<(), ComposeError> {
+    for entry in fs::read_dir(dir).map_err(|err| ComposeError::Invalid(format!("failed to read game config: {err}")))? {
+        let entry = entry.map_err(|err| ComposeError::Invalid(format!("failed to read game config: {err}")))?;
+        let path = entry.path();
+        if path.is_dir() {
+            load_components_dir(root, &path, library)?;
+            continue;
+        }
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let rel = path.strip_prefix(root).map_err(|_| ComposeError::Invalid(format!("component path escapes root: {}", path.display())))?;
+        let id =
+            rel.with_extension("").to_str().ok_or_else(|| ComposeError::Invalid(format!("non-utf8 component path: {}", path.display())))?.replace('\\', "/");
+        let text = fs::read_to_string(&path).map_err(|err| ComposeError::Invalid(format!("failed to read {}: {err}", path.display())))?;
+        let value: Value = serde_json::from_str(&text)?;
+        library.insert_component(id, value)?;
+    }
+    Ok(())
+}
+
+/// Resolve `AXIS_CONFIG_DIR` or the workspace `config/` directory next to the server crate.
+pub fn resolve_config_dir() -> PathBuf {
+    std::env::var_os("AXIS_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_library_reads_test_config_components_and_profiles() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../test_config");
+        let library = load_library(&dir).expect("load test_config");
+        assert!(library.profile("tiny").is_some(), "expected tiny profile");
+        let derivation = axis_engine::domain::api::compose::expand_profile(&library, "tiny", &Default::default()).expect("expand tiny");
+        let file = axis_engine::domain::api::compose::compose_derivation(&library, &derivation).expect("compose tiny");
+        assert_eq!(file.ruleset.name, "tiny");
+    }
+
+    #[test]
+    fn insert_component_builds_library_without_filesystem() {
+        let mut library = ComponentLibrary::default();
+        let document: Value = serde_json::from_str(include_str!("../../test_config/components/tiny/base.json")).expect("tiny/base");
+        library.insert_component("tiny/base", document).expect("insert");
+        let derivation = axis_engine::domain::api::openapi_gen::GameConfigDerivation {
+            layers: vec![axis_engine::domain::api::openapi_gen::GameConfigLayer { component: "tiny/base".into() }],
+        };
+        let file = axis_engine::domain::api::compose::compose_derivation(&library, &derivation).expect("compose");
+        assert_eq!(file.ruleset.name, "tiny");
+    }
+}

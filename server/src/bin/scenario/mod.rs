@@ -6,10 +6,9 @@ mod persist;
 mod sample;
 mod scratch;
 
-use std::path::{Path, PathBuf};
-
-use axis_engine::domain::api::compose::{compose_derivation, load_library};
+use axis_engine::domain::api::compose::compose_derivation;
 use axis_engine::domain::api::openapi_gen::GameConfigDerivation;
+use axis_server::{load_library, resolve_config_dir};
 use rand::RngCore;
 use rand::rngs::OsRng;
 
@@ -46,14 +45,6 @@ fn known_names() -> &'static [&'static str] {
     }
 }
 
-fn resolve_config_dir() -> PathBuf {
-    if let Some(raw) = std::env::var_os("AXIS_CONFIG_DIR") {
-        return PathBuf::from(raw);
-    }
-    // Default: workspace `config/` relative to CARGO_MANIFEST_DIR (server/).
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config")
-}
-
 pub async fn run(name: &str) -> Result<(), Box<dyn std::error::Error>> {
     if STUB {
         eprintln!(
@@ -78,7 +69,7 @@ pub async fn run(name: &str) -> Result<(), Box<dyn std::error::Error>> {
     let mut ctx = ScenarioCtx::new(&game_config, master);
     scenario_fn(&mut ctx)?;
 
-    let outcome = persist::persist_scenario(&ctx.game, master, DERIVATION_JSON, Path::new(&config_dir)).await?;
+    let outcome = persist::persist_scenario(&ctx.game, master, DERIVATION_JSON, config_dir.as_path()).await?;
 
     println!("scenario `{name}` ok");
     println!("game_id={}", outcome.game_id);
