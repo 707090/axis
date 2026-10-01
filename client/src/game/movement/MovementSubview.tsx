@@ -54,8 +54,8 @@ export type DockMovementProps = {
     delta: number,
   ) => void
   onSetDestinationLayer: (layer: BoardLayer) => void
-  onRemoveDraftMove: (key: DraftSlotKey) => void
-  onTruncateDraftMoveAt: (key: DraftSlotKey, pathIndex: number) => void
+  onRemoveDraftMove: (keys: readonly DraftSlotKey[]) => void
+  onTruncateDraftMoveAt: (keys: readonly DraftSlotKey[], pathIndex: number) => void
   onConfirmCargoLoad: (counts: Record<string, number>) => boolean
   onCancelCargoPick: () => void
   onClearDraft: () => void
@@ -329,9 +329,10 @@ export function MovementSubview({
                     onTruncateAt={
                       canAct && !busy
                         ? (pathIndex) => {
-                            for (const { key } of group.entries) {
-                              onTruncateDraftMoveAt(key, pathIndex)
-                            }
+                            onTruncateDraftMoveAt(
+                              group.entries.map((entry) => entry.key),
+                              pathIndex,
+                            )
                           }
                         : undefined
                     }
@@ -351,9 +352,7 @@ export function MovementSubview({
                     title={group.entries.length > 1 ? 'Remove all on this path' : 'Remove'}
                     onClick={(e) => {
                       e.stopPropagation()
-                      for (const { key } of group.entries) {
-                        onRemoveDraftMove(key)
-                      }
+                      onRemoveDraftMove(group.entries.map((entry) => entry.key))
                     }}
                   >
                     ×
