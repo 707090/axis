@@ -8,6 +8,7 @@ import { DockHeader } from '../ui/DockHeader'
 import { MoveRemainingBadge } from './MoveRemainingBadge'
 import {
   filterDraftEntries,
+  groupDraftEntriesByPath,
   listFilterActive,
   listFilterLabel,
   type ListFilter,
@@ -119,6 +120,10 @@ export function MovementSubview({
   const visibleEntries = useMemo(
     () => filterDraftEntries(draftEntries, listFilter),
     [draftEntries, listFilter],
+  )
+  const pathGroups = useMemo(
+    () => groupDraftEntriesByPath(visibleEntries),
+    [visibleEntries],
   )
   const filterOn = listFilterActive(listFilter)
 
@@ -239,70 +244,116 @@ export function MovementSubview({
       <p className="movement-dock-empty muted">No moves match this filter.</p>
     ) : (
       <ul className="movement-dock-queue">
-        {visibleEntries.map(({ key, move }) => {
-          const budget = moveTravelBudget(gameConfig, move)
-          const parsed = parseDraftSlotKey(key)
+        {pathGroups.map((group) => {
+          const budgets = group.entries.map(({ move }) => moveTravelBudget(gameConfig, move))
+          const sharedBudget =
+            budgets.length > 0 &&
+            budgets.every((b) => b.left === budgets[0]!.left && b.max === budgets[0]!.max)
+              ? budgets[0]!
+              : null
           const isRowSel =
             selectedStack !== null &&
-            parsed !== null &&
-            selectedStack.territoryId === parsed.origin &&
-            selectedStack.stackIndex === parsed.stackIndex
+            group.entries.some(({ key }) => {
+              const parsed = parseDraftSlotKey(key)
+              return (
+                parsed !== null &&
+                selectedStack.territoryId === parsed.origin &&
+                selectedStack.stackIndex === parsed.stackIndex
+              )
+            })
+          const first = group.entries[0]!
           return (
-            <li key={key}>
+            <li key={group.key}>
               <div
                 className={
                   isRowSel ? 'movement-dock-row is-selected' : 'movement-dock-row'
                 }
                 role={canAct ? 'button' : undefined}
                 tabIndex={canAct ? 0 : undefined}
-                title={canAct ? 'Select this stack on the board' : undefined}
+                title={canAct ? 'Select a stack on this path' : undefined}
                 onClick={() => {
-                  selectQueuedRow(key, move)
+                  selectQueuedRow(first.key, first.move)
                 }}
                 onKeyDown={(e) => {
                   if (e.key !== 'Enter' && e.key !== ' ') return
                   e.preventDefault()
-                  selectQueuedRow(key, move)
+                  selectQueuedRow(first.key, first.move)
                 }}
               >
                 <div className="movement-dock-row-path">
-                  <span className="movement-dock-row-unit" title={gameConfig.unitName(move.stack.unit)}>
-                    <Chip
-                      item={chipFromUnit(gameConfig, move.stack.unit, {
-                        id: `queued:${key}`,
-                        costLabel: gameConfig.unitAbbrev(move.stack.unit),
-                      })}
-                      qty={move.stack.count}
-                      canAdd={false}
-                      canRemove={false}
-                      busy={busy}
-                      mode="desktop"
-                      title={`${gameConfig.unitName(move.stack.unit)} ×${move.stack.count}`}
-                    />
+                  <span className="movement-dock-row-units">
+                    {group.entries.map(({ key, move }) => {
+                      const parsed = parseDraftSlotKey(key)
+                      const isChipSel =
+                        selectedStack !== null &&
+                        parsed !== null &&
+                        selectedStack.territoryId === parsed.origin &&
+                        selectedStack.stackIndex === parsed.stackIndex
+                      return (
+                        <span
+                          key={key}
+                          className={
+                            isChipSel
+                              ? 'movement-dock-row-unit is-selected'
+                              : 'movement-dock-row-unit'
+                          }
+                          title={
+                            canAct
+                              ? `Select ${gameConfig.unitName(move.stack.unit)} ×${move.stack.count}`
+                              : `${gameConfig.unitName(move.stack.unit)} ×${move.stack.count}`
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            selectQueuedRow(key, move)
+                          }}
+                        >
+                          <Chip
+                            item={chipFromUnit(gameConfig, move.stack.unit, {
+                              id: `queued:${key}`,
+                              costLabel: gameConfig.unitAbbrev(move.stack.unit),
+                            })}
+                            qty={move.stack.count}
+                            canAdd={false}
+                            canRemove={false}
+                            busy={busy}
+                            mode="desktop"
+                            title={`${gameConfig.unitName(move.stack.unit)} ×${move.stack.count}`}
+                          />
+                        </span>
+                      )
+                    })}
                   </span>
                   <PathMinis
                     state={state}
-                    move={move}
+                    move={group.move}
                     onTruncateAt={
                       canAct && !busy
                         ? (pathIndex) => {
-                            onTruncateDraftMoveAt(key, pathIndex)
+                            for (const { key } of group.entries) {
+                              onTruncateDraftMoveAt(key, pathIndex)
+                            }
                           }
                         : undefined
                     }
                   />
                 </div>
-                <MoveRemainingBadge left={budget.left} max={budget.max} />
+                {sharedBudget ? (
+                  <MoveRemainingBadge left={sharedBudget.left} max={sharedBudget.max} />
+                ) : null}
                 {canAct ? (
                   <button
                     type="button"
                     className="movement-dock-row-remove"
                     disabled={busy}
-                    aria-label="Remove move"
-                    title="Remove"
+                    aria-label={
+                      group.entries.length > 1 ? 'Remove moves on this path' : 'Remove move'
+                    }
+                    title={group.entries.length > 1 ? 'Remove all on this path' : 'Remove'}
                     onClick={(e) => {
                       e.stopPropagation()
-                      onRemoveDraftMove(key)
+                      for (const { key } of group.entries) {
+                        onRemoveDraftMove(key)
+                      }
                     }}
                   >
                     ×
