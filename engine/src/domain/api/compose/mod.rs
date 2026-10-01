@@ -8,7 +8,7 @@
 mod component_library;
 mod profile;
 
-pub use component_library::{ComponentLibrary, load_library};
+pub use component_library::ComponentLibrary;
 pub use profile::expand_profile;
 
 use std::collections::BTreeMap;
@@ -23,7 +23,6 @@ use self::component_library::validate_component_id;
 
 #[derive(Debug)]
 pub enum ComposeError {
-    Io(std::io::Error),
     Json(serde_json::Error),
     Invalid(String),
     Validate(Vec<ValidateError>),
@@ -32,7 +31,6 @@ pub enum ComposeError {
 impl fmt::Display for ComposeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ComposeError::Io(err) => write!(f, "failed to read game config: {err}"),
             ComposeError::Json(err) => write!(f, "failed to parse game config JSON: {err}"),
             ComposeError::Invalid(msg) => write!(f, "{msg}"),
             ComposeError::Validate(errors) => {
@@ -49,16 +47,9 @@ impl fmt::Display for ComposeError {
 impl std::error::Error for ComposeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            ComposeError::Io(err) => Some(err),
             ComposeError::Json(err) => Some(err),
             ComposeError::Invalid(_) | ComposeError::Validate(_) => None,
         }
-    }
-}
-
-impl From<std::io::Error> for ComposeError {
-    fn from(err: std::io::Error) -> Self {
-        Self::Io(err)
     }
 }
 
@@ -537,6 +528,3 @@ mod tests {
         assert_eq!(doc["strings"]["de"]["catalogs"]["units"]["0"]["name"], "Infanterie");
     }
 }
-
-#[cfg(any(test, feature = "test-support"))]
-pub mod test;

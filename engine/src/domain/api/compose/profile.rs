@@ -1,4 +1,4 @@
-//! Expand on-disk [`GameConfigProfile`] menus into [`GameConfigDerivation`] recipes.
+//! Expand [`GameConfigProfile`] menus into [`GameConfigDerivation`] recipes.
 
 use std::collections::BTreeMap;
 
@@ -10,10 +10,7 @@ use crate::domain::api::openapi_gen::{GameConfigDerivation, GameConfigProfileLay
 ///
 /// Missing selections use each option's `default`. A null choice appends nothing.
 pub fn expand_profile(library: &ComponentLibrary, profile_id: &str, selections: &BTreeMap<String, String>) -> Result<GameConfigDerivation, ComposeError> {
-    let profile = library
-        .profiles
-        .get(profile_id)
-        .ok_or_else(|| ComposeError::Invalid(format!("unknown profile `{profile_id}` (config dir {})", library.config_dir.display())))?;
+    let profile = library.profiles.get(profile_id).ok_or_else(|| ComposeError::Invalid(format!("unknown profile `{profile_id}`")))?;
 
     let mut layers = Vec::new();
     for layer in &profile.layers {

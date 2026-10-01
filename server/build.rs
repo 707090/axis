@@ -8,8 +8,13 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use axis_engine::domain::api::compose::{compose_derivation, load_library};
+use axis_engine::domain::api::compose::compose_derivation;
 use axis_engine::domain::api::openapi_gen::{CatalogStrings, GameConfigDerivation, NamedEntry};
+
+#[allow(dead_code)] // `resolve_config_dir` is for the server crate; build only needs `load_library`.
+#[path = "src/config_library.rs"]
+mod config_library;
+use config_library::load_library;
 
 fn main() {
     println!("cargo:rerun-if-env-changed=AXIS_SCENARIO_DERIVATION");

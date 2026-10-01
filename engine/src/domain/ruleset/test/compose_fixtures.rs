@@ -4,7 +4,6 @@
 //! (tiny/solo may embed the dedicated test_config map JSON).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
@@ -22,10 +21,7 @@ const OUTER_SEA: u16 = 3;
 
 /// Tiny profile + components (`tiny/base`, optional `tiny/solo`) with embedded `strings.en`.
 pub fn tiny_profile_library() -> ComponentLibrary {
-    let mut library = ComponentLibrary {
-        config_dir: PathBuf::from("<in-memory>"),
-        ..ComponentLibrary::default()
-    };
+    let mut library = ComponentLibrary::default();
     let base = serde_json::to_value(GameConfig::example_tiny()).expect("serialize tiny base");
     library.insert_component("tiny/base", base).expect("insert tiny/base");
     library
@@ -40,10 +36,7 @@ pub fn tiny_profile_library() -> ComponentLibrary {
 
 /// Multi-slot `edition` profile for compose / lobby derivation tests (not live 1942).
 pub fn edition_fixture_library() -> ComponentLibrary {
-    let mut library = ComponentLibrary {
-        config_dir: PathBuf::from("<in-memory>"),
-        ..ComponentLibrary::default()
-    };
+    let mut library = ComponentLibrary::default();
     let (base, strings) = edition_base_and_strings();
     let mut base_obj = base.as_object().expect("object").clone();
     base_obj.insert(
