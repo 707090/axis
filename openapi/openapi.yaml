@@ -234,8 +234,12 @@ components:
       $ref: './schemas/game_config/strings/NamedEntry.yaml'
     GameConfigDerivation:
       $ref: './schemas/game_config/GameConfigDerivation.yaml'
+    GameConfigDerivationLayer:
+      $ref: './schemas/game_config/GameConfigDerivationLayer.yaml'
     GameConfigLayer:
       $ref: './schemas/game_config/GameConfigLayer.yaml'
+    GameConfigLayerReference:
+      $ref: './schemas/game_config/GameConfigLayerReference.yaml'
     GameConfigOptionalRules:
       $ref: './schemas/game_config/GameConfigOptionalRules.yaml'
     GameConfigProfile:

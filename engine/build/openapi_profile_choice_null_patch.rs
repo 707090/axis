@@ -1,7 +1,7 @@
 //! Patch: nullable profile option choices in map values.
 //!
-//! OpenAPI documents `GameConfigProfileOptionChoice` as `null | component |
-//! optional_rules`, but openapi-to-rust 0.13 drops the null branch when that
+//! OpenAPI documents `GameConfigProfileOptionChoice` as `null | layer reference |
+//! inline layer`, but openapi-to-rust 0.13 drops the null branch when that
 //! schema is used as `additionalProperties`, emitting
 //! `BTreeMap<String, GameConfigProfileOptionChoice>`. Wrap values in `Option`
 //! so JSON null deserializes as `None`.

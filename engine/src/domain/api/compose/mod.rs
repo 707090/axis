@@ -16,7 +16,7 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
-use crate::domain::api::openapi_gen::{self, GameConfig, GameConfigDerivation, GameConfigStrings};
+use crate::domain::api::openapi_gen::{self, GameConfig, GameConfigDerivation, GameConfigDerivationLayer, GameConfigStrings};
 use crate::domain::ruleset::ValidateError;
 
 use self::component_library::validate_component_id;
@@ -63,9 +63,15 @@ impl From<serde_json::Error> for ComposeError {
 pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<openapi_gen::GameConfig, ComposeError> {
     let mut doc = Value::Object(Map::new());
     for layer in &derivation.layers {
-        validate_component_id(&layer.component)?;
-        let component = library.components.get(&layer.component).ok_or_else(|| ComposeError::Invalid(format!("unknown component `{}`", layer.component)))?;
-        merge_component_json(&mut doc, component).map_err(ComposeError::Validate)?;
+        let component = match layer {
+            GameConfigDerivationLayer::GameConfigLayerReference(step) => {
+                validate_component_id(&step.component)?;
+                library.components.get(&step.component).ok_or_else(|| ComposeError::Invalid(format!("unknown component `{}`", step.component)))?
+            }
+            GameConfigDerivationLayer::GameConfigLayer(step) => step,
+        };
+        let component_json = serde_json::to_value(component)?;
+        merge_component_json(&mut doc, &component_json).map_err(ComposeError::Validate)?;
     }
     let mut file: GameConfig = serde_json::from_value(doc)?;
     if let Some(mut packs) = file.strings.take() {
@@ -334,24 +340,18 @@ mod tests {
 
     use serde_json::json;
 
-    use crate::domain::api::openapi_gen::{DiceMode, GameConfigLayer};
+    use crate::domain::api::openapi_gen::{DiceMode, GameConfigDerivationLayer, GameConfigLayer, GameConfigLayerReference};
     use crate::domain::ruleset::test::edition_fixture_library;
+
+    fn ref_layer(component: &str) -> GameConfigDerivationLayer {
+        GameConfigDerivationLayer::GameConfigLayerReference(GameConfigLayerReference { component: component.into() })
+    }
 
     #[test]
     fn compose_merges_component_layers_and_flags() {
         let library = edition_fixture_library();
         let derivation = GameConfigDerivation {
-            layers: vec![
-                GameConfigLayer {
-                    component: "edition/base".into(),
-                },
-                GameConfigLayer {
-                    component: "edition/low_luck".into(),
-                },
-                GameConfigLayer {
-                    component: "edition/sbr_escorts_on".into(),
-                },
-            ],
+            layers: vec![ref_layer("edition/base"), ref_layer("edition/low_luck"), ref_layer("edition/sbr_escorts_on")],
         };
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(file.ruleset.name, "Edition Fixture");
@@ -367,24 +367,40 @@ mod tests {
     fn compose_rejects_missing_required_locale() {
         let mut library = edition_fixture_library();
         let mut base = library.components.get("edition/base").expect("base").clone();
-        base.as_object_mut().expect("object").remove("strings");
+        base.strings = None;
         library.components.insert("edition/base".into(), base);
         let derivation = GameConfigDerivation {
-            layers: vec![GameConfigLayer {
-                component: "edition/base".into(),
-            }],
+            layers: vec![ref_layer("edition/base")],
         };
         let err = compose_derivation(&library, &derivation).expect_err("missing en");
         assert!(err.to_string().contains("missing strings locale `en`"), "{err}");
     }
 
     #[test]
+    fn compose_inline_layer_without_library_lookup() {
+        let library = edition_fixture_library();
+        let base = library.components.get("edition/base").expect("base").clone();
+        let derivation = GameConfigDerivation {
+            layers: vec![
+                GameConfigDerivationLayer::GameConfigLayer(base),
+                GameConfigDerivationLayer::GameConfigLayer(GameConfigLayer {
+                    optional_rules: Some(crate::domain::api::openapi_gen::GameConfigOptionalRules {
+                        dice_mode: Some(DiceMode::LowLuck),
+                        sbr_escorts_interceptors: None,
+                    }),
+                    ..GameConfigLayer::default()
+                }),
+            ],
+        };
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        assert_eq!(file.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
+    }
+
+    #[test]
     fn project_strings_locale_keeps_only_requested_key() {
         let library = edition_fixture_library();
         let derivation = GameConfigDerivation {
-            layers: vec![GameConfigLayer {
-                component: "edition/base".into(),
-            }],
+            layers: vec![ref_layer("edition/base")],
         };
         let file = compose_derivation(&library, &derivation).expect("compose");
         let projected = project_strings_locale(file, "en").expect("project");

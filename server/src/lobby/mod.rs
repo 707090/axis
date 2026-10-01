@@ -882,7 +882,15 @@ mod tests {
         let game_id = uuid::Uuid::parse_str(started["game_id"].as_str().unwrap()).expect("game id");
         let games = state.inner.game_cache.read().await;
         let entry = games.get(&game_id).expect("started game cached");
-        let components: Vec<&str> = entry.derivation.layers.iter().map(|layer| layer.component.as_str()).collect();
+        let components: Vec<&str> = entry
+            .derivation
+            .layers
+            .iter()
+            .filter_map(|layer| match layer {
+                axis_engine::domain::api::openapi_gen::GameConfigDerivationLayer::GameConfigLayerReference(step) => Some(step.component.as_str()),
+                axis_engine::domain::api::openapi_gen::GameConfigDerivationLayer::GameConfigLayer(_) => None,
+            })
+            .collect();
         assert!(components.contains(&"edition/base"));
         assert!(components.contains(&"edition/larry_harris"));
     }
@@ -927,7 +935,15 @@ mod tests {
         let game_id = uuid::Uuid::parse_str(started["game_id"].as_str().unwrap()).expect("game id");
         let games = state.inner.game_cache.read().await;
         let entry = games.get(&game_id).expect("started game cached");
-        let components: Vec<&str> = entry.derivation.layers.iter().map(|layer| layer.component.as_str()).collect();
+        let components: Vec<&str> = entry
+            .derivation
+            .layers
+            .iter()
+            .filter_map(|layer| match layer {
+                axis_engine::domain::api::openapi_gen::GameConfigDerivationLayer::GameConfigLayerReference(step) => Some(step.component.as_str()),
+                axis_engine::domain::api::openapi_gen::GameConfigDerivationLayer::GameConfigLayer(_) => None,
+            })
+            .collect();
         assert!(components.contains(&"edition/base"));
         assert!(!components.contains(&"edition/larry_harris"));
     }

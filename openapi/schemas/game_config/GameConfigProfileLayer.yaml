@@ -1,7 +1,10 @@
 oneOf:
-  - $ref: './GameConfigLayer.yaml'
+  - $ref: './GameConfigLayerReference.yaml'
   - $ref: './GameConfigProfileLayerSlot.yaml'
+  - $ref: './GameConfigLayer.yaml'
 description: >
-  One ordered profile layer: merge a component, or resolve a choice slot.
-  Exactly one variant per step. Expansion turns slots into derivation layers
-  (`GameConfigLayer`).
+  One ordered profile layer: merge a named component, resolve a choice slot, or
+  merge an inline partial layer. Exactly one variant per step. Expansion turns
+  slots into derivation layers (`GameConfigDerivationLayer`). Inline
+  `GameConfigLayer` is last so untagged deserialization tries reference/slot
+  (required keys) before the all-optional partial.

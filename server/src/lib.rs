@@ -146,9 +146,11 @@ fn tiny_test_library() -> (ComponentLibrary, Arc<GameConfig>) {
 
 #[cfg(test)]
 fn tiny_derivation() -> axis_engine::domain::api::openapi_gen::GameConfigDerivation {
-    use axis_engine::domain::api::openapi_gen::GameConfigLayer;
+    use axis_engine::domain::api::openapi_gen::{GameConfigDerivationLayer, GameConfigLayerReference};
     axis_engine::domain::api::openapi_gen::GameConfigDerivation {
-        layers: vec![GameConfigLayer { component: "tiny/base".into() }],
+        layers: vec![GameConfigDerivationLayer::GameConfigLayerReference(GameConfigLayerReference {
+            component: "tiny/base".into(),
+        })],
     }
 }
 
@@ -848,7 +850,7 @@ async fn skip_fly_compression_for_static(request: Request, next: Next) -> Respon
 mod tests {
     use super::*;
     use axis_engine::domain::api::convert::test::{phase_action_combat_move, phase_action_purchase, purchases_from_units, unit_stacks_from_wire};
-    use axis_engine::domain::api::openapi_gen::{DiceMode, GameConfigDerivation, GameConfigLayer};
+    use axis_engine::domain::api::openapi_gen::{DiceMode, GameConfigDerivation, GameConfigDerivationLayer, GameConfigLayerReference};
     use ed25519_dalek::{Signer, SigningKey};
 
     fn sample_keys(n: usize) -> (Vec<SigningKey>, CreateGameRequest) {
@@ -1247,7 +1249,14 @@ mod tests {
         {
             let game_cache = app_state.inner.game_cache.read().await;
             let entry = game_cache.get(&game_id).expect("cached");
-            assert!(entry.derivation.layers.iter().any(|layer| layer.component == "edition/larry_harris"));
+            assert!(entry.derivation.layers.iter().any(|layer| {
+                matches!(
+                    layer,
+                    GameConfigDerivationLayer::GameConfigLayerReference(GameConfigLayerReference {
+                        component
+                    }) if component == "edition/larry_harris"
+                )
+            }));
             assert_ne!(
                 serde_json::to_value(&entry.game_config_arc().ruleset.unit_setup).unwrap(),
                 serde_json::to_value(&base.ruleset.unit_setup).unwrap()
@@ -1262,7 +1271,14 @@ mod tests {
         {
             let game_cache = app_state.inner.game_cache.read().await;
             let entry = game_cache.get(&game_id).expect("rehydrated");
-            assert!(entry.derivation.layers.iter().any(|layer| layer.component == "edition/larry_harris"));
+            assert!(entry.derivation.layers.iter().any(|layer| {
+                matches!(
+                    layer,
+                    GameConfigDerivationLayer::GameConfigLayerReference(GameConfigLayerReference {
+                        component
+                    }) if component == "edition/larry_harris"
+                )
+            }));
             assert_ne!(
                 serde_json::to_value(&entry.game_config_arc().ruleset.unit_setup).unwrap(),
                 serde_json::to_value(&base.ruleset.unit_setup).unwrap()
@@ -1313,9 +1329,9 @@ mod tests {
         let err = compose_derivation(
             &library,
             &GameConfigDerivation {
-                layers: vec![GameConfigLayer {
+                layers: vec![GameConfigDerivationLayer::GameConfigLayerReference(GameConfigLayerReference {
                     component: "tiny/nostings".into(),
-                }],
+                })],
             },
         )
         .expect_err("missing en");

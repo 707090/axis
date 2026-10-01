@@ -1,10 +1,10 @@
-//! Expand [`GameConfigProfile`] menus into [`GameConfigDerivation`] recipes.
+//! Expand on-disk [`GameConfigProfile`] menus into [`GameConfigDerivation`] recipes.
 
 use std::collections::BTreeMap;
 
 use super::ComposeError;
 use super::component_library::{ComponentLibrary, validate_component_id};
-use crate::domain::api::openapi_gen::{GameConfigDerivation, GameConfigProfileLayer};
+use crate::domain::api::openapi_gen::{GameConfigDerivation, GameConfigDerivationLayer, GameConfigProfileLayer, GameConfigProfileOptionChoice};
 
 /// Expand a profile plus choice map into a [`GameConfigDerivation`].
 ///
@@ -15,9 +15,12 @@ pub fn expand_profile(library: &ComponentLibrary, profile_id: &str, selections: 
     let mut layers = Vec::new();
     for layer in &profile.layers {
         match layer {
-            GameConfigProfileLayer::GameConfigLayer(step) => {
+            GameConfigProfileLayer::GameConfigLayerReference(step) => {
                 validate_component_id(&step.component)?;
-                layers.push(step.clone());
+                layers.push(GameConfigDerivationLayer::GameConfigLayerReference(step.clone()));
+            }
+            GameConfigProfileLayer::GameConfigLayer(step) => {
+                layers.push(GameConfigDerivationLayer::GameConfigLayer(step.clone()));
             }
             GameConfigProfileLayer::GameConfigProfileLayerSlot(step) => {
                 let option = profile
@@ -33,8 +36,15 @@ pub fn expand_profile(library: &ComponentLibrary, profile_id: &str, selections: 
                     )));
                 };
                 if let Some(choice) = choice {
-                    validate_component_id(&choice.component)?;
-                    layers.push(choice.clone());
+                    match choice {
+                        GameConfigProfileOptionChoice::GameConfigLayerReference(step) => {
+                            validate_component_id(&step.component)?;
+                            layers.push(GameConfigDerivationLayer::GameConfigLayerReference(step.clone()));
+                        }
+                        GameConfigProfileOptionChoice::GameConfigLayer(step) => {
+                            layers.push(GameConfigDerivationLayer::GameConfigLayer(step.clone()));
+                        }
+                    }
                 }
             }
         }
@@ -53,13 +63,20 @@ mod tests {
     use crate::domain::catalog::{AllianceId, TerritoryId};
     use crate::domain::ruleset::test::edition_fixture_library;
 
+    fn layer_component(layer: &GameConfigDerivationLayer) -> Option<&str> {
+        match layer {
+            GameConfigDerivationLayer::GameConfigLayerReference(step) => Some(step.component.as_str()),
+            GameConfigDerivationLayer::GameConfigLayer(_) => None,
+        }
+    }
+
     #[test]
     fn default_edition_profile_includes_base_and_geometry() {
         let library = edition_fixture_library();
         let derivation = expand_profile(&library, "edition", &BTreeMap::new()).expect("expand");
         assert_eq!(derivation.layers.len(), 2);
-        assert_eq!(derivation.layers[0].component, "edition/base");
-        assert_eq!(derivation.layers[1].component, "edition/geometry");
+        assert_eq!(layer_component(&derivation.layers[0]), Some("edition/base"));
+        assert_eq!(layer_component(&derivation.layers[1]), Some("edition/geometry"));
 
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert!(file.geometry.is_some());
