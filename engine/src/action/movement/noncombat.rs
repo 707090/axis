@@ -47,7 +47,9 @@ mod tests {
 
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, empty_noncombat_move, noncombat_move, purchase_orders};
-    use crate::domain::api::convert::test::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
+    use crate::domain::api::convert::test::{
+        empty_purchases, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
+    };
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
     use crate::domain::catalog::test::*;
@@ -704,5 +706,62 @@ mod tests {
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
+    }
+
+    /// Valid first move must not stick when a later move fails during commit-time load/unload checks.
+    #[test]
+    fn errored_noncombat_orders_leave_board_unchanged() {
+        let mut rng = TestCombatRng::new();
+        const INF: u16 = 0;
+        const TRANSPORT: u16 = 1;
+        const LAND_A: u16 = 0;
+        const LAND_C: u16 = 1;
+        const SEA: u16 = 2;
+        const ENEMY: u16 = 3;
+        let game_config = GameConfigBuilder::new("atomic-ncm-orders")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+            .catalog_territories(vec![
+                Territory::land(1, RED),
+                Territory::land(1, RED),
+                Territory::sea(),
+                Territory::land(1, BLUE),
+            ])
+            .edges([(LAND_A, LAND_C), (LAND_A, SEA), (SEA, ENEMY)])
+            .stacks([(LAND_A, wire_stack_new(RED, INF, 2)), (SEA, wire_stack_carrier(RED, TRANSPORT, Vec::new()))])
+            .expect_build("atomic-ncm-orders ruleset");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+        let before = state.clone();
+
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &noncombat_move(vec![
+                    // First move is otherwise legal.
+                    wire_move_new([LAND_A, LAND_C], wire_stack_new(RED, INF, 1)),
+                    // Load succeeds at commit time; unload onto enemy fails — must not keep the infantry move.
+                    wire_move_with_actions(
+                        SEA,
+                        [wire_load(LAND_A, wire_stack_new(RED, INF, 1)), wire_unload(ENEMY)],
+                        wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+                    ),
+                ]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::UnloadToNonFriendlyInNoncombat {
+                territory: TerritoryId::new(ENEMY)
+            })
+        );
+        assert_eq!(state.board, before.board, "failed noncombat orders must not relocate any stacks");
+        assert_eq!(state.phase, TurnPhase::NoncombatMove);
     }
 }
