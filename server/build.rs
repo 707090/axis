@@ -1,5 +1,5 @@
-//! Discover `server/scenario/*/`, call each `get_derivation` in-process (via `registry.rs`),
-//! and emit per-scenario catalogs + `scenario_modules.rs` for `axis-scenario`.
+//! Discover `server/scenario/*/`, compose each `derivation.json` for catalog codegen,
+//! and emit `scenario_modules.rs` for `axis-scenario`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::env;
@@ -7,10 +7,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use axis_engine::domain::api::compose::compose_derivation;
-use axis_engine::domain::api::openapi_gen::CatalogStrings;
+use axis_engine::domain::api::openapi_gen::{CatalogStrings, GameConfigDerivation};
 
-#[path = "scenario/registry.rs"]
-mod registry;
+#[allow(dead_code)]
+#[path = "src/config_library.rs"]
+mod config_library;
+use config_library::load_library;
 
 fn main() {
     println!("cargo:rerun-if-env-changed=AXIS_CONFIG_DIR");
@@ -22,7 +24,6 @@ fn main() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
 
     let discovered = discover_scenarios(&scenario_root);
-    sync_registry(&scenario_root, &discovered);
 
     let config_dir = match env::var_os("AXIS_CONFIG_DIR") {
         Some(value) => {
@@ -36,12 +37,20 @@ fn main() {
     }
     println!("cargo:rerun-if-changed={}", config_dir.display());
 
-    for &(name, get_derivation) in registry::SCENARIOS {
-        let scenario_dir = scenario_root.join(name);
-        println!("cargo:rerun-if-changed={}", scenario_dir.join("derivation.rs").display());
-        println!("cargo:rerun-if-changed={}", scenario_dir.join("build.rs").display());
+    let library = load_library(&config_dir).unwrap_or_else(|err| panic!("load_library({}): {err}", config_dir.display()));
 
-        let (derivation, library) = get_derivation();
+    for scenario in &discovered {
+        let name = scenario.as_str();
+        let scenario_dir = scenario_root.join(name);
+        let derivation_path = scenario_dir.join("derivation.json");
+        let scenario_rs = scenario_dir.join("scenario.rs");
+        println!("cargo:rerun-if-changed={}", derivation_path.display());
+        println!("cargo:rerun-if-changed={}", scenario_rs.display());
+
+        let derivation_text = fs::read_to_string(&derivation_path).unwrap_or_else(|err| panic!("failed to read {}: {err}", derivation_path.display()));
+        let derivation: GameConfigDerivation = serde_json::from_str(&derivation_text)
+            .unwrap_or_else(|err| panic!("failed to parse GameConfigDerivation from {}: {err}", derivation_path.display()));
+
         let game_config = compose_derivation(&library, &derivation).unwrap_or_else(|err| panic!("scenario `{name}`: compose_derivation: {err}"));
         let packs = game_config.strings.as_ref().unwrap_or_else(|| panic!("scenario `{name}`: composed game config missing strings"));
         let en = packs.additional_properties.get("en").unwrap_or_else(|| panic!("scenario `{name}`: composed game config missing strings locale `en`"));
@@ -78,9 +87,9 @@ fn discover_scenarios(scenario_root: &Path) -> Vec<ScenarioName> {
         if name.starts_with('.') {
             continue;
         }
-        let derivation = path.join("derivation.rs");
-        let build = path.join("build.rs");
-        if !derivation.is_file() || !build.is_file() {
+        let derivation = path.join("derivation.json");
+        let scenario_rs = path.join("scenario.rs");
+        if !derivation.is_file() || !scenario_rs.is_file() {
             continue;
         }
         validate_scenario_ident(&name);
@@ -103,46 +112,6 @@ fn validate_scenario_ident(name: &str) {
     }
 }
 
-fn sync_registry(scenario_root: &Path, discovered: &[ScenarioName]) {
-    let registry_path = scenario_root.join("registry.rs");
-    println!("cargo:rerun-if-changed={}", registry_path.display());
-
-    let registry_names: Vec<&str> = registry::SCENARIOS.iter().map(|(n, _)| *n).collect();
-    let discovered_names: Vec<&str> = discovered.iter().map(|s| s.as_str()).collect();
-    if registry_names == discovered_names {
-        return;
-    }
-
-    let desired = render_registry(discovered);
-    fs::write(&registry_path, &desired).unwrap_or_else(|err| panic!("failed to write {}: {err}", registry_path.display()));
-    panic!(
-        "updated {}; run cargo build again so the build script recompiles with the new scenario registry",
-        registry_path.display()
-    );
-}
-
-fn render_registry(discovered: &[ScenarioName]) -> String {
-    let mut out = String::new();
-    out.push_str("//! Auto-maintained by `server/build.rs` — lists `derivation.rs` modules for in-process catalog codegen.\n");
-    out.push_str("//! Do not hand-edit; add a scenario folder and rebuild (may take two cargo invocations).\n\n");
-    out.push_str("use axis_engine::domain::api::compose::ComponentLibrary;\n");
-    out.push_str("use axis_engine::domain::api::openapi_gen::GameConfigDerivation;\n\n");
-    out.push_str("pub type GetDerivationFn = fn() -> (GameConfigDerivation, ComponentLibrary);\n\n");
-    for scenario in discovered {
-        let name = scenario.as_str();
-        out.push_str(&format!("#[path = \"{name}/derivation.rs\"]\n"));
-        out.push_str(&format!("pub mod {name};\n"));
-    }
-    out.push('\n');
-    out.push_str("pub const SCENARIOS: &[(&str, GetDerivationFn)] = &[\n");
-    for scenario in discovered {
-        let name = scenario.as_str();
-        out.push_str(&format!("    (\"{name}\", {name}::get_derivation),\n"));
-    }
-    out.push_str("];\n");
-    out
-}
-
 fn write_scenario_modules(out_dir: &Path, scenario_root: &Path, discovered: &[ScenarioName]) {
     let mut out = String::new();
     out.push_str("// Generated by server/build.rs — discovered scenario modules.\n");
@@ -157,21 +126,15 @@ fn write_scenario_modules(out_dir: &Path, scenario_root: &Path, discovered: &[Sc
 
     for scenario in discovered {
         let name = scenario.as_str();
-        let dir = scenario_root.join(name);
-        let derivation_path = dir.join("derivation.rs");
-        let build_path = dir.join("build.rs");
-        let derivation_disp = derivation_path.to_str().unwrap_or_else(|| panic!("non-utf8 path: {}", derivation_path.display()));
-        let build_disp = build_path.to_str().unwrap_or_else(|| panic!("non-utf8 path: {}", build_path.display()));
+        let scenario_path = scenario_root.join(name).join("scenario.rs");
+        let scenario_disp = scenario_path.to_str().unwrap_or_else(|| panic!("non-utf8 path: {}", scenario_path.display()));
 
         out.push_str(&format!("pub mod {name} {{\n"));
         out.push_str("    #![allow(dead_code)]\n");
         out.push_str(&format!("    include!(concat!(env!(\"OUT_DIR\"), \"/scenario_{name}_catalog.rs\"));\n"));
-        out.push_str(&format!("    #[path = {derivation_disp:?}]\n"));
-        out.push_str("    pub mod derivation;\n");
-        out.push_str(&format!("    #[path = {build_disp:?}]\n"));
-        out.push_str("    mod build_script;\n");
-        out.push_str("    pub use derivation::get_derivation;\n");
-        out.push_str("    pub use build_script::build;\n");
+        out.push_str(&format!("    #[path = {scenario_disp:?}]\n"));
+        out.push_str("    mod scenario;\n");
+        out.push_str("    pub use scenario::{build, get_derivation};\n");
         out.push_str("}\n\n");
     }
 
