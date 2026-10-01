@@ -37,12 +37,14 @@ import {
   movesFromPhaseAction,
 } from './movement/draftOverlay'
 import { listFilterActive, NO_LIST_FILTER, type ListFilter } from './movement/listFilter'
-import { isMovePhase, moveTargetIds, useMoveDraft } from './movement/moveQueue'
+import { isMovePhase, moveTargetIds, useMoveDraft, type StackDraftKey } from './movement/moveQueue'
 import type { DockMovementProps } from './movement/MovementSubview'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
 import { isCombatDraftAction } from './combat/casualties'
 import { actingSeatPower } from './auth/seatKeys'
 import './PlayerGameView.css'
+
+const EMPTY_MOVABLE_STACK_KEYS: ReadonlySet<StackDraftKey> = new Set()
 
 export type PlayerGameViewProps = {
   game: GameResponse
@@ -322,6 +324,7 @@ export function PlayerGameView({
               selectedId={boardSelectedId}
               selectedStack={canAct ? moveDraft.selectedStack : null}
               draftedByStack={canAct ? moveDraft.draftedByStack : remoteDraftedByStack}
+              movableStackKeys={canAct ? moveDraft.movableStackKeys : EMPTY_MOVABLE_STACK_KEYS}
               draftMoves={canAct ? moveDraft.draftMoves : remoteMoves}
               territoryHighlights={territoryHighlights}
               mobilizationDraft={

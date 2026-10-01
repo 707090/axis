@@ -24,7 +24,6 @@ import {
 import { PathMinis } from './PathMinis'
 import {
   isCarrierStack,
-  isMovableStack,
   isMovePhase,
   parseDraftSlotKey,
   stackAtSelection,
@@ -34,7 +33,11 @@ import {
   type MoveDraftAction,
   type SelectedStack,
 } from './moveQueue'
+import { freezeDebug } from './_freezeDebug'
 import './MovementSubview.css'
+
+let movementSubviewRenderCount = 0
+let movementSubviewLastRenderAt = 0
 
 export type MovementSubviewProps = {
   state: GameState
@@ -162,8 +165,10 @@ export function MovementSubview({
     return { stack, remaining }
   }, [state, selectedStack, remainingCount])
 
+  // Do not call isMovableStack here — board selection already gated on it, and repeating
+  // WASM legalMoveDestinations on every dock render was a hang contributor.
   const selectedCarrier =
-    selectedStack && isMovableStack(queries, gameConfig, state, selectedStack)
+    selectedStack && selectedStack.layer === 'default'
       ? stackAtSelection(state, selectedStack)
       : undefined
   const tip =
@@ -176,19 +181,54 @@ export function MovementSubview({
       : selectedCarrier && isCarrierStack(selectedCarrier)
         ? selectedCarrier
         : undefined
-  const loadLands =
-    inMovePhase && tip !== undefined && carrierForActions
-      ? carrierLoadLands(queries, state, tip, carrierForActions, phase)
-      : []
-  const unloadLands =
-    inMovePhase && tip !== undefined && carrierForActions
-      ? carrierUnloadLands(queries, state, tip, carrierForActions, phase)
-      : []
+  const loadLands = useMemo(() => {
+    if (!inMovePhase || tip === undefined || !carrierForActions) return [] as TerritoryId[]
+    return carrierLoadLands(queries, state, tip, carrierForActions, phase)
+  }, [inMovePhase, tip, carrierForActions, queries, state, phase])
+  const unloadLands = useMemo(() => {
+    if (!inMovePhase || tip === undefined || !carrierForActions) return [] as TerritoryId[]
+    return carrierUnloadLands(queries, state, tip, carrierForActions, phase)
+  }, [inMovePhase, tip, carrierForActions, queries, state, phase])
   const showTransportActions =
-    selectedCarrier !== undefined &&
-    isCarrierStack(selectedCarrier) &&
+    carrierForActions !== undefined &&
     !cargoPick &&
     (loadLands.length > 0 || unloadLands.length > 0)
+
+  // #region agent log
+  const renderStartedAt = performance.now()
+  movementSubviewRenderCount += 1
+  const msSincePrevRender = movementSubviewLastRenderAt
+    ? renderStartedAt - movementSubviewLastRenderAt
+    : -1
+  movementSubviewLastRenderAt = renderStartedAt
+  const shouldLogRender =
+    movementSubviewRenderCount <= 40 ||
+    msSincePrevRender >= 50 ||
+    movementSubviewRenderCount % 10 === 0
+  if (shouldLogRender) {
+    freezeDebug({
+      hypothesisId: 'A',
+      location: 'MovementSubview.tsx:render',
+      message: 'transport dock compute',
+      data: {
+        renderCount: movementSubviewRenderCount,
+        msSincePrevRender: Math.round(msSincePrevRender),
+        tip: tip ?? null,
+        loadLands,
+        unloadLands,
+        showTransportActions,
+        hasSelectedCarrier: selectedCarrier !== undefined,
+        isCarrier: !!(selectedCarrier && isCarrierStack(selectedCarrier)),
+        hasCarrierForActions: carrierForActions !== undefined,
+        cargoPick: !!cargoPick,
+        selectedTerritoryId: selectedStack?.territoryId ?? null,
+        selectedStackIndex: selectedStack?.stackIndex ?? null,
+        phase,
+        renderStorm: msSincePrevRender >= 0 && msSincePrevRender < 50,
+      },
+    })
+  }
+  // #endregion
 
   const selectedIsBomber =
     phase === 'CombatMove' &&
@@ -638,8 +678,36 @@ export function MovementSubview({
                         className="movement-dock-select"
                         disabled={busy}
                         defaultValue=""
+                        onMouseDown={() => {
+                          // #region agent log
+                          freezeDebug({
+                            hypothesisId: 'C',
+                            location: 'MovementSubview.tsx:LoadSelect',
+                            message: 'Load select mousedown (before expand)',
+                            data: { loadLands, tip: tip ?? null },
+                          })
+                          // #endregion
+                        }}
+                        onFocus={() => {
+                          // #region agent log
+                          freezeDebug({
+                            hypothesisId: 'C',
+                            location: 'MovementSubview.tsx:LoadSelect',
+                            message: 'Load select focus',
+                            data: { loadLands },
+                          })
+                          // #endregion
+                        }}
                         onChange={(event) => {
                           const value = event.target.value
+                          // #region agent log
+                          freezeDebug({
+                            hypothesisId: 'E',
+                            location: 'MovementSubview.tsx:LoadSelect',
+                            message: 'Load select change',
+                            data: { value },
+                          })
+                          // #endregion
                           if (value === '') return
                           onBeginLoadAt(Number(value))
                           event.target.value = ''

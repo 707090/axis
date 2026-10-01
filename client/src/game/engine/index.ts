@@ -289,7 +289,10 @@ export function legalLoadDestinations(
   stack: UnitStack,
   phase: MovePhase,
 ): TerritoryId[] {
-  return JSON.parse(
+  // #region agent log
+  const startedAt = performance.now()
+  // #endregion
+  const result = JSON.parse(
     queries.legal_load_destinations(
       JSON.stringify(state),
       at,
@@ -297,6 +300,35 @@ export function legalLoadDestinations(
       JSON.stringify(phase),
     ),
   ) as TerritoryId[]
+  // #region agent log
+  const ms = performance.now() - startedAt
+  if (ms >= 5) {
+    fetch('http://127.0.0.1:7242/ingest/4f2e8c1b', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Debug-Session-Id': 'transport-freeze',
+      },
+      body: JSON.stringify({
+        hypothesisId: 'D',
+        location: 'engine/index.ts:legalLoadDestinations',
+        message: 'slow WASM legal_load_destinations',
+        data: {
+          ms: Math.round(ms * 100) / 100,
+          at,
+          unit: stack.unit,
+          result,
+          phase,
+          stateJsonBytes: JSON.stringify(state).length,
+        },
+        timestamp: Date.now(),
+        sessionId: 'transport-freeze',
+      }),
+    }).catch(() => {})
+    console.log('[FREEZE-DEBUG]', 'D', 'legalLoadDestinations', ms, { at, result })
+  }
+  // #endregion
+  return result
 }
 
 /** Legal unload lands adjacent to `at` for a carrier stack. */

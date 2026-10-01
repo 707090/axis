@@ -5,18 +5,21 @@ import type {
   MobilizationAction,
   StructureId,
   TerritoryId,
-  UnitMove,
   UnitStackIds,
 } from '../api/types'
 import {
   BOARD_LAYERS,
   canSelectStackAfterDraft,
-  isMovableStack,
   stackDraftDisplayCount,
   stackDraftKey,
   type SelectedStack,
   type StackDraftKey,
 } from '../movement/moveQueue'
+import {
+  beginTokenSyncMovableBatch,
+  endTokenSyncMovableBatch,
+  noteMovableLookup,
+} from '../movement/_freezeDebug'
 import {
   contrastInk,
   type GameConfig,
@@ -376,10 +379,14 @@ export function syncTokenLayer(
   state: GameState | null,
   selectedStack: SelectedStack | null,
   draftedByStack: ReadonlyMap<StackDraftKey, number>,
+  movableStackKeys: ReadonlySet<StackDraftKey>,
   handlers: TokenLayerHandlers,
   mobilizationDraft?: MobilizationAction | null,
-  otherMoves: readonly UnitMove[] = [],
 ): void {
+  // #region agent log
+  const syncStartedAt = performance.now()
+  beginTokenSyncMovableBatch()
+  // #endregion
   layer.shapes.clear()
   for (const text of layer.texts) {
     layer.container.removeChild(text)
@@ -389,9 +396,15 @@ export function syncTokenLayer(
   for (const hit of layer.hits.removeChildren()) {
     hit.destroy()
   }
-  if (!state) return
+  if (!state) {
+    // #region agent log
+    endTokenSyncMovableBatch(performance.now() - syncStartedAt, 0)
+    // #endregion
+    return
+  }
 
-  for (const id of territoryIdsWithTokens(state)) {
+  const territoryIds = territoryIdsWithTokens(state)
+  for (const id of territoryIds) {
     const structure = structureForTerritory(state, id)
     const stacks = stacksForTerritory(state, id)
     if (!structure && stacks.length === 0) continue
@@ -440,12 +453,11 @@ export function syncTokenLayer(
             : 0
         const remaining = Math.max(0, stack.count - drafted)
         const queued = drafted > 0
-        const movable = isMovableStack(layer.queries, layer.gameConfig, state, {
-          territoryId: id,
-          layer: boardLayer,
-          stackIndex,
-          selectedCount: 1,
-        }, otherMoves)
+        const movable =
+          boardLayer === 'default' && movableStackKeys.has(stackDraftKey(id, stackIndex))
+        // #region agent log
+        noteMovableLookup(movable)
+        // #endregion
         // Fully queued land units stay visible but are not re-selectable.
         // Transports remain selectable so further load/travel/unload can be queued.
         const selectable = movable && canSelectStackAfterDraft(stack, remaining, drafted)
@@ -560,4 +572,7 @@ export function syncTokenLayer(
       layer.texts.push(text)
     }
   }
+  // #region agent log
+  endTokenSyncMovableBatch(performance.now() - syncStartedAt, territoryIds.length)
+  // #endregion
 }
