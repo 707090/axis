@@ -267,6 +267,7 @@ export function PlayerGameView({
   const movementProps: DockMovementProps = {
     selectedTerritoryId,
     selectedStack: canAct ? moveDraft.selectedStack : null,
+    selectedDraftMove: canAct ? moveDraft.selectedDraftMove : undefined,
     cargoPick: canAct ? moveDraft.cargoPick : null,
     draft: canAct ? moveDraft.draft : observerMoveDraft,
     draftEntries: canAct ? moveDraft.draftEntries : remoteDraftEntries,
@@ -289,6 +290,8 @@ export function PlayerGameView({
     onTruncateDraftMoveAt: moveDraft.truncateDraftMovesAt,
     onConfirmCargoLoad: moveDraft.confirmCargoLoad,
     onCancelCargoPick: moveDraft.cancelCargoPick,
+    onBeginLoadAt: moveDraft.beginLoadAt,
+    onUnloadAt: moveDraft.unloadAt,
     onClearDraft: moveDraft.clearDraft,
     listFilter,
     onClearListFilter: () => setListFilter(NO_LIST_FILTER),
