@@ -1,0 +1,10 @@
+{
+  "layers": [
+    {
+      "component": "1942/base"
+    },
+    {
+      "component": "1942/geometry"
+    }
+  ]
+}
