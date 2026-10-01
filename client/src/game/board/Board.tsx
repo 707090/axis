@@ -161,6 +161,8 @@ type BoardProps = {
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
   draftedByStack: ReadonlyMap<StackDraftKey, number>
+  /** Precomputed movable default-layer stacks; avoids WASM per chip on every paint. */
+  movableStackKeys: ReadonlySet<StackDraftKey>
   draftMoves: readonly UnitMove[]
   /** Overlay paints (combat-move dests, combat family, mobilization dests). */
   territoryHighlights: ReadonlyMap<TerritoryId, Highlight>
@@ -191,6 +193,7 @@ type BoardRuntime = {
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
   draftedByStack: ReadonlyMap<StackDraftKey, number>
+  movableStackKeys: ReadonlySet<StackDraftKey>
   draftMoves: readonly UnitMove[]
   territoryHighlights: ReadonlyMap<TerritoryId, Highlight>
   mobilizationDraft: MobilizationAction | null
@@ -208,6 +211,7 @@ export function Board({
   selectedId,
   selectedStack,
   draftedByStack,
+  movableStackKeys,
   draftMoves,
   territoryHighlights,
   mobilizationDraft = null,
@@ -231,6 +235,7 @@ export function Board({
   const selectedRef = useRef(selectedId)
   const selectedStackRef = useRef(selectedStack)
   const draftedByStackRef = useRef(draftedByStack)
+  const movableStackKeysRef = useRef(movableStackKeys)
   const draftMovesRef = useRef(draftMoves)
   const territoryHighlightsRef = useRef(territoryHighlights)
   const mobilizationDraftRef = useRef(mobilizationDraft)
@@ -245,6 +250,7 @@ export function Board({
   selectedRef.current = selectedId
   selectedStackRef.current = selectedStack
   draftedByStackRef.current = draftedByStack
+  movableStackKeysRef.current = movableStackKeys
   draftMovesRef.current = draftMoves
   territoryHighlightsRef.current = territoryHighlights
   mobilizationDraftRef.current = mobilizationDraft
@@ -658,6 +664,7 @@ export function Board({
       selectedId: selectedRef.current,
       selectedStack: selectedStackRef.current,
       draftedByStack: draftedByStackRef.current,
+      movableStackKeys: movableStackKeysRef.current,
       draftMoves: draftMovesRef.current,
       territoryHighlights: territoryHighlightsRef.current,
       mobilizationDraft: mobilizationDraftRef.current,
@@ -719,6 +726,7 @@ export function Board({
             this.state,
             this.selectedStack,
             this.draftedByStack,
+            this.movableStackKeys,
             {
               onSelectStack: (territoryId, layer, stackIndex) => {
                 if (tapSuppressed()) return
@@ -776,7 +784,6 @@ export function Board({
               },
             },
             this.mobilizationDraft,
-            this.draftMoves,
           )
         } catch (err) {
           console.error('Token layer sync failed', err)
@@ -940,6 +947,7 @@ export function Board({
       runtime.selectedId = selectedRef.current
       runtime.selectedStack = selectedStackRef.current
       runtime.draftedByStack = draftedByStackRef.current
+      runtime.movableStackKeys = movableStackKeysRef.current
       runtime.draftMoves = draftMovesRef.current
       runtime.territoryHighlights = territoryHighlightsRef.current
       runtime.mobilizationDraft = mobilizationDraftRef.current
@@ -976,6 +984,7 @@ export function Board({
     runtime.selectedId = selectedId
     runtime.selectedStack = selectedStack
     runtime.draftedByStack = draftedByStack
+    runtime.movableStackKeys = movableStackKeys
     runtime.draftMoves = draftMoves
     runtime.territoryHighlights = territoryHighlights
     runtime.mobilizationDraft = mobilizationDraft
@@ -985,6 +994,7 @@ export function Board({
     selectedId,
     selectedStack,
     draftedByStack,
+    movableStackKeys,
     draftMoves,
     territoryHighlights,
     mobilizationDraft,

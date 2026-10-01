@@ -24,7 +24,6 @@ import {
 import { PathMinis } from './PathMinis'
 import {
   isCarrierStack,
-  isMovableStack,
   isMovePhase,
   parseDraftSlotKey,
   stackAtSelection,
@@ -162,8 +161,10 @@ export function MovementSubview({
     return { stack, remaining }
   }, [state, selectedStack, remainingCount])
 
+  // Do not call isMovableStack here — board selection already gated on it, and repeating
+  // WASM legalMoveDestinations on every dock render was a hang contributor.
   const selectedCarrier =
-    selectedStack && isMovableStack(queries, gameConfig, state, selectedStack)
+    selectedStack && selectedStack.layer === 'default'
       ? stackAtSelection(state, selectedStack)
       : undefined
   const tip =
@@ -176,17 +177,16 @@ export function MovementSubview({
       : selectedCarrier && isCarrierStack(selectedCarrier)
         ? selectedCarrier
         : undefined
-  const loadLands =
-    inMovePhase && tip !== undefined && carrierForActions
-      ? carrierLoadLands(queries, state, tip, carrierForActions, phase)
-      : []
-  const unloadLands =
-    inMovePhase && tip !== undefined && carrierForActions
-      ? carrierUnloadLands(queries, state, tip, carrierForActions, phase)
-      : []
+  const loadLands = useMemo(() => {
+    if (!inMovePhase || tip === undefined || !carrierForActions) return [] as TerritoryId[]
+    return carrierLoadLands(queries, state, tip, carrierForActions, phase)
+  }, [inMovePhase, tip, carrierForActions, queries, state, phase])
+  const unloadLands = useMemo(() => {
+    if (!inMovePhase || tip === undefined || !carrierForActions) return [] as TerritoryId[]
+    return carrierUnloadLands(queries, state, tip, carrierForActions, phase)
+  }, [inMovePhase, tip, carrierForActions, queries, state, phase])
   const showTransportActions =
-    selectedCarrier !== undefined &&
-    isCarrierStack(selectedCarrier) &&
+    carrierForActions !== undefined &&
     !cargoPick &&
     (loadLands.length > 0 || unloadLands.length > 0)
 
@@ -632,50 +632,41 @@ export function MovementSubview({
               {showTransportActions ? (
                 <div className="movement-dock-transport" role="group" aria-label="Transport load and unload">
                   {loadLands.length > 0 ? (
-                    <label className="movement-dock-transport-label">
-                      Load
-                      <select
-                        className="movement-dock-select"
-                        disabled={busy}
-                        defaultValue=""
-                        onChange={(event) => {
-                          const value = event.target.value
-                          if (value === '') return
-                          onBeginLoadAt(Number(value))
-                          event.target.value = ''
-                        }}
-                      >
-                        <option value="">—</option>
+                    <div className="movement-dock-transport-label">
+                      <span>Load</span>
+                      {/* Native <select> popups crash/hang Chromium + WebGL here; use buttons. */}
+                      <div className="movement-dock-pills" role="group" aria-label="Load from land">
                         {loadLands.map((id) => (
-                          <option key={id} value={id}>
+                          <button
+                            key={id}
+                            type="button"
+                            className="movement-dock-pill"
+                            disabled={busy}
+                            onClick={() => onBeginLoadAt(id)}
+                          >
                             {gameConfig.describeTerritory(id).name}
-                          </option>
+                          </button>
                         ))}
-                      </select>
-                    </label>
+                      </div>
+                    </div>
                   ) : null}
                   {unloadLands.length > 0 ? (
-                    <label className="movement-dock-transport-label">
-                      Unload
-                      <select
-                        className="movement-dock-select"
-                        disabled={busy}
-                        defaultValue=""
-                        onChange={(event) => {
-                          const value = event.target.value
-                          if (value === '') return
-                          onUnloadAt(Number(value))
-                          event.target.value = ''
-                        }}
-                      >
-                        <option value="">—</option>
+                    <div className="movement-dock-transport-label">
+                      <span>Unload</span>
+                      <div className="movement-dock-pills" role="group" aria-label="Unload to land">
                         {unloadLands.map((id) => (
-                          <option key={id} value={id}>
+                          <button
+                            key={id}
+                            type="button"
+                            className="movement-dock-pill"
+                            disabled={busy}
+                            onClick={() => onUnloadAt(id)}
+                          >
                             {gameConfig.describeTerritory(id).name}
-                          </option>
+                          </button>
                         ))}
-                      </select>
-                    </label>
+                      </div>
+                    </div>
                   ) : null}
                 </div>
               ) : null}

@@ -1320,6 +1320,33 @@ export function useMoveDraft(
       .filter((move): move is UnitMove => move !== null)
   }, [action, slots])
 
+  /**
+   * Stacks the active power may still plan moves for. Computed once per state/draft
+   * change — token sync must not re-run WASM legal destinations per chip per paint.
+   */
+  const movableStackKeys = useMemo(() => {
+    const keys = new Set<StackDraftKey>()
+    if (!state || !isMovePhase(state.phase)) {
+      return keys
+    }
+    for (const [tidStr, stacks] of Object.entries(state.board.default)) {
+      const territoryId = Number(tidStr)
+      if (!Number.isFinite(territoryId)) continue
+      stacks.forEach((_stack, stackIndex) => {
+        const selected = {
+          territoryId: territoryId as TerritoryId,
+          layer: 'default' as BoardLayer,
+          stackIndex,
+          selectedCount: 1,
+        }
+        if (isMovableStack(queries, gameConfig, state, selected, draftMoves)) {
+          keys.add(stackDraftKey(territoryId as TerritoryId, stackIndex))
+        }
+      })
+    }
+    return keys
+  }, [state, draftMoves, queries, gameConfig])
+
   const draftEntries = useMemo(() => {
     if (action === null) {
       return [] as { key: DraftSlotKey; move: UnitMove }[]
@@ -1395,6 +1422,7 @@ export function useMoveDraft(
     draftEntries,
     draftKeys,
     draftedByStack,
+    movableStackKeys,
     slots,
     moveForSlot,
     remainingCount,
