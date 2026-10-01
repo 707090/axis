@@ -36,6 +36,23 @@ Integration tests under `engine/tests/` require the `test-support` feature (each
 
 Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_CONFIG_DIR` (defaults to `config`; loads `components/`, `profiles/`, `strings/`), `AXIS_STATIC_DIR` (SPA at `/`), `AXIS_ENABLE_DEBUG=1` (required for `POST /debug/game-states` file dumps; optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_GAME_STORE_DIR` (filesystem event-log store), or Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`). Lobby passkeys: `AXIS_WEBAUTHN_RP_ID` and `AXIS_WEBAUTHN_RP_ORIGIN` (defaults `localhost` / `http://localhost:5173`). Dev-only name login: `AXIS_DEV_AUTH=1` enables `POST /lobby/dev/session` (never on Fly). `GET /games/{id}/debug` returns the live `GameResponse` dump and is always available (used for Fly live-game inspection).
 
+#### Offline scenarios (`axis-scenario`)
+
+Build-time catalog consts + embedded derivation JSON for the `axis-scenario` binary:
+
+```bash
+AXIS_SCENARIO_DERIVATION=server/scenario/derivation.json AXIS_CONFIG_DIR=config \
+  AXIS_GAME_STORE_DIR=./.game-store \
+  cargo run -p axis-server --bin axis-scenario -- sample
+```
+
+- `AXIS_SCENARIO_DERIVATION` — path to a `GameConfigDerivation` JSON file; required **at compile time** so `server/build.rs` emits `power` / `territory` / `unit` / … consts and embeds `DERIVATION_JSON`. Unset → stub catalog (binary exits 1 with rebuild instructions). Example: `server/scenario/derivation.json`.
+- `AXIS_CONFIG_DIR` — config library root for compose at build time and when the binary runs (defaults to workspace `config/`).
+- `AXIS_GAME_STORE_DIR` — required at **run** time; writes `games/{uuid}.json` and upserts lobby player **Scott** (`lobby/players/{id}.json`) with seat keys for every power.
+- Play: start `axis-server` with the same `AXIS_GAME_STORE_DIR` and `AXIS_DEV_AUTH=1`, then log in as **Scott** and open `/game/{id}`. If the server was already running when the scenario was written, **restart it** so lobby hydrate picks up Scott’s keys (game blobs lazy-load; player keys do not).
+
+Scenarios live under `server/src/bin/scenario/` (`scratch` for one-offs, `sample` for a minimal scripted combat).
+
 ### Client (TypeScript/React)
 
 Requires Node.js 18.18+, wasm-pack 0.13.x (pinned — 0.15 needs Rust ≥1.91), and the `wasm32-unknown-unknown` Rust target.

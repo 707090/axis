@@ -1,26 +1,15 @@
-//! Offline scenario CLI. Catalog consts come from `server/build.rs` via `OUT_DIR/scenario_catalog.rs`.
+//! Offline scenario CLI: script a game, persist it, and attach seat keys to lobby player Scott.
+//!
+//! Catalog consts come from `server/build.rs` via `OUT_DIR/scenario_catalog.rs` (requires
+//! `AXIS_SCENARIO_DERIVATION` at compile time).
 
-include!(concat!(env!("OUT_DIR"), "/scenario_catalog.rs"));
+mod scenario;
 
-fn main() {
-    let name = std::env::args().nth(1);
-
-    if STUB {
-        eprintln!(
-            "axis-scenario: scenario catalog is a stub. Set AXIS_SCENARIO_DERIVATION to a GameConfigDerivation JSON path (and optionally AXIS_CONFIG_DIR) and rebuild, e.g.:\n  AXIS_SCENARIO_DERIVATION=server/scenario/derivation.json AXIS_CONFIG_DIR=config cargo run -p axis-server --bin axis-scenario -- scratch"
-        );
+#[tokio::main]
+async fn main() {
+    let name = std::env::args().nth(1).unwrap_or_else(|| "scratch".to_string());
+    if let Err(err) = scenario::run(&name).await {
+        eprintln!("axis-scenario `{name}` failed: {err}");
         std::process::exit(1);
     }
-
-    let scenario = name.as_deref().unwrap_or("(none)");
-    println!("axis-scenario: `{scenario}`");
-    println!(
-        "catalog: powers={} territories={} units={} structures={} alliances={}",
-        power::COUNT,
-        territory::COUNT,
-        unit::COUNT,
-        structure::COUNT,
-        alliance::COUNT
-    );
-    println!("derivation_json_bytes={}", DERIVATION_JSON.len());
 }

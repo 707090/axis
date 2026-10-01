@@ -9,6 +9,12 @@ mod game_entry;
 mod lobby;
 mod store;
 
+/// Lobby hydrate helpers used by `axis-scenario` when upserting the Scott player.
+pub use lobby::persist::{load_lobby, persist_player};
+pub use lobby::types::{PersistedPlayer, PlayerGame};
+/// Durable game / lobby blob store (filesystem, S3, or memory).
+pub use store::{FsGameStore, GameStore, PersistedGame, open_from_env};
+
 use std::collections::HashMap;
 use std::env;
 use std::net::SocketAddr;
@@ -57,7 +63,7 @@ use webauthn_rs::prelude::Webauthn;
 
 use game_entry::{GameEntry, LiveGame, decode_verifying_key};
 use lobby::{Ceremony, LobbyData, webauthn_from_env};
-use store::{GameStore, PersistedGame};
+// GameStore / PersistedGame / open_from_env re-exported at crate root above.
 
 /// Interval for WebSocket ping frames (keeps proxies from closing idle seats).
 const WS_PING_INTERVAL: Duration = Duration::from_secs(30);

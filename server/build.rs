@@ -15,17 +15,21 @@ fn main() {
     println!("cargo:rerun-if-env-changed=AXIS_SCENARIO_DERIVATION");
     println!("cargo:rerun-if-env-changed=AXIS_CONFIG_DIR");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rustc-check-cfg=cfg(axis_scenario_catalog)");
+    println!("cargo:rustc-check-cfg=cfg(axis_scenario_stub)");
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     let catalog_path = out_dir.join("scenario_catalog.rs");
 
     let Some(derivation_env) = env::var_os("AXIS_SCENARIO_DERIVATION") else {
         write_stub(&catalog_path);
+        println!("cargo:rustc-cfg=axis_scenario_stub");
         return;
     };
     let derivation_env = derivation_env.to_string_lossy();
     if derivation_env.is_empty() {
         write_stub(&catalog_path);
+        println!("cargo:rustc-cfg=axis_scenario_stub");
         return;
     }
 
@@ -59,6 +63,7 @@ fn main() {
 
     let body = generate_catalog(en, &derivation_text).unwrap_or_else(|err| panic!("scenario catalog codegen failed: {err}"));
     fs::write(&catalog_path, body).unwrap_or_else(|err| panic!("failed to write {}: {err}", catalog_path.display()));
+    println!("cargo:rustc-cfg=axis_scenario_catalog");
 }
 
 fn workspace_root() -> PathBuf {
