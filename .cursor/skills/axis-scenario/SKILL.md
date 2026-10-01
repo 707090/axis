@@ -75,10 +75,9 @@ AXIS_GAME_STORE_DIR=./.game-store \
 | Command | Behavior |
 | --- | --- |
 | `list` | Print discovered scenario folder names |
-| `run [name\|path]` | Compose that scenario’s derivation, run `build`, persist (default name: `scratch`) |
+| `run <name\|path>` | Compose that scenario’s derivation, run `build`, persist |
 | `expand <derivation.json>` | Compose a derivation file → pretty `GameConfig` on stdout |
 | `expand --profile <id>` | `expand_profile` (empty selections) then compose → stdout |
-| bare `<name>` | Compat → `run <name>` |
 
 - Changing **`derivation.rs`** or on-disk components it references → rebuild (build.rs regenerates that scenario’s catalog).
 - Changing **only** `build.rs` → normal incremental bin rebuild (cheap once warm).

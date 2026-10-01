@@ -46,7 +46,7 @@ AXIS_CONFIG_DIR=config \
   cargo run -p axis-server --bin axis-scenario -- run sample
 ```
 
-CLI: `list`, `run [name|path]` (default `scratch`), `expand <derivation.json>`, `expand --profile <id>`, or bare `<name>` (compat → `run`).
+CLI: `list`, `run <name|path>`, `expand <derivation.json>`, `expand --profile <id>`.
 
 - `AXIS_CONFIG_DIR` — config library root for compose at build time and when the binary runs (defaults to workspace `config/`). Layer ids in `get_derivation` must exist on disk (resume-safe).
 - `AXIS_GAME_STORE_DIR` — required for `run`; writes `games/{uuid}.json` and upserts lobby player **Scott** (`lobby/players/{id}.json`) with seat keys for every power.

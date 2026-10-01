@@ -12,20 +12,19 @@ fn usage() -> ! {
     eprintln!(
         "Usage:
   axis-scenario list
-  axis-scenario run [name|path]     (default: scratch)
+  axis-scenario run <name|path>
   axis-scenario expand <derivation.json>
-  axis-scenario expand --profile <id>
-  axis-scenario <name>              (compat → run <name>)"
+  axis-scenario expand --profile <id>"
     );
     std::process::exit(2);
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1).collect::<Vec<_>>();
+    let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
-        args.push("run".into());
-        args.push("scratch".into());
+        eprintln!("missing command");
+        usage();
     }
 
     let result = match args[0].as_str() {
@@ -34,7 +33,10 @@ async fn main() -> ExitCode {
             Ok(())
         }
         "run" => {
-            let name = args.get(1).map(String::as_str).unwrap_or("scratch");
+            let Some(name) = args.get(1) else {
+                eprintln!("run requires a scenario name or path");
+                usage();
+            };
             scenario::run_scenario(name).await
         }
         "expand" => {
@@ -53,12 +55,8 @@ async fn main() -> ExitCode {
             }
         }
         other => {
-            // Compat: bare scenario name → run
-            if other.starts_with('-') {
-                eprintln!("unknown option `{other}`");
-                usage();
-            }
-            scenario::run_scenario(other).await
+            eprintln!("unknown command `{other}`");
+            usage();
         }
     };
 
