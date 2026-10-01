@@ -209,7 +209,7 @@ pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, action: M
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::game_options::GameOptions;
+    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use std::collections::BTreeMap;
 
     use super::MobilizationError;
@@ -234,15 +234,23 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(RED, INFANTRY, 1),
+                &mut rng,
+            )
+            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
 
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(BLUE, INFANTRY, 1))),
                 &mut rng,
             )
@@ -262,9 +270,9 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_purchase(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_purchase(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
         // Inject over-cap pending units (purchase validation would reject this order).
         state.pending_purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(
@@ -279,7 +287,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 4))),
                 &mut rng,
             )
@@ -309,9 +317,9 @@ mod tests {
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_purchase(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_purchase(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
         state.pending_purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(
                 PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED))),
@@ -325,7 +333,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 2))),
                 &mut rng,
             )
@@ -347,14 +355,22 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, DESTROYER, 1), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(RED, DESTROYER, 1),
+                &mut rng,
+            )
+            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
                 &mobilization_from(
                     TerritoryId::new(EASTLAND),
                     TerritoryId::new(NARROW_SEA),
@@ -381,9 +397,9 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_purchase(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_purchase(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let mut pending = UnitStacks::single(UnitStack::new(red, UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY))), 3));
         pending.merge(UnitStack::new(red, UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER))), 1));
@@ -396,7 +412,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &mobilization(BTreeMap::from([(
                     TerritoryId::new(EASTLAND),
                     BTreeMap::from([
@@ -437,14 +453,22 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, 0u16, 1), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(RED, 0u16, 1),
+                &mut rng,
+            )
+            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
                 &mobilization_from(
                     TerritoryId::new(0),
                     TerritoryId::new(1),
@@ -471,14 +495,22 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, 0u16, 1), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(RED, 0u16, 1),
+                &mut rng,
+            )
+            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &mobilization_from(
                     TerritoryId::new(0),
                     TerritoryId::new(1),
@@ -508,18 +540,18 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &purchase_stacks([wire_stack_aircraft(RED, 0u16, 1, 4), wire_stack_carrier(RED, 1u16, Vec::new())]),
                 &mut rng,
             )
             .unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &mobilization_from(
                     TerritoryId::new(HOME_A),
                     TerritoryId::new(1),
@@ -560,14 +592,22 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, 0u16, 1), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(RED, 0u16, 1),
+                &mut rng,
+            )
+            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &mobilization_from(
                     TerritoryId::new(HOME_A),
                     TerritoryId::new(1),
@@ -593,9 +633,9 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_purchase(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_purchase(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::Mobilization);
 
         // Fill Red's carrier to capacity; Green still has free slots.
@@ -621,7 +661,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &mobilization_from(
                     TerritoryId::new(HOME_A),
                     TerritoryId::new(1),
@@ -640,14 +680,22 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, 0u16, 1), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(RED, 0u16, 1),
+                &mut rng,
+            )
+            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
                 &mobilization_from(
                     TerritoryId::new(HOME_A),
                     TerritoryId::new(1),
@@ -673,14 +721,22 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(RED, INFANTRY, 1),
+                &mut rng,
+            )
+            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &mobilization_from(
                     TerritoryId::new(EASTLAND),
                     TerritoryId::new(WESTLAND),
@@ -711,15 +767,23 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, 0u16, 1), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &purchase_stack(RED, 0u16, 1),
+                &mut rng,
+            )
+            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
         let far_sea = TerritoryId::new(2);
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameOptions::default(),
+                &GameConfigOptionalRules::default(),
                 &mobilization_from(TerritoryId::new(HOME_A), far_sea, unit_stacks_single(wire_stack_new(RED, 0u16, 1))),
                 &mut rng,
             )

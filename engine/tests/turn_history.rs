@@ -5,11 +5,11 @@ use axis_engine::domain::api::convert::test::{
 };
 use axis_engine::domain::api::convert::test::{empty_purchases, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
+use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId};
 use axis_engine::domain::combat::CombatError;
-use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
@@ -28,9 +28,17 @@ fn mobilization_rejects_ic_not_controlled_since_turn_start() {
     let westland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
     let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
 
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &purchase_stack(RED, INFANTRY, 1),
+            &mut rng,
+        )
+        .unwrap();
+    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
 
     state.structures.insert(westland, StructurePlacement { structure: ic, damage: 0 });
     state.control.insert(westland, state.current_power());
@@ -39,7 +47,7 @@ fn mobilization_rejects_ic_not_controlled_since_turn_start() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &mobilization_on(westland.id, unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))),
             &mut rng,
         )
@@ -66,15 +74,23 @@ fn air_landing_rejects_ally_territory_lost_since_turn_start() {
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     let blue_home = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(BLUE_HOME)));
 
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_orders(empty_purchases()), &mut rng).unwrap();
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &purchase_orders(empty_purchases()),
+            &mut rng,
+        )
+        .unwrap();
+    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
     state.control.insert(blue_home, state.current_power());
 
     let err = state
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_new([RED_HOME, BLUE_HOME], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
             &mut rng,
         )
@@ -112,7 +128,7 @@ fn land_combat_without_combat_unload_is_not_amphibious_sea_battle() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move(vec![wire_move_new([RED_SHORE, BLUE_BEACH], wire_stack_new(RED, INFANTRY, 2))]),
             &mut rng,
         )
@@ -146,7 +162,7 @@ fn retreat_rejects_destination_not_used_as_attack_source() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move(vec![wire_move_new([LAND_A, LAND_B], wire_stack_new(RED, INFANTRY, 3))]),
             &mut rng,
         )
@@ -155,7 +171,7 @@ fn retreat_rejects_destination_not_used_as_attack_source() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &resolve_combat(TerritoryId::new(LAND_B)),
             &mut rng,
         )
@@ -167,7 +183,15 @@ fn retreat_rejects_destination_not_used_as_attack_source() {
         }
     );
 
-    let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(LAND_C)), &mut rng).unwrap_err();
+    let err = state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &retreat(TerritoryId::new(LAND_C)),
+            &mut rng,
+        )
+        .unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(LAND_C))));
 }
 
@@ -191,7 +215,7 @@ fn retreat_allows_destination_matching_combat_move_origin() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 3))]),
             &mut rng,
         )
@@ -200,7 +224,7 @@ fn retreat_allows_destination_matching_combat_move_origin() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &resolve_combat(TerritoryId::new(HOME_B)),
             &mut rng,
         )
@@ -212,7 +236,15 @@ fn retreat_allows_destination_matching_combat_move_origin() {
         }
     );
 
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &retreat(TerritoryId::new(HOME_A)),
+            &mut rng,
+        )
+        .unwrap();
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -249,7 +281,7 @@ fn retreat_rejects_air_only_attack_source() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move(vec![
                 wire_move_new([LAND_A, LAND_B], wire_stack_new(RED, INFANTRY, 3)),
                 wire_move_new([LAND_C, LAND_B], wire_stack_aircraft(RED, FIGHTER, 1, 4)),
@@ -267,7 +299,7 @@ fn retreat_rejects_air_only_attack_source() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &resolve_combat(TerritoryId::new(LAND_B)),
             &mut rng,
         )
@@ -279,7 +311,15 @@ fn retreat_rejects_air_only_attack_source() {
         }
     );
 
-    let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(LAND_C)), &mut rng).unwrap_err();
+    let err = state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &retreat(TerritoryId::new(LAND_C)),
+            &mut rng,
+        )
+        .unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(LAND_C))));
 }
 
@@ -292,7 +332,7 @@ fn resolve_sea_to_attacker_decision<'a>(
     rng: &mut TestCombatRng,
 ) {
     rng.constant(MISS);
-    state.play_wire(&catalogs, ruleset, &GameOptions::default(), &resolve_combat(battle), rng).unwrap();
+    state.play_wire(&catalogs, ruleset, &GameConfigOptionalRules::default(), &resolve_combat(battle), rng).unwrap();
     assert_eq!(
         state.phase,
         TurnPhase::Combat {
@@ -330,7 +370,7 @@ fn sea_retreat_rejects_origin_that_was_hostile_at_turn_start() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move(vec![wire_move_new([SEA_A, SEA_B], wire_stack_new(RED, DESTROYER, 1))]),
             &mut rng,
         )
@@ -343,7 +383,15 @@ fn sea_retreat_rejects_origin_that_was_hostile_at_turn_start() {
         !legal_retreat_destinations(&state, &ruleset.board).contains(&Some(TerritoryId::new(SEA_A))),
         "hostile-at-start origin must not appear in legal retreat destinations"
     );
-    let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(SEA_A)), &mut rng).unwrap_err();
+    let err = state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &retreat(TerritoryId::new(SEA_A)),
+            &mut rng,
+        )
+        .unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(SEA_A))));
 }
 
@@ -377,7 +425,7 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move(vec![
                 wire_move_new([SEA_A, SEA_B], wire_stack_new(RED, DESTROYER, 2)),
                 wire_move_new([SEA_B, SEA_C], wire_stack_new(RED, DESTROYER, 1)),
@@ -389,7 +437,15 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
 
     // Win Sea B first: 2 attackers + 1 defender all hit → blue wiped, one red remains; no press/retreat.
     rng.constant(HIT);
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &resolve_combat(TerritoryId::new(SEA_B)), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &resolve_combat(TerritoryId::new(SEA_B)),
+            &mut rng,
+        )
+        .unwrap();
     while state.active_battle.is_some() {
         match state.phase {
             TurnPhase::Combat {
@@ -404,7 +460,7 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
                     .play_wire(
                         &catalogs,
                         &ruleset,
-                        &GameOptions::default(),
+                        &GameConfigOptionalRules::default(),
                         &select_defender_casualty(BLUE, DESTROYER, hits.min(available)),
                         &mut rng,
                     )
@@ -422,7 +478,7 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
                     .play_wire(
                         &catalogs,
                         &ruleset,
-                        &GameOptions::default(),
+                        &GameConfigOptionalRules::default(),
                         &select_attacker_casualty(RED, DESTROYER, hits.min(available)),
                         &mut rng,
                     )
@@ -439,7 +495,15 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
     resolve_sea_to_attacker_decision(&mut state, &catalogs, &ruleset, TerritoryId::new(SEA_C), &mut rng);
 
     assert!(!legal_retreat_destinations(&state, &ruleset.board).contains(&Some(TerritoryId::new(SEA_B))));
-    let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(SEA_B)), &mut rng).unwrap_err();
+    let err = state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &retreat(TerritoryId::new(SEA_B)),
+            &mut rng,
+        )
+        .unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(SEA_B))));
 }
 
@@ -471,7 +535,7 @@ fn sea_retreat_allows_empty_friendly_route_established_from_hostile_start() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move(vec![wire_move_new([SEA_HOSTILE, SEA_ROUTE, SEA_HOSTILE], wire_stack_new(RED, DESTROYER, 1))]),
             &mut rng,
         )
@@ -481,7 +545,15 @@ fn sea_retreat_allows_empty_friendly_route_established_from_hostile_start() {
     resolve_sea_to_attacker_decision(&mut state, &catalogs, &ruleset, TerritoryId::new(SEA_HOSTILE), &mut rng);
 
     assert!(legal_retreat_destinations(&state, &ruleset.board).contains(&Some(TerritoryId::new(SEA_ROUTE))));
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(SEA_ROUTE)), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &retreat(TerritoryId::new(SEA_ROUTE)),
+            &mut rng,
+        )
+        .unwrap();
     assert!(state.active_battle.is_none());
     let red_in_route: u16 = state.board.stacks_in(TerritoryId::new(SEA_ROUTE)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
     assert_eq!(red_in_route, 1);
@@ -519,7 +591,7 @@ fn sea_retreat_allows_origin_with_only_enemy_passive_at_turn_start() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move(vec![wire_move_new([SEA_A, SEA_B], wire_stack_new(RED, DESTROYER, 1))]),
             &mut rng,
         )
@@ -528,6 +600,14 @@ fn sea_retreat_allows_origin_with_only_enemy_passive_at_turn_start() {
     resolve_sea_to_attacker_decision(&mut state, &catalogs, &ruleset, TerritoryId::new(SEA_B), &mut rng);
 
     assert!(legal_retreat_destinations(&state, &ruleset.board).contains(&Some(TerritoryId::new(SEA_A))));
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(SEA_A)), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &retreat(TerritoryId::new(SEA_A)),
+            &mut rng,
+        )
+        .unwrap();
     assert!(state.active_battle.is_none());
 }

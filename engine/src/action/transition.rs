@@ -3,15 +3,12 @@ use crate::action::movement::{CombatMoveOrders, MovementError, air_carrier, air_
 use crate::action::{AttackOrder, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, combat, mobilization, movement, purchase};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::convert;
-use crate::domain::api::openapi_gen::DiceMode;
-use crate::domain::api::openapi_gen::UnitDomain;
-use crate::domain::api::openapi_gen::{self, TerritoryKind};
+use crate::domain::api::openapi_gen::{self, DiceMode, GameConfigOptionalRules, TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{Catalogs, TerritoryDef};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{with_active_first_strike, with_active_submersible};
-use crate::domain::game_options::GameOptions;
 use crate::domain::phase::{CombatStep, SbrRaidStep, TurnPhase};
 use crate::domain::ruleset::Ruleset;
 use crate::domain::stack::{BattleSide, LayeredUnitStacks, UnitMoves, UnitStackSlice};
@@ -26,7 +23,7 @@ impl<'a> GameState<'a> {
         &mut self,
         catalogs: &Catalogs<'a>,
         ruleset: &Ruleset<'a>,
-        options: &GameOptions,
+        optional_rules: &GameConfigOptionalRules,
         action: PhaseAction<'a>,
         rng: &mut dyn CombatRng,
     ) -> Result<(), NextPhaseError> {
@@ -39,8 +36,8 @@ impl<'a> GameState<'a> {
         }
 
         let board = &ruleset.board;
-        let escorts_allowed = options.sbr_escorts_interceptors;
-        let dice_mode = &options.dice_mode;
+        let escorts_allowed = optional_rules.sbr_escorts_interceptors.unwrap_or(false);
+        let dice_mode = optional_rules.dice_mode.as_ref().unwrap_or(&DiceMode::Normal);
 
         self.phase = match action {
             PhaseAction::Purchase(action) => self.attempt_purchase(board, action)?,
@@ -94,11 +91,17 @@ impl<'a> GameState<'a> {
         &mut self,
         catalogs: &Catalogs<'a>,
         ruleset: &Ruleset<'a>,
-        options: &GameOptions,
+        optional_rules: &GameConfigOptionalRules,
         wire: &openapi_gen::PhaseAction,
         rng: &mut dyn CombatRng,
     ) -> Result<(), NextPhaseError> {
-        self.next_phase(&catalogs, ruleset, options, convert::phase_action_from_openapi(&catalogs, ruleset, wire)?, rng)
+        self.next_phase(
+            &catalogs,
+            ruleset,
+            optional_rules,
+            convert::phase_action_from_openapi(&catalogs, ruleset, wire)?,
+            rng,
+        )
     }
 
     /// Start the active power's turn: refresh air fuel, snapshot turn history, and enter Purchase

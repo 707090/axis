@@ -6,10 +6,10 @@ use axis_engine::domain::api::convert::test::{
     unit_stacks_from_wire, unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
 use axis_engine::domain::api::openapi_gen::GameConfig;
+use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
-use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
@@ -64,7 +64,7 @@ fn cargo_owner_loads_onto_ally_transport_without_moving_it() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1))],
@@ -98,7 +98,7 @@ fn transport_owner_travels_with_guest_cargo() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1))],
@@ -114,7 +114,7 @@ fn transport_owner_travels_with_guest_cargo() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_travel(3u16)],
@@ -145,7 +145,7 @@ fn cargo_owner_noncombat_unloads_only_own_cargo() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1))],
@@ -161,7 +161,7 @@ fn cargo_owner_noncombat_unloads_only_own_cargo() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_travel(3u16)],
@@ -177,7 +177,7 @@ fn cargo_owner_noncombat_unloads_only_own_cargo() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 3u16,
                 [wire_unload(2u16)],
@@ -231,7 +231,7 @@ fn transport_owner_amphibious_unloads_only_own_units() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_unload(2u16)],
@@ -279,7 +279,7 @@ fn transport_owner_cannot_noncombat_unload_guest_cargo() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_unload(2u16)],
@@ -320,7 +320,7 @@ fn cannot_load_enemy_infantry_onto_own_or_ally_transport() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(BLUE, 0u16, 1))],
@@ -335,7 +335,7 @@ fn cannot_load_enemy_infantry_onto_own_or_ally_transport() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(BLUE, 0u16, 1))],
@@ -361,7 +361,7 @@ fn cargo_owner_cannot_travel_ally_transport() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_travel(3u16)],
@@ -391,7 +391,7 @@ fn cannot_travel_foreign_land_stack() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_with_actions(2u16, [wire_travel(0u16)], wire_stack_new(GREEN, 0u16, 1))]),
             &mut rng,
         )
@@ -416,7 +416,7 @@ fn cargo_owner_cannot_load_and_travel_ally_transport() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_travel(3u16)],
@@ -442,7 +442,7 @@ fn cargo_owner_cannot_load_and_unload_ally_transport_same_turn() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],

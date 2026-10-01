@@ -8,7 +8,6 @@ use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleKind;
-use crate::domain::game_options::GameOptions;
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitPred, UnitStack, enemy_has_suppressor};
@@ -358,7 +357,7 @@ pub(crate) fn bombard_selection_json(game_config: &openapi_gen::GameConfig, stat
 }
 
 fn escorts_allowed(game_config: &openapi_gen::GameConfig) -> bool {
-    GameOptions::from_optional_rules(game_config.optional_rules.as_ref()).sbr_escorts_interceptors
+    game_config.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors).unwrap_or(false)
 }
 
 /// PowerId of the seat entitled to submit the next action.

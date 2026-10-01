@@ -248,8 +248,6 @@ components:
       $ref: './schemas/game_config/GameConfigProfileOption.yaml'
     GameConfigProfileOptionChoice:
       $ref: './schemas/game_config/GameConfigProfileOptionChoice.yaml'
-    GameOptions:
-      $ref: './schemas/domain/GameOptions.yaml'
     DiceMode:
       $ref: './schemas/domain/DiceMode.yaml'
     Canal:

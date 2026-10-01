@@ -4,9 +4,9 @@ use axis_engine::action::MobilizationAction;
 use axis_engine::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack};
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
+use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitId};
-use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders};
 use axis_engine::domain::stack::UnitStacks;
@@ -22,15 +22,23 @@ fn full_turn_purchase_skip_moves_mobilize() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
-    assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
     state
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
+            &purchase_stack(RED, INFANTRY, 1),
+            &mut rng,
+        )
+        .unwrap();
+    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+    assert_eq!(state.phase, TurnPhase::NoncombatMove);
+    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
             &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))),
             &mut rng,
         )

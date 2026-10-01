@@ -2,13 +2,13 @@ use axis_engine::domain::api::convert::test::{
     combat_move_with_sbr, commit_interceptor_at, commit_interceptors_empty, resolve_combat_kind, select_sbr_attacker_casualties_on,
     select_sbr_defender_casualty_on, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new,
 };
+use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::check_battle_order;
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
-use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::{SbrRaidStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
@@ -34,7 +34,7 @@ fn sbr_combat_move_places_bomber_in_structure_airspace() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
             &mut rng,
         )
@@ -57,7 +57,7 @@ fn sbr_pending_after_combat_move() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
             &mut rng,
         )
@@ -84,7 +84,7 @@ fn split_bombers_identical_path_create_regular_and_sbr_pending() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move_with_sbr(vec![wire_move_new(path, stack.clone())], vec![wire_move_new(path, stack)]),
             &mut rng,
         )
@@ -136,7 +136,7 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
             &mut rng,
         )
@@ -146,7 +146,7 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
             &mut rng,
         )
@@ -190,7 +190,7 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_BOMBER, 1))]),
             &mut rng,
         )
@@ -200,7 +200,7 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
             &mut rng,
         )
@@ -228,7 +228,7 @@ fn escort_sbr_move_rejected_when_flag_off() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameOptions::default(),
+            &GameConfigOptionalRules::default(),
             &combat_move_with_sbr(
                 Vec::new(),
                 vec![
@@ -251,8 +251,8 @@ fn escort_sbr_move_and_commit_when_flag_on() {
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
-    let escorts_on = GameOptions {
-        sbr_escorts_interceptors: true,
+    let escorts_on = GameConfigOptionalRules {
+        sbr_escorts_interceptors: Some(true),
         ..Default::default()
     };
     state.phase = TurnPhase::CombatMove;
@@ -302,8 +302,8 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
-    let escorts_on = GameOptions {
-        sbr_escorts_interceptors: true,
+    let escorts_on = GameConfigOptionalRules {
+        sbr_escorts_interceptors: Some(true),
         ..Default::default()
     };
     state.phase = TurnPhase::CombatMove;
@@ -394,8 +394,8 @@ fn flag_on_no_interceptors_still_withdraws_escorts_before_aa() {
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
-    let escorts_on = GameOptions {
-        sbr_escorts_interceptors: true,
+    let escorts_on = GameConfigOptionalRules {
+        sbr_escorts_interceptors: Some(true),
         ..Default::default()
     };
     state.phase = TurnPhase::CombatMove;
