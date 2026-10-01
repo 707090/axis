@@ -146,6 +146,28 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /games/{id}/debug:
+    parameters:
+      - $ref: '#/components/parameters/GameId'
+    get:
+      tags: [Debug]
+      operationId: getGameDebugDump
+      summary: Return the current game dump for inspection
+      description: >
+        Returns the live `GameResponse` JSON blob (`id`, `state`, `history`,
+        `roll_log`) for the given session. Always available (not gated by
+        `AXIS_ENABLE_DEBUG`).
+      responses:
+        '200':
+          description: Game dump
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/api/GameResponse.yaml'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /debug/game-states:
     post:
       tags: [Debug]

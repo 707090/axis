@@ -34,7 +34,7 @@ cargo test -p axis-server                 # server tests
 
 Integration tests under `engine/tests/` require the `test-support` feature (each is registered in `engine/Cargo.toml` with `required-features = ["test-support"]`); `cargo test -p axis-engine` builds it automatically for the test profile. Shared test helpers live in colocated `test` modules next to their live counterparts (for example `domain/catalog/test.rs`, `domain/ruleset/test/`, `domain/api/convert/test.rs`).
 
-Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_CONFIG_DIR` (defaults to `config`; loads `components/`, `profiles/`, `strings/`), `AXIS_STATIC_DIR` (SPA at `/`), `AXIS_ENABLE_DEBUG=1` (required for debug-dump endpoints, optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_GAME_STORE_DIR` (filesystem event-log store), or Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`). Lobby passkeys: `AXIS_WEBAUTHN_RP_ID` and `AXIS_WEBAUTHN_RP_ORIGIN` (defaults `localhost` / `http://localhost:5173`). Dev-only name login: `AXIS_DEV_AUTH=1` enables `POST /lobby/dev/session` (never on Fly).
+Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_CONFIG_DIR` (defaults to `config`; loads `components/`, `profiles/`, `strings/`), `AXIS_STATIC_DIR` (SPA at `/`), `AXIS_ENABLE_DEBUG=1` (required for `POST /debug/game-states` file dumps; optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_GAME_STORE_DIR` (filesystem event-log store), or Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`). Lobby passkeys: `AXIS_WEBAUTHN_RP_ID` and `AXIS_WEBAUTHN_RP_ORIGIN` (defaults `localhost` / `http://localhost:5173`). Dev-only name login: `AXIS_DEV_AUTH=1` enables `POST /lobby/dev/session` (never on Fly). `GET /games/{id}/debug` returns the live `GameResponse` dump and is always available (used for Fly live-game inspection).
 
 ### Client (TypeScript/React)
 
@@ -52,7 +52,7 @@ npm run generate:api      # bundles openapi.yaml + lobby.yaml, regenerates src/g
 npm run bake:territory-paths  # src/data/unbaked_*.json + icon SVGs → public/geometry/*.json (gitignored)
 ```
 
-Dev server (`http://localhost:5173`) proxies `/games`, `/lobby`, and `/debug` to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy for the Game API (lobby cookies need same-origin / the Vite proxy). `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. `/` is the lobby (passkey accounts); play via `/game/{id}` table links. The board editor is typed-URL-only at `/editor`. Admin (list/delete all games) is typed-URL-only at `/admin`.
+Dev server (`http://localhost:5173`) proxies `/games`, `/lobby`, `/debug`, and `/configs` to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy for the Game API (lobby cookies need same-origin / the Vite proxy). `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. `/` is the lobby (passkey accounts); play via `/game/{id}` table links. The board editor is typed-URL-only at `/editor`. Admin (list/delete all games) is typed-URL-only at `/admin`.
 
 ### Deploy
 

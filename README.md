@@ -92,4 +92,4 @@ Notes:
 - Games persist as **event-log JSON blobs** in Tigris (or locally via `AXIS_GAME_STORE_DIR`). Without a store configured, restart/redeploy clears in-memory games.
 - **Clean-slate auth cutover:** before promoting a build that changes lobby identity, wipe production store data (games plus `lobby/players/`, `lobby/rooms/`, `lobby/sessions/`). Admin “delete all games” is not enough because lobby player JSON would remain. Locally, delete `AXIS_GAME_STORE_DIR`.
 - `fly.toml` keeps one machine warm (`auto_stop_machines = "off"`) so idle scale-to-zero does not drop live WebSocket sessions.
-- The client “Save debug state” action fails unless the app is run with `AXIS_ENABLE_DEBUG=1` (not set in the production image).
+- The client “Save debug state” action fails unless the app is run with `AXIS_ENABLE_DEBUG=1` (not set in the production image). Live inspection via `GET /games/{id}/debug` (returns `GameResponse` JSON) is always available.

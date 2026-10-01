@@ -23,6 +23,7 @@ operations = [
   "getGameConfig",
   "deleteGame",
   "playAction",
+  "getGameDebugDump",
   "dumpGameState",
 ]
 prune_models = false

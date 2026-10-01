@@ -24,8 +24,8 @@ use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, ex
 use axis_engine::domain::api::convert::{self, ConvertError, next_phase_error_to_openapi};
 use axis_engine::domain::api::game_config::GameConfig;
 use axis_engine::domain::api::openapi_gen::server::{
-    CreateGameResponse, DebugApi, DeleteGameResponse, DumpGameStateResponse, GamesApi, GetGameConfigResponse, GetGameResponse, ListGamesServerResponse,
-    PlayActionResponse, build_router,
+    CreateGameResponse, DebugApi, DeleteGameResponse, DumpGameStateResponse, GamesApi, GetGameConfigResponse, GetGameDebugDumpResponse, GetGameResponse,
+    ListGamesServerResponse, PlayActionResponse, build_router,
 };
 use axis_engine::domain::api::openapi_gen::{
     CreateGameRequest, ErrorBody, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction,
@@ -309,6 +309,36 @@ fn debug_dump_dir() -> PathBuf {
 
 #[async_trait]
 impl DebugApi for ApiState {
+    async fn get_game_debug_dump(&self, id: String) -> GetGameDebugDumpResponse {
+        let id = match Uuid::parse_str(&id) {
+            Ok(id) => id,
+            Err(_) => return GetGameDebugDumpResponse::NotFound(ErrorBody { error: INVALID_GAME_ID.into() }),
+        };
+        match self.ensure_cached(id).await {
+            Ok(true) => {}
+            Ok(false) => return GetGameDebugDumpResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() }),
+            Err(err) => {
+                tracing::error!(error = %err, %id, "failed to load game from store for debug dump");
+                return GetGameDebugDumpResponse::InternalServerError(ErrorBody {
+                    error: format!("failed to load game: {err}"),
+                });
+            }
+        }
+        let game_cache = self.inner.game_cache.read().await;
+        let Some(entry) = game_cache.get(&id) else {
+            return GetGameDebugDumpResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() });
+        };
+        match game_response(id, entry) {
+            Ok(body) => GetGameDebugDumpResponse::Ok(body),
+            Err(err) => {
+                tracing::error!(error = %err, %id, "failed to encode game debug dump");
+                GetGameDebugDumpResponse::InternalServerError(ErrorBody {
+                    error: "failed to encode game state".into(),
+                })
+            }
+        }
+    }
+
     async fn dump_game_state(&self, body: GameStateDumpBody) -> DumpGameStateResponse {
         if !debug_dumps_enabled() {
             return DumpGameStateResponse::InternalServerError(ErrorBody {
@@ -883,6 +913,37 @@ mod tests {
         let mut bad = body.clone();
         bad.history_len = 1;
         assert!(verify_play_signature(id, &entry, bad).is_err());
+    }
+
+    #[tokio::test]
+    async fn get_game_debug_dump_returns_game_response_json() {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let app_state = ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()));
+        let (_signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
+        let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
+            panic!("create_game failed");
+        };
+
+        let GetGameDebugDumpResponse::Ok(dump) = app_state.get_game_debug_dump(created.id.clone()).await else {
+            panic!("get_game_debug_dump failed");
+        };
+        assert_eq!(dump.id, created.id);
+        assert_eq!(serde_json::to_value(&dump.state).unwrap(), serde_json::to_value(&created.state).unwrap());
+        assert_eq!(serde_json::to_value(&dump.history).unwrap(), serde_json::to_value(&created.history).unwrap());
+        assert_eq!(dump.roll_log, created.roll_log);
+
+        let app = api_router(app_state);
+        let response = app.oneshot(Request::builder().uri(format!("/games/{}/debug", created.id)).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["id"], created.id);
+        assert!(body.get("state").is_some());
+        assert!(body.get("history").is_some());
+        assert!(body.get("roll_log").is_some());
     }
 
     #[tokio::test]
