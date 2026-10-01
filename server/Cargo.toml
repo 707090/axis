@@ -3,9 +3,17 @@ name = "axis-server"
 version.workspace = true
 edition.workspace = true
 
+[lib]
+name = "axis_server"
+path = "src/lib.rs"
+
 [[bin]]
 name = "axis-server"
 path = "src/main.rs"
+
+[[bin]]
+name = "axis-scenario"
+path = "src/bin/axis-scenario.rs"
 
 [dependencies]
 axis-engine = { path = "../engine", features = ["http"] }

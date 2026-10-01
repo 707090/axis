@@ -1,9 +1,9 @@
-//! HTTP server for multi-game Axis & Allies matches (1942 ruleset).
+//! Library crate for the Axis HTTP server and shared server modules.
 //!
-//! Seat clients can subscribe to live board updates via `GET /games/{id}/ws`.
-//! Frames are a `kind`-tagged `GameWsMessage` envelope: `Snapshot` (full `GameResponse` on hello
-//! and after each successful signed `POST /games/{id}/actions` commit) and `Draft` (ephemeral
-//! in-progress `PhaseAction`, inbound from clients and fanned out to subscribers).
+//! The `axis-server` binary calls [`run`]. Seat clients can subscribe to live board updates via
+//! `GET /games/{id}/ws`. Frames are a `kind`-tagged `GameWsMessage` envelope: `Snapshot` (full
+//! `GameResponse` on hello and after each successful signed `POST /games/{id}/actions` commit) and
+//! `Draft` (ephemeral in-progress `PhaseAction`, inbound from clients and fanned out to subscribers).
 
 mod game_entry;
 mod lobby;
@@ -787,8 +787,8 @@ fn with_static_fallback(api: Router, static_dir: Option<PathBuf>) -> Router {
     }
 }
 
-#[tokio::main]
-async fn main() {
+/// Run the HTTP server (config load, store open, listen). Used by the `axis-server` binary.
+pub async fn run() {
     tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("axis_server=info,tower_http=info"))).init();
 
     let (library, base) = load_config_library();
