@@ -24,19 +24,21 @@ Playtest / one-off scenario work stays **out of the product PR**:
 
 - Develop testing scenario bodies on a **separate branch based on the current PR tip** (not on the PR branch itself).
 - Do **not** commit scratch playtest scripts, one-off derivation overlays, or throwaway `config/components/…` layers into the product PR.
-- The checked-in `scratch/build.rs` on the product branch should remain an empty stub (or the stable sample only).
+- The checked-in `scratch/scenario.rs` `build` body on the product branch should remain an empty stub (or the stable sample only).
 
 ## Layout (one folder per scenario)
 
 ```text
 server/scenario/<name>/
-  derivation.rs   # get_derivation() -> (GameConfigDerivation, ComponentLibrary)
-  build.rs        # build(ctx: &mut ScenarioCtx<'_>) -> ...
+  derivation.json   # GameConfigDerivation (component refs and/or inline layers)
+  scenario.rs       # get_derivation() + build(ctx)
 ```
 
-Discovery: any subdirectory of `server/scenario/` with both files. Folder name = CLI name. `server/build.rs` auto-updates `server/scenario/registry.rs` for catalog codegen (first build after adding a folder may ask you to rebuild once).
+Discovery: any subdirectory of `server/scenario/` with both files. Folder name = CLI name.
 
-**Resume-safe:** every layer id in `get_derivation` must exist under `config/components/` so `axis-server` can recompose on resume. No inline/ephemeral components.
+`server/build.rs` reads `derivation.json` **statically** (no compiling scenario Rust for catalogs) to emit per-scenario `power` / `territory` / … consts. The binary path-includes `scenario.rs` only.
+
+**Resume-safe customizations:** put overlays in `derivation.json` as inline `GameConfigLayer` steps (partial GameConfig). Those layers are stored on the persisted derivation and recomposed on server resume — no need for throwaway files under `config/components/`.
 
 ## Fast iteration (token + wall-clock)
 
@@ -44,8 +46,8 @@ Optimize for **edit scratch → run binary → play**. Avoid expensive side path
 
 | Do | Don't |
 | --- | --- |
-| Edit `scratch/build.rs` only; reuse `scratch/derivation.rs` (or a side-branch copy) | Edit `config/components/1942/base.json` (or other shared product components) for a temporary setup |
-| Reach positions with play + `force_hit_miss` (prefer over new layers) | Long explore loops of the whole 1942 JSON before scripting |
+| Edit `scratch/scenario.rs` `build`; tweak `derivation.json` for overlays | Patch shared `config/components/1942/base.json` for a temporary setup |
+| Reach positions with play + `force_hit_miss` (prefer over new layers when reachable) | Long explore loops of the whole 1942 JSON before scripting |
 | Keep `axis-server` + Vite already running | Restart the server unless Scott’s player blob is new/changed **and** hydrate is stale |
 | One `cargo run … --bin axis-scenario -- run scratch` after edits | Browser-driving unless the user asked for browser testing |
 | Verify with `curl` `/games/{id}` or `/debug`; skip commit/push on scratch try-outs unless asked | Bundling unrelated refactors into the scratch loop |
@@ -56,15 +58,11 @@ Optimize for **edit scratch → run binary → play**. Avoid expensive side path
 
 A persisted game is **derivation → composed `unit_setup` → replay `history`**. There is no durable `ScenarioCtx` setup-mutation API: patching the live board or an in-memory config does **not** survive server load, because the store never saves `GameState` or an overlay—only derivation + history (+ roll log / master).
 
-**Prefer play-through** on the existing derivation so the history itself encodes the position:
+**Prefer play-through** on the existing derivation so the history itself encodes the position when the position is reachable via legal play.
 
-Example — “2 German BB in the Med” without a setup overlay: standard start already has 1 BB + transport in SZ15. Have every other power pass round 1; Germany purchases + mobilizes one extra BB into SZ15; begin the interesting script in round 2 (now 2 BB + transport). Same idea for other reachable deltas: empty turns, buys, moves, and `force_hit_miss` as needed.
-
-**One-off component layers** (`config/components/1942/scratch_….json` referenced from a side-branch derivation): discouraged for iteration cost (compose + rebuild). They *are* fine when the desired start is **unreachable** (or painfully expensive) via legal play—keep them on the side branch, not the product PR. Never patch shared `base.json` for a temporary setup.
+**Inline derivation layers** (in `derivation.json`) are the resume-safe way to customize start state that play-through cannot cheaply reach.
 
 ## Env + CLI
-
-Per-scenario catalog consts (`power::*`, `territory::*`, …) come from `server/build.rs` calling each folder’s `get_derivation()` at compile time.
 
 ```bash
 AXIS_CONFIG_DIR=config \
@@ -79,21 +77,21 @@ AXIS_GAME_STORE_DIR=./.game-store \
 | `expand <derivation.json>` | Compose a derivation file → pretty `GameConfig` on stdout |
 | `expand --profile <id>` | `expand_profile` (empty selections) then compose → stdout |
 
-- Changing **`derivation.rs`** or on-disk components it references → rebuild (build.rs regenerates that scenario’s catalog).
-- Changing **only** `build.rs` → normal incremental bin rebuild (cheap once warm).
+- Changing **`derivation.json`** or on-disk components it references → rebuild (catalog codegen).
+- Changing **only** `scenario.rs` `build` → normal incremental bin rebuild (cheap once warm).
 - `cargo run -p axis-server` (no `--bin`) → HTTP server (`default-run`).
 
 ## Where to edit
 
 | Path | Role |
 | --- | --- |
-| `server/scenario/scratch/derivation.rs` | Scratch `get_derivation` (1942 base + geometry by default). |
-| `server/scenario/scratch/build.rs` | **Default agent one-off** play script. Keep empty on product PRs. |
+| `server/scenario/scratch/derivation.json` | Scratch recipe (1942 base + geometry by default; add inline layers as needed). |
+| `server/scenario/scratch/scenario.rs` | **Default agent one-off** — `get_derivation` + `build`. Keep `build` empty on product PRs. |
 | `server/scenario/sample/` | Stable minimal example (`force_hit_miss` + consts). |
 | `server/src/bin/scenario/ctx.rs` | `ScenarioCtx`: `play`, `pass_full_turn`, `pass_until_power`, `force_hit_miss`. |
 | `server/src/bin/scenario/mod.rs` | CLI orchestration (`list` / `run` / `expand`). |
 
-In `build.rs`, use generated consts via `use super::{power, territory, unit}` (parent module owns the catalog). Do **not** add runtime name→id lookup.
+`get_derivation` typically `include_str!("derivation.json")` so runtime matches catalog codegen. In `build`, use generated consts via `use super::{power, territory, unit}`.
 
 ## Scripting tips
 
