@@ -1,8 +1,8 @@
 //! Lobby HTTP API: passkey players, rooms, seat claims, and host start.
 
 mod auth;
-mod persist;
-mod types;
+pub mod persist;
+pub mod types;
 
 use std::time::Duration;
 

@@ -2,6 +2,7 @@
 name = "axis-server"
 version.workspace = true
 edition.workspace = true
+default-run = "axis-server"
 
 [lib]
 name = "axis_server"
@@ -20,7 +21,9 @@ axis-engine = { path = "../engine", features = ["http"] }
 serde_json = "1.0.151"
 
 [dependencies]
-axis-engine = { path = "../engine", features = ["http"] }
+# `test-support` is required by the `axis-scenario` binary (ScenarioCtx / empty phase helpers /
+# TestCombatRng). It is harmless for `axis-server` itself.
+axis-engine = { path = "../engine", features = ["http", "test-support"] }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs"] }
 tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
