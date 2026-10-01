@@ -264,7 +264,8 @@ impl<'a> GameState<'a> {
     /// Sea zone where the active power has transports that unloaded into hostile adjacent land
     /// a — subsumed into the invaded land's own pending battle rather than listed separately (see `pending_battles`).
     pub(crate) fn is_amphibious_assault_sea_zone(&self, sea: &TerritoryDef<'a>) -> bool {
-        sea.kind == TerritoryKind::Sea && self.turn_history.combat_unloads.iter().any(|(from, _, _)| from == &sea.id)
+        sea.kind == TerritoryKind::Sea
+            && self.turn_history.combat_unloads.iter().any(|unit_move| unit_move.unloads_with_location().any(|(from, _)| from.id == sea.id))
     }
 
     /// Sea zones the active power unloaded combat units into `land` from this turn — contested or
@@ -285,14 +286,32 @@ impl<'a> GameState<'a> {
         self.invading_sea_zones(land, board).filter(|&sea| self.is_battle_contested(sea)).map(|sea_id| board.territory(sea_id)).next()
     }
 
+    /// Whether announced unload moves into `land` still need beach materialization.
+    pub(crate) fn has_deferred_amphibious_unload(&self, land: TerritoryId) -> bool {
+        if self.turn_history.materialized_combat_unload_lands.contains(&land) {
+            return false;
+        }
+        let current = self.current_power();
+        self.turn_history.combat_unloads.iter().any(|unit_move| {
+            unit_move.unloads_with_location().any(|(sea, unload_land)| {
+                unload_land.id == land
+                    && self.board.stacks_in(sea.id).iter().any(|stack| {
+                        stack.power.id == unit_move.stack.power.id
+                            && stack.unit.id == unit_move.stack.unit.id
+                            && stack.abilities.cargo.as_ref().is_some_and(|cargo| cargo.iter().any(|hold| hold.power.id == current.id))
+                    })
+            })
+        })
+    }
+
     /// The next concrete step to resolve `land`'s amphibious assault: another contested invading
     /// sea zone, or (once those are clear — including immediately, if none were ever contested)
-    /// the land battle itself if it's still contested or still needs a trivial capture.
-    /// `None` once the whole assault is done.
+    /// the land battle itself if it's still contested, still needs a trivial capture, or still has
+    /// deferred unload cargo to materialize. `None` once the whole assault is done.
     pub(crate) fn next_amphibious_step(&self, land: TerritoryDef<'a>, board: &BoardTopology<'a>) -> Option<TerritoryDef<'a>> {
         if let Some(sea) = self.next_contested_invading_sea(&land, board) {
             Some(sea)
-        } else if self.is_battle_contested(land.id) || self.is_trivial_land_takeover(land) {
+        } else if self.is_battle_contested(land.id) || self.is_trivial_land_takeover(land) || self.has_deferred_amphibious_unload(land.id) {
             Some(land)
         } else {
             None

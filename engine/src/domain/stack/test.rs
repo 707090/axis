@@ -1,9 +1,21 @@
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::test::RED;
-use crate::domain::catalog::{PowerDef, PowerId, TerritoryId, UnitDef};
+use crate::domain::catalog::{PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef};
 use crate::domain::state::GameState;
 
-use super::{AbilityState, UnitStack, UnitStacks};
+use super::{AbilityState, MoveAction, UnitMove, UnitStack, UnitStacks};
+
+/// Combat-unload history entry: carrier at `sea` announces Unload into `land` with `cargo` aboard.
+pub fn combat_unload_announce<'a>(
+    sea: TerritoryDef<'a>,
+    land: TerritoryDef<'a>,
+    carrier_power: PowerDef<'a>,
+    carrier_unit: UnitDef<'a>,
+    cargo: UnitStack<'a>,
+) -> UnitMove<'a> {
+    let carrier = UnitStack::with_cargo(carrier_power, carrier_unit, 1, UnitStacks::from(vec![cargo]));
+    UnitMove::new(sea, vec![MoveAction::Unload(land)], carrier, Default::default()).expect("combat unload announce move")
+}
 
 pub fn red_fighter_fuel(state: &GameState<'_>, territory: u16) -> Option<u16> {
     state

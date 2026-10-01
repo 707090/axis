@@ -772,8 +772,12 @@ mod tests {
             .find(|s| s.unit.id == UnitId::new(ARRIVAL_TRANSPORT))
             .expect("transport ends in the assault sea");
         assert!(transport.moved);
-        assert!(transport.abilities.cargo.as_ref().is_some_and(|c| c.is_empty()));
-        assert_eq!(state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>(), 1);
+        assert!(
+            transport.abilities.cargo.as_ref().is_some_and(|c| !c.is_empty()),
+            "combat unload defers beach materialize; cargo stays aboard"
+        );
+        assert!(state.board.stacks_in_beaches(land).is_empty());
+        assert_eq!(state.turn_history.combat_unloads.len(), 1);
     }
 
     #[test]

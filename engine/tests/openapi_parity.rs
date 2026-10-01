@@ -10,10 +10,12 @@ use axis_engine::domain::api::convert::{
 };
 use axis_engine::domain::api::openapi_gen;
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::purchases::Purchases;
+use axis_engine::domain::stack::UnitStack;
 use axis_engine::domain::stack::UnitStacks;
+use axis_engine::domain::stack::test::combat_unload_announce;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::turn_history::TurnHistory;
 use std::collections::{BTreeMap, BTreeSet};
@@ -121,10 +123,14 @@ fn turn_history_wire_round_trips() {
     let mut sources = BTreeMap::new();
     sources.insert(west.id, BTreeSet::from([east.id, sea.id]));
 
+    let transport = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(2)));
+    let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+    let unload = combat_unload_announce(sea, west, red, transport, UnitStack::new(red, infantry, 2));
     let history = TurnHistory {
         control_at_turn_start: control,
         sea_friendly_at_turn_start: BTreeSet::from([sea.id]),
-        combat_unloads: vec![(sea.id, west.id, 2)],
+        combat_unloads: vec![unload.clone()],
+        materialized_combat_unload_lands: BTreeSet::new(),
         combat_attack_sources: sources,
         concluded_combats: BTreeSet::from([sea.id]),
         disengaged_territories: BTreeSet::new(),
@@ -137,7 +143,9 @@ fn turn_history_wire_round_trips() {
     .unwrap()
     .turn_history;
 
-    assert_eq!(wire.combat_unloads, vec![vec![sea.id.get(), west.id.get(), 2]]);
+    assert_eq!(wire.combat_unloads.len(), 1);
+    assert_eq!(wire.combat_unloads[0].origin, sea.id.get());
+    assert_eq!(wire.combat_unloads[0].path.len(), 1);
     assert_eq!(wire.sea_friendly_at_turn_start, vec![sea.id.get()]);
     assert_eq!(
         wire.combat_attack_sources.additional_properties.get(&west.id.get().to_string()),
@@ -158,6 +166,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
         },
         sea_friendly_at_turn_start: Vec::new(),
         combat_unloads: Vec::new(),
+        materialized_combat_unload_lands: Vec::new(),
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: BTreeMap::new(),
         },

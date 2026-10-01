@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::catalog::{PowerDef, TerritoryDef, TerritoryId};
-use super::stack::{BoardPlacements, MoveAction, UnitMove};
+use super::stack::{BoardPlacements, MoveAction, UnitMove, UnitStacks};
 use super::territory_status::is_territory_friendly;
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::api::openapi_gen::UnitDomain;
@@ -11,11 +11,14 @@ pub struct TurnHistory<'a> {
     pub control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
     /// Sea zones friendly to the active power at turn start (no enemy surface warships).
     pub sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
-    /// Sea zone → hostile land unload events during combat move, with unit count: amphibious
-    /// assault classification (edge presence) and shore-bombardment ship caps (edge count).
-    /// Multiple entries for the same (sea, land) pair accumulate rather than merge — sum matching
-    /// entries to get the total unloaded from a given sea zone into a given land this turn.
-    pub combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
+    /// Combat Move carrier moves that announced an amphibious Unload.
+    ///
+    /// Source of truth for assault edges, shore-bombardment caps (own land units the Unload
+    /// would beach), and deferred beach materialization at land-battle start.
+    pub combat_unloads: Vec<UnitMove<'a>>,
+    /// Lands for which announced combat unloads have already been materialized onto beaches.
+    /// Keeps deferred-unload detection from matching sibling assaults' still-loaded transports.
+    pub materialized_combat_unload_lands: BTreeSet<TerritoryId>,
     /// Battle territory → territories attackers entered from during combat move.
     pub combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
     /// Territories where Conduct Combat has been fought this turn. Shore bombardment is
@@ -43,6 +46,7 @@ impl<'a> TurnHistory<'a> {
             control_at_turn_start: control.clone(),
             sea_friendly_at_turn_start,
             combat_unloads: Vec::new(),
+            materialized_combat_unload_lands: BTreeSet::new(),
             combat_attack_sources: BTreeMap::new(),
             concluded_combats: BTreeSet::new(),
             disengaged_territories: BTreeSet::new(),
@@ -54,13 +58,16 @@ impl<'a> TurnHistory<'a> {
         self.sea_friendly_at_turn_start.contains(&sea)
     }
 
-    /// Total units unloaded from `sea` into `land` this turn (0 if no such edge exists).
+    /// Own land units announced to unload from `sea` into `land` this turn (0 if no such edge).
     ///
-    /// Sums every recorded unload event for this exact pair — used to cap shore-bombardment
-    /// ships per sea zone, not by the land territory's total beached units (which would blur
-    /// together unloads from multiple sea zones targeting the same land).
-    pub fn combat_unload_count(&self, sea: TerritoryId, land: TerritoryId) -> u16 {
-        self.combat_unloads.iter().filter(|&&(s, l, _)| s == sea && l == land).map(|&(_, _, count)| count).sum()
+    /// Sums cargo that each matching unload move would beach for `current` — used to cap
+    /// shore-bombardment ships per sea zone.
+    pub fn combat_unload_count(&self, sea: TerritoryId, land: TerritoryId, current: PowerDef<'a>) -> u16 {
+        self.combat_unloads
+            .iter()
+            .filter(|unit_move| unit_move.unloads_with_location().any(|(s, l)| s.id == sea && l.id == land))
+            .map(|unit_move| announced_own_unload_cargo_count(unit_move, current))
+            .fold(0u16, u16::saturating_add)
     }
 
     pub fn has_combat_concluded(&self, territory: TerritoryId) -> bool {
@@ -85,6 +92,7 @@ impl<'a> TurnHistory<'a> {
             return;
         }
         let mut current = unit_move.origin;
+        let mut has_unload = false;
         for step in unit_move.path() {
             match step {
                 MoveAction::Travel(dest) => {
@@ -92,16 +100,15 @@ impl<'a> TurnHistory<'a> {
                     current = *dest;
                 }
                 MoveAction::Unload(land) => {
-                    self.record_combat_unload(current.id, land.id, unit_move.stack.count);
+                    has_unload = true;
                     self.record_attack_source(land.id, current.id);
                 }
                 MoveAction::Load { .. } => {}
             }
         }
-    }
-
-    fn record_combat_unload(&mut self, sea: TerritoryId, land: TerritoryId, count: u16) {
-        self.combat_unloads.push((sea, land, count));
+        if has_unload {
+            self.combat_unloads.push(unit_move.clone());
+        }
     }
 
     pub fn record_attack_source(&mut self, battle_territory: TerritoryId, from_territory: TerritoryId) {
@@ -125,12 +132,49 @@ impl<'a> TurnHistory<'a> {
     }
 
     pub fn combat_unloaded_between(&self, sea: TerritoryId, land: TerritoryId) -> bool {
-        self.combat_unloads.iter().any(|&(s, l, _)| s == sea && l == land)
+        self.combat_unloads.iter().any(|unit_move| unit_move.unloads_with_location().any(|(s, l)| s.id == sea && l.id == land))
+    }
+
+    /// Land territories targeted by at least one announced combat unload this turn.
+    pub fn combat_unload_lands(&self) -> BTreeSet<TerritoryId> {
+        let mut lands = BTreeSet::new();
+        for unit_move in &self.combat_unloads {
+            for (_, land) in unit_move.unloads_with_location() {
+                lands.insert(land.id);
+            }
+        }
+        lands
+    }
+
+    /// Seas that announced an unload into `land` this turn.
+    pub fn combat_unload_seas_into(&self, land: TerritoryId) -> BTreeSet<TerritoryId> {
+        let mut seas = BTreeSet::new();
+        for unit_move in &self.combat_unloads {
+            for (sea, unload_land) in unit_move.unloads_with_location() {
+                if unload_land.id == land {
+                    seas.insert(sea.id);
+                }
+            }
+        }
+        seas
     }
 
     pub fn valid_retreat_destination(&self, battle_territory: TerritoryId, destination: TerritoryId) -> bool {
         self.combat_attack_sources.get(&battle_territory).is_some_and(|sources| sources.contains(&destination))
     }
+}
+
+/// Own-power cargo count a combat unload move would beach (starting hold + Load steps).
+pub fn announced_own_unload_cargo_count(unit_move: &UnitMove<'_>, current: PowerDef<'_>) -> u16 {
+    let mut hold = unit_move.stack.abilities.cargo.clone().unwrap_or_else(UnitStacks::new);
+    for step in unit_move.path() {
+        match step {
+            MoveAction::Load { cargo, .. } => hold.merge(cargo.clone()),
+            MoveAction::Unload(_) => break,
+            MoveAction::Travel(_) => {}
+        }
+    }
+    hold.iter().filter(|stack| stack.power.id == current.id).map(|stack| stack.count).fold(0u16, u16::saturating_add)
 }
 
 #[cfg(test)]

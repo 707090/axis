@@ -218,6 +218,55 @@ pub fn apply_unload_step<'a>(
     Ok(())
 }
 
+/// Materialize announced combat unloads into `land` from `turn_history.combat_unloads`.
+///
+/// Only carriers named by those stored moves (power + unit, up to recorded count) unload their
+/// remaining own-power cargo onto [`BoardLayer::Beaches`]. Idempotent when cargo is already gone.
+pub fn materialize_amphibious_unloads_for_land<'a>(state: &mut GameState<'a>, land: TerritoryDef<'a>) -> Result<(), MovementError> {
+    if !state.turn_history.materialized_combat_unload_lands.insert(land.id) {
+        return Ok(());
+    }
+    let current = state.current_power();
+    let moves: Vec<_> = state
+        .turn_history
+        .combat_unloads
+        .iter()
+        .filter(|unit_move| unit_move.unloads_with_location().any(|(_, unload_land)| unload_land.id == land.id))
+        .cloned()
+        .collect();
+    for unit_move in moves {
+        for (sea, unload_land) in unit_move.unloads_with_location() {
+            if unload_land.id != land.id {
+                continue;
+            }
+            let mut remaining = unit_move.stack.count;
+            while remaining > 0 {
+                let Some(carrier) = state
+                    .board
+                    .stacks_in(sea.id)
+                    .iter()
+                    .find(|stack| {
+                        stack.power.id == unit_move.stack.power.id
+                            && stack.unit.id == unit_move.stack.unit.id
+                            && stack.abilities.cargo.as_ref().is_some_and(|cargo| cargo.iter().any(|hold| hold.power.id == current.id))
+                    })
+                    .cloned()
+                else {
+                    break;
+                };
+                let mut one = carrier.clone();
+                one.count = 1;
+                state.board.take_stack(sea.id, &one)?;
+                apply_unload_step(&mut state.board, current, &mut one, land, TurnPhase::CombatMove)?;
+                state.board.add_stack(sea, one)?;
+                remaining = remaining.saturating_sub(1);
+            }
+        }
+    }
+    state.board.consolidate_stacks();
+    Ok(())
+}
+
 /// Reserved for edition-specific load constraints.
 pub fn validate_load_context() {}
 

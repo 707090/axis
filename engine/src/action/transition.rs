@@ -257,6 +257,10 @@ impl<'a> GameState<'a> {
     ) -> Result<TurnPhase, NextPhaseError> {
         let pending = ActiveBattle::validate(self, board, territory, kind)?;
         if pending.trivial {
+            if pending.kind == BattleKind::Amphibious {
+                let land = board.territory(pending.territory);
+                movement::load::materialize_amphibious_unloads_for_land(self, land)?;
+            }
             combat::resolve_trivial_battle(self, board, pending)?;
             return self.after_pending_resolved(board);
         }
@@ -264,6 +268,9 @@ impl<'a> GameState<'a> {
         let opened = ActiveBattle::create(self, board, territory, kind)?;
         let land_step = opened.kind == BattleKind::Amphibious && opened.amphibious_target.is_none();
         let land = opened.territory;
+        if land_step {
+            movement::load::materialize_amphibious_unloads_for_land(self, land)?;
+        }
         let battle_territory = opened.territory.id;
         self.active_battle = Some(opened);
         let power = self.current_power();

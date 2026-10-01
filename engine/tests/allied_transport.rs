@@ -1,7 +1,7 @@
 //! 1942 2e three-step allied transport (rulebook p.19 / p.30).
 
 use axis_engine::action::{MovementError, NextPhaseError};
-use axis_engine::domain::api::convert::test::{combat_move, noncombat_move};
+use axis_engine::domain::api::convert::test::{combat_move, noncombat_move, resolve_combat_kind};
 use axis_engine::domain::api::convert::test::{
     unit_stacks_from_wire, unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
@@ -10,6 +10,7 @@ use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
+use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
@@ -241,6 +242,25 @@ fn transport_owner_amphibious_unloads_only_own_units() {
                     unit_stacks_from_wire([wire_stack_new(RED, 0u16, 1), wire_stack_new(GREEN, 0u16, 1)]),
                 ),
             )]),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert!(
+        state.board.stacks_in_beaches(TerritoryId::new(2)).is_empty(),
+        "combat unload defers beaches until land-battle start"
+    );
+    let transport = &state.board.stacks_in(TerritoryId::new(1))[0];
+    let hold = transport.abilities.cargo.as_ref().expect("hold");
+    assert_eq!(hold.len(), 2, "own and guest cargo stay aboard during Combat Move");
+    assert_eq!(state.turn_history.combat_unloads.len(), 1);
+
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious),
             &mut rng,
         )
         .unwrap();

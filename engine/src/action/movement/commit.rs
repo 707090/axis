@@ -51,8 +51,12 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, un
             }
             MoveAction::Unload(territory) => {
                 load::validate_unload_step(&state.control, state.current_power(), board, current, &moving, *territory, phase)?;
-                let current = state.current_power();
-                load::apply_unload_step(&mut state.board, current, &mut moving, *territory, phase)?;
+                // Combat Move amphibious unload is announce-only: intent is stored in
+                // `turn_history.combat_unloads` and beaches materialize at land-battle start.
+                if phase != TurnPhase::CombatMove {
+                    let current = state.current_power();
+                    load::apply_unload_step(&mut state.board, current, &mut moving, *territory, phase)?;
+                }
             }
         }
     }

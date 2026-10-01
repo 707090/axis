@@ -1,4 +1,4 @@
-import type { PendingBattle, TerritoryId, TurnPhase } from '../api/types'
+import type { PendingBattle, TerritoryId, TurnPhase, UnitMove } from '../api/types'
 import {
   isCombatAttackerDecisionPhase,
   isCombatPhase,
@@ -43,18 +43,22 @@ export function isCombatFamilyPhase(phase: TurnPhase): boolean {
 }
 
 /**
- * Unload seas for an amphibious land from `turn_history.combat_unloads` (`[sea, land, count]`).
+ * Unload seas for an amphibious land from `turn_history.combat_unloads` (UnitMove announces).
  */
 export function relatedSeaIdsForLand(
-  combatUnloads: ReadonlyArray<readonly number[]>,
+  combatUnloads: readonly UnitMove[],
   land: TerritoryId,
 ): TerritoryId[] {
   const ids: TerritoryId[] = []
   const seen = new Set<number>()
-  for (const entry of combatUnloads) {
-    const sea = entry[0]
-    const dest = entry[1]
-    if (sea === undefined || dest !== land || seen.has(sea)) continue
+  for (const move of combatUnloads) {
+    let sea = move.origin
+    let dest: TerritoryId | null = null
+    for (const step of move.path) {
+      if (step.kind === 'Travel') sea = step.territory
+      if (step.kind === 'Unload') dest = step.territory
+    }
+    if (dest !== land || seen.has(sea)) continue
     seen.add(sea)
     ids.push(sea)
   }

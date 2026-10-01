@@ -44,7 +44,7 @@ pub fn bombard_selection_options<'a>(state: &'a GameState<'a>, board: &BoardTopo
         }
         seas.push(BombardSeaOption {
             sea,
-            unload_cap: state.turn_history.combat_unload_count(sea, land.id),
+            unload_cap: state.turn_history.combat_unload_count(sea, land.id, state.current_power()),
             min_arrived: min_arrived(state, board, sea, land),
             eligible: eligible_ships_in_sea(&state.board, state.current_power(), sea).collect(),
         });
@@ -118,7 +118,7 @@ fn validate_selection<'a>(
         if state.turn_history.has_combat_concluded(sea) {
             continue;
         }
-        let cap = state.turn_history.combat_unload_count(sea, land.id);
+        let cap = state.turn_history.combat_unload_count(sea, land.id, state.current_power());
         let selected = selected_total.get(&sea).copied().unwrap_or(0);
         if selected > cap {
             return Err(CombatError::BombardOverCap {
@@ -161,14 +161,16 @@ pub(crate) fn min_arrived(state: &GameState<'_>, board: &BoardTopology<'_>, sea:
 }
 
 fn remaining_other_unload_cap(state: &GameState<'_>, board: &BoardTopology<'_>, sea: TerritoryId, this_land: TerritoryId) -> u16 {
+    let current = state.current_power();
     let mut cap = 0u16;
-    for &(from, land, count) in &state.turn_history.combat_unloads {
-        if from != sea || land == this_land {
-            continue;
-        }
-        let other = board.territory(land);
-        if state.next_amphibious_step(other, board).is_some() {
-            cap = cap.saturating_add(count);
+    for unit_move in &state.turn_history.combat_unloads {
+        for (from, land) in unit_move.unloads_with_location() {
+            if from.id != sea || land.id == this_land {
+                continue;
+            }
+            if state.next_amphibious_step(land, board).is_some() {
+                cap = cap.saturating_add(crate::domain::turn_history::announced_own_unload_cargo_count(unit_move, current));
+            }
         }
     }
     cap
@@ -195,11 +197,12 @@ mod tests {
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
-    use crate::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
-    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
+    use crate::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue};
+    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::stack::BattleSide;
     use crate::domain::stack::BoardLayer;
+    use crate::domain::stack::test::combat_unload_announce;
     use crate::random::test::TestCombatRng;
     use std::collections::BTreeSet;
 
@@ -209,6 +212,7 @@ mod tests {
     const INFANTRY: u16 = 0;
     const BATTLESHIP: u16 = 1;
     const DESTROYER: u16 = 2;
+    const TRANSPORT: u16 = 3;
     const SECOND: u16 = 3;
 
     fn bombard_select_config() -> GameConfig {
@@ -219,6 +223,7 @@ mod tests {
                 UNIT_INFANTRY.clone(),
                 Unit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
                 UNIT_DESTROYER.clone(),
+                UNIT_TRANSPORT.clone(),
             ])
             .catalog_territories(vec![Territory::sea(), Territory::land(1, BLUE), Territory::sea(), Territory::land(1, BLUE)])
             .edges([(CHANNEL, BEACH), (RED_SEA, BEACH), (CHANNEL, SECOND)])
@@ -241,8 +246,15 @@ mod tests {
         state.board.layer_mut(BoardLayer::Default).merge(at, UnitStack::new(power, unit, count).with_moved(moved)).unwrap();
     }
 
-    fn set_unload<'a>(state: &mut GameState<'a>, count: u16) {
-        state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), count)];
+    fn set_unload<'a>(game_config: &'a GameConfig, state: &mut GameState<'a>, sea: u16, land: u16, count: u16) {
+        let red = power(game_config, RED);
+        state.turn_history.combat_unloads.push(combat_unload_announce(
+            territory(game_config, sea),
+            territory(game_config, land),
+            red,
+            unit(game_config, TRANSPORT),
+            UnitStack::new(red, unit(game_config, INFANTRY), count),
+        ));
     }
 
     fn beach_assault<'a>(game_config: &'a GameConfig, state: &mut GameState<'a>, unload: u16) {
@@ -251,7 +263,8 @@ mod tests {
         let blue = power(game_config, BLUE);
         place(state, beach, red, unit(game_config, INFANTRY), unload, false);
         place(state, beach, blue, unit(game_config, INFANTRY), 1, false);
-        set_unload(state, unload);
+        state.turn_history.combat_unloads.clear();
+        set_unload(game_config, state, CHANNEL, BEACH, unload);
         state.phase = TurnPhase::CombatSelectBattle;
     }
 
@@ -470,7 +483,8 @@ mod tests {
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         beach_assault(&game_config, &mut state, 1);
         place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, true);
-        state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 1)];
+        state.turn_history.combat_unloads.clear();
+        set_unload(&game_config, &mut state, CHANNEL, BEACH, 1);
         state.turn_history.concluded_combats = BTreeSet::from([TerritoryId::new(CHANNEL)]);
 
         state
@@ -679,10 +693,9 @@ mod tests {
         place(&mut state, second, red, unit(&game_config, INFANTRY), 1, false);
         place(&mut state, second, blue, unit(&game_config, INFANTRY), 1, false);
         place(&mut state, channel, red, unit(&game_config, BATTLESHIP), 2, true);
-        state.turn_history.combat_unloads = vec![
-            (TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 1),
-            (TerritoryId::new(CHANNEL), TerritoryId::new(SECOND), 1),
-        ];
+        state.turn_history.combat_unloads.clear();
+        set_unload(&game_config, &mut state, CHANNEL, BEACH, 1);
+        set_unload(&game_config, &mut state, CHANNEL, SECOND, 1);
         state.phase = TurnPhase::CombatSelectBattle;
 
         state

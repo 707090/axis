@@ -102,6 +102,7 @@ const eligibleState = {
     control_at_turn_start: { [land]: 0, [sea]: 0, [zeroIpcLand]: 0 },
     sea_friendly_at_turn_start: [sea],
     combat_unloads: [],
+    materialized_combat_unload_lands: [],
     combat_attack_sources: {},
     concluded_combats: [],
     disengaged_territories: [],

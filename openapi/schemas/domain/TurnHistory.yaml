@@ -3,10 +3,10 @@ required:
   - control_at_turn_start
   - sea_friendly_at_turn_start
   - combat_unloads
+  - materialized_combat_unload_lands
   - combat_attack_sources
   - concluded_combats
   - disengaged_territories
-  - sbr_interceptor_commit_done
 properties:
   control_at_turn_start:
     type: object
@@ -30,20 +30,21 @@ properties:
   combat_unloads:
     type: array
     items:
-      type: array
-      minItems: 3
-      maxItems: 3
-      items:
-        # All three slots are uint16 on the wire; the third is a unit count, not a territory
-        # id — reusing TerritoryId.yaml here is only for its uint16 representation (see
-        # `engine/build/openapi_uint16_patch.rs`, which maps this alias to `u16` but does not
-        # yet handle a bare `type: integer, format: uint16` in an inline array schema).
-        $ref: '../game_config/catalogs/TerritoryId.yaml'
+      $ref: './UnitMove.yaml'
     description: >
-      Sea zone → hostile land unload events during combat move, with unit
-      count. Each item is `[sea, land, count]`. Used for amphibious assault
-      classification (edge presence) and shore-bombardment ship caps (edge
-      count, summed across entries sharing the same sea/land pair).
+      Combat Move carrier moves that announced an amphibious Unload. Full
+      UnitMove values are the source of truth for assault edges, shore-bombardment
+      caps (own land units that Unload would beach), and deferred beach
+      materialization at land-battle start. Board cargo is not stripped during
+      Combat Move; beaches are filled from these moves when the land step opens.
+  materialized_combat_unload_lands:
+    type: array
+    uniqueItems: true
+    items:
+      $ref: '../game_config/catalogs/TerritoryId.yaml'
+    description: >
+      Land territories whose announced combat unloads have already been
+      materialized onto beaches this turn.
   combat_attack_sources:
     type: object
     additionalProperties:

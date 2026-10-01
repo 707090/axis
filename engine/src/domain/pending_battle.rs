@@ -68,32 +68,35 @@ impl<'a> GameState<'a> {
         let mut seen_land_or_sea = std::collections::BTreeSet::new();
         for layer in [BoardLayer::Default, BoardLayer::Beaches] {
             for (territory, _) in self.board.layer(layer).iter() {
-                if !seen_land_or_sea.insert(territory.id) {
-                    continue;
-                }
-                // Skip sea zones that are part of an amphibious assault (they'll be resolved as part of the land battle).
-                if territory.kind == TerritoryKind::Sea && self.is_amphibious_assault_sea_zone(&territory) {
-                    continue;
-                }
-                if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(&territory, board) {
-                    if self.next_amphibious_step(*territory, board).is_some() {
-                        let trivial = self.is_trivial_amphibious(*territory, board);
-                        battles.push(if trivial {
-                            PendingBattle::trivial(territory.id, BattleKind::Amphibious)
-                        } else {
-                            PendingBattle::new(territory.id, BattleKind::Amphibious)
-                        });
-                    }
-                } else if self.is_battle_contested(territory.id) {
-                    let trivial = self.is_trivial_regular(*territory);
+                seen_land_or_sea.insert(territory.id);
+            }
+        }
+        // Announced unload lands may be empty on the board until beaches materialize.
+        seen_land_or_sea.extend(self.turn_history.combat_unload_lands());
+        for territory_id in seen_land_or_sea {
+            let territory = board.territory(territory_id);
+            // Skip sea zones that are part of an amphibious assault (they'll be resolved as part of the land battle).
+            if territory.kind == TerritoryKind::Sea && self.is_amphibious_assault_sea_zone(&territory) {
+                continue;
+            }
+            if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(&territory, board) {
+                if self.next_amphibious_step(territory, board).is_some() {
+                    let trivial = self.is_trivial_amphibious(territory, board);
                     battles.push(if trivial {
-                        PendingBattle::trivial(territory.id, BattleKind::Regular)
+                        PendingBattle::trivial(territory.id, BattleKind::Amphibious)
                     } else {
-                        PendingBattle::new(territory.id, BattleKind::Regular)
+                        PendingBattle::new(territory.id, BattleKind::Amphibious)
                     });
-                } else if self.is_trivial_land_takeover(*territory) {
-                    battles.push(PendingBattle::trivial(territory.id, BattleKind::Regular));
                 }
+            } else if self.is_battle_contested(territory.id) {
+                let trivial = self.is_trivial_regular(territory);
+                battles.push(if trivial {
+                    PendingBattle::trivial(territory.id, BattleKind::Regular)
+                } else {
+                    PendingBattle::new(territory.id, BattleKind::Regular)
+                });
+            } else if self.is_trivial_land_takeover(territory) {
+                battles.push(PendingBattle::trivial(territory.id, BattleKind::Regular));
             }
         }
         battles.sort();
@@ -122,9 +125,10 @@ impl<'a> GameState<'a> {
         }
     }
 
-    /// Amphibious is trivial only when no sea combat remains and the land step is trivial.
+    /// Amphibious is trivial only when no sea combat remains and the land step is trivial
+    /// (including when attacking land is still deferred cargo that would beach into empty/AAA-only).
     pub(crate) fn is_trivial_amphibious(&self, land: TerritoryDef<'a>, board: &BoardTopology<'a>) -> bool {
-        self.next_contested_invading_sea(&land, board).is_none() && self.land_step_is_trivial(land.id)
+        self.next_contested_invading_sea(&land, board).is_none() && (self.land_step_is_trivial(land.id) || self.deferred_land_step_would_be_trivial(land.id))
     }
 
     /// Attacking land present, and defenders empty or AAA-only that cannot fire.
@@ -134,6 +138,20 @@ impl<'a> GameState<'a> {
         if !stacks.filter_units(BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
             return false;
         }
+        self.defenders_are_trivial_for_land_step(&stacks)
+    }
+
+    /// Deferred unload cargo would supply attacking land into an otherwise trivial land step.
+    fn deferred_land_step_would_be_trivial(&self, territory: TerritoryId) -> bool {
+        if !self.has_deferred_amphibious_unload(territory) {
+            return false;
+        }
+        let stacks = self.board.fighting_stacks_at(territory);
+        self.defenders_are_trivial_for_land_step(&stacks)
+    }
+
+    fn defenders_are_trivial_for_land_step(&self, stacks: &[crate::domain::stack::UnitStack<'a>]) -> bool {
+        let attacker = self.current_power;
         let defenders: Vec<_> = stacks.filter_units(BattleSide::defending(attacker)).cloned().collect();
         if defenders.is_empty() {
             return true;

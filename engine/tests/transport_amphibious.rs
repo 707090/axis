@@ -7,7 +7,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
+use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
@@ -333,7 +333,16 @@ fn combat_unload_places_cargo_on_beaches() {
 
     let land = TerritoryId::new(2);
     assert!(state.board.stacks_in(land).iter().all(|s| s.power.id.get() == BLUE));
-    assert_eq!(state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>(), 2);
+    assert!(
+        state.board.stacks_in_beaches(land).is_empty(),
+        "combat unload is deferred until land-battle start"
+    );
+    let transport = state.board.stacks_in(TerritoryId::new(1)).iter().find(|s| s.unit.id == UnitId::new(1)).expect("transport remains in sea with cargo");
+    assert_eq!(
+        transport.abilities.cargo.as_ref().map(|c| c.iter().map(|s| s.count).sum::<u16>()).unwrap_or(0),
+        2
+    );
+    assert_eq!(state.turn_history.combat_unloads.len(), 1);
     assert!(state.pending_battles(&ruleset.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
 }
 
@@ -596,7 +605,10 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
         .unwrap();
 
     let land = TerritoryId::new(2);
-    assert!(!state.board.stacks_in_beaches(land).is_empty());
+    assert!(
+        state.board.stacks_in_beaches(land).is_empty(),
+        "beach unload stays deferred through Combat Move"
+    );
     assert!(state.board.stacks_in(land).iter().any(|s| s.power.id.get() == RED));
 
     play_to_attacker_decision_on_land(&mut state, &catalogs, &ruleset, land, &mut rng);

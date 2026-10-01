@@ -41,6 +41,10 @@ pub fn drain_resolvable_trivial_battles<'a>(state: &mut GameState<'a>, board: &B
             return Ok(());
         }
         for battle in trivial {
+            if battle.kind == BattleKind::Amphibious {
+                let land = board.territory(battle.territory);
+                crate::action::movement::load::materialize_amphibious_unloads_for_land(state, land).map_err(|_| CombatError::InvalidUnitMovement)?;
+            }
             resolve_trivial_battle(state, board, battle)?;
         }
     }

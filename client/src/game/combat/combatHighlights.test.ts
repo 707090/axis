@@ -53,19 +53,25 @@ assert(!isCombatFamilyPhase('CombatMove'), 'combat move is not combat family')
 assert(!isCombatFamilyPhase('Purchase'), 'purchase is not combat family')
 assert(!isCombatFamilyPhase({ kind: 'GameOver', victor: 0 }), 'game over is not combat family')
 
+function unloadMove(origin: number, land: number, viaTravel?: number) {
+  return {
+    origin,
+    path: [
+      ...(viaTravel !== undefined ? [{ kind: 'Travel' as const, territory: viaTravel }] : []),
+      { kind: 'Unload' as const, territory: land },
+    ],
+    stack: { power: 0, unit: 0, count: 1, abilities: {} },
+  }
+}
+
 assert(
   relatedSeaIdsForLand(
-    [
-      [5, 20, 6],
-      [6, 20, 3],
-      [5, 20, 1],
-      [3, 21, 2],
-    ],
+    [unloadMove(5, 20), unloadMove(6, 20), unloadMove(5, 20), unloadMove(3, 21), unloadMove(0, 20, 5)],
     20,
   ).join(',') === '5,6',
   'unique unload seas for the land; ignore other lands',
 )
-assert(relatedSeaIdsForLand([[6, 20, 3]], 99).length === 0, 'no seas when land does not match')
+assert(relatedSeaIdsForLand([unloadMove(6, 20)], 99).length === 0, 'no seas when land does not match')
 
 const pending = [
   battle(1, 'StrategicBombing'),

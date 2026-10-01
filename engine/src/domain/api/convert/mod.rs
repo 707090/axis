@@ -238,7 +238,7 @@ fn active_battle_to_openapi(catalogs: &Catalogs<'_>, battle: &ActiveBattle<'_>) 
     }
 }
 
-fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistory {
+fn turn_history_to_openapi(catalogs: &Catalogs<'_>, history: &TurnHistory<'_>) -> openapi_gen::TurnHistory {
     let mut combat_attack_sources = BTreeMap::new();
     for (battle, sources) in &history.combat_attack_sources {
         let mut ids: Vec<u16> = sources.iter().map(|id| id.get()).collect();
@@ -254,7 +254,12 @@ fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistor
             additional_properties: control_to_openapi(&history.control_at_turn_start).additional_properties,
         },
         sea_friendly_at_turn_start,
-        combat_unloads: history.combat_unloads.iter().map(|&(sea, land, count)| vec![sea.get(), land.get(), count]).collect(),
+        combat_unloads: history.combat_unloads.iter().map(|unit_move| unit_move_to_openapi(catalogs, unit_move)).collect(),
+        materialized_combat_unload_lands: {
+            let mut lands: Vec<u16> = history.materialized_combat_unload_lands.iter().map(|id| id.get()).collect();
+            lands.sort_unstable();
+            lands
+        },
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: combat_attack_sources,
         },
@@ -285,18 +290,18 @@ pub fn turn_history_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen
 
     let mut combat_unloads = Vec::with_capacity(wire.combat_unloads.len());
     for entry in &wire.combat_unloads {
-        if entry.len() != 3 {
-            return Err(ConvertError::InvalidWire(format!(
-                "combat_unloads entry must be [sea, land, count], got {} ids",
-                entry.len()
-            )));
+        let unit_move = unit_move_from_openapi(catalogs, entry)?;
+        if unit_move.unloads_with_location().next().is_none() {
+            return Err(ConvertError::InvalidWire("combat_unloads entry must include an Unload step".to_string()));
         }
-        let sea = TerritoryId::new(entry[0]);
-        let land = TerritoryId::new(entry[1]);
-        let count = entry[2];
-        TerritoryDef::from_wire(&catalogs, &(sea)).map_err(ConvertError::from_validate)?;
-        TerritoryDef::from_wire(&catalogs, &(land)).map_err(ConvertError::from_validate)?;
-        combat_unloads.push((sea, land, count));
+        combat_unloads.push(unit_move);
+    }
+
+    let mut materialized_combat_unload_lands = BTreeSet::new();
+    for &territory in &wire.materialized_combat_unload_lands {
+        let territory_id = TerritoryId::new(territory);
+        TerritoryDef::from_wire(&catalogs, &(territory_id)).map_err(ConvertError::from_validate)?;
+        materialized_combat_unload_lands.insert(territory_id);
     }
 
     let mut combat_attack_sources = BTreeMap::new();
@@ -330,6 +335,7 @@ pub fn turn_history_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen
         control_at_turn_start,
         sea_friendly_at_turn_start,
         combat_unloads,
+        materialized_combat_unload_lands,
         combat_attack_sources,
         concluded_combats,
         disengaged_territories,
@@ -352,7 +358,7 @@ pub fn game_state_to_openapi(catalogs: &Catalogs<'_>, state: &GameState<'_>) -> 
         phase: turn_phase_to_openapi(state.phase),
         pending_purchases: Purchases::to_wire(&catalogs, &state.pending_purchases),
         active_battle: state.active_battle.as_ref().map(|battle| active_battle_to_openapi(catalogs, battle)),
-        turn_history: turn_history_to_openapi(&state.turn_history),
+        turn_history: turn_history_to_openapi(catalogs, &state.turn_history),
     })
 }
 
@@ -682,6 +688,26 @@ pub fn unit_move_from_openapi<'a>(catalogs: &Catalogs<'a>, mv: &openapi_gen::Uni
     }
     let destination_layer = mv.destination_layer.as_ref().map(board_layer_from_openapi).unwrap_or_default();
     UnitMove::new(origin, path, stack, destination_layer).map_err(ConvertError::from_movement_wire)
+}
+
+pub fn unit_move_to_openapi(catalogs: &Catalogs<'_>, unit_move: &UnitMove<'_>) -> openapi_gen::UnitMove {
+    openapi_gen::UnitMove {
+        origin: unit_move.origin.id.get(),
+        path: unit_move.path().iter().map(|step| move_action_to_openapi(catalogs, step)).collect(),
+        stack: Box::new(UnitStack::to_wire(catalogs, &unit_move.stack)),
+        destination_layer: Some(board_layer_to_openapi(unit_move.destination_layer)),
+    }
+}
+
+fn move_action_to_openapi(catalogs: &Catalogs<'_>, step: &MoveAction<'_>) -> openapi_gen::MoveAction {
+    match step {
+        MoveAction::Travel(territory) => openapi_gen::MoveAction::MoveActionTravel(openapi_gen::MoveActionTravel { territory: territory.id.get() }),
+        MoveAction::Load { territory, cargo } => openapi_gen::MoveAction::MoveActionLoad(openapi_gen::MoveActionLoad {
+            territory: territory.id.get(),
+            cargo: Box::new(UnitStack::to_wire(catalogs, cargo)),
+        }),
+        MoveAction::Unload(territory) => openapi_gen::MoveAction::MoveActionUnload(openapi_gen::MoveActionUnload { territory: territory.id.get() }),
+    }
 }
 
 fn bombard_selection_from_openapi<'a>(catalogs: &Catalogs<'a>, selection: &openapi_gen::BombardSelection) -> Result<BombardSelection<'a>, ConvertError> {
