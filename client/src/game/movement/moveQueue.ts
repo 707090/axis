@@ -33,7 +33,6 @@ import {
   replaceStrategicBombingMove,
   replaceTravelMove,
 } from './movePath'
-import { freezeDebug, isTokenSyncActive, noteMovableDuringTokenSync } from './_freezeDebug'
 import type { DraftSlotKey, StackDraftKey } from './types'
 
 export type { DraftSlotKey, StackDraftKey } from './types'
@@ -250,9 +249,6 @@ export function isMovableStack(
   selected: SelectedStack,
   otherMoves: readonly UnitMove[] = [],
 ): boolean {
-  // #region agent log
-  const startedAt = performance.now()
-  // #endregion
   if (selected.layer !== 'default') return false
   if (!isMovePhase(state.phase)) return false
   const stack = stackAtSelection(state, selected)
@@ -262,7 +258,7 @@ export function isMovableStack(
   }
   // Skip stacks with nowhere legal to go (e.g. inland/friendly in Combat Move, AAA).
   // Bombers may only have SBR destinations (empty hostile factories).
-  const dests = legalMoveDestinations(
+  return legalMoveDestinations(
     queries,
     gameConfig,
     state,
@@ -271,28 +267,7 @@ export function isMovableStack(
     undefined,
     undefined,
     otherMoves,
-  )
-  const result = dests.length > 0
-  // #region agent log
-  const ms = performance.now() - startedAt
-  noteMovableDuringTokenSync(ms, isCarrierStack(stack))
-  if (ms >= 12) {
-    freezeDebug({
-      hypothesisId: 'D',
-      location: 'moveQueue.ts:isMovableStack',
-      message: 'slow isMovableStack',
-      data: {
-        ms: Math.round(ms * 100) / 100,
-        territoryId: selected.territoryId,
-        stackIndex: selected.stackIndex,
-        unit: stack.unit,
-        destCount: dests.length,
-        isCarrier: isCarrierStack(stack),
-      },
-    })
-  }
-  // #endregion
-  return result
+  ).length > 0
 }
 
 /** Destination territory hint for panel select value. */
@@ -360,10 +335,6 @@ export function legalMoveDestinations(
   destinationLayer?: BoardLayer,
   otherMoves: readonly UnitMove[] = [],
 ): TerritoryId[] {
-  // #region agent log
-  const startedAt = performance.now()
-  let branch = 'early'
-  // #endregion
   if (!isMovePhase(state.phase)) return []
   if (destinationLayer === 'structure_airspace') {
     if (state.phase !== 'CombatMove' || !gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors)) return []
@@ -383,66 +354,15 @@ export function legalMoveDestinations(
       }
       return [...new Set([...travel, ...legalStrategicBombingLands(queries, state, origin, stack, otherMoves)])]
     }
-    // #region agent log
-    branch = 'existing-carrier'
-    // #endregion
     const loads = carrierLoadLands(queries, state, tip, carrier, state.phase)
     const unloads = carrierUnloadLands(queries, state, tip, carrier, state.phase)
-    const result = [...new Set([...travel, ...loads, ...unloads])]
-    // #region agent log
-    const msExisting = performance.now() - startedAt
-    if (msExisting >= 5 || !isTokenSyncActive()) {
-      freezeDebug({
-        hypothesisId: 'D',
-        location: 'moveQueue.ts:legalMoveDestinations',
-        message: 'legalMoveDestinations result',
-        data: {
-          ms: Math.round(msExisting * 100) / 100,
-          branch,
-          origin,
-          tip,
-          unit: stack.unit,
-          travel: travel.length,
-          loads: loads.length,
-          unloads: unloads.length,
-          total: result.length,
-          inTokenSync: isTokenSyncActive(),
-        },
-      })
-    }
-    // #endregion
-    return result
+    return [...new Set([...travel, ...loads, ...unloads])]
   }
   const travel = legalTravelDestinations(queries, state, origin, stack, state.phase, otherMoves)
   if (isCarrierStack(stack)) {
-    // #region agent log
-    branch = 'origin-carrier'
-    // #endregion
     const loads = carrierLoadLands(queries, state, origin, stack, state.phase)
     const unloads = carrierUnloadLands(queries, state, origin, stack, state.phase)
-    const result = [...new Set([...travel, ...loads, ...unloads])]
-    // #region agent log
-    const msOrigin = performance.now() - startedAt
-    if (msOrigin >= 5 || !isTokenSyncActive()) {
-      freezeDebug({
-        hypothesisId: 'D',
-        location: 'moveQueue.ts:legalMoveDestinations',
-        message: 'legalMoveDestinations result',
-        data: {
-          ms: Math.round(msOrigin * 100) / 100,
-          branch,
-          origin,
-          unit: stack.unit,
-          travel: travel.length,
-          loads: loads.length,
-          unloads: unloads.length,
-          total: result.length,
-          inTokenSync: isTokenSyncActive(),
-        },
-      })
-    }
-    // #endregion
-    return result
+    return [...new Set([...travel, ...loads, ...unloads])]
   }
   if (
     destinationLayer === 'default' ||
@@ -1192,15 +1112,6 @@ export function useMoveDraft(
   }, [])
 
   const beginLoadAt = useCallback((landId: TerritoryId): boolean => {
-    // #region agent log
-    const startedAt = performance.now()
-    freezeDebug({
-      hypothesisId: 'E',
-      location: 'moveQueue.ts:beginLoadAt',
-      message: 'beginLoadAt enter',
-      data: { landId, territoryId: selectedStack?.territoryId ?? null },
-    })
-    // #endregion
     if (!state || selectedStack === null || !isMovePhase(state.phase)) return false
     const stack = stackAtSelection(state, selectedStack)
     if (!stack || !isCarrierStack(stack) || action === null) return false
@@ -1223,19 +1134,6 @@ export function useMoveDraft(
     const tip = pathSeaTip(base)
     const carrier = carrierAfterPath(base)
     const candidates = loadCargoCandidates(queries, state, tip, landId, carrier, state.phase)
-    // #region agent log
-    freezeDebug({
-      hypothesisId: 'E',
-      location: 'moveQueue.ts:beginLoadAt',
-      message: 'beginLoadAt candidates',
-      data: {
-        landId,
-        tip,
-        candidateCount: candidates.length,
-        ms: Math.round((performance.now() - startedAt) * 100) / 100,
-      },
-    })
-    // #endregion
     if (candidates.length === 0) return false
     setCargoPick({ landId, candidates })
     return true
@@ -1427,9 +1325,6 @@ export function useMoveDraft(
    * change — token sync must not re-run WASM legal destinations per chip per paint.
    */
   const movableStackKeys = useMemo(() => {
-    // #region agent log
-    const startedAt = performance.now()
-    // #endregion
     const keys = new Set<StackDraftKey>()
     if (!state || !isMovePhase(state.phase)) {
       return keys
@@ -1449,18 +1344,6 @@ export function useMoveDraft(
         }
       })
     }
-    // #region agent log
-    freezeDebug({
-      hypothesisId: 'B',
-      location: 'moveQueue.ts:movableStackKeys',
-      message: 'precomputed movable stack keys',
-      data: {
-        ms: Math.round((performance.now() - startedAt) * 100) / 100,
-        keyCount: keys.size,
-        draftMoveCount: draftMoves.length,
-      },
-    })
-    // #endregion
     return keys
   }, [state, draftMoves, queries, gameConfig])
 

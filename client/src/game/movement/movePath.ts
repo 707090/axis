@@ -17,7 +17,6 @@ import {
   type EngineQueries,
   type MovePhase,
 } from '../engine'
-import { freezeDebug } from './_freezeDebug'
 
 /** True when the stack has a cargo hold (transport / carrier). */
 export function isCarrierStack(stack: UnitStack): boolean {
@@ -314,29 +313,7 @@ export function carrierLoadLands(
   carrier: UnitStack,
   phase: MovePhase,
 ): TerritoryId[] {
-  // #region agent log
-  const startedAt = performance.now()
-  // #endregion
-  const lands = legalLoadDestinations(queries, state, tip, carrier, phase)
-  // #region agent log
-  const ms = performance.now() - startedAt
-  if (ms >= 3) {
-    freezeDebug({
-      hypothesisId: 'D',
-      location: 'movePath.ts:carrierLoadLands',
-      message: 'carrierLoadLands timing',
-      data: {
-        ms: Math.round(ms * 100) / 100,
-        tip,
-        unit: carrier.unit,
-        landCount: lands.length,
-        lands,
-        phase,
-      },
-    })
-  }
-  // #endregion
-  return lands
+  return legalLoadDestinations(queries, state, tip, carrier, phase)
 }
 
 export function carrierUnloadLands(
