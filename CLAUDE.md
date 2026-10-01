@@ -15,7 +15,7 @@ Workspace layout (Cargo workspace at repo root, members `engine` and `server`):
 - `server/` (`axis-server`) — Axum HTTP binary; thin adapter over `axis-engine` (in-memory hot cache + durable event-log store via Tigris/S3 or filesystem, Ed25519 action signing/verification, lobby HTTP, static file serving for the SPA at `/`).
 - `client/` — React + Vite + TypeScript SPA (`src/lobby`, `src/game`, `src/editor`, `src/admin`). Compiles `axis-engine` to WASM (`wasm` feature) for client-side query/preview logic, and generates TS API types from `openapi.yaml` (game) and `lobby.yaml` (lobby).
 - `postman/` — API collection for manual testing of `axis-server`.
-- Backlog lives on the **Axis** Trello board (https://trello.com/b/sUbHXXbv/axis), not in-repo markdown. See `.cursor/rules/backlog-maintenance.mdc`.
+- Backlog lives on the **Axis** Trello board (https://trello.com/b/sUbHXXbv/axis), not in-repo markdown. See `.cursor/skills/backlog-maintenance/SKILL.md`.
 
 ## Commands
 
@@ -98,5 +98,5 @@ Feature-folder structure under `src/`: `lobby/` (rooms and seats), `game/` (play
 
 - **rustfmt**: config lives only at the workspace root (`rustfmt.toml`, `max_width = 160`); ignore any per-crate config. Run `cargo fmt --all` from repo root before presenting a commit diff — do not skip this.
 - **Helper functions**: don't extract 1–2 line wrappers (a single `match`, field access, thin `map`/`filter`) used at one call site. Only extract when called from more than one site, or the body is substantial (~5+ lines).
-- **Backlog** (Trello **Axis** board): deferred 1942 2e feature work and engine gaps. Lists: Backend / Frontend / Lobby / RL / Later Editions / Low Priority / Shared. Full vs short card format, launch-link procedures, and close-out rules: `.cursor/rules/backlog-maintenance.mdc`. If a plan surfaces out-of-scope future work, ask whether to file a card. When the user says "move this to future work," create the card (with launch links) and remove the item from the current plan/todos. Do not use `docs/` for backlog.
+- **Backlog** (Trello **Axis** board): deferred 1942 2e feature work and engine gaps. Lists: Backend / Frontend / Lobby / RL / Later Editions / Low Priority / Shared. Full vs short card format, launch-link procedures, and close-out rules: `.cursor/skills/backlog-maintenance/SKILL.md`. If a plan surfaces out-of-scope future work, ask whether to file a card. When the user says "move this to future work," create the card (with launch links) and remove the item from the current plan/todos. Do not use `docs/` for backlog.
 - **Research summaries**: after a substantive research/investigation answer, ask whether to capture a distilled summary as a Trello card (see `.cursor/rules/research-summary-prompt.mdc`) — not turn-by-turn transcript; not under `docs/`.
