@@ -14,6 +14,7 @@ openapi/node_modules
 docs/
 tmp_processing/
 scripts/unit-silhouettes/.deps/
+scripts/gen_hit_miss_seeds/target/
 # Local UI mocks / canvas source (not committed; agents look here on this machine)
 mocks/
 
