@@ -55,8 +55,6 @@ export type DraftEntry = {
 export type PathGroup = {
   key: string
   entries: DraftEntry[]
-  /** Representative move for PathMinis (identical path across the group). */
-  move: UnitMove
 }
 
 /** Stable key for collapsing dock rows that share origin, path steps, and destination layer. */
@@ -89,7 +87,7 @@ export function groupDraftEntriesByPath(entries: readonly DraftEntry[]): PathGro
       continue
     }
     indexByKey.set(key, groups.length)
-    groups.push({ key, entries: [entry], move: entry.move })
+    groups.push({ key, entries: [entry] })
   }
   return groups
 }

@@ -325,7 +325,7 @@ export function MovementSubview({
                   </span>
                   <PathMinis
                     state={state}
-                    move={group.move}
+                    move={first.move}
                     onTruncateAt={
                       canAct && !busy
                         ? (pathIndex) => {
