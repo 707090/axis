@@ -13,12 +13,21 @@ import {
   listFilterLabel,
   type ListFilter,
 } from './listFilter'
-import { cargoStepperId, moveTravelBudget } from './movePath'
+import {
+  cargoStepperId,
+  carrierAfterPath,
+  carrierLoadLands,
+  carrierUnloadLands,
+  moveTravelBudget,
+  pathSeaTip,
+} from './movePath'
 import { PathMinis } from './PathMinis'
 import {
   isCarrierStack,
+  isMovableStack,
   isMovePhase,
   parseDraftSlotKey,
+  stackAtSelection,
   stacksAt,
   type CargoPickState,
   type DraftSlotKey,
@@ -41,6 +50,8 @@ export type MovementSubviewProps = {
 export type DockMovementProps = {
   selectedTerritoryId: TerritoryId | null
   selectedStack: SelectedStack | null
+  /** Primary draft path for the selected stack (tip / cargo after path). */
+  selectedDraftMove?: UnitMove
   cargoPick: CargoPickState | null
   draft: MoveDraftAction | null
   draftEntries: readonly { key: DraftSlotKey; move: UnitMove }[]
@@ -58,6 +69,8 @@ export type DockMovementProps = {
   onTruncateDraftMoveAt: (keys: readonly DraftSlotKey[], pathIndex: number) => void
   onConfirmCargoLoad: (counts: Record<string, number>) => boolean
   onCancelCargoPick: () => void
+  onBeginLoadAt: (landId: TerritoryId) => boolean
+  onUnloadAt: (landId: TerritoryId) => boolean
   onClearDraft: () => void
   listFilter: ListFilter
   onClearListFilter: () => void
@@ -79,7 +92,7 @@ function confirmLabel(phase: GameState['phase'], count: number): string {
 
 /**
  * Bottom-dock subview for Combat Move / Noncombat / Stranded:
- * peel chip, Assault/SBR, cargo pick, queued path chips, confirm.
+ * peel chip, Assault/SBR, transport load/unload, cargo pick, queued path chips, confirm.
  */
 export function MovementSubview({
   state,
@@ -91,6 +104,7 @@ export function MovementSubview({
   onMove,
   selectedTerritoryId,
   selectedStack,
+  selectedDraftMove,
   cargoPick,
   draft,
   draftEntries,
@@ -103,11 +117,13 @@ export function MovementSubview({
   onTruncateDraftMoveAt,
   onConfirmCargoLoad,
   onCancelCargoPick,
+  onBeginLoadAt,
+  onUnloadAt,
   onClearDraft,
   listFilter,
   onClearListFilter,
 }: MovementSubviewProps) {
-  const { config: gameConfig } = useGame()
+  const { config: gameConfig, queries } = useGame()
   const [cargoCounts, setCargoCounts] = useState<Record<string, number>>({})
   const [focusedPeel, setFocusedPeel] = useState(false)
   const [focusedCargoId, setFocusedCargoId] = useState<string | null>(null)
@@ -145,6 +161,34 @@ export function MovementSubview({
     const remaining = remainingCount(selectedStack.territoryId, selectedStack.stackIndex)
     return { stack, remaining }
   }, [state, selectedStack, remainingCount])
+
+  const selectedCarrier =
+    selectedStack && isMovableStack(queries, gameConfig, state, selectedStack)
+      ? stackAtSelection(state, selectedStack)
+      : undefined
+  const tip =
+    selectedDraftMove !== undefined
+      ? pathSeaTip(selectedDraftMove)
+      : selectedStack?.territoryId
+  const carrierForActions =
+    selectedDraftMove !== undefined && isCarrierStack(selectedDraftMove.stack)
+      ? carrierAfterPath(selectedDraftMove)
+      : selectedCarrier && isCarrierStack(selectedCarrier)
+        ? selectedCarrier
+        : undefined
+  const loadLands =
+    inMovePhase && tip !== undefined && carrierForActions
+      ? carrierLoadLands(queries, state, tip, carrierForActions, phase)
+      : []
+  const unloadLands =
+    inMovePhase && tip !== undefined && carrierForActions
+      ? carrierUnloadLands(queries, state, tip, carrierForActions, phase)
+      : []
+  const showTransportActions =
+    selectedCarrier !== undefined &&
+    isCarrierStack(selectedCarrier) &&
+    !cargoPick &&
+    (loadLands.length > 0 || unloadLands.length > 0)
 
   const selectedIsBomber =
     phase === 'CombatMove' &&
@@ -580,9 +624,61 @@ export function MovementSubview({
                 ) : (
                   <p className="muted movement-dock-hint">
                     Select a stack on the board, peel count, then right-click a destination.
+                    Transports can also Load/Unload from the dock.
                   </p>
                 )}
               </div>
+
+              {showTransportActions ? (
+                <div className="movement-dock-transport" role="group" aria-label="Transport load and unload">
+                  {loadLands.length > 0 ? (
+                    <label className="movement-dock-transport-label">
+                      Load
+                      <select
+                        className="movement-dock-select"
+                        disabled={busy}
+                        defaultValue=""
+                        onChange={(event) => {
+                          const value = event.target.value
+                          if (value === '') return
+                          onBeginLoadAt(Number(value))
+                          event.target.value = ''
+                        }}
+                      >
+                        <option value="">—</option>
+                        {loadLands.map((id) => (
+                          <option key={id} value={id}>
+                            {gameConfig.describeTerritory(id).name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                  {unloadLands.length > 0 ? (
+                    <label className="movement-dock-transport-label">
+                      Unload
+                      <select
+                        className="movement-dock-select"
+                        disabled={busy}
+                        defaultValue=""
+                        onChange={(event) => {
+                          const value = event.target.value
+                          if (value === '') return
+                          onUnloadAt(Number(value))
+                          event.target.value = ''
+                        }}
+                      >
+                        <option value="">—</option>
+                        {unloadLands.map((id) => (
+                          <option key={id} value={id}>
+                            {gameConfig.describeTerritory(id).name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                </div>
+              ) : null}
 
               <div className="movement-dock-queue-section">
                 <div className="dock-toolbar">
