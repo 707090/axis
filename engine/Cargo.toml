@@ -6,7 +6,10 @@ edition.workspace = true
 [lib]
 name = "axis_engine"
 path = "src/lib.rs"
-crate-type = ["cdylib", "rlib"]
+# rlib only for host builds. `cdylib` is injected by `client/scripts/build-wasm.mjs` for
+# wasm-pack (which requires cdylib). Keeping cdylib here breaks packages that use
+# axis-engine as both a normal dependency and a build-dependency (cargo#6313 filename collision).
+crate-type = ["rlib"]
 
 [dependencies]
 serde = { version = "1.0.229", features = ["derive"] }
