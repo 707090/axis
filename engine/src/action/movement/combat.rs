@@ -29,32 +29,41 @@ fn plan_combat_move(unit_move: &UnitMove<'_>, all_moves: &UnitMoves<'_>, state: 
     Ok(())
 }
 
-/// Combat Move exception: bombard-capable ships may Travel into a sea that is not hostile so they
-/// can join an amphibious assault. `legal_travel_destinations` is left unchanged — the client would
-/// otherwise highlight every clear sea with no unload cap.
-fn is_uncontested_bombard_travel(board: &BoardPlacements<'_>, unit_move: &UnitMove<'_>) -> bool {
+/// Combat Move exception: bombard-capable ships may Travel into an uncontested sea so they can
+/// join an amphibious assault. Uncontested means empty of enemy units, or Passive-only defenders
+/// listed in this Combat Move's `disengaged`. Engaged Passive-only seas are ordinary attackable
+/// combat destinations and must not go through this exception (or its unload-cap arrival gate).
+/// `legal_travel_destinations` is left unchanged — the client would otherwise highlight every
+/// clear sea with no unload cap.
+fn is_uncontested_bombard_travel(board: &BoardPlacements<'_>, unit_move: &UnitMove<'_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> bool {
     let dest = unit_move.destination();
-    unit_move.traveled()
-        && unit_move.stack.unit.bombard_attack().is_some()
-        && dest.kind == TerritoryKind::Sea
-        && !board.stacks_in(dest.id).filter_units(BattleSide::defending(unit_move.stack.power) & !UnitAbilityTag::Passive).has_any()
+    let stacks = board.stacks_in(dest.id);
+    let uncontested = !stacks.filter_units(BattleSide::defending(unit_move.stack.power)).has_any()
+        || (!stacks.filter_units(BattleSide::defending(unit_move.stack.power) & !UnitAbilityTag::Passive).has_any() && disengaged.contains(&dest));
+    unit_move.traveled() && unit_move.stack.unit.bombard_attack().is_some() && dest.kind == TerritoryKind::Sea && uncontested
 }
 
-/// Combat Move exception: a transport may Travel into a non-hostile sea when the path includes an
-/// amphibious unload onto hostile land (rulebook p.11 / p.13). Mirrors bombard travel; does not
-/// open uncontested seas to other sea units.
+/// Combat Move exception: a transport may Travel into an uncontested sea when the path includes an
+/// amphibious unload onto hostile land (rulebook p.11 / p.13). Uncontested means empty of enemy
+/// units, or Passive-only defenders listed in this Combat Move's `disengaged`. Engaged Passive-only
+/// seas are ordinary attackable destinations. Mirrors bombard travel; does not open empty seas to
+/// other sea units.
 fn is_uncontested_amphibious_transport_travel(
     control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
     board: &BoardPlacements<'_>,
     current: PowerDef<'_>,
     unit_move: &UnitMove<'_>,
+    disengaged: &BTreeSet<TerritoryDef<'_>>,
 ) -> bool {
     let dest = unit_move.destination();
+    let stacks = board.stacks_in(dest.id);
+    let uncontested = !stacks.filter_units(BattleSide::defending(unit_move.stack.power)).has_any()
+        || (!stacks.filter_units(BattleSide::defending(unit_move.stack.power) & !UnitAbilityTag::Passive).has_any() && disengaged.contains(&dest));
     unit_move.traveled()
         && unit_move.stack.unit.has_ability(UnitAbilityTag::MoveLoading)
         && unit_move.stack.unit.cargo_profile().is_some()
         && dest.kind == TerritoryKind::Sea
-        && !board.stacks_in(dest.id).filter_units(BattleSide::defending(unit_move.stack.power) & !UnitAbilityTag::Passive).has_any()
+        && uncontested
         && validate_unloading_to_hostile_land(control, current, unit_move.path()).is_ok()
 }
 
@@ -71,11 +80,11 @@ fn unload_counts_by_sea_and_land(movement: &UnitMoves<'_>) -> BTreeMap<Territory
 
 /// Arrivals into uncontested sea `S` may not exceed that sea's full unload total. Ships already
 /// in `S` do not shrink the cap.
-fn check_bombard_arrival_caps(board: &BoardPlacements<'_>, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
+fn check_bombard_arrival_caps(board: &BoardPlacements<'_>, movement: &UnitMoves<'_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> Result<(), MovementError> {
     let unload_counts = unload_counts_by_sea_and_land(movement);
     let mut arriving: BTreeMap<TerritoryId, u16> = BTreeMap::new();
     for unit_move in &movement.moves {
-        if !is_uncontested_bombard_travel(board, unit_move) {
+        if !is_uncontested_bombard_travel(board, unit_move, disengaged) {
             continue;
         }
         let count = arriving.entry(unit_move.destination().id).or_insert(0u16);
@@ -90,7 +99,12 @@ fn check_bombard_arrival_caps(board: &BoardPlacements<'_>, movement: &UnitMoves<
     Ok(())
 }
 
-fn plan_assault_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
+fn plan_assault_moves(
+    state: &GameState<'_>,
+    board: &BoardTopology<'_>,
+    movement: &UnitMoves<'_>,
+    disengaged: &BTreeSet<TerritoryDef<'_>>,
+) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         plan_combat_move(unit_move, movement, state, board)?;
         let amphibious_assault_from_sea =
@@ -105,13 +119,13 @@ fn plan_assault_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement
                 TurnPhase::CombatMove,
                 via_blitz,
             )
-            || is_uncontested_bombard_travel(&state.board, unit_move)
-            || is_uncontested_amphibious_transport_travel(&state.control, &state.board, state.current_power(), unit_move);
+            || is_uncontested_bombard_travel(&state.board, unit_move, disengaged)
+            || is_uncontested_amphibious_transport_travel(&state.control, &state.board, state.current_power(), unit_move, disengaged);
         if !valid_movement {
             return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
         }
     }
-    check_bombard_arrival_caps(&state.board, movement)
+    check_bombard_arrival_caps(&state.board, movement, disengaged)
 }
 
 /// Per-destination bomber presence for strategic-bombing moves only.
@@ -193,7 +207,7 @@ pub(super) fn plan_combat_move_orders(
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     let (assault, strategic_bombing) = split_combat_moves(&orders.moves)?;
-    plan_assault_moves(state, board, &assault)?;
+    plan_assault_moves(state, board, &assault, &orders.disengaged_territories)?;
     plan_strategic_bombing_moves(state, board, &strategic_bombing, escorts_allowed)?;
     validate_all_sbrs_contain_at_least_one_bomber(&strategic_bombing)?;
     let mut scratch = state.clone();
@@ -269,7 +283,7 @@ mod tests {
 
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::PendingBattle;
-    use crate::domain::api::convert::test::{combat_move, empty_combat_move, noncombat_move};
+    use crate::domain::api::convert::test::{combat_move, combat_move_disengaged, empty_combat_move, noncombat_move};
     use crate::domain::api::convert::test::{
         unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
     };
@@ -939,6 +953,158 @@ mod tests {
                 arriving: 2,
                 cap: 1,
             })
+        );
+    }
+
+    /// Live-game shape: bombard ship combat-moves into a Passive-only sea (enemy transport) with no
+    /// amphibious unload — valid transport-hunt, must not require unload cap.
+    #[test]
+    fn allows_bombard_ship_into_passive_only_sea_without_unload() {
+        let mut rng = TestCombatRng::new();
+        let game_config = bombard_arrival_config(vec![
+            (CHANNEL, wire_stack_carrier(BLUE, ARRIVAL_TRANSPORT, Vec::new())),
+            (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
+        ]);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move(vec![wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1))]),
+                &mut rng,
+            )
+            .expect("Passive-only sea is ordinary combat, not bombard-arrival");
+        assert!(
+            state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().any(|s| s.unit.id == UnitId::new(ARRIVAL_BATTLESHIP) && s.moved),
+            "battleship arrives marked moved"
+        );
+    }
+
+    /// Passive-only + disengaged: bombard staging is uncontested, so arrival is gated by unload cap.
+    #[test]
+    fn allows_bombard_arrival_into_passive_only_disengaged_sea() {
+        let mut rng = TestCombatRng::new();
+        let game_config = bombard_arrival_config(vec![
+            (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
+            (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
+            (CHANNEL, wire_stack_carrier(BLUE, ARRIVAL_TRANSPORT, Vec::new())),
+            (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
+            (BEACH, wire_stack_new(BLUE, ARRIVAL_INFANTRY, 1)),
+        ]);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move_disengaged(
+                    vec![channel_unload(1), wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1))],
+                    vec![CHANNEL],
+                ),
+                &mut rng,
+            )
+            .unwrap();
+
+        assert!(state.turn_history.is_disengaged(TerritoryId::new(CHANNEL)));
+        assert!(
+            state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().any(|s| s.unit.id == UnitId::new(ARRIVAL_BATTLESHIP) && s.moved),
+            "battleship arrives for shore bombardment after ignoring Passive defenders"
+        );
+    }
+
+    #[test]
+    fn rejects_bombard_arrival_over_cap_into_passive_only_disengaged_sea() {
+        let mut rng = TestCombatRng::new();
+        let game_config = bombard_arrival_config(vec![
+            (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
+            (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
+            (CHANNEL, wire_stack_carrier(BLUE, ARRIVAL_TRANSPORT, Vec::new())),
+            (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2)),
+            (BEACH, wire_stack_new(BLUE, ARRIVAL_INFANTRY, 1)),
+        ]);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move_disengaged(
+                    vec![channel_unload(1), wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2))],
+                    vec![CHANNEL],
+                ),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::BombardArrivalOverCap {
+                sea: TerritoryId::new(CHANNEL),
+                arriving: 2,
+                cap: 1,
+            })
+        );
+    }
+
+    /// Empty assault sea (no enemy units): transport Travel exception.
+    /// Covered by `allows_transport_combat_move_into_uncontested_assault_sea`.
+    /// Passive-only + disengaged: same exception while ignoring enemy transports.
+    #[test]
+    fn allows_transport_into_passive_only_disengaged_sea_with_unload() {
+        let mut rng = TestCombatRng::new();
+        let game_config = bombard_arrival_config(vec![
+            (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
+            (CHANNEL, wire_stack_carrier(BLUE, ARRIVAL_TRANSPORT, Vec::new())),
+            (RED_SEA, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
+            (BEACH, wire_stack_new(BLUE, ARRIVAL_INFANTRY, 1)),
+        ]);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move_disengaged(
+                    vec![wire_move_with_actions(
+                        RED_SEA,
+                        [
+                            wire_travel(CHANNEL),
+                            wire_load(SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
+                            wire_unload(BEACH),
+                        ],
+                        wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new()),
+                    )],
+                    vec![CHANNEL],
+                ),
+                &mut rng,
+            )
+            .unwrap();
+
+        assert!(state.turn_history.is_disengaged(TerritoryId::new(CHANNEL)));
+        let land = TerritoryId::new(BEACH);
+        assert!(
+            state.pending_battles(&ruleset.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious),
+            "unload onto hostile land creates an amphibious pending battle"
+        );
+        assert!(
+            state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().any(|s| s.unit.id == UnitId::new(ARRIVAL_TRANSPORT) && s.power.id.get() == RED && s.moved),
+            "attacking transport ends in the disengaged assault sea"
         );
     }
 
