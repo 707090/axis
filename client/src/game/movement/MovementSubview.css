@@ -131,8 +131,25 @@
   flex-wrap: wrap;
 }
 
+.movement-dock-row-units {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
 .movement-dock-row-unit {
   flex-shrink: 0;
+  border-radius: 0.25rem;
+  padding: 0.05rem;
+}
+
+.movement-dock-row-unit.is-selected {
+  outline: 2px solid #3a6ea5;
+  outline-offset: 1px;
+  background: #e8eef4;
 }
 
 .movement-dock-row-unit .chip-wrap {

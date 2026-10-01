@@ -285,8 +285,8 @@ export function PlayerGameView({
       if (!canAct) return
       moveDraft.setDestinationLayer(layer)
     },
-    onRemoveDraftMove: moveDraft.removeDraftMove,
-    onTruncateDraftMoveAt: moveDraft.truncateDraftMoveAt,
+    onRemoveDraftMove: moveDraft.removeDraftMoves,
+    onTruncateDraftMoveAt: moveDraft.truncateDraftMovesAt,
     onConfirmCargoLoad: moveDraft.confirmCargoLoad,
     onCancelCargoPick: moveDraft.cancelCargoPick,
     onClearDraft: moveDraft.clearDraft,

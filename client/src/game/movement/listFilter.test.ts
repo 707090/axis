@@ -5,7 +5,9 @@
 import type { UnitMove, UnitStack } from '../api/types'
 import { loadTestGameConfig } from '../board/testGameConfig'
 import {
+  draftPathKey,
   filterDraftEntries,
+  groupDraftEntriesByPath,
   listFilterActive,
   listFilterLabel,
   NO_LIST_FILTER,
@@ -78,5 +80,47 @@ assert(
 )
 
 assert(listFilterLabel(gameConfig, NO_LIST_FILTER) === 'All moves', 'none label')
+
+const infantry: UnitStack = {
+  power: 1,
+  unit: 1,
+  count: 2,
+  moved: false,
+  abilities: {},
+}
+
+const samePathInfantry: UnitMove = {
+  origin: 10,
+  stack: infantry,
+  path: [
+    { kind: 'Travel', territory: 11 },
+    { kind: 'Travel', territory: 12 },
+  ],
+}
+
+const samePathEntries: DraftEntry[] = [
+  { key: '10:0:12:default' as DraftSlotKey, move: moveA },
+  { key: '10:1:12:default' as DraftSlotKey, move: samePathInfantry },
+  { key: '20:1:11:default' as DraftSlotKey, move: moveB },
+]
+
+assert(
+  draftPathKey(moveA) === draftPathKey(samePathInfantry),
+  'same travel path collapses regardless of unit',
+)
+assert(draftPathKey(moveA) !== draftPathKey(moveB), 'different paths stay separate')
+
+const groups = groupDraftEntriesByPath(samePathEntries)
+assert(groups.length === 2, 'two path groups')
+assert(groups[0]!.entries.length === 2, 'first path has tank + infantry')
+assert(groups[0]!.entries[0]!.key === '10:0:12:default', 'preserves first-seen order')
+assert(groups[0]!.entries[1]!.key === '10:1:12:default', 'keeps second chip entry')
+assert(groups[1]!.entries.length === 1, 'second path is alone')
+
+const sbrMove: UnitMove = {
+  ...moveA,
+  destination_layer: 'structure_airspace',
+}
+assert(draftPathKey(moveA) !== draftPathKey(sbrMove), 'SBR layer is a distinct path')
 
 console.log('listFilter.test.ts: ok')

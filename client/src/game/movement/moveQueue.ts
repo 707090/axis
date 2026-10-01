@@ -1180,25 +1180,33 @@ export function useMoveDraft(
     return true
   }, [state, selectedStack, action, slots])
 
-  const truncateDraftMoveAt = useCallback((key: DraftSlotKey, pathIndex: number) => {
-    if (action === null) return
-    const index = slots[key]
-    if (index === undefined) return
-    const parsed = parseDraftSlotKey(key)
-    const destinationLayer = parsed?.destinationLayer ?? 'default'
-    const existing = layerMoves(action, destinationLayer)[index]
-    if (!existing) return
-    const truncated = truncateMovePathAt(existing, pathIndex)
-    if (!truncated) {
-      const next = removeDraftSlot(action, slots, key)
-      setLocalAction(next.action)
-      setSlots(next.slots)
-      return
+  const truncateDraftMovesAt = useCallback((keys: readonly DraftSlotKey[], pathIndex: number) => {
+    if (action === null || keys.length === 0) return
+    let next = { action, slots }
+    for (const key of keys) {
+      const index = next.slots[key]
+      if (index === undefined) continue
+      const parsed = parseDraftSlotKey(key)
+      const destinationLayer = parsed?.destinationLayer ?? 'default'
+      const existing = layerMoves(next.action, destinationLayer)[index]
+      if (!existing) continue
+      const truncated = truncateMovePathAt(existing, pathIndex)
+      if (!truncated) {
+        next = removeDraftSlot(next.action, next.slots, key)
+      } else {
+        next = upsertDraftMove(next.action, next.slots, key, truncated)
+      }
     }
-    const next = upsertDraftMove(action, slots, key, truncated)
     setLocalAction(next.action)
     setSlots(next.slots)
   }, [action, slots])
+
+  const truncateDraftMoveAt = useCallback(
+    (key: DraftSlotKey, pathIndex: number) => {
+      truncateDraftMovesAt([key], pathIndex)
+    },
+    [truncateDraftMovesAt],
+  )
 
   const removeLastStep = useCallback((key: DraftSlotKey) => {
     if (action === null) return
@@ -1208,38 +1216,48 @@ export function useMoveDraft(
     const destinationLayer = parsed?.destinationLayer ?? 'default'
     const existing = layerMoves(action, destinationLayer)[index]
     if (!existing || existing.path.length === 0) return
-    truncateDraftMoveAt(key, existing.path.length - 1)
-  }, [action, slots, truncateDraftMoveAt])
+    truncateDraftMovesAt([key], existing.path.length - 1)
+  }, [action, slots, truncateDraftMovesAt])
 
-  const removeDraftMove = useCallback((key: DraftSlotKey) => {
-    if (action === null) return
-    const next = removeDraftSlot(action, slots, key)
+  const removeDraftMoves = useCallback((keys: readonly DraftSlotKey[]) => {
+    if (action === null || keys.length === 0) return
+    let next = { action, slots }
+    for (const key of keys) {
+      next = removeDraftSlot(next.action, next.slots, key)
+    }
     setLocalAction(next.action)
     setSlots(next.slots)
     setCargoPick(null)
 
-    const parsed = parseDraftSlotKey(key)
-    if (!parsed || !state) return
-    const { origin, stackIndex } = parsed
-    const stack = stacksAt(state, origin)[stackIndex]
-    if (!stack) return
-    const nextRemaining = Math.max(
-      0,
-      stack.count - draftedCountForStack(next.action, next.slots, origin, stackIndex),
-    )
+    if (!state) return
     setSelectedStack((prev) => {
-      if (
-        !prev ||
-        prev.territoryId !== origin ||
-        prev.layer !== 'default' ||
-        prev.stackIndex !== stackIndex
-      ) {
-        return prev
-      }
+      if (!prev || prev.layer !== 'default') return prev
+      const touched = keys.some((key) => {
+        const parsed = parseDraftSlotKey(key)
+        return (
+          parsed !== null &&
+          parsed.origin === prev.territoryId &&
+          parsed.stackIndex === prev.stackIndex
+        )
+      })
+      if (!touched) return prev
+      const stack = stacksAt(state, prev.territoryId)[prev.stackIndex]
+      if (!stack) return null
+      const nextRemaining = Math.max(
+        0,
+        stack.count - draftedCountForStack(next.action, next.slots, prev.territoryId, prev.stackIndex),
+      )
       if (nextRemaining < 1) return null
       return { ...prev, selectedCount: Math.min(prev.selectedCount, nextRemaining) }
     })
   }, [action, slots, state])
+
+  const removeDraftMove = useCallback(
+    (key: DraftSlotKey) => {
+      removeDraftMoves([key])
+    },
+    [removeDraftMoves],
+  )
 
   const clearDraft = useCallback(() => {
     if (phase && isMovePhase(phase)) {
@@ -1398,7 +1416,9 @@ export function useMoveDraft(
     unloadAt,
     removeLastStep,
     truncateDraftMoveAt,
+    truncateDraftMovesAt,
     removeDraftMove,
+    removeDraftMoves,
     clearDraft,
     replaceDraft,
   }

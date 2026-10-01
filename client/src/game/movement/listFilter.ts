@@ -51,6 +51,47 @@ export type DraftEntry = {
   move: UnitMove
 }
 
+/** One dock queue row: every draft entry sharing the same origin/path/layer. */
+export type PathGroup = {
+  key: string
+  entries: DraftEntry[]
+}
+
+/** Stable key for collapsing dock rows that share origin, path steps, and destination layer. */
+export function draftPathKey(move: UnitMove): string {
+  const layer = move.destination_layer ?? 'default'
+  const steps = move.path
+    .map((step) => {
+      if (step.kind === 'Load') {
+        const cargo = step.cargo
+        return `Load:${step.territory}:${cargo.power}:${cargo.unit}:${cargo.count}:${cargo.moved ?? false}`
+      }
+      return `${step.kind}:${step.territory}`
+    })
+    .join('|')
+  return `${move.origin}|${layer}|${steps}`
+}
+
+/**
+ * Collapse filtered draft entries into path groups (first-seen path order).
+ * Each group keeps one chip per draft entry.
+ */
+export function groupDraftEntriesByPath(entries: readonly DraftEntry[]): PathGroup[] {
+  const groups: PathGroup[] = []
+  const indexByKey = new Map<string, number>()
+  for (const entry of entries) {
+    const key = draftPathKey(entry.move)
+    const existing = indexByKey.get(key)
+    if (existing !== undefined) {
+      groups[existing]!.entries.push(entry)
+      continue
+    }
+    indexByKey.set(key, groups.length)
+    groups.push({ key, entries: [entry] })
+  }
+  return groups
+}
+
 /** Filter queued draft rows for the move dock list. */
 export function filterDraftEntries(
   entries: readonly DraftEntry[],
