@@ -1,0 +1,17 @@
+[package]
+name = "gen-hit-miss-seeds"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "One-off search for ChaCha20 batch seeds matching every 6-die HIT/MISS mask"
+
+# Nested under the axis repo but not a workspace member.
+[workspace]
+
+[[bin]]
+name = "gen-hit-miss-seeds"
+path = "main.rs"
+
+[dependencies]
+# Match axis-engine's ChaCha + Rng trait so dice_from_seed stays bit-identical.
+rand_chacha = { version = "0.10.0", default-features = false }

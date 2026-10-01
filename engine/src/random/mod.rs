@@ -11,6 +11,9 @@ use rand_chacha::ChaCha20Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use sha2::Sha256;
 
+mod hit_miss_seeds;
+pub use hit_miss_seeds::{HIT_MISS_MASK_COUNT, HIT_MISS_PATTERN_LEN, HIT_MISS_SEEDS};
+
 /// Domain separation for batch-seed derivation. Bump if the derivation changes meaning.
 const BATCH_INFO: &[u8] = b"axis-roll-batch-v1";
 
@@ -100,14 +103,14 @@ pub fn dice_from_seed(seed: RollSeed, count: u16) -> Vec<u8> {
 /// Rolling before any batch has started would draw dice that no published sub-seed can reproduce,
 /// silently breaking every later replay, so it panics instead.
 #[derive(Clone, Debug, Default)]
-struct BatchStream(Option<ChaCha20Rng>);
+pub(crate) struct BatchStream(Option<ChaCha20Rng>);
 
 impl BatchStream {
-    fn restart(&mut self, seed: RollSeed) {
+    pub(crate) fn restart(&mut self, seed: RollSeed) {
         self.0 = Some(ChaCha20Rng::from_seed(seed.0));
     }
 
-    fn roll_d6(&mut self) -> u8 {
+    pub(crate) fn roll_d6(&mut self) -> u8 {
         let stream = self.0.as_mut().expect("roll_d6 outside a roll batch; call begin_batch first");
         loop {
             let draw = stream.next_u32();
@@ -375,6 +378,107 @@ mod tests {
         recording.roll_d6();
         let second = recording.begin_batch();
         assert_eq!(log, vec![first, second]);
+    }
+
+    #[test]
+    fn force_hit_miss_rejects_patterns_longer_than_table() {
+        let mut rng = TestCombatRng::new();
+        let too_long = vec![true; HIT_MISS_PATTERN_LEN + 1];
+        let err = rng.force_hit_miss(&too_long).expect_err("over-long pattern must fail");
+        assert!(err.contains(&format!("exceeds maximum {HIT_MISS_PATTERN_LEN}")), "{err}");
+    }
+
+    #[test]
+    fn force_hit_miss_pads_with_miss_and_encodes_lsb_first() {
+        // mask 0 = all MISS; mask 1 = HIT then MISS…; mask 2 = MISS HIT then MISS….
+        let all_miss = vec![MISS; HIT_MISS_PATTERN_LEN];
+        assert_eq!(dice_from_seed(RollSeed(HIT_MISS_SEEDS[0]), HIT_MISS_PATTERN_LEN as u16), all_miss);
+
+        let mut mask1 = vec![MISS; HIT_MISS_PATTERN_LEN];
+        mask1[0] = HIT;
+        assert_eq!(dice_from_seed(RollSeed(HIT_MISS_SEEDS[1]), HIT_MISS_PATTERN_LEN as u16), mask1);
+
+        let mut mask2 = vec![MISS; HIT_MISS_PATTERN_LEN];
+        mask2[1] = HIT;
+        assert_eq!(dice_from_seed(RollSeed(HIT_MISS_SEEDS[2]), HIT_MISS_PATTERN_LEN as u16), mask2);
+
+        let mut rng = TestCombatRng::new();
+        rng.force_hit_miss(&[true]).unwrap(); // pad → mask 1
+        let seed = rng.begin_batch();
+        assert_eq!(seed, RollSeed(HIT_MISS_SEEDS[1]));
+        assert_eq!((0..HIT_MISS_PATTERN_LEN).map(|_| rng.roll_d6()).collect::<Vec<_>>(), mask1);
+    }
+
+    #[test]
+    fn force_hit_miss_recording_replays_identical_faces() {
+        let mut rng = TestCombatRng::from_master([0x44; 32]);
+        // HIT MISS HIT (+ MISS padding) → mask 0b101 = 5
+        rng.force_hit_miss(&[true, false, true]).unwrap();
+
+        let mut log = Vec::new();
+        let faces = {
+            let mut recording = RecordingRng {
+                inner: &mut rng,
+                log: &mut log,
+            };
+            let seed = recording.begin_batch();
+            assert_eq!(seed, RollSeed(HIT_MISS_SEEDS[0b101]));
+            let faces: Vec<u8> = (0..HIT_MISS_PATTERN_LEN).map(|_| recording.roll_d6()).collect();
+            let mut expected = vec![MISS; HIT_MISS_PATTERN_LEN];
+            expected[0] = HIT;
+            expected[2] = HIT;
+            assert_eq!(faces, expected);
+            assert_eq!(dice_from_seed(seed, HIT_MISS_PATTERN_LEN as u16), faces);
+            faces
+        };
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0], RollSeed(HIT_MISS_SEEDS[0b101]));
+
+        let mut replay = ReplayRng::new(log);
+        replay.begin_batch();
+        assert_eq!((0..HIT_MISS_PATTERN_LEN).map(|_| replay.roll_d6()).collect::<Vec<_>>(), faces);
+        assert_eq!(replay.missing(), 0);
+    }
+
+    #[test]
+    fn force_hit_miss_keeps_master_batch_index_in_lockstep_for_resume() {
+        let master = [0x7e; 32];
+        let mut rng = TestCombatRng::from_master(master);
+        rng.force_hit_miss(&[false, true]).unwrap(); // mask 2
+
+        let mut log = Vec::new();
+        {
+            let mut recording = RecordingRng {
+                inner: &mut rng,
+                log: &mut log,
+            };
+            let forced_seed = recording.begin_batch();
+            assert_eq!(forced_seed, RollSeed(HIT_MISS_SEEDS[2]));
+            assert_ne!(
+                forced_seed,
+                SecureMasterRng::from_master(master).begin_batch(),
+                "forced batch must publish the precached seed, not the discarded master mint"
+            );
+            let _ = recording.roll_d6();
+        }
+
+        // After the forced batch, real dice must continue as from_master_at(master, log.len()).
+        rng.real_dice();
+        let continued = rng.begin_batch();
+        let mut resumed = SecureMasterRng::from_master_at(master, log.len() as u64);
+        assert_eq!(resumed.begin_batch(), continued);
+    }
+
+    #[test]
+    fn hit_miss_seeds_table_matches_every_mask() {
+        for mask in 0..HIT_MISS_MASK_COUNT {
+            let expected: Vec<u8> = (0..HIT_MISS_PATTERN_LEN).map(|i| if mask & (1 << i) != 0 { HIT } else { MISS }).collect();
+            assert_eq!(
+                dice_from_seed(RollSeed(HIT_MISS_SEEDS[mask]), HIT_MISS_PATTERN_LEN as u16),
+                expected,
+                "HIT_MISS_SEEDS[{mask}] must expand to {expected:?}"
+            );
+        }
     }
 
     #[test]
