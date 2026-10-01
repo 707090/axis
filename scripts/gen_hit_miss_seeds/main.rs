@@ -118,7 +118,7 @@ fn write_seeds_rs(path: &std::path::Path, seeds: &[[u8; 32]; MASK_COUNT]) -> io:
 
 fn main() {
     let out_path = repo_root().join("engine/src/random/hit_miss_seeds.rs");
-    eprintln!("gen-hit-miss-seeds: writing {out_path}");
+    eprintln!("gen-hit-miss-seeds: writing {}", out_path.display());
     eprintln!("gen-hit-miss-seeds: searching {MASK_COUNT} masks (HIT=1, MISS=6, pattern length {PATTERN_LEN})");
     eprintln!("gen-hit-miss-seeds: expected ~46k attempts/mask ((1/6)^6); logs each find below");
     eprintln!();
