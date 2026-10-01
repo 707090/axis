@@ -2,6 +2,7 @@
 name = "axis-server"
 version.workspace = true
 edition.workspace = true
+default-run = "axis-server"
 
 [lib]
 name = "axis_server"
