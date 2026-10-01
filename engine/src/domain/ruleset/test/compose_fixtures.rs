@@ -10,14 +10,22 @@ use serde_json::{Value, json};
 use crate::domain::api::compose::{ComponentLibrary, ComposeError};
 use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::api::openapi_gen::{
-    GameConfigLayer, GameConfigProfile, GameConfigProfileLayer, GameConfigProfileLayerSlot, GameConfigProfileOption, GameConfigProfileOptionChoices,
-    GameConfigProfileOptions,
+    GameConfigLayerReference, GameConfigProfile, GameConfigProfileLayer, GameConfigProfileLayerSlot, GameConfigProfileOption, GameConfigProfileOptionChoice,
+    GameConfigProfileOptionChoices, GameConfigProfileOptions,
 };
 use crate::domain::catalog::{AllianceId, CatalogStrings};
 
 const EASTLAND: u16 = 0;
 const NARROW_SEA: u16 = 2;
 const OUTER_SEA: u16 = 3;
+
+fn ref_choice(component: &str) -> GameConfigProfileOptionChoice {
+    GameConfigProfileOptionChoice::GameConfigLayerReference(GameConfigLayerReference { component: component.into() })
+}
+
+fn ref_profile_layer(component: &str) -> GameConfigProfileLayer {
+    GameConfigProfileLayer::GameConfigLayerReference(GameConfigLayerReference { component: component.into() })
+}
 
 /// Tiny profile + components (`tiny/base`, optional `tiny/solo`) with embedded `strings.en`.
 pub fn tiny_profile_library() -> ComponentLibrary {
@@ -27,7 +35,7 @@ pub fn tiny_profile_library() -> ComponentLibrary {
     library
         .insert_component(
             "tiny/solo",
-            serde_json::from_str(include_str!("../../../../../test_config/components/tiny/solo.json")).expect("tiny/solo.json"),
+            serde_json::from_str::<Value>(include_str!("../../../../../test_config/components/tiny/solo.json")).expect("tiny/solo.json"),
         )
         .expect("insert tiny/solo");
     library.insert_profile(tiny_profile()).expect("insert tiny profile");
@@ -133,10 +141,7 @@ fn tiny_profile() -> GameConfigProfile {
                 GameConfigProfileOption {
                     default: "dual".into(),
                     choices: GameConfigProfileOptionChoices {
-                        additional_properties: BTreeMap::from([
-                            ("dual".into(), Some(GameConfigLayer { component: "tiny/base".into() })),
-                            ("solo".into(), Some(GameConfigLayer { component: "tiny/solo".into() })),
-                        ]),
+                        additional_properties: BTreeMap::from([("dual".into(), Some(ref_choice("tiny/base"))), ("solo".into(), Some(ref_choice("tiny/solo")))]),
                     },
                 },
             )]),
@@ -145,17 +150,13 @@ fn tiny_profile() -> GameConfigProfile {
 }
 
 fn edition_profile() -> GameConfigProfile {
-    let null_choice = None::<GameConfigLayer>;
+    let null_choice = None::<GameConfigProfileOptionChoice>;
     GameConfigProfile {
         id: "edition".into(),
         name: "Edition Fixture".into(),
         layers: vec![
-            GameConfigProfileLayer::GameConfigLayer(GameConfigLayer {
-                component: "edition/base".into(),
-            }),
-            GameConfigProfileLayer::GameConfigLayer(GameConfigLayer {
-                component: "edition/geometry".into(),
-            }),
+            ref_profile_layer("edition/base"),
+            ref_profile_layer("edition/geometry"),
             GameConfigProfileLayer::GameConfigProfileLayerSlot(GameConfigProfileLayerSlot { slot: "initial_setup".into() }),
             GameConfigProfileLayer::GameConfigProfileLayerSlot(GameConfigProfileLayerSlot { slot: "straits".into() }),
             GameConfigProfileLayer::GameConfigProfileLayerSlot(GameConfigProfileLayerSlot { slot: "victory".into() }),
@@ -171,12 +172,7 @@ fn edition_profile() -> GameConfigProfile {
                         choices: GameConfigProfileOptionChoices {
                             additional_properties: BTreeMap::from([
                                 ("standard".into(), null_choice.clone()),
-                                (
-                                    "larry_harris".into(),
-                                    Some(GameConfigLayer {
-                                        component: "edition/larry_harris".into(),
-                                    }),
-                                ),
+                                ("larry_harris".into(), Some(ref_choice("edition/larry_harris"))),
                             ]),
                         },
                     },
@@ -186,15 +182,7 @@ fn edition_profile() -> GameConfigProfile {
                     GameConfigProfileOption {
                         default: "off".into(),
                         choices: GameConfigProfileOptionChoices {
-                            additional_properties: BTreeMap::from([
-                                ("off".into(), null_choice.clone()),
-                                (
-                                    "on".into(),
-                                    Some(GameConfigLayer {
-                                        component: "edition/straits".into(),
-                                    }),
-                                ),
-                            ]),
+                            additional_properties: BTreeMap::from([("off".into(), null_choice.clone()), ("on".into(), Some(ref_choice("edition/straits")))]),
                         },
                     },
                 ),
@@ -205,12 +193,7 @@ fn edition_profile() -> GameConfigProfile {
                         choices: GameConfigProfileOptionChoices {
                             additional_properties: BTreeMap::from([
                                 ("standard".into(), null_choice.clone()),
-                                (
-                                    "total".into(),
-                                    Some(GameConfigLayer {
-                                        component: "edition/total_victory".into(),
-                                    }),
-                                ),
+                                ("total".into(), Some(ref_choice("edition/total_victory"))),
                             ]),
                         },
                     },
@@ -222,12 +205,7 @@ fn edition_profile() -> GameConfigProfile {
                         choices: GameConfigProfileOptionChoices {
                             additional_properties: BTreeMap::from([
                                 ("Normal".into(), null_choice.clone()),
-                                (
-                                    "LowLuck".into(),
-                                    Some(GameConfigLayer {
-                                        component: "edition/low_luck".into(),
-                                    }),
-                                ),
+                                ("LowLuck".into(), Some(ref_choice("edition/low_luck"))),
                             ]),
                         },
                     },
@@ -237,15 +215,7 @@ fn edition_profile() -> GameConfigProfile {
                     GameConfigProfileOption {
                         default: "off".into(),
                         choices: GameConfigProfileOptionChoices {
-                            additional_properties: BTreeMap::from([
-                                ("off".into(), null_choice),
-                                (
-                                    "on".into(),
-                                    Some(GameConfigLayer {
-                                        component: "edition/sbr_escorts_on".into(),
-                                    }),
-                                ),
-                            ]),
+                            additional_properties: BTreeMap::from([("off".into(), null_choice), ("on".into(), Some(ref_choice("edition/sbr_escorts_on")))]),
                         },
                     },
                 ),

@@ -84,7 +84,9 @@ mod tests {
         let document: Value = serde_json::from_str(include_str!("../../test_config/components/tiny/base.json")).expect("tiny/base");
         library.insert_component("tiny/base", document).expect("insert");
         let derivation = axis_engine::domain::api::openapi_gen::GameConfigDerivation {
-            layers: vec![axis_engine::domain::api::openapi_gen::GameConfigLayer { component: "tiny/base".into() }],
+            layers: vec![axis_engine::domain::api::openapi_gen::GameConfigDerivationLayer::GameConfigLayerReference(
+                axis_engine::domain::api::openapi_gen::GameConfigLayerReference { component: "tiny/base".into() },
+            )],
         };
         let file = axis_engine::domain::api::compose::compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(file.ruleset.name, "tiny");

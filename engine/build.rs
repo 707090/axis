@@ -18,6 +18,8 @@ use openapi_to_rust::{CodeGenerator, SchemaAnalyzer};
 mod openapi_catalog_traits_patch;
 #[path = "build/openapi_empty_catalog_structs_patch.rs"]
 mod openapi_empty_catalog_structs_patch;
+#[path = "build/openapi_game_config_layer_patch.rs"]
+mod openapi_game_config_layer_patch;
 #[path = "build/openapi_profile_choice_null_patch.rs"]
 mod openapi_profile_choice_null_patch;
 #[path = "build/openapi_uint16_patch.rs"]
@@ -39,6 +41,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=build/openapi_catalog_traits_patch.rs");
     println!("cargo:rerun-if-changed=build/openapi_empty_catalog_structs_patch.rs");
+    println!("cargo:rerun-if-changed=build/openapi_game_config_layer_patch.rs");
     println!("cargo:rerun-if-changed=build/openapi_profile_choice_null_patch.rs");
     println!("cargo:rerun-if-changed=build/openapi_uint16_patch.rs");
 
@@ -74,6 +77,7 @@ fn main() {
     let _ = openapi_uint16_patch::patch_uint16_fallbacks(&types_rs);
     openapi_empty_catalog_structs_patch::patch_empty_catalog_structs(&types_rs);
     openapi_catalog_traits_patch::patch_catalog_traits(&types_rs);
+    openapi_game_config_layer_patch::patch_game_config_layer_deny_unknown(&types_rs);
     openapi_profile_choice_null_patch::patch_profile_choice_null(&types_rs);
 
     write_include_shim(&out_dir, &gen_dir, enable_http);

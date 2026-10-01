@@ -1,0 +1,6 @@
+oneOf:
+  - $ref: './GameConfigLayerReference.yaml'
+  - $ref: './GameConfigLayer.yaml'
+description: >
+  One ordered derivation step: merge a named component from the library, or
+  merge an inline partial GameConfig layer.
