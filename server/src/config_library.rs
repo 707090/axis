@@ -63,3 +63,30 @@ fn load_components_dir(root: &Path, dir: &Path, library: &mut ComponentLibrary) 
 pub fn resolve_config_dir() -> PathBuf {
     std::env::var_os("AXIS_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_library_reads_test_config_components_and_profiles() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../test_config");
+        let library = load_library(&dir).expect("load test_config");
+        assert!(library.profile("tiny").is_some(), "expected tiny profile");
+        let derivation = axis_engine::domain::api::compose::expand_profile(&library, "tiny", &Default::default()).expect("expand tiny");
+        let file = axis_engine::domain::api::compose::compose_derivation(&library, &derivation).expect("compose tiny");
+        assert_eq!(file.ruleset.name, "tiny");
+    }
+
+    #[test]
+    fn insert_component_builds_library_without_filesystem() {
+        let mut library = ComponentLibrary::default();
+        let document: Value = serde_json::from_str(include_str!("../../test_config/components/tiny/base.json")).expect("tiny/base");
+        library.insert_component("tiny/base", document).expect("insert");
+        let derivation = axis_engine::domain::api::openapi_gen::GameConfigDerivation {
+            layers: vec![axis_engine::domain::api::openapi_gen::GameConfigLayer { component: "tiny/base".into() }],
+        };
+        let file = axis_engine::domain::api::compose::compose_derivation(&library, &derivation).expect("compose");
+        assert_eq!(file.ruleset.name, "tiny");
+    }
+}
