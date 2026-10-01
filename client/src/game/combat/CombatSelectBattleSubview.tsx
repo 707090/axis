@@ -52,7 +52,7 @@ function battleKey(battle: PendingBattle): string {
 }
 
 /**
- * Combat-family dock subview for battle selection: map selection, informational
+ * Combat-family dock subview for battle selection: map or chip selection,
  * pending chips, and Begin.
  */
 export function CombatSelectBattleSubview({
@@ -129,7 +129,7 @@ export function CombatSelectBattleSubview({
     if (pending.length === 0) {
       selectHint = 'No pending battles.'
     } else if (selectedTerritoryId === null) {
-      selectHint = 'Click a territory on the board to select a battle.'
+      selectHint = 'Click a pending battle chip or a territory on the board.'
     } else if (selectedResolvable.length === 0 && selectedPending.length > 0) {
       selectHint = `${gameConfig.describeTerritory(selectedTerritoryId).name} has a pending battle, but another battle type must be resolved first.`
     } else if (selectedResolvable.length === 0) {
@@ -147,8 +147,9 @@ export function CombatSelectBattleSubview({
         )
         const selected = battle.territory === selectedTerritoryId
         return (
-          <span
+          <button
             key={battleKey(battle)}
+            type="button"
             className={[
               'combat-dock-chip',
               choosable ? 'is-choosable' : 'is-queued',
@@ -156,10 +157,15 @@ export function CombatSelectBattleSubview({
             ]
               .filter(Boolean)
               .join(' ')}
+            aria-pressed={selected}
+            onClick={(e) => {
+              e.stopPropagation()
+              onSelectTerritory(battle.territory)
+            }}
           >
             <span className="combat-dock-chip-name">{gameConfig.describeTerritory(battle.territory).name}</span>
             <span className="combat-dock-chip-kind">{battleKindLabel(gameConfig, battle.kind, battle.territory, battle.trivial)}</span>
-          </span>
+          </button>
         )
       })}
     </div>
