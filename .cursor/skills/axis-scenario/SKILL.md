@@ -2,9 +2,9 @@
 name: axis-scenario
 description: >-
   Author and iterate offline Axis scenarios with axis-scenario (ScenarioCtx,
-  scratch/sample, Larry Harris derivations, Scott lobby seats). Use when writing
-  or changing scenario scripts, running axis-scenario, or setting up a game for
-  browser playtesting via the filesystem store.
+  scratch/sample, Scott lobby seats). Use when writing or changing scenario
+  scripts, running axis-scenario, or setting up a game for browser playtesting
+  via the filesystem store.
 ---
 
 # Axis scenario editor (`axis-scenario`)
@@ -17,13 +17,22 @@ Offline scripted games → `PersistedGame` v3 + lobby player **Scott** (all seat
 - Editing `server/src/bin/scenario/scratch.rs` or adding a named scenario
 - Running `axis-scenario` and opening `/game/{id}` as Scott
 
+## PR hygiene (testing scenarios)
+
+Playtest / one-off scenario work stays **out of the product PR**:
+
+- Develop testing scenario bodies on a **separate branch based on the current PR tip** (not on the PR branch itself).
+- Do **not** commit scratch playtest scripts, one-off derivation overlays, or throwaway `config/components/…` layers into the product PR.
+- The checked-in `scratch.rs` on the product branch should remain an empty stub (or the stable sample only).
+
 ## Fast iteration (token + wall-clock)
 
 Optimize for **edit scratch → run binary → play**. Avoid expensive side paths:
 
 | Do | Don't |
 | --- | --- |
-| Edit `scratch.rs` only; reuse an existing derivation | Add new `config/components/…` layers for one-off unit counts (rebuild + compose cost) |
+| Edit `scratch.rs` only; reuse the checked-in `scratch.json` derivation (or a side-branch copy) | Add new `config/components/…` layers for one-off unit counts (rebuild + compose cost) |
+| Reach positions with play + `force_hit_miss` | Edit `config/components/1942/base.json` (or other shared components) for a temporary setup |
 | Keep `axis-server` + Vite already running | Restart the server unless Scott’s player blob is new/changed **and** hydrate is stale |
 | One `cargo run … --bin axis-scenario -- scratch` after edits | Long explore loops of the whole 1942 JSON before scripting |
 | Verify with `curl` `/games/{id}` or `/debug` | Browser-driving unless the user asked for browser testing |
@@ -31,12 +40,14 @@ Optimize for **edit scratch → run binary → play**. Avoid expensive side path
 
 **Known pain (backlog):** lobby hydrate loads Scott once at boot — today a **new** Scott/`PlayerGame` write often needs a server restart. Games themselves lazy-load from the filesystem. Prefer not cycling the server for game-only rewrites when Scott already exists with keys.
 
+**Setup mutation not landed:** there is no `ScenarioCtx` API yet to mutate starting `unit_setup` in-memory. Until that exists, prefer play-through on the existing derivation — do not patch `base.json` or add one-off component layers for temporary counts.
+
 ## Env + rebuild
 
 Catalog consts (`power::*`, `territory::*`, `unit::*`, …) and embedded `DERIVATION_JSON` come from **compile-time** `AXIS_SCENARIO_DERIVATION` (`server/build.rs`).
 
 ```bash
-AXIS_SCENARIO_DERIVATION=server/scenario/derivation.json \  # or larry_harris.json, etc.
+AXIS_SCENARIO_DERIVATION=server/scenario/scratch.json \
 AXIS_CONFIG_DIR=config \
 AXIS_GAME_STORE_DIR=./.game-store \
   cargo run -p axis-server --bin axis-scenario -- scratch
@@ -47,16 +58,17 @@ AXIS_GAME_STORE_DIR=./.game-store \
 - Unset derivation → stub catalog; `sample` / catalog-gated scratch bodies won’t compile in.
 - `cargo run -p axis-server` (no `--bin`) → HTTP server (`default-run`).
 
-Checked-in derivations:
+Checked-in derivation (only one):
 
-- `server/scenario/derivation.json` — 1942 base + geometry
-- `server/scenario/larry_harris.json` — + Larry Harris (+ optional scratch overlays)
+- `server/scenario/scratch.json` — 1942 base + geometry (default for agent/playtest iteration)
+
+Side-branch copies (e.g. + Larry Harris) are fine for local playtests; do not land them on the product PR unless they are lasting product config.
 
 ## Where to edit
 
 | Path | Role |
 | --- | --- |
-| `server/src/bin/scenario/scratch.rs` | **Default agent one-off.** Gate catalog-specific scripts with `#[cfg(axis_scenario_catalog)]`. |
+| `server/src/bin/scenario/scratch.rs` | **Default agent one-off.** Gate catalog-specific scripts with `#[cfg(axis_scenario_catalog)]`. Keep empty on product PRs. |
 | `server/src/bin/scenario/sample.rs` | Stable minimal example (consts + `force_hit_miss`). |
 | `server/src/bin/scenario/ctx.rs` | `ScenarioCtx`: `play`, `pass_full_turn`, `pass_until_power`, `force_hit_miss`. |
 | `server/src/bin/scenario/mod.rs` | Registry + CLI entry. |
@@ -66,7 +78,7 @@ Use generated consts from the build (`power::GERMANY`, `territory::SEA_ZONE_15`,
 ## Scripting tips
 
 - Prefer **`pass_until_power` / empty phase helpers** over hand-rolling every empty purchase/move when advancing the calendar.
-- **`force_hit_miss(&[bool])`**: resume-safe; max length is `HIT_MISS_PATTERN_LEN` (currently **4**). `true`=HIT (face 1), `false`=MISS (face 6). Pad shorter patterns with MISS. Prefer this over `constant` / `force_rolls_cycling` when the game must persist/resume.
+- **`force_hit_miss(&[bool])`**: resume-safe; max length is `HIT_MISS_PATTERN_LEN` (currently **12**). `true`=HIT (face 1), `false`=MISS (face 6). Pad shorter patterns with MISS. Prefer this over `constant` / `force_rolls_cycling` when the game must persist/resume.
 - Combat batches roll **attacker then defender** in one batch — order the HIT/MISS pattern accordingly.
 - Transport-only seas are **trivial** and auto-sink on combat-move commit; leave a fighting unit if you need a real casualty UI.
 - Stop mid-phase when the user will finish in the UI (e.g. defender casualties). Assert `ctx.game.state.phase` before returning.
@@ -90,12 +102,12 @@ AXIS_GAME_STORE_DIR=./.game-store AXIS_DEV_AUTH=1 cargo run -p axis-server   # i
 
 ## Setup changes without new components (prefer)
 
-Adding a one-off `config/components/1942/scratch_….json` layer works but is **slow to iterate** (compose + rebuild). Prefer:
+Adding a one-off `config/components/1942/scratch_….json` layer works but is **slow to iterate** (compose + rebuild) and belongs on a **side branch**, not the product PR. Prefer:
 
-1. Reuse Larry Harris / base setup and reach the position with moves + `force_hit_miss`, or
+1. Reuse the checked-in `scratch.json` (base) setup and reach the position with moves + `force_hit_miss`, or
 2. Future `ScenarioCtx` setup APIs (backlog) once available
 
-Only add a component overlay when the starting `unit_setup` truly cannot be reached cheaply with play.
+Only add a component overlay when the starting `unit_setup` truly cannot be reached cheaply with play — and keep it off the product PR.
 
 ## Verify quickly
 

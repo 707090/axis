@@ -11,7 +11,7 @@ pub fn run(ctx: &mut ScenarioCtx<'_>) -> Result<(), Box<dyn std::error::Error>> 
     // Already USSR's turn at setup; keeps pass_until_power / consts wired in the sample.
     ctx.pass_until_power(power::SOVIET_UNION)?;
 
-    // One infantry → Belorussia (3 German infantry): 1 attack + 3 defense = 4 dice (HIT_MISS_PATTERN_LEN).
+    // One infantry → Belorussia (3 German infantry): 1 attack + 3 defense = 4 dice (padded to HIT_MISS_PATTERN_LEN).
     ctx.play(empty_purchase())?;
     ctx.play(combat_move(vec![wire_move_new(
         [territory::KARELIA_S_S_R, territory::BELORUSSIA],

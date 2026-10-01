@@ -57,7 +57,7 @@ fn resolve_config_dir() -> PathBuf {
 pub async fn run(name: &str) -> Result<(), Box<dyn std::error::Error>> {
     if STUB {
         eprintln!(
-            "axis-scenario: scenario catalog is a stub. Set AXIS_SCENARIO_DERIVATION to a GameConfigDerivation JSON path (and optionally AXIS_CONFIG_DIR) and rebuild, e.g.:\n  AXIS_SCENARIO_DERIVATION=server/scenario/derivation.json AXIS_CONFIG_DIR=config \\\n    AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-server --bin axis-scenario -- sample"
+            "axis-scenario: scenario catalog is a stub. Set AXIS_SCENARIO_DERIVATION to a GameConfigDerivation JSON path (and optionally AXIS_CONFIG_DIR) and rebuild, e.g.:\n  AXIS_SCENARIO_DERIVATION=server/scenario/scratch.json AXIS_CONFIG_DIR=config \\\n    AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-server --bin axis-scenario -- sample"
         );
         std::process::exit(1);
     }
