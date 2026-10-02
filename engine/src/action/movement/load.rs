@@ -54,27 +54,25 @@ pub fn validate_unload_steps<'a>(path: &[MoveAction<'a>]) -> Result<(), Movement
 
 pub fn validate_unloading_to_hostile_land<'a>(
     control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    placements: &BoardPlacements<'a>,
     current: PowerDef<'a>,
     path: &[MoveAction<'a>],
 ) -> Result<(), MovementError> {
-    let unloads_to_hostile = path
-        .iter()
+    path.iter()
         .filter_map(|step| match step {
-            MoveAction::Unload(step) => Some(step),
+            MoveAction::Unload(territory) => Some(*territory),
             _ => None,
         })
-        .any(|territory| territory_status::owner(control, territory.id).is_some_and(|owner| owner.alliance != current.alliance));
-    if unloads_to_hostile {
-        Ok(())
-    } else {
-        Err(MovementError::HostileUnloadRequired)
-    }
+        .any(|territory| territory_status::is_territory_hostile(control, placements, territory, current))
+        .then_some(())
+        .ok_or(MovementError::NeedsHostileUnload)
 }
 
 /// During combat move, load/unload steps are only valid on an amphibious assault path
-/// (one that includes an unload to hostile or neutral land).
+/// (one that includes an unload to hostile land).
 pub fn validate_combat_transport_path<'a>(
     control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    placements: &BoardPlacements<'a>,
     current: PowerDef<'a>,
     path: &[MoveAction<'a>],
     phase: TurnPhase,
@@ -86,8 +84,7 @@ pub fn validate_combat_transport_path<'a>(
     if !has_transport_steps {
         return Ok(());
     }
-    validate_unloading_to_hostile_land(control, current, path)?;
-    Ok(())
+    validate_unloading_to_hostile_land(control, placements, current, path)
 }
 
 pub fn validate_load_step<'a>(
@@ -155,6 +152,7 @@ pub fn apply_load_step<'a>(
 
 pub fn validate_unload_step<'a>(
     control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    placements: &BoardPlacements<'a>,
     current: PowerDef<'a>,
     topology: &BoardTopology<'_>,
     at: TerritoryDef<'a>,
@@ -183,20 +181,12 @@ pub fn validate_unload_step<'a>(
         return Err(MovementError::ForeignCargo);
     }
     match phase {
-        TurnPhase::CombatMove => {
-            if territory_status::owner(control, land_to.id).is_some_and(|owner| owner.alliance != current.alliance) {
-                Ok(())
-            } else {
-                Err(MovementError::UnloadToNonHostileInCombat { territory: land_to.id })
-            }
-        }
-        TurnPhase::NoncombatMove => {
-            if territory_status::owner(control, land_to.id).is_some_and(|owner| owner.alliance == current.alliance) {
-                Ok(())
-            } else {
-                Err(MovementError::UnloadToNonFriendlyInNoncombat { territory: land_to.id })
-            }
-        }
+        TurnPhase::CombatMove => territory_status::is_territory_hostile(control, placements, land_to, current)
+            .then_some(())
+            .ok_or(MovementError::UnloadToNonHostileInCombat { territory: land_to.id }),
+        TurnPhase::NoncombatMove => territory_status::is_territory_friendly(control, placements, land_to, current)
+            .then_some(())
+            .ok_or(MovementError::UnloadToNonFriendlyInNoncombat { territory: land_to.id }),
         _ => Err(MovementError::InvalidLoadPhase),
     }
 }
@@ -287,7 +277,7 @@ pub fn legal_unload_destinations<'a>(
     let at_def = board.territory(at);
     let mut lands = Vec::new();
     for &land in board.neighbors(at) {
-        if validate_unload_step(&state.control, state.current_power(), board, at_def, carrier, land, phase).is_ok() {
+        if validate_unload_step(&state.control, &state.board, state.current_power(), board, at_def, carrier, land, phase).is_ok() {
             lands.push(land.id);
         }
     }

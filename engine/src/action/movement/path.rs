@@ -278,7 +278,7 @@ pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'
     };
     check_stack_ownership(mover, unit_move)?;
     load::validate_unload_steps(unit_move.path())?;
-    load::validate_combat_transport_path(&state.control, mover, unit_move.path(), phase)?;
+    load::validate_combat_transport_path(&state.control, &state.board, mover, unit_move.path(), phase)?;
     check_unit_domain_on_path(unit_move)?;
     check_path_adjacency(board, unit_move)?;
     check_canal_passages(&state.turn_history, board, unit_move)?;

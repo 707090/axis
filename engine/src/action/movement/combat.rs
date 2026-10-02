@@ -64,7 +64,7 @@ fn is_uncontested_amphibious_transport_travel(
         && unit_move.stack.unit.cargo_profile().is_some()
         && dest.kind == TerritoryKind::Sea
         && uncontested
-        && validate_unloading_to_hostile_land(control, current, unit_move.path()).is_ok()
+        && validate_unloading_to_hostile_land(control, board, current, unit_move.path()).is_ok()
 }
 
 fn unload_counts_by_sea_and_land(movement: &UnitMoves<'_>) -> BTreeMap<TerritoryId, BTreeMap<TerritoryId, u16>> {
@@ -93,7 +93,7 @@ fn check_bombard_arrival_caps(board: &BoardPlacements<'_>, movement: &UnitMoves<
     for (sea, arrived) in arriving {
         let cap = unload_counts.get(&sea).into_iter().flat_map(|by_land| by_land.values()).copied().fold(0u16, u16::saturating_add);
         if arrived > cap {
-            return Err(MovementError::BombardArrivalOverCap { sea, arriving: arrived, cap });
+            return Err(MovementError::NeedsCompanionTransportUnloadForBombard { sea, arriving: arrived, cap });
         }
     }
     Ok(())
@@ -108,7 +108,7 @@ fn plan_assault_moves(
     for unit_move in &movement.moves {
         plan_combat_move(unit_move, movement, state, board)?;
         let amphibious_assault_from_sea =
-            !unit_move.traveled() && validate_unloading_to_hostile_land(&state.control, state.current_power(), unit_move.path()).is_ok();
+            !unit_move.traveled() && validate_unloading_to_hostile_land(&state.control, &state.board, state.current_power(), unit_move.path()).is_ok();
         let via_blitz = path_has_blitz_intermediate(state, unit_move);
         let valid_movement = amphibious_assault_from_sea
             || is_valid_travel_destination(
@@ -253,7 +253,7 @@ fn validate_amphibious_ignored_sub_warship(
     let mut checked_seas = BTreeSet::new();
     for unit_move in &assault.moves {
         // Same combat-amphibious path gate as assault planning / uncontested transport Travel.
-        if validate_unloading_to_hostile_land(&state.control, state.current_power(), unit_move.path()).is_err() {
+        if validate_unloading_to_hostile_land(&state.control, &state.board, state.current_power(), unit_move.path()).is_err() {
             continue;
         }
         for (sea, _) in unit_move.unloads_with_location() {
@@ -269,7 +269,7 @@ fn validate_amphibious_ignored_sub_warship(
             }
             let has_warship = stacks.filter_units(BattleSide::attacking(attacker) & UnitDomain::Sea).any(|stack| !stack.unit.is_1942_transport());
             if !has_warship {
-                return Err(MovementError::AmphibiousIgnoredSubsNeedWarship { sea: sea.id });
+                return Err(MovementError::NeedsCompanionLoneTransportDisengagingSub { sea: sea.id });
             }
         }
     }
@@ -948,7 +948,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::BombardArrivalOverCap {
+            NextPhaseError::MovementError(MovementError::NeedsCompanionTransportUnloadForBombard {
                 sea: TerritoryId::new(CHANNEL),
                 arriving: 2,
                 cap: 1,
@@ -1050,7 +1050,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::BombardArrivalOverCap {
+            NextPhaseError::MovementError(MovementError::NeedsCompanionTransportUnloadForBombard {
                 sea: TerritoryId::new(CHANNEL),
                 arriving: 2,
                 cap: 1,

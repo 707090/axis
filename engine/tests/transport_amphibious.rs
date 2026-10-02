@@ -221,7 +221,7 @@ fn combat_unload_onto_friendly_land_fails() {
             &mut rng,
         )
         .unwrap_err();
-    assert!(matches!(err, NextPhaseError::MovementError(MovementError::HostileUnloadRequired)));
+    assert!(matches!(err, NextPhaseError::MovementError(MovementError::NeedsHostileUnload)));
 
     // Step validation itself uses UnloadToNonHostileInCombat (legal_unload_destinations / commit).
     let carrier = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
@@ -229,6 +229,7 @@ fn combat_unload_onto_friendly_land_fails() {
     let land = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
     let step_err = axis_engine::action::movement::load::validate_unload_step(
         &state.control,
+        &state.board,
         state.current_power(),
         &ruleset.board,
         at,
@@ -274,13 +275,14 @@ fn combat_unload_onto_neutral_land_fails() {
             &mut rng,
         )
         .unwrap_err();
-    assert!(matches!(err, NextPhaseError::MovementError(MovementError::HostileUnloadRequired)));
+    assert!(matches!(err, NextPhaseError::MovementError(MovementError::NeedsHostileUnload)));
 
     let carrier = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
     let at = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(1)));
     let land = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
     let step_err = axis_engine::action::movement::load::validate_unload_step(
         &state.control,
+        &state.board,
         state.current_power(),
         &ruleset.board,
         at,
@@ -397,7 +399,7 @@ fn rejects_combat_transport_without_hostile_unload() {
             &mut rng,
         )
         .unwrap_err();
-    assert!(matches!(err, NextPhaseError::MovementError(MovementError::HostileUnloadRequired)));
+    assert!(matches!(err, NextPhaseError::MovementError(MovementError::NeedsHostileUnload)));
 }
 
 fn beach_assault_config(with_overland_neighbor: bool) -> GameConfig {

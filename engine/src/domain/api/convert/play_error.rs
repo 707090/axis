@@ -159,6 +159,9 @@ fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
             unit: unit.get(),
             territory: territory.get(),
         }),
+        MovementError::NeedsContinuation(territory) => {
+            openapi_gen::MovementError::MovementErrorNeedsContinuation(openapi_gen::MovementErrorNeedsContinuation { territory: territory.get() })
+        }
         MovementError::NotStrandedOwner { unit } => {
             openapi_gen::MovementError::MovementErrorNotStrandedOwner(openapi_gen::MovementErrorNotStrandedOwner { unit: unit.get() })
         }
@@ -169,9 +172,7 @@ fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
         MovementError::NonCarrierUnit { unit } => {
             openapi_gen::MovementError::MovementErrorNonCarrierUnit(openapi_gen::MovementErrorNonCarrierUnit { unit: unit.get() })
         }
-        MovementError::HostileUnloadRequired => {
-            openapi_gen::MovementError::MovementErrorHostileUnloadRequired(openapi_gen::MovementErrorHostileUnloadRequired {})
-        }
+        MovementError::NeedsHostileUnload => openapi_gen::MovementError::MovementErrorNeedsHostileUnload(openapi_gen::MovementErrorNeedsHostileUnload {}),
         MovementError::LoadInNonFriendlySea { territory } => {
             openapi_gen::MovementError::MovementErrorLoadInNonFriendlySea(openapi_gen::MovementErrorLoadInNonFriendlySea { territory: territory.get() })
         }
@@ -231,12 +232,14 @@ fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
         MovementError::ImpassableTerritory(territory) => {
             openapi_gen::MovementError::MovementErrorImpassableTerritory(openapi_gen::MovementErrorImpassableTerritory { territory: territory.get() })
         }
-        MovementError::BombardArrivalOverCap { sea, arriving, cap } => {
-            openapi_gen::MovementError::MovementErrorBombardArrivalOverCap(openapi_gen::MovementErrorBombardArrivalOverCap {
-                sea: sea.get(),
-                arriving: arriving,
-                cap: cap,
-            })
+        MovementError::NeedsCompanionTransportUnloadForBombard { sea, arriving, cap } => {
+            openapi_gen::MovementError::MovementErrorNeedsCompanionTransportUnloadForBombard(
+                openapi_gen::MovementErrorNeedsCompanionTransportUnloadForBombard {
+                    sea: sea.get(),
+                    arriving: arriving,
+                    cap: cap,
+                },
+            )
         }
         MovementError::DisengageNoEnemies { territory } => {
             openapi_gen::MovementError::MovementErrorDisengageNoEnemies(openapi_gen::MovementErrorDisengageNoEnemies { territory: territory.get() })
@@ -247,11 +250,9 @@ fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
         MovementError::DisengageNoAttackers { territory } => {
             openapi_gen::MovementError::MovementErrorDisengageNoAttackers(openapi_gen::MovementErrorDisengageNoAttackers { territory: territory.get() })
         }
-        MovementError::AmphibiousIgnoredSubsNeedWarship { sea } => {
-            openapi_gen::MovementError::MovementErrorAmphibiousIgnoredSubsNeedWarship(openapi_gen::MovementErrorAmphibiousIgnoredSubsNeedWarship {
-                sea: sea.get(),
-            })
-        }
+        MovementError::NeedsCompanionLoneTransportDisengagingSub { sea } => openapi_gen::MovementError::MovementErrorNeedsCompanionLoneTransportDisengagingSub(
+            openapi_gen::MovementErrorNeedsCompanionLoneTransportDisengagingSub { sea: sea.get() },
+        ),
     }
 }
 
@@ -317,6 +318,7 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
             unit: UnitId::from(inner.unit),
             territory: TerritoryId::from(inner.territory),
         },
+        openapi_gen::MovementError::MovementErrorNeedsContinuation(inner) => MovementError::NeedsContinuation(TerritoryId::from(inner.territory)),
         openapi_gen::MovementError::MovementErrorNotStrandedOwner(inner) => MovementError::NotStrandedOwner {
             unit: UnitId::from(inner.unit),
         },
@@ -327,7 +329,7 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         openapi_gen::MovementError::MovementErrorNonCarrierUnit(inner) => MovementError::NonCarrierUnit {
             unit: UnitId::from(inner.unit),
         },
-        openapi_gen::MovementError::MovementErrorHostileUnloadRequired(_) => MovementError::HostileUnloadRequired,
+        openapi_gen::MovementError::MovementErrorNeedsHostileUnload(_) => MovementError::NeedsHostileUnload,
         openapi_gen::MovementError::MovementErrorLoadInNonFriendlySea(inner) => MovementError::LoadInNonFriendlySea {
             territory: TerritoryId::from(inner.territory),
         },
@@ -373,7 +375,7 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
             unit: UnitId::from(inner.unit),
         },
         openapi_gen::MovementError::MovementErrorImpassableTerritory(inner) => MovementError::ImpassableTerritory(TerritoryId::from(inner.territory)),
-        openapi_gen::MovementError::MovementErrorBombardArrivalOverCap(inner) => MovementError::BombardArrivalOverCap {
+        openapi_gen::MovementError::MovementErrorNeedsCompanionTransportUnloadForBombard(inner) => MovementError::NeedsCompanionTransportUnloadForBombard {
             sea: TerritoryId::from(inner.sea),
             arriving: inner.arriving,
             cap: inner.cap,
@@ -387,7 +389,7 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         openapi_gen::MovementError::MovementErrorDisengageNoAttackers(inner) => MovementError::DisengageNoAttackers {
             territory: TerritoryId::from(inner.territory),
         },
-        openapi_gen::MovementError::MovementErrorAmphibiousIgnoredSubsNeedWarship(inner) => MovementError::AmphibiousIgnoredSubsNeedWarship {
+        openapi_gen::MovementError::MovementErrorNeedsCompanionLoneTransportDisengagingSub(inner) => MovementError::NeedsCompanionLoneTransportDisengagingSub {
             sea: TerritoryId::from(inner.sea),
         },
     }

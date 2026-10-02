@@ -16,6 +16,7 @@ REF_BATTLE_KIND = "../BattleKind.yaml"
 REF_TURN_PHASE = "../TurnPhase.yaml"
 REF_STRUCTURE_REPAIR = "./StructureRepairReason.yaml"
 REF_TERRITORY_KEY_CTX = "./TerritoryKeyContext.yaml"
+REF_BOARD_LAYER = "../BoardLayer.yaml"
 
 
 def ref(path: str) -> str:
@@ -43,7 +44,7 @@ def nullable_id_field(name: str, ref_path: str) -> list[str]:
 
 
 def write_variant(enum_name: str, variant: str, fields: list[tuple[str, str]]) -> None:
-    """fields: list of (field_name, type) where type is territory|unit|structure|power|alliance|u16|string|battle_kind|structure_repair|territory_key_ctx|nullable_territory"""
+    """fields: list of (field_name, type) where type is territory|unit|structure|power|alliance|u16|string|battle_kind|structure_repair|territory_key_ctx|nullable_territory|board_layer"""
     path = ROOT / f"{enum_name}{variant}.yaml"
     prop_names = [f[0] for f in fields if f[1] != "nullable_territory"]
     required = ["kind", *prop_names]
@@ -83,6 +84,8 @@ def write_variant(enum_name: str, variant: str, fields: list[tuple[str, str]]) -
             lines.extend(id_field(fname, REF_STRUCTURE_REPAIR))
         elif ftype == "territory_key_ctx":
             lines.extend(id_field(fname, REF_TERRITORY_KEY_CTX))
+        elif ftype == "board_layer":
+            lines.extend(id_field(fname, REF_BOARD_LAYER))
         else:
             raise ValueError(ftype)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -163,6 +166,7 @@ enum:
         ("CanalClosed", [("canal", "string"), ("from", "territory"), ("to", "territory"), ("blocker", "territory")]),
         ("PassedHostileTerritory", [("territory", "territory")]),
         ("InvalidMovementDestination", [("territory", "territory")]),
+        ("InvalidDestinationLayer", [("layer", "board_layer")]),
         ("ExceedsMovement", [("unit", "unit"), ("hops", "u16"), ("movement_limit", "u16")]),
         ("InsufficientFuel", [("unit", "unit"), ("need", "u16"), ("have", "u16")]),
         ("MissingFuelAbility", [("unit", "unit")]),
@@ -174,11 +178,12 @@ enum:
         ("NoLandingReachable", [("unit", "unit"), ("destination", "territory"), ("remaining", "u16")]),
         ("InvalidAirLandingDestination", [("territory", "territory")]),
         ("AirNotLanded", [("unit", "unit"), ("territory", "territory")]),
+        ("NeedsContinuation", [("territory", "territory")]),
         ("NotStrandedOwner", [("unit", "unit")]),
         ("NoStrandedAircraft", []),
         ("NoMoveLoading", [("unit", "unit")]),
         ("NonCarrierUnit", [("unit", "unit")]),
-        ("HostileUnloadRequired", []),
+        ("NeedsHostileUnload", []),
         ("LoadInNonFriendlySea", [("territory", "territory")]),
         ("UnloadToNonHostileInCombat", [("territory", "territory")]),
         ("UnloadToNonFriendlyInNoncombat", [("territory", "territory")]),
@@ -199,11 +204,11 @@ enum:
         ("UnloadNotLast", []),
         ("AntiAircraftCombatMove", [("unit", "unit")]),
         ("ImpassableTerritory", [("territory", "territory")]),
-        ("BombardArrivalOverCap", [("sea", "territory"), ("arriving", "u16"), ("cap", "u16")]),
+        ("NeedsCompanionTransportUnloadForBombard", [("sea", "territory"), ("arriving", "u16"), ("cap", "u16")]),
         ("DisengageNoEnemies", [("territory", "territory")]),
         ("DisengageNotEligible", [("territory", "territory")]),
         ("DisengageNoAttackers", [("territory", "territory")]),
-        ("AmphibiousIgnoredSubsNeedWarship", [("sea", "territory")]),
+        ("NeedsCompanionLoneTransportDisengagingSub", [("sea", "territory")]),
     ]
     for name, fields in movement:
         write_variant("MovementError", name, fields)

@@ -50,7 +50,7 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, un
                 load::apply_load_step(&mut state.board, &mut moving, *territory, cargo)?;
             }
             MoveAction::Unload(territory) => {
-                load::validate_unload_step(&state.control, state.current_power(), board, current, &moving, *territory, phase)?;
+                load::validate_unload_step(&state.control, &state.board, state.current_power(), board, current, &moving, *territory, phase)?;
                 let current = state.current_power();
                 load::apply_unload_step(&mut state.board, current, &mut moving, *territory, phase)?;
             }
