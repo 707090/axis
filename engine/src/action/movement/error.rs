@@ -168,13 +168,19 @@ pub enum MovementError {
     NeedsCompanionLoneTransportDisengagingSub {
         sea: TerritoryId,
     },
+    /// SBR escort ends at a dest with no strategic bomber in this batch — needs a bomber companion.
+    NeedsBomberToEscort {
+        destination: TerritoryId,
+    },
 }
 
 impl MovementError {
     pub fn error_grade(&self) -> ErrorGrade {
         match self {
             Self::NeedsContinuation(_) | Self::NeedsHostileUnload | Self::NeedsContinuationAircraftLanding { .. } => ErrorGrade::NeedsContinuation,
-            Self::NeedsCompanionLoneTransportDisengagingSub { .. } | Self::NeedsCompanionTransportUnloadForBombard { .. } => ErrorGrade::NeedsCompanion,
+            Self::NeedsCompanionLoneTransportDisengagingSub { .. }
+            | Self::NeedsCompanionTransportUnloadForBombard { .. }
+            | Self::NeedsBomberToEscort { .. } => ErrorGrade::NeedsCompanion,
             _ => ErrorGrade::Invalid,
         }
     }
@@ -308,6 +314,10 @@ impl MovementError {
                 "cannot amphibious-assault from `{}`: ignored enemy submarines require a warship of the attacking power",
                 strings.territory_name(*sea)
             ),
+            Self::NeedsBomberToEscort { destination } => format!(
+                "strategic bombing escort at `{}` needs a bomber of the attacking power on the same target",
+                strings.territory_name(*destination)
+            ),
         }
     }
 }
@@ -397,6 +407,10 @@ impl fmt::Display for MovementError {
                 f,
                 "cannot amphibious-assault from `{sea}`: ignored enemy submarines require a warship of the attacking power"
             ),
+            Self::NeedsBomberToEscort { destination } => write!(
+                f,
+                "strategic bombing escort at `{destination}` needs a bomber of the attacking power on the same target"
+            ),
         }
     }
 }
@@ -411,6 +425,13 @@ mod tests {
     fn error_grade_classifies_obligation_variants() {
         assert_eq!(
             MovementError::NeedsCompanionLoneTransportDisengagingSub { sea: TerritoryId::new(1) }.error_grade(),
+            ErrorGrade::NeedsCompanion
+        );
+        assert_eq!(
+            MovementError::NeedsBomberToEscort {
+                destination: TerritoryId::new(2)
+            }
+            .error_grade(),
             ErrorGrade::NeedsCompanion
         );
         assert_eq!(
