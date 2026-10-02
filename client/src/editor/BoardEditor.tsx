@@ -45,6 +45,7 @@ import {
   normalizeTerritoryDots,
   pointsToCubicPath,
   territoriesSharingDots,
+  territoryHasClosedRing,
 } from './pathUtils'
 import { TerritoryPanel } from './TerritoryPanel'
 import { territoryOptions } from './territoryOptions'
@@ -345,6 +346,8 @@ function BoardEditorInner({
   const [selectedTerritoryId, setSelectedTerritoryId] = useState(
     () => territoryOptions(gameConfig)[0]?.id ?? 0,
   )
+  /** Which ring of the selected territory receives new/edited dots. */
+  const [activeRingIndex, setActiveRingIndex] = useState(0)
   const [territoryDots, setTerritoryDots] = useState<TerritoryDots>(
     () => normalizeTerritoryDots(stored?.territoryDots ?? {}),
   )
@@ -405,6 +408,9 @@ function BoardEditorInner({
   const selectedTerritoryIdRef = useRef(selectedTerritoryId)
   selectedTerritoryIdRef.current = selectedTerritoryId
 
+  const activeRingIndexRef = useRef(activeRingIndex)
+  activeRingIndexRef.current = activeRingIndex
+
   const pathDraftRef = useRef(pathDraft)
   pathDraftRef.current = pathDraft
 
@@ -432,8 +438,14 @@ function BoardEditorInner({
   }, [dots])
 
   const activeTerritoryRings = territoryDots[selectedTerritoryId] ?? []
-  /** Ordered dots for the panel — ring 0 until multi-ring UX lands. */
-  const activeTerritoryDotIds = activeTerritoryRings[0] ?? []
+  const clampedRingIndex =
+    activeTerritoryRings.length === 0
+      ? 0
+      : Math.min(activeRingIndex, activeTerritoryRings.length - 1)
+  useEffect(() => {
+    if (clampedRingIndex !== activeRingIndex) setActiveRingIndex(clampedRingIndex)
+  }, [clampedRingIndex, activeRingIndex])
+  const activeTerritoryDotIds = activeTerritoryRings[clampedRingIndex] ?? []
   const activeTerritoryDotSet = useMemo(
     () => new Set(activeTerritoryRings.flat()),
     [activeTerritoryRings],
@@ -450,6 +462,15 @@ function BoardEditorInner({
   const closedRings = useMemo(
     () => closedRingTerritoryIds(territoryDots, borderSectionList),
     [territoryDots, borderSectionList],
+  )
+  const activeRingClosed = useMemo(
+    () =>
+      territoryHasClosedRing(
+        selectedTerritoryId,
+        activeTerritoryDotIds,
+        borderSectionList,
+      ),
+    [selectedTerritoryId, activeTerritoryDotIds, borderSectionList],
   )
 
   const draftPathD = useMemo(() => {
@@ -722,9 +743,10 @@ function BoardEditorInner({
   function placeCreateDot(x: number, y: number) {
     const newDot: IntersectionDot = { id: nextDotId(), x, y }
     const territoryId = selectedTerritoryIdRef.current
+    const ringIndex = activeRingIndexRef.current
     setDots((prev) => [...prev, newDot])
     setTerritoryDots((prev) =>
-      appendDotToTerritory(prev, territoryId, newDot.id),
+      appendDotToTerritory(prev, territoryId, newDot.id, ringIndex),
     )
     setSelectedDotId(newDot.id)
     setOrthoPreview(null)
@@ -1026,25 +1048,34 @@ function BoardEditorInner({
   const handleAssignSelectedDot = useCallback(() => {
     if (!selectedDotId) return
     setTerritoryDots((prev) =>
-      appendDotToTerritory(prev, selectedTerritoryId, selectedDotId),
+      appendDotToTerritory(
+        prev,
+        selectedTerritoryId,
+        selectedDotId,
+        clampedRingIndex,
+      ),
     )
-  }, [selectedDotId, selectedTerritoryId])
+  }, [selectedDotId, selectedTerritoryId, clampedRingIndex])
 
   const handleRemoveDotFromTerritory = useCallback(
     (dotId: string) => {
       setTerritoryDots((prev) => {
         const rings = prev[selectedTerritoryId]
         if (!rings) return prev
-        const filtered = rings
-          .map((ring) => ring.filter((id) => id !== dotId))
-          .filter((ring) => ring.length > 0)
+        const nextRings = rings.map((ring, i) =>
+          i === clampedRingIndex ? ring.filter((id) => id !== dotId) : ring,
+        )
+        // Keep empty rings so the active ring slot remains selectable.
         const next = { ...prev }
-        if (filtered.length === 0) delete next[selectedTerritoryId]
-        else next[selectedTerritoryId] = filtered
+        if (nextRings.every((ring) => ring.length === 0)) {
+          delete next[selectedTerritoryId]
+        } else {
+          next[selectedTerritoryId] = nextRings
+        }
         return next
       })
     },
-    [selectedTerritoryId],
+    [selectedTerritoryId, clampedRingIndex],
   )
 
   const handleMoveDot = useCallback(
@@ -1052,8 +1083,7 @@ function BoardEditorInner({
       setTerritoryDots((prev) => {
         const rings = prev[selectedTerritoryId]
         if (!rings || rings.length === 0) return prev
-        // Panel edits ring 0 until multi-ring UX lands.
-        const existing = [...(rings[0] ?? [])]
+        const existing = [...(rings[clampedRingIndex] ?? [])]
         const index = existing.indexOf(dotId)
         if (index < 0) return prev
         const target = index + direction
@@ -1063,12 +1093,39 @@ function BoardEditorInner({
           existing[index],
         ]
         const nextRings = [...rings]
-        nextRings[0] = existing
+        nextRings[clampedRingIndex] = existing
         return { ...prev, [selectedTerritoryId]: nextRings }
       })
     },
-    [selectedTerritoryId],
+    [selectedTerritoryId, clampedRingIndex],
   )
+
+  const handleAddRing = useCallback(() => {
+    const rings = territoryDots[selectedTerritoryId] ?? []
+    const nextIndex = rings.length === 0 ? 1 : rings.length
+    setTerritoryDots((prev) => {
+      const current = [...(prev[selectedTerritoryId] ?? [])]
+      if (current.length === 0) current.push([])
+      current.push([])
+      return { ...prev, [selectedTerritoryId]: current }
+    })
+    setActiveRingIndex(nextIndex)
+  }, [selectedTerritoryId, territoryDots])
+
+  const handleRemoveActiveRing = useCallback(() => {
+    setTerritoryDots((prev) => {
+      const rings = prev[selectedTerritoryId]
+      if (!rings || rings.length === 0) return prev
+      if (rings.length === 1) {
+        const next = { ...prev }
+        delete next[selectedTerritoryId]
+        return next
+      }
+      const nextRings = rings.filter((_, i) => i !== clampedRingIndex)
+      return { ...prev, [selectedTerritoryId]: nextRings }
+    })
+    setActiveRingIndex((prev) => Math.max(0, Math.min(prev, clampedRingIndex - 1)))
+  }, [selectedTerritoryId, clampedRingIndex])
 
   const handleExport = useCallback(() => {
     const payload: EditorExportPayload = {
@@ -1115,6 +1172,7 @@ function BoardEditorInner({
     setPathDraft(EMPTY_PATH_DRAFT)
     setSelectedDotId(null)
     setSelectedPathId(null)
+    setActiveRingIndex(0)
     setPendingLabelPlacement(false)
   }, [])
 
@@ -1500,9 +1558,15 @@ function BoardEditorInner({
               selectedTerritoryId={selectedTerritoryId}
               onSelectTerritory={(id) => {
                 setSelectedTerritoryId(id)
+                setActiveRingIndex(0)
                 setPendingLabelPlacement(false)
               }}
-              territoryDotIds={activeTerritoryDotIds}
+              territoryRings={activeTerritoryRings}
+              activeRingIndex={clampedRingIndex}
+              onSelectRing={setActiveRingIndex}
+              onAddRing={handleAddRing}
+              onRemoveActiveRing={handleRemoveActiveRing}
+              activeRingClosed={activeRingClosed}
               dotsById={dotsById}
               selectedDotId={selectedDotId}
               onSelectDot={(id) => {
