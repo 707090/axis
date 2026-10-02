@@ -3,9 +3,14 @@ import { GraphicsPath, Matrix } from 'pixi.js'
 import type { BoardGeometry, PowerGeometry, PowerId, StructureId, SymbolGeometry, TerritoryId, UnitId } from '../api/types'
 import { catalogEntryIds, NEUTRAL_SEA, UNOWNED_LAND } from './catalogUtil'
 
+export type TerritoryBBox = readonly [number, number, number, number]
+
 export type TerritoryPath = {
   id: number
-  d: string
+  path: string
+  /** Pick outline when authored; otherwise null (runtime falls back to `path`). */
+  hitzone: string | null
+  bbox: TerritoryBBox
 }
 
 export type UnitSilhouette = {
@@ -76,19 +81,19 @@ export class Geometry {
   territoryPaths(): ReadonlyArray<TerritoryPath> {
     const territories = this.territories
     return catalogEntryIds(territories).flatMap((id) => {
-      const path = territories[String(id)]?.path
-      return path ? [{ id, d: path }] : []
+      const entry = readTerritoryPath(id, territories[String(id)])
+      return entry ? [entry] : []
     })
   }
 
   /** One baked territory outline, or undefined when that id has no path. */
   territoryPath(id: TerritoryId): TerritoryPath | undefined {
-    const path = this.territories[String(id)]?.path
-    if (!path) {
+    const entry = readTerritoryPath(id, this.territories[String(id)])
+    if (!entry) {
       console.error(`territory path not found for territory ${id}`)
       return undefined
     }
-    return { id, d: path }
+    return entry
   }
 
   /** Territory label centroid in baked board world space, or null if missing. */
@@ -123,6 +128,31 @@ export class Geometry {
   structureSilhouette(id: StructureId): UnitSilhouette | undefined {
     return this.structureSymbols[id]
   }
+}
+
+function readTerritoryPath(
+  id: number,
+  entry: BoardGeometry['territories'][string] | undefined,
+): TerritoryPath | undefined {
+  const path = entry?.path
+  if (typeof path !== 'string' || path.length === 0) return undefined
+  const bbox = entry?.bbox
+  if (!Array.isArray(bbox) || bbox.length < 4) {
+    console.error(`territory bbox missing for territory ${id}`)
+    return undefined
+  }
+  const [minX, minY, maxX, maxY] = bbox
+  if (
+    typeof minX !== 'number' ||
+    typeof minY !== 'number' ||
+    typeof maxX !== 'number' ||
+    typeof maxY !== 'number'
+  ) {
+    console.error(`territory bbox invalid for territory ${id}`)
+    return undefined
+  }
+  const hitzone = typeof entry?.hitzone === 'string' && entry.hitzone.length > 0 ? entry.hitzone : null
+  return { id, path, hitzone, bbox: [minX, minY, maxX, maxY] }
 }
 
 function freezeValue(value: unknown): void {
