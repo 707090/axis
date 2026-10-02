@@ -12,7 +12,7 @@ import { Board } from './board/Board'
 import {
   MOVE_HIGHLIGHT,
   SBR_MOVE_HIGHLIGHT,
-  paintsForIds,
+  paintsForGradedDestinations,
   useBoardHighlights,
   type CombatBoardChrome,
 } from './board/boardHighlights'
@@ -27,6 +27,7 @@ import {
   legalRetreatDestinations,
   pendingBattles,
   resolvableBattles,
+  territoryFromGradedPath,
 } from './engine'
 import { useGame } from './GameContext'
 import { BoardGameHeader } from './header/BoardGameHeader'
@@ -37,7 +38,7 @@ import {
   movesFromPhaseAction,
 } from './movement/draftOverlay'
 import { listFilterActive, NO_LIST_FILTER, type ListFilter } from './movement/listFilter'
-import { isMovePhase, moveTargetIds, useMoveDraft, type StackDraftKey } from './movement/moveQueue'
+import { isMovePhase, moveTargetGraded, useMoveDraft, type StackDraftKey } from './movement/moveQueue'
 import type { DockMovementProps } from './movement/MovementSubview'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
 import { isCombatDraftAction } from './combat/casualties'
@@ -196,25 +197,9 @@ export function PlayerGameView({
     onDraftChange?.(action)
   }
 
-  const combatMoveHighlights = useMemo(
-    () =>
-      paintsForIds(
-        canAct
-          ? moveTargetIds(
-              queries,
-              gameConfig,
-              game.state,
-              moveDraft.selectedStack,
-              moveDraft.selectedDraftMove,
-              moveDraft.destinationLayer,
-              moveDraft.siblingMovesForSelected,
-              moveDraft.draftDisengaged,
-            )
-          : [],
-        moveDraft.destinationLayer === 'structure_airspace' ? SBR_MOVE_HIGHLIGHT : MOVE_HIGHLIGHT,
-      ),
-    [
-      canAct,
+  const combatMoveHighlights = useMemo(() => {
+    if (!canAct) return new Map()
+    const graded = moveTargetGraded(
       queries,
       gameConfig,
       game.state,
@@ -223,8 +208,30 @@ export function PlayerGameView({
       moveDraft.destinationLayer,
       moveDraft.siblingMovesForSelected,
       moveDraft.draftDisengaged,
-    ],
-  )
+    )
+    const legalPaint =
+      moveDraft.destinationLayer === 'structure_airspace' ? SBR_MOVE_HIGHLIGHT : MOVE_HIGHLIGHT
+    return paintsForGradedDestinations(
+      graded.legal.map((path) => territoryFromGradedPath(path)).filter((id): id is TerritoryId => id !== null),
+      graded.needs_continuation
+        .map((e) => territoryFromGradedPath(e.path, e.error))
+        .filter((id): id is TerritoryId => id !== null),
+      graded.needs_companion
+        .map((e) => territoryFromGradedPath(e.path, e.error))
+        .filter((id): id is TerritoryId => id !== null),
+      legalPaint,
+    )
+  }, [
+    canAct,
+    queries,
+    gameConfig,
+    game.state,
+    moveDraft.selectedStack,
+    moveDraft.selectedDraftMove,
+    moveDraft.destinationLayer,
+    moveDraft.siblingMovesForSelected,
+    moveDraft.draftDisengaged,
+  ])
   // Observers keep combat chrome (informational); do not gate on canAct.
   const combatChrome = useMemo((): CombatBoardChrome | null => {
     if (!isCombatFamilyPhase(phase)) return null
@@ -299,6 +306,8 @@ export function PlayerGameView({
     onClearDraft: moveDraft.clearDraft,
     listFilter,
     onClearListFilter: () => setListFilter(NO_LIST_FILTER),
+    draftMoveGrades: canAct ? moveDraft.draftMoveGrades : [],
+    allDraftMovesOk: canAct ? moveDraft.allDraftMovesOk : true,
   }
 
   return (

@@ -7,9 +7,12 @@ import { combatHighlights } from '../combat/combatHighlights'
 import {
   boardTerritoryHighlights,
   CHOOSABLE_HIGHLIGHT,
+  COMPANION_HIGHLIGHT,
+  CONTINUATION_HIGHLIGHT,
   mergeBoardHighlights,
   MOVE_HIGHLIGHT,
   SBR_MOVE_HIGHLIGHT,
+  paintsForGradedDestinations,
   paintsForIds,
   QUEUED_HIGHLIGHT,
   RETREAT_HIGHLIGHT,
@@ -195,7 +198,13 @@ assert(
   'acting mobilization chrome still wins when combat chrome is also present',
 )
 
-assert(MOVE_HIGHLIGHT.fill === 0xc62828 && !MOVE_HIGHLIGHT.hatch, 'combat-move overlay stays red')
+assert(MOVE_HIGHLIGHT.fill === 0x2e7d32 && !MOVE_HIGHLIGHT.hatch, 'legal move overlay is green')
+const gradedPaints = paintsForGradedDestinations([1], [2], [3], MOVE_HIGHLIGHT)
+assert(gradedPaints.get(1) === MOVE_HIGHLIGHT, 'graded legal paint')
+assert(gradedPaints.get(2) === CONTINUATION_HIGHLIGHT, 'graded continuation paint')
+assert(gradedPaints.get(3) === COMPANION_HIGHLIGHT, 'graded companion paint')
+const gradedPriority = paintsForGradedDestinations([1], [1], [1], MOVE_HIGHLIGHT)
+assert(gradedPriority.get(1) === MOVE_HIGHLIGHT, 'legal paint wins over continuation/companion')
 assert(QUEUED_HIGHLIGHT.hatch, 'queued paint uses hatch')
 assert(CHOOSABLE_HIGHLIGHT.fill === 0xf3e2d0, 'choosable peach')
 assert(SELECTED_HIGHLIGHT.stroke === 0x243447, 'selected ink stroke')
