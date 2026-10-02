@@ -260,6 +260,11 @@ fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
         MovementError::NeedsCompanionLoneTransportDisengagingSub { sea } => openapi_gen::MovementError::MovementErrorNeedsCompanionLoneTransportDisengagingSub(
             openapi_gen::MovementErrorNeedsCompanionLoneTransportDisengagingSub { sea: sea.get() },
         ),
+        MovementError::NeedsCompanionEscortWithoutBomber { destination } => {
+            openapi_gen::MovementError::MovementErrorNeedsCompanionEscortWithoutBomber(openapi_gen::MovementErrorNeedsCompanionEscortWithoutBomber {
+                destination: destination.get(),
+            })
+        }
     }
 }
 
@@ -403,6 +408,9 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         },
         openapi_gen::MovementError::MovementErrorNeedsCompanionLoneTransportDisengagingSub(inner) => MovementError::NeedsCompanionLoneTransportDisengagingSub {
             sea: TerritoryId::from(inner.sea),
+        },
+        openapi_gen::MovementError::MovementErrorNeedsCompanionEscortWithoutBomber(inner) => MovementError::NeedsCompanionEscortWithoutBomber {
+            destination: TerritoryId::from(inner.destination),
         },
     }
 }

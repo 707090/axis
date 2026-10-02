@@ -243,6 +243,39 @@ fn escort_sbr_move_rejected_when_flag_off() {
 }
 
 #[test]
+fn escort_alone_needs_bomber_when_flag_on() {
+    use axis_engine::action::MovementError;
+    use axis_engine::action::error::NextPhaseError;
+
+    let mut rng = TestCombatRng::new();
+    let game_config = sbr_escorts_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let escorts_on = GameConfigOptionalRules {
+        sbr_escorts_interceptors: Some(true),
+        ..Default::default()
+    };
+    state.phase = TurnPhase::CombatMove;
+
+    let err = state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &escorts_on,
+            &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_FIGHTER, 1))]),
+            &mut rng,
+        )
+        .unwrap_err();
+    assert_eq!(
+        err,
+        NextPhaseError::MovementError(MovementError::NeedsCompanionEscortWithoutBomber {
+            destination: TerritoryId::new(HOME_B),
+        })
+    );
+}
+
+#[test]
 fn escort_sbr_move_and_commit_when_flag_on() {
     let mut rng = TestCombatRng::new();
     // AA miss then damage 2; air-duel rolls unused when interceptor commits after move.
