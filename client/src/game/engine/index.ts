@@ -221,8 +221,6 @@ export type GradedDestination = {
   error: MovementError | null
 }
 
-export type GradedDestinations = GradedDestination[]
-
 export type GradeUnitMoveResult = {
   /** `null` when submit-safe given the draft. */
   error: MovementError | null
@@ -264,7 +262,7 @@ export function territoryFromGradedPath(
 }
 
 /** Flatten all queueable territories from a graded result. */
-export function gradedTerritoryIds(graded: GradedDestinations): TerritoryId[] {
+export function gradedTerritoryIds(graded: readonly GradedDestination[]): TerritoryId[] {
   const out: TerritoryId[] = []
   const seen = new Set<TerritoryId>()
   for (const entry of graded) {
@@ -284,7 +282,7 @@ export type GradedPathLookup = {
 
 /** Look up which grade a territory fell into (if any), with the path suffix to append. */
 export function gradeForTerritory(
-  graded: GradedDestinations,
+  graded: readonly GradedDestination[],
   territory: TerritoryId,
 ): GradedPathLookup | null {
   for (const entry of graded) {
@@ -307,7 +305,7 @@ export function gradedTravelDestinations(
   phase: MovePhase,
   siblings: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
-): GradedDestinations {
+): GradedDestination[] {
   return JSON.parse(
     queries.graded_travel_destinations(
       JSON.stringify(state),
@@ -315,7 +313,7 @@ export function gradedTravelDestinations(
       JSON.stringify(phase),
       JSON.stringify(draftCombatMovesPayload(siblings, disengaged)),
     ),
-  ) as GradedDestinations
+  ) as GradedDestination[]
 }
 
 /**
@@ -351,7 +349,7 @@ export function gradedUnloadDestinations(
   phase: MovePhase,
   siblings: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
-): GradedDestinations {
+): GradedDestination[] {
   return JSON.parse(
     queries.graded_unload_destinations(
       JSON.stringify(state),
@@ -359,7 +357,7 @@ export function gradedUnloadDestinations(
       JSON.stringify(phase),
       JSON.stringify(draftCombatMovesPayload(siblings, disengaged)),
     ),
-  ) as GradedDestinations
+  ) as GradedDestination[]
 }
 
 /** Graded load destinations from the carrier tip of `unitMove`. */
@@ -370,7 +368,7 @@ export function gradedLoadDestinations(
   phase: MovePhase,
   siblings: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
-): GradedDestinations {
+): GradedDestination[] {
   return JSON.parse(
     queries.graded_load_destinations(
       JSON.stringify(state),
@@ -378,7 +376,7 @@ export function gradedLoadDestinations(
       JSON.stringify(phase),
       JSON.stringify(draftCombatMovesPayload(siblings, disengaged)),
     ),
-  ) as GradedDestinations
+  ) as GradedDestination[]
 }
 
 /** Re-grade one draft move against siblings. */

@@ -5,7 +5,7 @@
 import type { UnitMove, UnitStack } from '../api/types'
 import { loadTestGameConfig } from '../board/testGameConfig'
 import type { MoveAction } from '../api/types'
-import type { GradedDestinations } from '../engine'
+import type { GradedDestination } from '../engine'
 import { territoryFromGradedPath } from '../engine'
 import {
   appendGradedSuffix,
@@ -124,11 +124,11 @@ const suffix: MoveAction[] = [{ kind: 'Travel', territory: 11 }]
 const extended = appendGradedSuffix(seed, suffix)
 assert(extended.path.length === 1 && extended.path[0]?.kind === 'Travel', 'append graded travel suffix')
 
-const emptyGraded: GradedDestinations = []
-const travelGraded: GradedDestinations = [
+const emptyGraded: GradedDestination[] = []
+const travelGraded: GradedDestination[] = [
   { path: [{ kind: 'Travel', territory: 11 }], error: null },
 ]
-const loadGraded: GradedDestinations = [
+const loadGraded: GradedDestination[] = [
   {
     path: [],
     error: { kind: 'NeedsContinuation', error: { kind: 'Incomplete', territory: 5 } },

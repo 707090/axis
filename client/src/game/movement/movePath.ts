@@ -18,7 +18,7 @@ import {
   shortestTravelPath,
   territoryFromGradedPath,
   type EngineQueries,
-  type GradedDestinations,
+  type GradedDestination,
   type GradedPathLookup,
   type MovePhase,
 } from '../engine'
@@ -168,8 +168,8 @@ export function searchUnitMove(
 }
 
 /** Merge graded destination lists (first entry wins when a territory appears twice). */
-export function mergeGradedDestinations(...parts: GradedDestinations[]): GradedDestinations {
-  const out: GradedDestinations = []
+export function mergeGradedDestinations(...parts: GradedDestination[][]): GradedDestination[] {
+  const out: GradedDestination[] = []
   const seen = new Set<TerritoryId>()
   for (const part of parts) {
     for (const entry of part) {
@@ -201,7 +201,7 @@ export function gradedMoveDestinations(
   destinationLayer: BoardLayer | undefined,
   otherMoves: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
-): GradedDestinations {
+): GradedDestination[] {
   if (!isMovePhaseLocal(state.phase)) {
     return []
   }
@@ -295,7 +295,7 @@ export function classifyCarrierDestination(
 
 /** Grade lookup for a territory in a graded result (queue row tagging). */
 export function destinationGrade(
-  graded: GradedDestinations,
+  graded: readonly GradedDestination[],
   territory: TerritoryId,
 ): GradedPathLookup | null {
   return gradeForTerritory(graded, territory)

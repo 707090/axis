@@ -49,10 +49,7 @@ pub struct GradedDestination<'a> {
     pub error: Option<MovementError>,
 }
 
-/// Queueable destinations for map highlights and dock status.
-pub type GradedDestinations<'a> = Vec<GradedDestination<'a>>;
-
-fn push_result<'a>(out: &mut GradedDestinations<'a>, path: Vec<MoveAction<'a>>, result: Result<(), MovementError>) {
+fn push_result<'a>(out: &mut Vec<GradedDestination<'a>>, path: Vec<MoveAction<'a>>, result: Result<(), MovementError>) {
     match result {
         Ok(()) => out.push(GradedDestination { path, error: None }),
         Err(error @ MovementError::NeedsContinuation(_)) | Err(error @ MovementError::NeedsCompanion(_)) => {
@@ -178,8 +175,8 @@ pub fn graded_travel_destinations<'a>(
     siblings: &UnitMoves<'a>,
     disengaged: &BTreeSet<TerritoryDef<'a>>,
     escorts_allowed: bool,
-) -> GradedDestinations<'a> {
-    let mut out = GradedDestinations::default();
+) -> Vec<GradedDestination<'a>> {
+    let mut out = Vec::new();
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove | TurnPhase::StrandedAircraftLanding) {
         return out;
     }
@@ -224,8 +221,8 @@ pub fn graded_unload_destinations<'a>(
     siblings: &UnitMoves<'a>,
     disengaged: &BTreeSet<TerritoryDef<'a>>,
     escorts_allowed: bool,
-) -> GradedDestinations<'a> {
-    let mut out = GradedDestinations::default();
+) -> Vec<GradedDestination<'a>> {
+    let mut out = Vec::new();
     let tip = seed.destination().id;
     let carrier = stack_after_path(seed);
     let lands = legal_unload_destinations(state, board, tip, &carrier, phase);
@@ -253,8 +250,8 @@ pub fn graded_load_destinations<'a>(
     _siblings: &UnitMoves<'a>,
     _disengaged: &BTreeSet<TerritoryDef<'a>>,
     _escorts_allowed: bool,
-) -> GradedDestinations<'a> {
-    let mut out = GradedDestinations::default();
+) -> Vec<GradedDestination<'a>> {
+    let mut out = Vec::new();
     let tip = seed.destination().id;
     let carrier = stack_after_path(seed);
     for land in legal_load_destinations(state, board, tip, &carrier, phase) {

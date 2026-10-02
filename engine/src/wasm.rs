@@ -138,7 +138,7 @@ impl WasmQueries {
     /// Graded travel destinations for an OpenAPI `UnitMove` seed (empty path = tip at origin).
     ///
     /// `draft_combat_moves_json` is `{ "moves": UnitMove[], "disengaged_territories": number[] }` siblings.
-    /// Returns [`GradedDestinationsWire`] JSON (`[{ path, error }]` — `error` null when legal).
+    /// Returns `GradedDestinationWire[]` JSON (`[{ path, error }]` — `error` null when legal).
     /// Format wire `error` values with [`Self::format_next_phase_error`] (wrap as `Movement`).
     #[wasm_bindgen]
     pub fn graded_travel_destinations(

@@ -2,8 +2,8 @@
 
 use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{
-    GradedDestination, GradedDestinations, grade_unit_move, graded_load_destinations, graded_travel_destinations, graded_unload_destinations,
-    legal_strategic_bombing_destinations, legal_travel_destinations, shortest_travel_path,
+    GradedDestination, grade_unit_move, graded_load_destinations, graded_travel_destinations, graded_unload_destinations, legal_strategic_bombing_destinations,
+    legal_travel_destinations, shortest_travel_path,
 };
 use crate::domain::api::convert::{
     ConvertError, game_state_from_openapi, move_action_to_openapi, movement_error_to_openapi, next_phase_error_from_openapi, turn_phase_from_openapi,
@@ -414,12 +414,10 @@ pub struct GradedDestinationWire {
     pub error: Option<openapi_gen::MovementError>,
 }
 
-pub type GradedDestinationsWire = Vec<GradedDestinationWire>;
-
-fn graded_to_wire(catalogs: &Catalogs<'_>, graded: GradedDestinations<'_>) -> GradedDestinationsWire {
+fn graded_to_wire(catalogs: &Catalogs<'_>, graded: Vec<GradedDestination<'_>>) -> Vec<GradedDestinationWire> {
     graded
         .into_iter()
-        .map(|entry: GradedDestination<'_>| GradedDestinationWire {
+        .map(|entry| GradedDestinationWire {
             path: entry.path.iter().map(|step| move_action_to_openapi(catalogs, step)).collect(),
             error: entry.error.map(movement_error_to_openapi),
         })
@@ -462,7 +460,7 @@ pub fn graded_travel_destinations_json(
     unit_move_json: &str,
     phase_json: &str,
     draft_combat_moves_json: &str,
-) -> Result<GradedDestinationsWire, QueryError> {
+) -> Result<Vec<GradedDestinationWire>, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
     let seed = decode_search_seed(game_config, unit_move_json)?;
@@ -490,7 +488,7 @@ pub fn graded_unload_destinations_json(
     unit_move_json: &str,
     phase_json: &str,
     draft_combat_moves_json: &str,
-) -> Result<GradedDestinationsWire, QueryError> {
+) -> Result<Vec<GradedDestinationWire>, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
     let seed = decode_search_seed(game_config, unit_move_json)?;
@@ -518,7 +516,7 @@ pub fn graded_load_destinations_json(
     unit_move_json: &str,
     phase_json: &str,
     draft_combat_moves_json: &str,
-) -> Result<GradedDestinationsWire, QueryError> {
+) -> Result<Vec<GradedDestinationWire>, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
     let seed = decode_search_seed(game_config, unit_move_json)?;
