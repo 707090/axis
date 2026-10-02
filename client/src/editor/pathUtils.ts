@@ -76,15 +76,41 @@ export function territoryHasClosedRing(
   return true
 }
 
-/** Territory ids whose ordered dots + border paths form a closed loop. */
+/**
+ * Normalize authored/imported territoryDots: wrap legacy `string[]` as one ring,
+ * drop empty rings, drop territories with no rings.
+ */
+export function normalizeTerritoryDots(raw: unknown): TerritoryDots {
+  if (raw === null || typeof raw !== 'object') return {}
+  const out: TerritoryDots = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const id = Number(key)
+    if (!Number.isFinite(id)) continue
+    if (!Array.isArray(value) || value.length === 0) continue
+    let rings: string[][]
+    if (typeof value[0] === 'string') {
+      rings = [value as string[]]
+    } else {
+      rings = (value as unknown[])
+        .filter((ring): ring is string[] => Array.isArray(ring))
+        .map((ring) => ring.filter((dotId): dotId is string => typeof dotId === 'string'))
+        .filter((ring) => ring.length > 0)
+    }
+    if (rings.length > 0) out[id] = rings
+  }
+  return out
+}
+
+/** Territory ids whose every ring is a closed loop. */
 export function closedRingTerritoryIds(
   territoryDots: TerritoryDots,
   borderSections: Iterable<BorderSection>,
 ): Set<number> {
   const closed = new Set<number>()
-  for (const [key, ordered] of Object.entries(territoryDots)) {
+  for (const [key, rings] of Object.entries(territoryDots)) {
     const id = Number(key)
-    if (territoryHasClosedRing(id, ordered, borderSections)) {
+    if (!Array.isArray(rings) || rings.length === 0) continue
+    if (rings.every((ordered) => territoryHasClosedRing(id, ordered, borderSections))) {
       closed.add(id)
     }
   }
@@ -156,15 +182,16 @@ export function nextSectionId(
 }
 
 export function territoriesSharingDots(
-  territoryDots: Record<number, string[]>,
+  territoryDots: TerritoryDots,
   startDotId: string,
   endDotId: string,
 ): number[] {
   const shared: number[] = []
-  for (const [key, ids] of Object.entries(territoryDots)) {
-    if (ids.includes(startDotId) && ids.includes(endDotId)) {
-      shared.push(Number(key))
-    }
+  for (const [key, rings] of Object.entries(territoryDots)) {
+    const hasBoth = rings.some(
+      (ids) => ids.includes(startDotId) && ids.includes(endDotId),
+    )
+    if (hasBoth) shared.push(Number(key))
   }
   return shared.sort((a, b) => a - b)
 }

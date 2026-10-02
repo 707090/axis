@@ -13,8 +13,11 @@ export type IntersectionDot = {
 
 export type EditorMode = 'create' | 'select' | 'path'
 
-/** Ordered intersection dots belonging to each territory. */
-export type TerritoryDots = Record<number, string[]>
+/**
+ * Ordered intersection dots per territory, grouped into rings.
+ * Ring 0 is the outer boundary; further rings are extra islands or SZ holes.
+ */
+export type TerritoryDots = Record<number, string[][]>
 
 /**
  * One shared border arc between two territories, keyed as

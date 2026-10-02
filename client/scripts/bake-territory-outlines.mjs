@@ -210,12 +210,16 @@ function findSection(sections, a, b) {
   return null
 }
 
-function buildTerritoryOutlineD(territoryId, payload) {
-  const order = payload.territoryDots[String(territoryId)]
-  if (!order || order.length < 3) return null
+/** Rings for a territory: wrap legacy flat `string[]` as a single ring. */
+function territoryRings(territoryDots, territoryId) {
+  const raw = territoryDots[String(territoryId)]
+  if (!Array.isArray(raw) || raw.length === 0) return []
+  if (typeof raw[0] === 'string') return [raw]
+  return raw.filter((ring) => Array.isArray(ring) && ring.length >= 3)
+}
 
-  const sections = Object.values(payload.borderSections)
-  const dots = new Map(payload.dots.map((d) => [d.id, d]))
+function buildRingOutlineD(order, sections, dots) {
+  if (!order || order.length < 3) return null
   const parts = []
 
   for (let i = 0; i < order.length; i++) {
@@ -239,11 +243,18 @@ function buildTerritoryOutlineD(territoryId, payload) {
 
 function buildTerritoryOutlines(payload) {
   const out = []
+  const sections = Object.values(payload.borderSections ?? {})
+  const dots = new Map((payload.dots ?? []).map((d) => [d.id, d]))
   for (const key of Object.keys(payload.territoryDots ?? {})) {
     const id = Number(key)
     if (!Number.isFinite(id)) continue
-    const d = buildTerritoryOutlineD(id, payload)
-    if (d) out.push({ id, d })
+    const rings = territoryRings(payload.territoryDots, id)
+    const parts = []
+    for (const order of rings) {
+      const d = buildRingOutlineD(order, sections, dots)
+      if (d) parts.push(d)
+    }
+    if (parts.length > 0) out.push({ id, d: parts.join(' ') })
   }
   return out
 }
