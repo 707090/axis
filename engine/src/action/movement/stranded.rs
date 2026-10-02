@@ -92,7 +92,12 @@ pub fn restow_non_active_aircraft_onto_carriers(board: &mut BoardPlacements<'_>,
     }
 }
 
-fn plan_stranded_moves<'a>(state: &GameState<'a>, board: &BoardTopology<'a>, power: PowerDef<'a>, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
+pub(super) fn plan_stranded_moves<'a>(
+    state: &GameState<'a>,
+    board: &BoardTopology<'a>,
+    power: PowerDef<'a>,
+    movement: &UnitMoves<'a>,
+) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
             return Err(MovementError::InvalidDestinationLayer {

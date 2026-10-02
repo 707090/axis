@@ -5,10 +5,10 @@ use wasm_bindgen::prelude::*;
 use crate::domain::api::openapi_gen::GameConfig;
 use crate::queries::{
     ability_is_active_json, acting_power_json, action_signing_message_json, bombard_selection_json, carrier_can_accept_cargoes_json, casualty_selection_json,
-    combat_roll_preview_json, enemy_has_ability_json, format_next_phase_error_json, is_territory_attackable_json, is_territory_friendly_json,
-    is_territory_hostile_json, legal_load_cargo_json, legal_load_destinations_json, legal_retreat_destinations_json, legal_strategic_bombing_destinations_json,
-    legal_travel_destinations_json, legal_unload_destinations_json, load_game_config_json, mobilization_sites_json, pending_battles_json,
-    resolvable_battles_json, shortest_travel_path_json, submerge_selection_json,
+    combat_roll_preview_json, enemy_has_ability_json, format_next_phase_error_json, grade_unit_move_json, graded_load_destinations_json,
+    graded_travel_destinations_json, graded_unload_destinations_json, is_territory_attackable_json, is_territory_friendly_json, is_territory_hostile_json,
+    legal_load_cargo_json, legal_retreat_destinations_json, load_game_config_json, mobilization_sites_json, pending_battles_json, resolvable_battles_json,
+    shortest_travel_path_json, submerge_selection_json,
 };
 use crate::random::{RollSeed, dice_from_seed};
 
@@ -134,21 +134,13 @@ impl WasmQueries {
         action_signing_message_json(game_id, history_len, action_json).map_err(to_js_err)
     }
 
-    /// Travel-only legal destinations for `origin` + OpenAPI `UnitStack` JSON.
+    /// Graded travel destinations for an OpenAPI `UnitMove` seed (empty path = tip at origin).
     ///
-    /// `phase_json` is an OpenAPI `TurnPhase` JSON string (e.g. `"CombatMove"`).
-    /// `other_moves_json` is an OpenAPI `UnitMove[]` for air landing ACC (`"[]"` when none).
-    /// Returns a JSON array of territory ids (excluding origin).
+    /// `draft_orders_json` is `{ "moves": UnitMove[], "disengaged_territories": number[] }` siblings.
+    /// Returns [`GradedDestinationsWire`] JSON (`legal` / `needs_continuation` / `needs_companion`).
     #[wasm_bindgen]
-    pub fn legal_travel_destinations(
-        &self,
-        state_json: &str,
-        origin: u16,
-        stack_json: &str,
-        phase_json: &str,
-        other_moves_json: &str,
-    ) -> Result<String, JsValue> {
-        let dests = legal_travel_destinations_json(&self.game_config, state_json, origin, stack_json, phase_json, other_moves_json).map_err(to_js_err)?;
+    pub fn graded_travel_destinations(&self, state_json: &str, unit_move_json: &str, phase_json: &str, draft_orders_json: &str) -> Result<String, JsValue> {
+        let dests = graded_travel_destinations_json(&self.game_config, state_json, unit_move_json, phase_json, draft_orders_json).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
@@ -171,32 +163,25 @@ impl WasmQueries {
         serde_json::to_string(&path).map_err(to_js_err)
     }
 
-    /// Legal strategic bombing destinations for `origin` + OpenAPI `UnitStack` JSON.
-    ///
-    /// `other_moves_json` is an OpenAPI `UnitMove[]` for air landing ACC (`"[]"` when none).
-    /// Returns a JSON array of territory ids (excluding origin). Empty for non-bombers.
+    /// Graded unload destinations from the carrier tip of `unit_move_json`.
     #[wasm_bindgen]
-    pub fn legal_strategic_bombing_destinations(&self, state_json: &str, origin: u16, stack_json: &str, other_moves_json: &str) -> Result<String, JsValue> {
-        let dests = legal_strategic_bombing_destinations_json(&self.game_config, state_json, origin, stack_json, other_moves_json).map_err(to_js_err)?;
+    pub fn graded_unload_destinations(&self, state_json: &str, unit_move_json: &str, phase_json: &str, draft_orders_json: &str) -> Result<String, JsValue> {
+        let dests = graded_unload_destinations_json(&self.game_config, state_json, unit_move_json, phase_json, draft_orders_json).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
-    /// Legal load lands adjacent to `at` for a carrier stack in `phase`.
-    ///
-    /// Returns a JSON array of territory ids.
+    /// Graded load destinations from the carrier tip of `unit_move_json`.
     #[wasm_bindgen]
-    pub fn legal_load_destinations(&self, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
-        let dests = legal_load_destinations_json(&self.game_config, state_json, at, stack_json, phase_json).map_err(to_js_err)?;
+    pub fn graded_load_destinations(&self, state_json: &str, unit_move_json: &str, phase_json: &str, draft_orders_json: &str) -> Result<String, JsValue> {
+        let dests = graded_load_destinations_json(&self.game_config, state_json, unit_move_json, phase_json, draft_orders_json).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
-    /// Legal unload lands adjacent to `at` for a carrier stack in `phase`.
-    ///
-    /// Returns a JSON array of territory ids.
+    /// Re-grade one draft move against siblings (`{ ok, error?, message?, grade? }`).
     #[wasm_bindgen]
-    pub fn legal_unload_destinations(&self, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
-        let dests = legal_unload_destinations_json(&self.game_config, state_json, at, stack_json, phase_json).map_err(to_js_err)?;
-        serde_json::to_string(&dests).map_err(to_js_err)
+    pub fn grade_unit_move(&self, state_json: &str, unit_move_json: &str, phase_json: &str, draft_orders_json: &str) -> Result<String, JsValue> {
+        let grade = grade_unit_move_json(&self.game_config, state_json, unit_move_json, phase_json, draft_orders_json).map_err(to_js_err)?;
+        serde_json::to_string(&grade).map_err(to_js_err)
     }
 
     /// Max loadable land stacks from `land` onto carrier at `at` (solo capacity maxima).

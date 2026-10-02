@@ -71,7 +71,7 @@ fn territory_key_context_from_openapi(ctx: openapi_gen::TerritoryKeyContext) -> 
     }
 }
 
-fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
+pub(crate) fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
     match err {
         MovementError::DomainMismatch { unit, territory } => {
             openapi_gen::MovementError::MovementErrorDomainMismatch(openapi_gen::MovementErrorDomainMismatch {
