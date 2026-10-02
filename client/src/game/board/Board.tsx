@@ -5,7 +5,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { Application, Container, type Filter } from 'pixi.js'
+import { Application, Container } from 'pixi.js'
 import type {
   BoardLayer,
   GameState,
@@ -52,13 +52,6 @@ import {
   longPressJustFired,
   trackLongPressMove,
 } from './touchGestures'
-import {
-  clearGlowPointer,
-  createTerritoryGlowFilter,
-  glowRadiusForView,
-  setGlowPointer,
-  setGlowRadius,
-} from './territoryGlowFilter'
 import './Board.css'
 
 /**
@@ -188,7 +181,6 @@ type BoardRuntime = {
   labelLayer: TerritoryLabelLayer | null
   tokenLayer: TokenLayer | null
   movePathLayer: MovePathLayer | null
-  glowFilter: Filter | null
   hoveredId: TerritoryId | null
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
@@ -659,7 +651,6 @@ export function Board({
       labelLayer: null,
       tokenLayer: null,
       movePathLayer: null,
-      glowFilter: null,
       hoveredId: null,
       selectedId: selectedRef.current,
       selectedStack: selectedStackRef.current,
@@ -682,13 +673,6 @@ export function Board({
         }
         if (this.movePathLayer) {
           setMovePathTextResolution(this.movePathLayer, view.zoom)
-        }
-        if (this.glowFilter) {
-          // Halo size tracks board units on screen so it stays usable when zoomed.
-          setGlowRadius(
-            this.glowFilter,
-            glowRadiusForView(geometry.width * view.zoom, geometry.height * view.zoom),
-          )
         }
         this.app.render()
       },
@@ -834,16 +818,8 @@ export function Board({
       const world = new Container()
       runtime.world = world
 
-      let glowFilter: Filter | null = null
-      try {
-        glowFilter = createTerritoryGlowFilter()
-      } catch (err) {
-        console.error('Territory glow filter failed', err)
-      }
-      runtime.glowFilter = glowFilter
       const territoryLayer = buildTerritoryLayer(
         gameConfig,
-        glowFilter,
         (id, event) => {
           if (tapSuppressed()) return
           if (id === null) {
@@ -905,32 +881,15 @@ export function Board({
       function onContextMenu(event: Event) {
         event.preventDefault()
       }
-      function onPointerMove(event: PointerEvent) {
-        if (!runtime.ready || !runtime.glowFilter) return
-        const bounds = runtime.app.canvas.getBoundingClientRect()
-        if (bounds.width <= 0 || bounds.height <= 0) return
-        // Filter frames are in renderer buffer space (device pixels with autoDensity).
-        const x =
-          ((event.clientX - bounds.left) / bounds.width) *
-          runtime.app.renderer.width
-        const y =
-          ((event.clientY - bounds.top) / bounds.height) *
-          runtime.app.renderer.height
-        setGlowPointer(runtime.glowFilter, x, y)
-        if (runtime.hoveredId !== null) runtime.app.render()
-      }
       function onPointerLeave() {
-        if (!runtime.ready || !runtime.glowFilter) return
-        clearGlowPointer(runtime.glowFilter)
+        if (!runtime.ready) return
         hoveredStackRef.current = null
         runtime.app.render()
       }
       runtime.app.canvas.addEventListener('contextmenu', onContextMenu)
-      runtime.app.canvas.addEventListener('pointermove', onPointerMove)
       runtime.app.canvas.addEventListener('pointerleave', onPointerLeave)
       removeCanvasListeners = () => {
         runtime.app.canvas.removeEventListener('contextmenu', onContextMenu)
-        runtime.app.canvas.removeEventListener('pointermove', onPointerMove)
         runtime.app.canvas.removeEventListener('pointerleave', onPointerLeave)
       }
 
