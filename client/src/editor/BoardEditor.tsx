@@ -42,6 +42,7 @@ import {
   draftMatchesEndpoints,
   findSectionByEndpoints,
   nextSectionId,
+  normalizeTerritoryDots,
   pointsToCubicPath,
   territoriesSharingDots,
 } from './pathUtils'
@@ -162,11 +163,11 @@ function removeDotFromAllTerritories(
   dotId: string,
 ): TerritoryDots {
   const next: TerritoryDots = {}
-  for (const [key, ids] of Object.entries(territoryDots)) {
-    const filtered = ids.filter((id) => id !== dotId)
-    if (filtered.length > 0) {
-      next[Number(key)] = filtered
-    }
+  for (const [key, rings] of Object.entries(territoryDots)) {
+    const filtered = rings
+      .map((ring) => ring.filter((id) => id !== dotId))
+      .filter((ring) => ring.length > 0)
+    if (filtered.length > 0) next[Number(key)] = filtered
   }
   return next
 }
@@ -175,13 +176,13 @@ function appendDotToTerritory(
   territoryDots: TerritoryDots,
   territoryId: number,
   dotId: string,
+  ringIndex = 0,
 ): TerritoryDots {
-  const existing = territoryDots[territoryId] ?? []
-  if (existing.includes(dotId)) return territoryDots
-  return {
-    ...territoryDots,
-    [territoryId]: [...existing, dotId],
-  }
+  const rings = (territoryDots[territoryId] ?? []).map((ring) => [...ring])
+  if (rings.some((ring) => ring.includes(dotId))) return territoryDots
+  while (rings.length <= ringIndex) rings.push([])
+  rings[ringIndex] = [...(rings[ringIndex] ?? []), dotId]
+  return { ...territoryDots, [territoryId]: rings }
 }
 
 const CONFIG_SELECTION_KEY = 'axis-board-editor-config'
@@ -345,7 +346,7 @@ function BoardEditorInner({
     () => territoryOptions(gameConfig)[0]?.id ?? 0,
   )
   const [territoryDots, setTerritoryDots] = useState<TerritoryDots>(
-    () => stored?.territoryDots ?? {},
+    () => normalizeTerritoryDots(stored?.territoryDots ?? {}),
   )
   const [borderSections, setBorderSections] = useState<
     Record<string, BorderSection>
@@ -430,10 +431,12 @@ function BoardEditorInner({
     return map
   }, [dots])
 
-  const activeTerritoryDotIds = territoryDots[selectedTerritoryId] ?? []
+  const activeTerritoryRings = territoryDots[selectedTerritoryId] ?? []
+  /** Ordered dots for the panel — ring 0 until multi-ring UX lands. */
+  const activeTerritoryDotIds = activeTerritoryRings[0] ?? []
   const activeTerritoryDotSet = useMemo(
-    () => new Set(activeTerritoryDotIds),
-    [activeTerritoryDotIds],
+    () => new Set(activeTerritoryRings.flat()),
+    [activeTerritoryRings],
   )
 
   const canAssignSelected =
@@ -1030,14 +1033,14 @@ function BoardEditorInner({
   const handleRemoveDotFromTerritory = useCallback(
     (dotId: string) => {
       setTerritoryDots((prev) => {
-        const existing = prev[selectedTerritoryId] ?? []
-        const filtered = existing.filter((id) => id !== dotId)
+        const rings = prev[selectedTerritoryId]
+        if (!rings) return prev
+        const filtered = rings
+          .map((ring) => ring.filter((id) => id !== dotId))
+          .filter((ring) => ring.length > 0)
         const next = { ...prev }
-        if (filtered.length === 0) {
-          delete next[selectedTerritoryId]
-        } else {
-          next[selectedTerritoryId] = filtered
-        }
+        if (filtered.length === 0) delete next[selectedTerritoryId]
+        else next[selectedTerritoryId] = filtered
         return next
       })
     },
@@ -1047,7 +1050,10 @@ function BoardEditorInner({
   const handleMoveDot = useCallback(
     (dotId: string, direction: -1 | 1) => {
       setTerritoryDots((prev) => {
-        const existing = [...(prev[selectedTerritoryId] ?? [])]
+        const rings = prev[selectedTerritoryId]
+        if (!rings || rings.length === 0) return prev
+        // Panel edits ring 0 until multi-ring UX lands.
+        const existing = [...(rings[0] ?? [])]
         const index = existing.indexOf(dotId)
         if (index < 0) return prev
         const target = index + direction
@@ -1056,7 +1062,9 @@ function BoardEditorInner({
           existing[target],
           existing[index],
         ]
-        return { ...prev, [selectedTerritoryId]: existing }
+        const nextRings = [...rings]
+        nextRings[0] = existing
+        return { ...prev, [selectedTerritoryId]: nextRings }
       })
     },
     [selectedTerritoryId],
@@ -1096,7 +1104,7 @@ function BoardEditorInner({
     }
     // Legacy slim geometry (labels only) or full editor export / border-sections.
     setDots(hasDots ? data.dots! : [])
-    setTerritoryDots(data.territoryDots ?? {})
+    setTerritoryDots(normalizeTerritoryDots(data.territoryDots ?? {}))
     setBorderSections(data.borderSections ?? {})
     setLabels(hasLabels ? data.labels! : [])
     setViewBox(
