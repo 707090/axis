@@ -4,6 +4,6 @@ additionalProperties: false
 properties:
   kind:
     type: string
-    enum: [AmphibiousIgnoredSubsNeedWarship]
+    enum: [NeedsEscort]
   sea:
     $ref: '../../game_config/catalogs/TerritoryId.yaml'

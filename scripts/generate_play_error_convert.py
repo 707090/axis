@@ -26,6 +26,7 @@ MOVEMENT = [
     ("CanalClosed", [("canal", "string"), ("from", "territory"), ("to", "territory"), ("blocker", "territory")]),
     ("PassedHostileTerritory", [("territory", "territory")]),
     ("InvalidMovementDestination", [("territory", "territory")]),
+    ("InvalidDestinationLayer", [("layer", "board_layer")]),
     ("ExceedsMovement", [("unit", "unit"), ("hops", "u16"), ("movement_limit", "u16")]),
     ("InsufficientFuel", [("unit", "unit"), ("need", "u16"), ("have", "u16")]),
     ("MissingFuelAbility", [("unit", "unit")]),
@@ -37,11 +38,12 @@ MOVEMENT = [
     ("NoLandingReachable", [("unit", "unit"), ("destination", "territory"), ("remaining", "u16")]),
     ("InvalidAirLandingDestination", [("territory", "territory")]),
     ("AirNotLanded", [("unit", "unit"), ("territory", "territory")]),
+    ("NeedsContinuation", [("territory", "territory")]),
     ("NotStrandedOwner", [("unit", "unit")]),
     ("NoStrandedAircraft", []),
     ("NoMoveLoading", [("unit", "unit")]),
     ("NonCarrierUnit", [("unit", "unit")]),
-    ("HostileUnloadRequired", []),
+    ("NeedsHostileUnload", []),
     ("LoadInNonFriendlySea", [("territory", "territory")]),
     ("UnloadToNonHostileInCombat", [("territory", "territory")]),
     ("UnloadToNonFriendlyInNoncombat", [("territory", "territory")]),
@@ -61,11 +63,11 @@ MOVEMENT = [
     ("MultipleUnloadSteps", []),
     ("AntiAircraftCombatMove", [("unit", "unit")]),
     ("ImpassableTerritory", [("territory", "territory")]),
-    ("BombardArrivalOverCap", [("sea", "territory"), ("arriving", "u16"), ("cap", "u16")]),
+    ("NeedsUnloadCap", [("sea", "territory"), ("arriving", "u16"), ("cap", "u16")]),
     ("DisengageNoEnemies", [("territory", "territory")]),
     ("DisengageNotEligible", [("territory", "territory")]),
     ("DisengageNoAttackers", [("territory", "territory")]),
-    ("AmphibiousIgnoredSubsNeedWarship", [("sea", "territory")]),
+    ("NeedsEscort", [("sea", "territory")]),
 ]
 
 COMBAT = [
@@ -139,6 +141,7 @@ def domain_pattern(enum: str, variant: str, fields: list[tuple[str, str]]) -> st
             "InvalidMovementDestination",
             "NotBombingTarget",
             "InvalidAirLandingDestination",
+            "NeedsContinuation",
             "ImpassableTerritory",
             "InvalidRetreat",
             "NotContested",
@@ -154,6 +157,7 @@ def domain_pattern(enum: str, variant: str, fields: list[tuple[str, str]]) -> st
         "InvalidMovementDestination",
         "NotBombingTarget",
         "InvalidAirLandingDestination",
+        "NeedsContinuation",
         "ImpassableTerritory",
         "InvalidRetreat",
         "NotContested",
@@ -202,6 +206,8 @@ def to_wire_expr(fname: str, ftype: str, prefix: str = "") -> str:
         return f"structure_repair_reason_to_openapi({v})"
     if ftype == "territory_key_ctx":
         return f"territory_key_context_to_openapi({v})"
+    if ftype == "board_layer":
+        return f"board_layer_to_openapi({v})"
     if ftype == "nullable_territory":
         return f"{v}.map(|id| id.get())"
     return v
@@ -224,6 +230,8 @@ def from_wire_expr(fname: str, ftype: str, prefix: str = "inner.") -> str:
         return f"structure_repair_reason_from_openapi({v})"
     if ftype == "territory_key_ctx":
         return f"territory_key_context_from_openapi({v})"
+    if ftype == "board_layer":
+        return f"board_layer_from_openapi(&{v})"
     if ftype == "nullable_territory":
         return f"{v}.map(TerritoryId::from)"
     return v
@@ -271,6 +279,7 @@ def is_single_tuple(domain_enum: str, variant: str, fields: list) -> bool:
         "InvalidMovementDestination",
         "NotBombingTarget",
         "InvalidAirLandingDestination",
+        "NeedsContinuation",
         "ImpassableTerritory",
         "InvalidRetreat",
         "NotContested",
@@ -356,12 +365,12 @@ use crate::action::purchase::PurchaseError;
 use crate::domain::api::convert::error::{ConvertError, TerritoryKeyContext};
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
-use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
-use crate::domain::phase::TurnPhase;
 use crate::domain::structure::StructureRepairReason;
 
-use super::{battle_kind_from_openapi, battle_kind_to_openapi, turn_phase_from_openapi, turn_phase_to_openapi};
+use super::{
+    battle_kind_from_openapi, battle_kind_to_openapi, board_layer_from_openapi, board_layer_to_openapi, turn_phase_from_openapi, turn_phase_to_openapi,
+};
 
 fn structure_repair_reason_to_openapi(reason: StructureRepairReason) -> openapi_gen::StructureRepairReason {
     match reason {

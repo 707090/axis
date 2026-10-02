@@ -371,10 +371,7 @@ fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
             &mut rng,
         )
         .unwrap_err();
-    assert_eq!(
-        err,
-        NextPhaseError::MovementError(MovementError::AmphibiousIgnoredSubsNeedWarship { sea: TerritoryId::new(1) })
-    );
+    assert_eq!(err, NextPhaseError::MovementError(MovementError::NeedsEscort { sea: TerritoryId::new(1) }));
 }
 
 #[test]
@@ -520,8 +517,5 @@ fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
             &mut rng,
         )
         .unwrap_err();
-    assert_eq!(
-        err,
-        NextPhaseError::MovementError(MovementError::AmphibiousIgnoredSubsNeedWarship { sea: TerritoryId::new(1) })
-    );
+    assert_eq!(err, NextPhaseError::MovementError(MovementError::NeedsEscort { sea: TerritoryId::new(1) }));
 }
