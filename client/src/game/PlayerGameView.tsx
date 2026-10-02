@@ -208,6 +208,7 @@ export function PlayerGameView({
               moveDraft.selectedDraftMove,
               moveDraft.destinationLayer,
               moveDraft.siblingMovesForSelected,
+              moveDraft.draftDisengaged,
             )
           : [],
         moveDraft.destinationLayer === 'structure_airspace' ? SBR_MOVE_HIGHLIGHT : MOVE_HIGHLIGHT,
@@ -221,6 +222,7 @@ export function PlayerGameView({
       moveDraft.selectedDraftMove,
       moveDraft.destinationLayer,
       moveDraft.siblingMovesForSelected,
+      moveDraft.draftDisengaged,
     ],
   )
   // Observers keep combat chrome (informational); do not gate on canAct.

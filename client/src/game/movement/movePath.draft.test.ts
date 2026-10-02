@@ -4,14 +4,20 @@
  */
 import type { UnitMove, UnitStack } from '../api/types'
 import { loadTestGameConfig } from '../board/testGameConfig'
+import type { MoveAction } from '../api/types'
+import type { GradedDestinations } from '../engine'
+import { territoryFromGradedPath } from '../engine'
 import {
+  appendGradedSuffix,
   appendUnloadToMove,
   canSelectStackAfterDraft,
   carrierAfterPath,
   emptyUnitMove,
+  mergeGradedDestinations,
   pathHasTransportStep,
   pathSeaTip,
   popLastMoveStep,
+  searchUnitMove,
   truncateMovePathAt,
   moveTravelBudget,
   stackDraftDisplayCount,
@@ -109,5 +115,30 @@ assert(
   'fully queued transport stays selectable for more load/travel/unload',
 )
 assert(stackDraftDisplayCount(transport, 0, 1) === 1, 'queued transport still shows its count')
+
+const seed = searchUnitMove(10, transport)
+assert(seed.path.length === 0 && seed.origin === 10, 'search seed empty path')
+assert(searchUnitMove(10, tank, [], 'structure_airspace').destination_layer === 'structure_airspace', 'sbr seed layer')
+
+const suffix: MoveAction[] = [{ kind: 'Travel', territory: 11 }]
+const extended = appendGradedSuffix(seed, suffix)
+assert(extended.path.length === 1 && extended.path[0]?.kind === 'Travel', 'append graded travel suffix')
+
+const emptyGraded: GradedDestinations = { legal: [], needs_continuation: [], needs_companion: [] }
+const travelGraded: GradedDestinations = {
+  legal: [[{ kind: 'Travel', territory: 11 }]],
+  needs_continuation: [],
+  needs_companion: [],
+}
+const loadGraded: GradedDestinations = {
+  legal: [],
+  needs_continuation: [{ path: [], error: { kind: 'NeedsContinuation', territory: 5 } }],
+  needs_companion: [],
+}
+const merged = mergeGradedDestinations(travelGraded, loadGraded, emptyGraded)
+assert(merged.legal.length === 1, 'merge keeps travel legal')
+assert(merged.needs_continuation.length === 1, 'merge keeps load continuation')
+assert(territoryFromGradedPath([], { kind: 'NeedsContinuation', territory: 5 }) === 5, 'empty path uses NeedsContinuation land')
+assert(territoryFromGradedPath([{ kind: 'Unload', territory: 7 }]) === 7, 'unload tip from path')
 
 console.log('movePath.draft.test.ts: ok')

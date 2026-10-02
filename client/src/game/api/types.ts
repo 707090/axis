@@ -67,6 +67,7 @@ export type {
   UnitStack,
   UnitStacks,
   MoveAction,
+  MovementError,
   GameWsMessage,
   GameWsSnapshot,
   GameWsDraft,
