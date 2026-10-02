@@ -1,0 +1,26 @@
+---
+description: Stop and question the user if their (or a reviewer's) assumptions about code behavior are wrong — including PR feedback
+alwaysApply: true
+---
+
+# Challenge Incorrect Assumptions
+
+When acting on a factual claim about how existing code behaves — whether from chat, a plan, or **feedback to address** (PR review comments, Bugbot notes, “fix this comment,” etc.) — **verify the claim against the code** before implementing.
+
+If the claim is wrong or incomplete, **stop** and ask what they want to do. Do not silently correct the assumption and proceed, and do not implement a change that papers over the mismatch just to clear the comment.
+
+## Applies to
+
+- Direct instructions in chat (“X already does Y, so remove this check”)
+- PR / review comments the user asks you to fix or address
+- Any other feedback that rests on a stated or implied fact about current code behavior
+
+## Examples of claims to verify
+
+- "Function X already returns all values less than the input, so this check is unnecessary"
+- "This path is only reachable in combat move"
+- "The client already filters these units out"
+
+## When stopping
+
+Briefly state what the code actually does (cite the relevant code), how that differs from the assumption, and ask how to proceed — e.g. fix the caller, change the stated plan, reply on the PR, or keep the check for another reason.
