@@ -41,6 +41,20 @@ impl<'a> UnitMove<'a> {
         if has_load_unload && stack.unit.cargo_profile().is_none() {
             return Err(MovementError::NonCarrierUnit { unit: stack.unit.id });
         }
+        let mut unload_index = None;
+        for (i, step) in path.iter().enumerate() {
+            if matches!(step, MoveAction::Unload(_)) {
+                if unload_index.is_some() {
+                    return Err(MovementError::MultipleUnloadSteps);
+                }
+                unload_index = Some(i);
+            }
+        }
+        if let Some(i) = unload_index {
+            if i + 1 != path.len() {
+                return Err(MovementError::UnloadNotLast);
+            }
+        }
         Ok(())
     }
 
@@ -170,6 +184,40 @@ mod tests {
         let mv = wire_move_with_actions(2u16, [wire_unload(0u16)], wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&game_config.try_catalogs().expect("validated"), &mv).unwrap_err();
         assert_eq!(err, ConvertError::NonCarrierLoadUnload { unit: UnitId::new(0) });
+    }
+
+    #[test]
+    fn resolve_rejects_unload_when_not_last_path_step() {
+        let game_config = GameConfig::example_tiny();
+        let mv = wire_move_with_actions(
+            NARROW_SEA,
+            [
+                wire_load(EASTLAND, wire_stack_new(RED, 0u16, 1)),
+                wire_unload(WESTLAND),
+                wire_load(EASTLAND, wire_stack_new(RED, 0u16, 1)),
+            ],
+            wire_stack_carrier(BLUE, TRANSPORT, Vec::new()),
+        );
+        let err = convert::unit_move_from_openapi(&game_config.try_catalogs().expect("validated"), &mv).unwrap_err();
+        assert_eq!(
+            err,
+            ConvertError::InvalidWire("invalid unit move: unload must be the last step in the movement path".to_string())
+        );
+    }
+
+    #[test]
+    fn resolve_rejects_multiple_unload_steps() {
+        let game_config = GameConfig::example_tiny();
+        let mv = wire_move_with_actions(
+            NARROW_SEA,
+            [wire_unload(EASTLAND), wire_unload(WESTLAND)],
+            wire_stack_carrier(BLUE, TRANSPORT, Vec::new()),
+        );
+        let err = convert::unit_move_from_openapi(&game_config.try_catalogs().expect("validated"), &mv).unwrap_err();
+        assert_eq!(
+            err,
+            ConvertError::InvalidWire("invalid unit move: movement path has more than one unload step".to_string())
+        );
     }
 
     #[test]
