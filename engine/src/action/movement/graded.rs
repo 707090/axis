@@ -1,10 +1,11 @@
-//! Graded travel destinations for tentative move UI.
+//! Graded travel / load / unload destinations for tentative move UI.
 //!
 //! Candidates are classified by extending a search seed with a path suffix and running
 //! per-move `plan_*_order` validators (no batch error laundering). Results bucket by [`ErrorGrade`].
 
 use super::combat::plan_combat_move_order;
 use super::error::{ErrorGrade, MovementError};
+use super::load::{legal_load_destinations, legal_unload_destinations};
 use super::noncombat::plan_noncombat_move_order;
 use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, travel_budget};
 use super::stranded::plan_stranded_move_order;
@@ -12,10 +13,28 @@ use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves, UnitStack};
+use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+
+/// Carrier hold after applying Load/Unload steps on `seed.path` (tip stack for load/unload search).
+fn stack_after_path<'a>(seed: &UnitMove<'a>) -> UnitStack<'a> {
+    let mut stack = seed.stack.clone();
+    if stack.abilities.cargo.is_none() {
+        return stack;
+    }
+    let mut cargo = stack.abilities.cargo.take().unwrap_or_else(UnitStacks::new);
+    for step in seed.path() {
+        match step {
+            MoveAction::Load { cargo: incoming, .. } => cargo.merge(incoming.clone()),
+            MoveAction::Unload(_) => cargo = UnitStacks::new(),
+            MoveAction::Travel(_) => {}
+        }
+    }
+    stack.abilities.cargo = Some(cargo);
+    stack
+}
 
 /// One path suffix that failed plan with a resolvable grade (continuation or companion).
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -199,6 +218,59 @@ pub fn graded_travel_destinations<'a>(
     out
 }
 
+/// Graded unload lands from the carrier tip of `seed`.
+///
+/// Returned path suffix is `[Unload(land)]`.
+pub fn graded_unload_destinations<'a>(
+    state: &GameState<'a>,
+    board: &BoardTopology<'a>,
+    seed: &UnitMove<'a>,
+    phase: TurnPhase,
+    siblings: &UnitMoves<'a>,
+    disengaged: &BTreeSet<TerritoryDef<'a>>,
+    escorts_allowed: bool,
+) -> GradedDestinations<'a> {
+    let mut out = GradedDestinations::default();
+    let tip = seed.destination().id;
+    let carrier = stack_after_path(seed);
+    let lands = legal_unload_destinations(state, board, tip, &carrier, phase);
+    let other = siblings_for_seed(siblings, seed);
+    for land in lands {
+        let suffix = vec![MoveAction::Unload(board.territory(land))];
+        let Ok(extended) = extend_seed_with_suffix(seed, &suffix) else {
+            continue;
+        };
+        let result = plan_one(state, board, phase, &extended, &other, disengaged, escorts_allowed);
+        out.push_result(suffix, result);
+    }
+    out
+}
+
+/// Graded load lands from the carrier tip of `seed`.
+///
+/// Load requires a follow-up cargo pick, so eligible lands are `NeedsContinuation` with an empty
+/// suffix; the land is carried on [`MovementError::NeedsContinuation`].
+pub fn graded_load_destinations<'a>(
+    state: &GameState<'a>,
+    board: &BoardTopology<'_>,
+    seed: &UnitMove<'a>,
+    phase: TurnPhase,
+    _siblings: &UnitMoves<'a>,
+    _disengaged: &BTreeSet<TerritoryDef<'a>>,
+    _escorts_allowed: bool,
+) -> GradedDestinations<'a> {
+    let mut out = GradedDestinations::default();
+    let tip = seed.destination().id;
+    let carrier = stack_after_path(seed);
+    for land in legal_load_destinations(state, board, tip, &carrier, phase) {
+        out.needs_continuation.push(GradedDestinationError {
+            path: vec![],
+            error: MovementError::NeedsContinuation(land),
+        });
+    }
+    out
+}
+
 /// Re-grade a completed draft move against its siblings (confirm gate / dock refresh).
 pub fn grade_unit_move<'a>(
     state: &GameState<'a>,
@@ -216,11 +288,11 @@ pub fn grade_unit_move<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::convert::test::wire_stack_new;
+    use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::{CombatStats, GameConfig, HitConstraint, Territory, Unit, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
-    use crate::domain::catalog::test::{RED, alliances_axis, powers_red};
-    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::catalog::test::{HOME_A, HOME_C, RED, alliances_axis, powers_red};
+    use crate::domain::ruleset::test::{GameConfigBuilder, transport_config};
     use crate::domain::stack::BoardLayer;
     use crate::domain::state::GameState;
 
@@ -283,5 +355,78 @@ mod tests {
         // Empty default path cannot be submitted — grading `legal` with incomplete as sibling must still Ok.
         let siblings = UnitMoves::new(vec![incomplete]);
         assert!(grade_unit_move(&state, board, &legal, TurnPhase::NoncombatMove, &siblings, &BTreeSet::new(), false).is_ok());
+    }
+
+    #[test]
+    fn graded_load_marks_adjacent_lands_needs_continuation() {
+        let game_config = transport_config();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, Vec::new())).expect("carrier");
+        let seed = UnitMove::for_search(board.territory(TerritoryId::new(1)), vec![], stack, BoardLayer::Default).unwrap();
+        let graded = graded_load_destinations(&state, board, &seed, TurnPhase::NoncombatMove, &UnitMoves::new(vec![]), &BTreeSet::new(), false);
+        assert!(graded.legal.is_empty());
+        assert!(graded.needs_companion.is_empty());
+        assert_eq!(
+            graded.needs_continuation.iter().map(|e| (&e.path, &e.error)).collect::<Vec<_>>(),
+            vec![(&vec![], &MovementError::NeedsContinuation(TerritoryId::new(HOME_A)))]
+        );
+    }
+
+    #[test]
+    fn graded_unload_marks_friendly_land_legal_in_noncombat() {
+        let game_config = transport_config();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack =
+            UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).expect("carrier with cargo");
+        let seed = UnitMove::for_search(board.territory(TerritoryId::new(1)), vec![], stack, BoardLayer::Default).unwrap();
+        let graded = graded_unload_destinations(&state, board, &seed, TurnPhase::NoncombatMove, &UnitMoves::new(vec![]), &BTreeSet::new(), false);
+        let lands: BTreeSet<_> = graded
+            .legal
+            .iter()
+            .map(|path| match path.as_slice() {
+                [MoveAction::Unload(land)] => land.id,
+                other => panic!("expected unload suffix, got {other:?}"),
+            })
+            .collect();
+        assert_eq!(lands, BTreeSet::from([TerritoryId::new(HOME_A), TerritoryId::new(HOME_C)]));
+        assert!(graded.needs_continuation.is_empty());
+        assert!(graded.needs_companion.is_empty());
+    }
+
+    #[test]
+    fn graded_unload_uses_stack_after_path_load() {
+        let game_config = transport_config();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let empty = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, Vec::new())).expect("empty carrier");
+        let cargo = UnitStack::from_wire(&catalogs, &wire_stack_new(RED, 0u16, 1)).expect("infantry");
+        let seed = UnitMove::for_search(
+            board.territory(TerritoryId::new(1)),
+            vec![MoveAction::Load {
+                territory: board.territory(TerritoryId::new(HOME_A)),
+                cargo,
+            }],
+            empty,
+            BoardLayer::Default,
+        )
+        .unwrap();
+        let graded = graded_unload_destinations(&state, board, &seed, TurnPhase::NoncombatMove, &UnitMoves::new(vec![]), &BTreeSet::new(), false);
+        let lands: BTreeSet<_> = graded
+            .legal
+            .iter()
+            .filter_map(|path| match path.as_slice() {
+                [MoveAction::Unload(land)] => Some(land.id),
+                _ => None,
+            })
+            .collect();
+        assert!(lands.contains(&TerritoryId::new(HOME_C)), "loaded tip should unlock unload lands: {lands:?}");
     }
 }
