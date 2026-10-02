@@ -22,4 +22,4 @@ properties:
       - $ref: '../domain/PhaseAction.yaml'
 description: >
   Live draft action. Clients send this on the game WebSocket as they edit; the server stores the
-  latest in memory and fans it out to subscribers. Not persisted.
+  latest (in memory and on the durable game blob) and fans it out to subscribers.
