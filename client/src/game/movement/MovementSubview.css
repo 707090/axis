@@ -138,6 +138,20 @@
   outline-offset: 1px;
 }
 
+.movement-dock-row.is-legal {
+  border-color: #2e7d32;
+}
+
+.movement-dock-row.is-needs-continuation {
+  border-color: #f9a825;
+  background: #fff8e1;
+}
+
+.movement-dock-row.is-needs-companion {
+  border-color: #1565c0;
+  background: #e3f2fd;
+}
+
 .movement-dock-row-path {
   display: flex;
   align-items: center;

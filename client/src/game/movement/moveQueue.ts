@@ -1070,10 +1070,57 @@ export function useMoveDraft(
       return false
     }
 
-    if (remaining < 1) return false
-
-    // Ignore right-clicks outside the active destination layer's legal destinations.
     const disengaged = action.kind === 'CombatMove' ? action.disengaged_territories ?? [] : []
+
+    // All units already drafted: extend the primary (possibly truncated) path from its tip.
+    // When remaining > 0, fall through to peel so multi-destination drafts still work.
+    if (remaining < 1) {
+      const primary = primaryStackDraft(
+        action,
+        slots,
+        selectedStack.territoryId,
+        selectedStack.stackIndex,
+        orderLayer,
+      )
+      if (!primary || primary.move.path.length === 0) return false
+      const base = baseMoveForSelection(state, selectedStack, primary.move, remaining)
+      if (!base) return false
+      const graded = gradedMoveDestinationsForStack(
+        queries,
+        gameConfig,
+        state,
+        selectedStack.territoryId,
+        stack,
+        base,
+        orderLayer,
+        otherMoves,
+        disengaged,
+      )
+      const lookup = destinationGrade(graded, destination)
+      if (!lookup || lookup.path.length === 0) return false
+      const move = appendGradedSuffix(base, lookup.path)
+      const newKey = draftSlotKey(
+        selectedStack.territoryId,
+        selectedStack.stackIndex,
+        destination,
+        orderLayer,
+      )
+      let next = { action, slots }
+      if (primary.key !== newKey) {
+        next = removeDraftSlot(next.action, next.slots, primary.key)
+      }
+      next = upsertDraftMove(next.action, next.slots, newKey, move)
+      setLocalAction(next.action)
+      setSlots(next.slots)
+      setCargoPick(null)
+      setSelectedStack({
+        ...selectedStack,
+        selectedCount: move.stack.count,
+      })
+      return true
+    }
+
+    // Fresh peel: ignore right-clicks outside graded destinations from origin.
     const legal = legalMoveDestinations(
       queries,
       gameConfig,
