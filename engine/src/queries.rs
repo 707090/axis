@@ -409,14 +409,14 @@ fn decode_other_moves<'a>(game_config: &'a openapi_gen::GameConfig, other_moves_
 
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct GradedDestinationErrorWire {
-    pub territory: u16,
+    pub path: Vec<openapi_gen::MoveAction>,
     pub error: openapi_gen::MovementError,
     pub message: String,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct GradedDestinationsWire {
-    pub legal: Vec<u16>,
+    pub legal: Vec<Vec<openapi_gen::MoveAction>>,
     pub needs_continuation: Vec<GradedDestinationErrorWire>,
     pub needs_companion: Vec<GradedDestinationErrorWire>,
 }
@@ -429,14 +429,44 @@ fn format_movement_error(game_config: &openapi_gen::GameConfig, err: &crate::act
     }
 }
 
-fn graded_to_wire(game_config: &openapi_gen::GameConfig, graded: GradedDestinations) -> GradedDestinationsWire {
-    let map_err = |entry: GradedDestinationError| GradedDestinationErrorWire {
-        territory: entry.territory.get(),
+fn move_action_to_wire(step: &crate::domain::stack::MoveAction<'_>) -> openapi_gen::MoveAction {
+    match step {
+        crate::domain::stack::MoveAction::Travel(territory) => {
+            openapi_gen::MoveAction::MoveActionTravel(openapi_gen::MoveActionTravel { territory: territory.id.get() })
+        }
+        crate::domain::stack::MoveAction::Unload(territory) => {
+            openapi_gen::MoveAction::MoveActionUnload(openapi_gen::MoveActionUnload { territory: territory.id.get() })
+        }
+        crate::domain::stack::MoveAction::Load { territory, .. } => {
+            // Graded load currently returns empty suffixes; Load wire is unused.
+            openapi_gen::MoveAction::MoveActionLoad(openapi_gen::MoveActionLoad {
+                territory: territory.id.get(),
+                cargo: Box::new(openapi_gen::UnitStack {
+                    power: 0,
+                    unit: 0,
+                    count: 0,
+                    moved: None,
+                    abilities: Box::new(openapi_gen::AbilityState {
+                        cargo: None,
+                        fuel: None,
+                        sustain_damage: None,
+                        bombarded: None,
+                    }),
+                }),
+            })
+        }
+    }
+}
+
+fn graded_to_wire(game_config: &openapi_gen::GameConfig, graded: GradedDestinations<'_>) -> GradedDestinationsWire {
+    let map_path = |path: Vec<crate::domain::stack::MoveAction<'_>>| path.iter().map(move_action_to_wire).collect::<Vec<_>>();
+    let map_err = |entry: GradedDestinationError<'_>| GradedDestinationErrorWire {
+        path: map_path(entry.path),
         message: format_movement_error(game_config, &entry.error),
         error: movement_error_to_openapi(entry.error),
     };
     GradedDestinationsWire {
-        legal: graded.legal.into_iter().map(|id| id.get()).collect(),
+        legal: graded.legal.into_iter().map(map_path).collect(),
         needs_continuation: graded.needs_continuation.into_iter().map(map_err).collect(),
         needs_companion: graded.needs_companion.into_iter().map(map_err).collect(),
     }

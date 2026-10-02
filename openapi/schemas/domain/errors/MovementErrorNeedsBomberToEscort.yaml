@@ -1,0 +1,9 @@
+type: object
+required: [kind, destination]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [NeedsBomberToEscort]
+  destination:
+    $ref: '../../game_config/catalogs/TerritoryId.yaml'

@@ -255,6 +255,11 @@ pub(crate) fn movement_error_to_openapi(err: MovementError) -> openapi_gen::Move
             openapi_gen::MovementError::MovementErrorDisengageNoAttackers(openapi_gen::MovementErrorDisengageNoAttackers { territory: territory.get() })
         }
         MovementError::NeedsEscort { sea } => openapi_gen::MovementError::MovementErrorNeedsEscort(openapi_gen::MovementErrorNeedsEscort { sea: sea.get() }),
+        MovementError::NeedsBomberToEscort { destination } => {
+            openapi_gen::MovementError::MovementErrorNeedsBomberToEscort(openapi_gen::MovementErrorNeedsBomberToEscort {
+                destination: destination.get(),
+            })
+        }
     }
 }
 
@@ -397,6 +402,9 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         },
         openapi_gen::MovementError::MovementErrorNeedsEscort(inner) => MovementError::NeedsEscort {
             sea: TerritoryId::from(inner.sea),
+        },
+        openapi_gen::MovementError::MovementErrorNeedsBomberToEscort(inner) => MovementError::NeedsBomberToEscort {
+            destination: TerritoryId::from(inner.destination),
         },
     }
 }

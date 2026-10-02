@@ -7,7 +7,7 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, UnitDef};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BoardLayer, BoardPlacements, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
+use crate::domain::stack::{BoardLayer, BoardPlacements, UnitMove, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
 use crate::domain::state::GameState;
 use crate::domain::territory_status;
 use std::collections::BTreeMap;
@@ -118,6 +118,52 @@ fn stranded_landing_reachable_from(
     false
 }
 
+pub(super) fn plan_stranded_move_order<'a>(
+    state: &GameState<'a>,
+    board: &BoardTopology<'a>,
+    power: PowerDef<'a>,
+    unit_move: &UnitMove<'a>,
+) -> Result<(), MovementError> {
+    if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
+        return Err(MovementError::InvalidDestinationLayer {
+            layer: unit_move.destination_layer,
+        });
+    }
+    if unit_move.stack.power.id != power.id {
+        return Err(MovementError::NotStrandedOwner { unit: unit_move.stack.unit.id });
+    }
+    if unit_move.stack.unit.domain != UnitDomain::Air {
+        return Err(MovementError::InvalidPath);
+    }
+    if !unit_move.traveled() {
+        return Err(MovementError::InvalidPath);
+    }
+    plan_unit_move_path(state, board, unit_move, TurnPhase::StrandedAircraftLanding)?;
+    // Air may pass hostile spaces; only intermediates need domain/impassable checks.
+    check_path_intermediates_passable(state, unit_move, false)?;
+    check_destination_passable(unit_move)?;
+    let dest = unit_move.destination();
+    let unit = unit_move.stack.unit;
+    let count = unit_move.stack.count;
+    let fuel = unit_move.stack.abilities.fuel.expect("stranded air landing check requires fuel");
+    let remaining = fuel.saturating_sub(unit_move.hops());
+    if aircraft_can_safely_land_here(&state.control, &state.board, power, unit, dest, count) {
+        return Ok(());
+    }
+    if stranded_landing_reachable_from(state, board, power, unit, dest, remaining, count) {
+        return Err(MovementError::NeedsLanding {
+            unit: unit.id,
+            destination: dest.id,
+            remaining,
+        });
+    }
+    Err(MovementError::NoLandingReachable {
+        unit: unit.id,
+        destination: dest.id,
+        remaining,
+    })
+}
+
 pub(super) fn plan_stranded_moves<'a>(
     state: &GameState<'a>,
     board: &BoardTopology<'a>,
@@ -125,44 +171,7 @@ pub(super) fn plan_stranded_moves<'a>(
     movement: &UnitMoves<'a>,
 ) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
-        if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
-            return Err(MovementError::InvalidDestinationLayer {
-                layer: unit_move.destination_layer,
-            });
-        }
-        if unit_move.stack.power.id != power.id {
-            return Err(MovementError::NotStrandedOwner { unit: unit_move.stack.unit.id });
-        }
-        if unit_move.stack.unit.domain != UnitDomain::Air {
-            return Err(MovementError::InvalidPath);
-        }
-        if !unit_move.traveled() {
-            return Err(MovementError::InvalidPath);
-        }
-        plan_unit_move_path(state, board, unit_move, TurnPhase::StrandedAircraftLanding)?;
-        // Air may pass hostile spaces; only intermediates need domain/impassable checks.
-        check_path_intermediates_passable(state, unit_move, false)?;
-        check_destination_passable(unit_move)?;
-        let dest = unit_move.destination();
-        let unit = unit_move.stack.unit;
-        let count = unit_move.stack.count;
-        let fuel = unit_move.stack.abilities.fuel.expect("stranded air landing check requires fuel");
-        let remaining = fuel.saturating_sub(unit_move.hops());
-        if aircraft_can_safely_land_here(&state.control, &state.board, power, unit, dest, count) {
-            continue;
-        }
-        if stranded_landing_reachable_from(state, board, power, unit, dest, remaining, count) {
-            return Err(MovementError::NeedsLanding {
-                unit: unit.id,
-                destination: dest.id,
-                remaining,
-            });
-        }
-        return Err(MovementError::NoLandingReachable {
-            unit: unit.id,
-            destination: dest.id,
-            remaining,
-        });
+        plan_stranded_move_order(state, board, power, unit_move)?;
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {

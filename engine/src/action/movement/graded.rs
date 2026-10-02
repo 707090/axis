@@ -1,46 +1,66 @@
 //! Graded travel / load / unload destinations for tentative move UI.
 //!
-//! Candidates are classified by merging an extended [`UnitMove`] into the draft batch and running
-//! the same `plan_*` validators as submit. Results bucket by [`ErrorGrade`].
+//! Candidates are classified by extending a search seed with a path suffix and running
+//! per-move `plan_*_order` validators (no batch error laundering). Results bucket by [`ErrorGrade`].
 
-use super::combat::plan_combat_move_orders;
-use super::combat_move::CombatMoveOrders;
+use super::combat::plan_combat_move_order;
 use super::error::{ErrorGrade, MovementError};
 use super::load::{legal_load_destinations, legal_unload_destinations};
-use super::noncombat::plan_noncombat_moves;
+use super::noncombat::plan_noncombat_move_order;
 use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, travel_budget};
-use super::stranded::plan_stranded_moves;
+use super::stranded::plan_stranded_move_order;
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves, UnitStack};
+use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
-/// One destination that failed plan with a resolvable grade (continuation or companion).
+/// Carrier hold after applying Load/Unload steps on `seed.path` (tip stack for load/unload search).
+fn stack_after_path<'a>(seed: &UnitMove<'a>) -> UnitStack<'a> {
+    let mut stack = seed.stack.clone();
+    if stack.abilities.cargo.is_none() {
+        return stack;
+    }
+    let mut cargo = stack.abilities.cargo.take().unwrap_or_else(UnitStacks::new);
+    for step in seed.path() {
+        match step {
+            MoveAction::Load { cargo: incoming, .. } => cargo.merge(incoming.clone()),
+            MoveAction::Unload(_) => cargo = UnitStacks::new(),
+            MoveAction::Travel(_) => {}
+        }
+    }
+    stack.abilities.cargo = Some(cargo);
+    stack
+}
+
+/// One path suffix that failed plan with a resolvable grade (continuation or companion).
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct GradedDestinationError {
-    pub territory: TerritoryId,
+pub struct GradedDestinationError<'a> {
+    /// Suffix to append onto the search seed’s existing path.
+    pub path: Vec<MoveAction<'a>>,
     pub error: MovementError,
 }
 
 /// Destinations bucketed for map highlights and dock status.
+///
+/// Each entry’s `path` is the **suffix** to append onto the search seed (tip → candidate).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct GradedDestinations {
-    pub legal: Vec<TerritoryId>,
-    pub needs_continuation: Vec<GradedDestinationError>,
-    pub needs_companion: Vec<GradedDestinationError>,
+pub struct GradedDestinations<'a> {
+    pub legal: Vec<Vec<MoveAction<'a>>>,
+    pub needs_continuation: Vec<GradedDestinationError<'a>>,
+    pub needs_companion: Vec<GradedDestinationError<'a>>,
 }
 
-impl GradedDestinations {
-    fn push_result(&mut self, territory: TerritoryId, result: Result<(), MovementError>) {
+impl<'a> GradedDestinations<'a> {
+    fn push_result(&mut self, path: Vec<MoveAction<'a>>, result: Result<(), MovementError>) {
         match result {
-            Ok(()) => self.legal.push(territory),
+            Ok(()) => self.legal.push(path),
             Err(error) => match error.error_grade() {
-                ErrorGrade::NeedsContinuation => self.needs_continuation.push(GradedDestinationError { territory, error }),
-                ErrorGrade::NeedsCompanion => self.needs_companion.push(GradedDestinationError { territory, error }),
+                ErrorGrade::NeedsContinuation => self.needs_continuation.push(GradedDestinationError { path, error }),
+                ErrorGrade::NeedsCompanion => self.needs_companion.push(GradedDestinationError { path, error }),
                 ErrorGrade::Invalid => {}
             },
         }
@@ -115,67 +135,63 @@ fn reconstruct_path(tip: TerritoryId, destination: TerritoryId, parent: &HashMap
     Some(path)
 }
 
-fn extend_seed_travel<'a>(board: &BoardTopology<'a>, seed: &UnitMove<'a>, tip_to_dest: &[TerritoryId]) -> Result<UnitMove<'a>, MovementError> {
-    // tip_to_dest[0] is tip; append Travel for the rest.
-    let mut path = seed.path().to_vec();
-    for &id in tip_to_dest.iter().skip(1) {
-        path.push(MoveAction::Travel(board.territory(id)));
-    }
-    UnitMove::for_search(seed.origin, path, seed.stack.clone(), seed.destination_layer)
+/// Travel suffix from tip→dest (`tip_to_dest` is tip-first including tip).
+fn travel_suffix<'a>(board: &BoardTopology<'a>, tip_to_dest: &[TerritoryId]) -> Vec<MoveAction<'a>> {
+    tip_to_dest.iter().skip(1).map(|&id| MoveAction::Travel(board.territory(id))).collect()
 }
 
-fn plan_batch<'a>(
-    state: &GameState<'a>,
-    board: &BoardTopology<'_>,
-    phase: TurnPhase,
-    moves: UnitMoves<'a>,
-    disengaged: &BTreeSet<TerritoryDef<'a>>,
-    escorts_allowed: bool,
-) -> Result<(), MovementError> {
-    match phase {
-        TurnPhase::CombatMove => {
-            let orders = CombatMoveOrders::new(moves, disengaged.clone());
-            plan_combat_move_orders(state, board, &orders, escorts_allowed)
-        }
-        TurnPhase::NoncombatMove => plan_noncombat_moves(state, board, &moves),
-        TurnPhase::StrandedAircraftLanding => {
-            let power = moves.moves.first().map(|m| m.stack.power).ok_or(MovementError::InvalidPath)?;
-            plan_stranded_moves(state, board, power, &moves)
-        }
-        _ => Err(MovementError::InvalidPath),
-    }
+fn extend_seed_with_suffix<'a>(seed: &UnitMove<'a>, suffix: &[MoveAction<'a>]) -> Result<UnitMove<'a>, MovementError> {
+    let mut path = seed.path().to_vec();
+    path.extend(suffix.iter().cloned());
+    UnitMove::for_search(seed.origin, path, seed.stack.clone(), seed.destination_layer)
 }
 
 fn same_stack_identity(a: &UnitStack<'_>, b: &UnitStack<'_>) -> bool {
     a.power.id == b.power.id && a.unit.id == b.unit.id && a.abilities == b.abilities && a.moved == b.moved
 }
 
-/// Draft siblings plus the candidate move (replacing any draft move for the same origin/stack peel).
-fn batch_with_candidate<'a>(siblings: &UnitMoves<'a>, seed: &UnitMove<'a>, candidate: UnitMove<'a>) -> UnitMoves<'a> {
-    let mut moves: Vec<UnitMove<'a>> =
-        siblings.moves.iter().filter(|m| !(m.origin.id == seed.origin.id && same_stack_identity(&m.stack, &seed.stack))).cloned().collect();
-    moves.push(candidate);
-    UnitMoves::new(moves)
+/// Siblings excluding any draft move for the same origin/stack peel as `seed`.
+fn siblings_for_seed<'a>(siblings: &UnitMoves<'a>, seed: &UnitMove<'a>) -> UnitMoves<'a> {
+    UnitMoves::new(siblings.moves.iter().filter(|m| !(m.origin.id == seed.origin.id && same_stack_identity(&m.stack, &seed.stack))).cloned().collect())
+}
+
+fn plan_one<'a>(
+    state: &GameState<'a>,
+    board: &BoardTopology<'_>,
+    phase: TurnPhase,
+    unit_move: &UnitMove<'a>,
+    other_moves: &UnitMoves<'a>,
+    disengaged: &BTreeSet<TerritoryDef<'a>>,
+    escorts_allowed: bool,
+) -> Result<(), MovementError> {
+    match phase {
+        TurnPhase::CombatMove => plan_combat_move_order(state, board, unit_move, other_moves, disengaged, escorts_allowed),
+        TurnPhase::NoncombatMove => plan_noncombat_move_order(state, board, unit_move, other_moves),
+        TurnPhase::StrandedAircraftLanding => {
+            let power = unit_move.stack.power;
+            plan_stranded_move_order(state, board, power, unit_move)
+        }
+        _ => Err(MovementError::InvalidPath),
+    }
 }
 
 /// Graded Travel destinations extending `seed` (empty path ⇒ tip at origin).
 ///
-/// `siblings` are other draft moves (not including `seed`). Layer on `seed` selects assault vs SBR
-/// planning rules via `plan_*`.
+/// `siblings` are other draft moves (not including `seed`). Layer on `seed` selects assault vs SBR.
+/// Returned paths are **suffixes** (Travel steps from tip) to append onto `seed.path`.
 pub fn graded_travel_destinations<'a>(
     state: &GameState<'a>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology<'a>,
     seed: &UnitMove<'a>,
     phase: TurnPhase,
     siblings: &UnitMoves<'a>,
     disengaged: &BTreeSet<TerritoryDef<'a>>,
     escorts_allowed: bool,
-) -> GradedDestinations {
+) -> GradedDestinations<'a> {
     let mut out = GradedDestinations::default();
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove | TurnPhase::StrandedAircraftLanding) {
         return out;
     }
-    // SBR layer only in Combat Move.
     if seed.destination_layer == BoardLayer::StructureAirspace && phase != TurnPhase::CombatMove {
         return out;
     }
@@ -190,57 +206,54 @@ pub fn graded_travel_destinations<'a>(
     let tip = seed.destination().id;
     let budget = remaining_budget(seed);
     let (candidates, parent) = bfs_candidates_from_tip(state, board, tip, &seed.stack, phase, budget);
+    let other = siblings_for_seed(siblings, seed);
 
     for dest in candidates {
         let Some(tip_path) = reconstruct_path(tip, dest, &parent) else {
             continue;
         };
-        // reconstruct_path returns [dest,...,tip] reversed to tip-first... actually we reverse to tip-first?
-        // Looking at reconstruct: starts at dest, walks to tip, then reverses → [tip, ..., dest]. Wait:
-        // path = [dest], walk to tip pushing, reverse → [tip, ..., dest]. Good.
-        // But reconstruct_path above builds [dest,...] then reverses to [tip,...,dest].
-        // Wait I wrote: path starts vec![destination], push toward tip, reverse → [tip, ..., dest]. Yes.
-        let Ok(extended) = extend_seed_travel(board, seed, &tip_path) else {
+        let suffix = travel_suffix(board, &tip_path);
+        let Ok(extended) = extend_seed_with_suffix(seed, &suffix) else {
             continue;
         };
-        // For SBR, still require landing check via plan; non-target lands fail as Invalid/NotBombingTarget.
-        let batch = batch_with_candidate(siblings, seed, extended);
-        let result = plan_batch(state, board, phase, batch, disengaged, escorts_allowed);
-        out.push_result(dest, result);
+        let result = plan_one(state, board, phase, &extended, &other, disengaged, escorts_allowed);
+        out.push_result(suffix, result);
     }
     out
 }
 
 /// Graded unload lands from the carrier tip of `seed`.
+///
+/// Returned path suffix is `[Unload(land)]`.
 pub fn graded_unload_destinations<'a>(
     state: &GameState<'a>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology<'a>,
     seed: &UnitMove<'a>,
     phase: TurnPhase,
     siblings: &UnitMoves<'a>,
     disengaged: &BTreeSet<TerritoryDef<'a>>,
     escorts_allowed: bool,
-) -> GradedDestinations {
+) -> GradedDestinations<'a> {
     let mut out = GradedDestinations::default();
     let tip = seed.destination().id;
-    let lands = legal_unload_destinations(state, board, tip, &seed.stack, phase);
+    let carrier = stack_after_path(seed);
+    let lands = legal_unload_destinations(state, board, tip, &carrier, phase);
+    let other = siblings_for_seed(siblings, seed);
     for land in lands {
-        let mut path = seed.path().to_vec();
-        path.push(MoveAction::Unload(board.territory(land)));
-        let Ok(extended) = UnitMove::for_search(seed.origin, path, seed.stack.clone(), seed.destination_layer) else {
+        let suffix = vec![MoveAction::Unload(board.territory(land))];
+        let Ok(extended) = extend_seed_with_suffix(seed, &suffix) else {
             continue;
         };
-        let batch = batch_with_candidate(siblings, seed, extended);
-        let result = plan_batch(state, board, phase, batch, disengaged, escorts_allowed);
-        out.push_result(land, result);
+        let result = plan_one(state, board, phase, &extended, &other, disengaged, escorts_allowed);
+        out.push_result(suffix, result);
     }
     out
 }
 
 /// Graded load lands from the carrier tip of `seed`.
 ///
-/// Load requires a follow-up cargo pick, so eligible lands are `NeedsContinuation` until a Load
-/// step is on the path.
+/// Load requires a follow-up cargo pick, so eligible lands are `NeedsContinuation` with an empty
+/// suffix; the land is carried on [`MovementError::NeedsContinuation`].
 pub fn graded_load_destinations<'a>(
     state: &GameState<'a>,
     board: &BoardTopology<'_>,
@@ -249,12 +262,13 @@ pub fn graded_load_destinations<'a>(
     _siblings: &UnitMoves<'a>,
     _disengaged: &BTreeSet<TerritoryDef<'a>>,
     _escorts_allowed: bool,
-) -> GradedDestinations {
+) -> GradedDestinations<'a> {
     let mut out = GradedDestinations::default();
     let tip = seed.destination().id;
-    for land in legal_load_destinations(state, board, tip, &seed.stack, phase) {
+    let carrier = stack_after_path(seed);
+    for land in legal_load_destinations(state, board, tip, &carrier, phase) {
         out.needs_continuation.push(GradedDestinationError {
-            territory: land,
+            path: vec![],
             error: MovementError::NeedsContinuation(land),
         });
     }
@@ -271,8 +285,8 @@ pub fn grade_unit_move<'a>(
     disengaged: &BTreeSet<TerritoryDef<'a>>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
-    let batch = batch_with_candidate(siblings, unit_move, unit_move.clone());
-    plan_batch(state, board, phase, batch, disengaged, escorts_allowed)
+    let other = siblings_for_seed(siblings, unit_move);
+    plan_one(state, board, phase, unit_move, &other, disengaged, escorts_allowed)
 }
 
 #[cfg(test)]
@@ -297,6 +311,16 @@ mod tests {
             .expect_build("graded-three-friendly")
     }
 
+    fn last_travel_id(path: &[MoveAction<'_>]) -> TerritoryId {
+        path.iter()
+            .rev()
+            .find_map(|step| match step {
+                MoveAction::Travel(t) => Some(t.id),
+                _ => None,
+            })
+            .expect("travel")
+    }
+
     #[test]
     fn graded_travel_marks_plain_land_hop_legal() {
         let game_config = three_friendly_land();
@@ -307,8 +331,50 @@ mod tests {
         let stack = UnitStack::from_wire(&catalogs, &wire_stack_new(RED, 0u16, 1)).expect("stack");
         let seed = UnitMove::for_search(board.territory(TerritoryId::new(0)), vec![], stack, BoardLayer::Default).unwrap();
         let graded = graded_travel_destinations(&state, board, &seed, TurnPhase::NoncombatMove, &UnitMoves::new(vec![]), &BTreeSet::new(), false);
-        assert_eq!(graded.legal, vec![TerritoryId::new(1), TerritoryId::new(2)]);
+        let dests: Vec<_> = graded.legal.iter().map(|p| last_travel_id(p)).collect();
+        assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
         assert!(graded.needs_continuation.is_empty());
         assert!(graded.needs_companion.is_empty());
+    }
+
+    #[test]
+    fn grade_unit_move_does_not_launder_sibling_continuation() {
+        let game_config = three_friendly_land();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = UnitStack::from_wire(&catalogs, &wire_stack_new(RED, 0u16, 1)).expect("stack");
+        let legal = UnitMove::new(
+            board.territory(TerritoryId::new(0)),
+            vec![MoveAction::Travel(board.territory(TerritoryId::new(1)))],
+            stack.clone(),
+            BoardLayer::Default,
+        )
+        .unwrap();
+        // Sibling with NeedsContinuation error identity — incomplete path ending mid-air is N/A on land;
+        // use a second legal move and ensure grading legal against a bogus sibling still works via per-move.
+        let sibling = UnitMove::new(
+            board.territory(TerritoryId::new(0)),
+            vec![MoveAction::Travel(board.territory(TerritoryId::new(2)))],
+            {
+                let mut s = stack.clone();
+                s.count = 1;
+                s
+            },
+            BoardLayer::Default,
+        )
+        .unwrap();
+        // Same origin + same stack identity would be filtered; peel different count for identity.
+        let mut other_stack = stack.clone();
+        other_stack.count = 1;
+        // Force different abilities identity via moved flag so both stay in siblings_for_seed.
+        other_stack.moved = true;
+        let incomplete = UnitMove::for_search(board.territory(TerritoryId::new(0)), vec![], other_stack, BoardLayer::Default).unwrap();
+        // Empty default path cannot be submitted — grade_unit_move on incomplete should fail;
+        // grading `legal` with incomplete as sibling must still Ok (no laundering).
+        let siblings = UnitMoves::new(vec![incomplete]);
+        assert!(grade_unit_move(&state, board, &legal, TurnPhase::NoncombatMove, &siblings, &BTreeSet::new(), false).is_ok());
+        let _ = sibling;
     }
 }

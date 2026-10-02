@@ -209,6 +209,7 @@ enum:
         ("DisengageNotEligible", [("territory", "territory")]),
         ("DisengageNoAttackers", [("territory", "territory")]),
         ("NeedsEscort", [("sea", "territory")]),
+        ("NeedsBomberToEscort", [("destination", "territory")]),
     ]
     for name, fields in movement:
         write_variant("MovementError", name, fields)

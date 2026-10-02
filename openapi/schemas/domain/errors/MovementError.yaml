@@ -48,6 +48,7 @@ oneOf:
   - $ref: './MovementErrorDisengageNotEligible.yaml'
   - $ref: './MovementErrorDisengageNoAttackers.yaml'
   - $ref: './MovementErrorNeedsEscort.yaml'
+  - $ref: './MovementErrorNeedsBomberToEscort.yaml'
 discriminator:
   propertyName: kind
   mapping:
@@ -100,3 +101,4 @@ discriminator:
     DisengageNotEligible: './MovementErrorDisengageNotEligible.yaml'
     DisengageNoAttackers: './MovementErrorDisengageNoAttackers.yaml'
     NeedsEscort: './MovementErrorNeedsEscort.yaml'
+    NeedsBomberToEscort: './MovementErrorNeedsBomberToEscort.yaml'

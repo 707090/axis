@@ -3,33 +3,47 @@ use super::error::MovementError;
 use super::path::{check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, plan_unit_move_path};
 use crate::domain::board::BoardTopology;
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::UnitMoves;
+use crate::domain::stack::{UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 
+/// Plan a single noncombat move with `other_moves` as sibling context (ACC capacity, etc.).
+pub(super) fn plan_noncombat_move_order(
+    state: &GameState<'_>,
+    board: &BoardTopology<'_>,
+    unit_move: &UnitMove<'_>,
+    other_moves: &UnitMoves<'_>,
+) -> Result<(), MovementError> {
+    if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
+        return Err(MovementError::InvalidDestinationLayer {
+            layer: unit_move.destination_layer,
+        });
+    }
+    plan_unit_move_path(state, board, unit_move, TurnPhase::NoncombatMove)?;
+    check_path_intermediates_passable(state, unit_move, false)?;
+    check_destination_passable(unit_move)?;
+    // TODO: This currently allows noncombat into enemy transport. Is that actually allowed?
+    if !is_valid_travel_destination(
+        state,
+        unit_move.origin,
+        unit_move.destination(),
+        &unit_move.stack,
+        TurnPhase::NoncombatMove,
+        false,
+    ) {
+        return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
+    }
+    if unit_move.stack.spends_fuel() {
+        let mut batch = other_moves.moves.clone();
+        batch.push(unit_move.clone());
+        check_air_noncombat_destination(state, board, &UnitMoves::new(batch), unit_move)?;
+    }
+    Ok(())
+}
+
 pub(super) fn plan_noncombat_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
-    for unit_move in &movement.moves {
-        if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
-            return Err(MovementError::InvalidDestinationLayer {
-                layer: unit_move.destination_layer,
-            });
-        }
-        plan_unit_move_path(state, board, unit_move, TurnPhase::NoncombatMove)?;
-        check_path_intermediates_passable(state, unit_move, false)?;
-        check_destination_passable(unit_move)?;
-        // TODO: This currently allows noncombat into enemy transport. Is that actually allowed?
-        if !is_valid_travel_destination(
-            state,
-            unit_move.origin,
-            unit_move.destination(),
-            &unit_move.stack,
-            TurnPhase::NoncombatMove,
-            false,
-        ) {
-            return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
-        }
-        if unit_move.stack.spends_fuel() {
-            check_air_noncombat_destination(state, board, movement, unit_move)?;
-        }
+    for (index, unit_move) in movement.moves.iter().enumerate() {
+        let other = UnitMoves::new(movement.moves.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, m)| m.clone()).collect());
+        plan_noncombat_move_order(state, board, unit_move, &other)?;
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {
