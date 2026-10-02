@@ -3,7 +3,7 @@
 //! The `axis-server` binary calls [`run`]. Seat clients can subscribe to live board updates via
 //! `GET /games/{id}/ws`. Frames are a `kind`-tagged `GameWsMessage` envelope: `Snapshot` (full
 //! `GameResponse` on hello and after each successful signed `POST /games/{id}/actions` commit) and
-//! `Draft` (ephemeral in-progress `PhaseAction`, inbound from clients and fanned out to subscribers).
+//! `Draft` (in-progress `PhaseAction`, inbound from clients, persisted on the game blob, and fanned out to subscribers).
 
 mod config_library;
 mod game_entry;
