@@ -170,10 +170,12 @@ export function buildTerritoryLayer(
   hover.visible = false
   container.addChild(fills, highlights, selection, hover)
 
-  const shapes: TerritoryShape[] = geometry.territoryPaths().map(({ id, d }) => {
-    const path = new GraphicsPath(d)
+  const shapes: TerritoryShape[] = geometry.territoryPaths().map(({ id, path: d, hitzone }) => {
+    // `signed=true` turns contained subpaths into holes (SZ carve-outs for islands).
+    const path = new GraphicsPath(d, true)
+    const hitPath = hitzone ? new GraphicsPath(hitzone, true) : path
     const hit = new GraphicsContext()
-    hit.path(path).fill(0)
+    hit.path(hitPath).fill(0)
     return { id, path, hit }
   })
 
