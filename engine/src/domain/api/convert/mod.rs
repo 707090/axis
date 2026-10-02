@@ -720,6 +720,17 @@ fn move_action_from_openapi<'a>(catalogs: &Catalogs<'a>, step: &openapi_gen::Mov
     })
 }
 
+pub(crate) fn move_action_to_openapi(catalogs: &Catalogs<'_>, step: &MoveAction<'_>) -> openapi_gen::MoveAction {
+    match step {
+        MoveAction::Travel(territory) => openapi_gen::MoveAction::MoveActionTravel(openapi_gen::MoveActionTravel { territory: territory.id.get() }),
+        MoveAction::Unload(territory) => openapi_gen::MoveAction::MoveActionUnload(openapi_gen::MoveActionUnload { territory: territory.id.get() }),
+        MoveAction::Load { territory, cargo } => openapi_gen::MoveAction::MoveActionLoad(openapi_gen::MoveActionLoad {
+            territory: territory.id.get(),
+            cargo: Box::new(UnitStack::to_wire(catalogs, cargo)),
+        }),
+    }
+}
+
 /// Resolve wire unit moves into catalog borrows from `catalogs`.
 pub fn unit_moves_from_openapi<'a>(catalogs: &Catalogs<'a>, moves: &[openapi_gen::UnitMove]) -> Result<UnitMoves<'a>, ConvertError> {
     let mut out = Vec::with_capacity(moves.len());

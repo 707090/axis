@@ -121,19 +121,15 @@ fn travel_suffix<'a>(board: &BoardTopology<'a>, tip_to_dest: &[TerritoryId]) -> 
     tip_to_dest.iter().skip(1).map(|&id| MoveAction::Travel(board.territory(id))).collect()
 }
 
-fn extend_seed_with_suffix<'a>(seed: &UnitMove<'a>, suffix: &[MoveAction<'a>]) -> Result<UnitMove<'a>, MovementError> {
+fn extend_seed_with_suffix<'a>(seed: &UnitMove<'a>, suffix: &[MoveAction<'a>]) -> UnitMove<'a> {
     let mut path = seed.path().to_vec();
     path.extend(suffix.iter().cloned());
-    UnitMove::for_search(seed.origin, path, seed.stack.clone(), seed.destination_layer)
-}
-
-fn same_stack_identity(a: &UnitStack<'_>, b: &UnitStack<'_>) -> bool {
-    a.power.id == b.power.id && a.unit.id == b.unit.id && a.abilities == b.abilities && a.moved == b.moved
+    UnitMove::for_search(seed.origin, path, seed.stack.clone(), seed.destination_layer).expect("travel suffix is a valid for_search path")
 }
 
 /// Siblings excluding any draft move for the same origin/stack peel as `seed`.
 fn siblings_for_seed<'a>(siblings: &UnitMoves<'a>, seed: &UnitMove<'a>) -> UnitMoves<'a> {
-    UnitMoves::new(siblings.moves.iter().filter(|m| !(m.origin.id == seed.origin.id && same_stack_identity(&m.stack, &seed.stack))).cloned().collect())
+    UnitMoves::new(siblings.moves.iter().filter(|m| !(m.origin.id == seed.origin.id && m.stack.same_identity(&seed.stack))).cloned().collect())
 }
 
 fn plan_one<'a>(
@@ -190,12 +186,11 @@ pub fn graded_travel_destinations<'a>(
 
     for dest in candidates {
         let Some(tip_path) = reconstruct_path(tip, dest, &parent) else {
+            debug_assert!(false, "BFS candidate {dest:?} missing parent chain from tip {tip:?}");
             continue;
         };
         let suffix = travel_suffix(board, &tip_path);
-        let Ok(extended) = extend_seed_with_suffix(seed, &suffix) else {
-            continue;
-        };
+        let extended = extend_seed_with_suffix(seed, &suffix);
         let result = plan_one(state, board, phase, &extended, &other, disengaged, escorts_allowed);
         out.push_result(suffix, result);
     }
