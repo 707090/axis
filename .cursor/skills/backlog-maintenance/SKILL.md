@@ -1,6 +1,11 @@
 ---
-description: Maintain Axis Trello backlog; prompt and sync with plans; launch-link procedures
-alwaysApply: true
+name: backlog-maintenance
+description: >-
+  Maintain the Axis Trello backlog: create/update cards, prompt when plans
+  defer work, apply full/short card formats, and attach Cloud/Local launch
+  links. Use when filing backlog items, moving work to future work, creating
+  or updating Trello cards, generating launch links, or closing delivered
+  backlog work.
 ---
 
 # Backlog maintenance (Trello)
