@@ -13,7 +13,7 @@ use self_cell::self_cell;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-use crate::store::PersistedGame;
+use crate::store::{PersistedDraft, PersistedGame};
 
 /// How many recent WS frames to retain for late subscribers / slow clients.
 pub(crate) const GAME_BROADCAST_CAPACITY: usize = 128;
@@ -38,7 +38,7 @@ pub(crate) struct GameEntry {
     pub(crate) seat_keys: Vec<VerifyingKey>,
     /// Fan-out of serialized `GameWsMessage` JSON (`Snapshot` after commits, `Draft` as edited).
     pub(crate) updates: broadcast::Sender<String>,
-    /// Latest live draft for this history length; not persisted. `(history_len, slug, action)`.
+    /// Latest live draft for this history length (persisted on the event-log blob).
     pub(crate) latest_draft: Option<(u64, String, Option<PhaseAction>)>,
 }
 
@@ -90,23 +90,32 @@ impl GameEntry {
         }
         let history = record.history;
         let derivation = record.derivation;
+        let latest_draft = record.latest_draft.map(|draft| (draft.history_len, draft.slug, draft.action));
         let live_game = LiveGame::try_new(effective, |game_config| Game::resume_secure(game_config, master, history, roll_log))
             .map_err(|err| format!("resume failed: {err:?}"))?;
-        Ok((id, GameEntry::new(live_game, derivation, master, seat_keys)))
+        let mut entry = GameEntry::new(live_game, derivation, master, seat_keys);
+        entry.latest_draft = latest_draft;
+        Ok((id, entry))
     }
 }
 
 impl From<(Uuid, &GameEntry)> for PersistedGame {
     fn from((id, entry): (Uuid, &GameEntry)) -> Self {
         let game = entry.game();
-        PersistedGame::new(
+        let mut record = PersistedGame::new(
             id,
             entry.master,
             entry.seat_keys.iter().map(|key| STANDARD_NO_PAD.encode(key.as_bytes())).collect(),
             game.history.clone(),
             &game.roll_log,
             entry.derivation.clone(),
-        )
+        );
+        record.latest_draft = entry.latest_draft.as_ref().map(|(history_len, slug, action)| PersistedDraft {
+            history_len: *history_len,
+            slug: slug.clone(),
+            action: action.clone(),
+        });
+        record
     }
 }
 

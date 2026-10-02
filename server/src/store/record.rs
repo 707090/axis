@@ -5,6 +5,14 @@ use axis_engine::random::RollSeed;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+/// Latest live draft stored beside the event log (same fields as wire `GameWsDraft`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PersistedDraft {
+    pub history_len: u64,
+    pub slug: String,
+    pub action: Option<PhaseAction>,
+}
+
 /// Wire document stored at `games/{uuid}.json`.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PersistedGame {
@@ -18,10 +26,13 @@ pub struct PersistedGame {
     pub history_len: u64,
     /// Recipe used to compose this game's ruleset. Required; v2 `options` blobs are not migrated.
     pub derivation: GameConfigDerivation,
+    /// In-progress draft for `history_len`; omitted when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_draft: Option<PersistedDraft>,
 }
 
 impl PersistedGame {
-    pub const VERSION: u32 = 3;
+    pub const VERSION: u32 = 4;
 
     pub fn new(id: Uuid, master: [u8; 32], seat_keys: Vec<String>, history: Vec<PhaseAction>, roll_log: &[RollSeed], derivation: GameConfigDerivation) -> Self {
         let history_len = history.len() as u64;
@@ -34,6 +45,7 @@ impl PersistedGame {
             roll_log: roll_log.iter().map(RollSeed::to_hex).collect(),
             history_len,
             derivation,
+            latest_draft: None,
         }
     }
 

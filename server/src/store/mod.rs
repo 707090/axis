@@ -10,7 +10,7 @@ mod s3;
 
 pub use fs::FsGameStore;
 pub use memory::MemoryGameStore;
-pub use record::PersistedGame;
+pub use record::{PersistedDraft, PersistedGame};
 pub use s3::S3GameStore;
 
 use async_trait::async_trait;

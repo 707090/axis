@@ -221,6 +221,11 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
     }
     entry.latest_draft = Some((draft.history_len, draft.slug.clone(), draft.action.clone()));
     publish_ws_message(entry, &GameWsMessage::GameWsDraft(draft));
+    let record = PersistedGame::from((id, &*entry));
+    drop(game_cache);
+    if let Err(err) = state.inner.store.put(&record).await {
+        tracing::error!(error = %err, %id, "failed to persist game draft");
+    }
 }
 
 impl ApiState {
@@ -1214,6 +1219,61 @@ mod tests {
             panic!("play_action after reload failed");
         };
         assert_eq!(played2.history.len(), 2);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn persisted_draft_survives_memory_cache_eviction() {
+        let dir = std::env::temp_dir().join(format!("axis-game-store-draft-{}", Uuid::new_v4()));
+        let store = Arc::new(store::FsGameStore::new(&dir));
+        let app_state = ApiState::new_for_tests(store.clone());
+
+        let (_signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
+        let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
+            panic!("create_game failed");
+        };
+        let game_id = Uuid::parse_str(&created.id).unwrap();
+        let purchase = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
+
+        {
+            let mut game_cache = app_state.inner.game_cache.write().await;
+            let entry = game_cache.get_mut(&game_id).expect("cached");
+            entry.latest_draft = Some((0, "purchase-1".into(), Some(purchase.clone())));
+            let record = PersistedGame::from((game_id, &*entry));
+            assert_eq!(record.v, PersistedGame::VERSION);
+            assert_eq!(record.latest_draft.as_ref().map(|d| d.slug.as_str()), Some("purchase-1"));
+            drop(game_cache);
+            store.put(&record).await.expect("persist draft");
+        }
+
+        app_state.inner.game_cache.write().await.clear();
+        assert!(app_state.ensure_cached(game_id).await.expect("ensure"));
+
+        {
+            let game_cache = app_state.inner.game_cache.read().await;
+            let entry = game_cache.get(&game_id).expect("rehydrated");
+            let (history_len, slug, action) = entry.latest_draft.as_ref().expect("draft restored");
+            assert_eq!(*history_len, 0);
+            assert_eq!(slug, "purchase-1");
+            assert_eq!(serde_json::to_value(action).unwrap(), serde_json::to_value(&Some(purchase)).unwrap());
+        }
+
+        {
+            let mut game_cache = app_state.inner.game_cache.write().await;
+            let entry = game_cache.get_mut(&game_id).expect("cached");
+            entry.latest_draft = None;
+            let record = PersistedGame::from((game_id, &*entry));
+            drop(game_cache);
+            store.put(&record).await.expect("persist cleared draft");
+        }
+        app_state.inner.game_cache.write().await.clear();
+        assert!(app_state.ensure_cached(game_id).await.expect("ensure after clear"));
+        {
+            let game_cache = app_state.inner.game_cache.read().await;
+            let entry = game_cache.get(&game_id).expect("rehydrated");
+            assert!(entry.latest_draft.is_none());
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }
