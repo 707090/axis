@@ -422,6 +422,16 @@
   letter-spacing: 0.03em;
 }
 
+.ring-actions {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+.ring-actions .assign-btn {
+  flex: 1;
+}
+
 .territory-dot-list {
   list-style: none;
   padding: 0;

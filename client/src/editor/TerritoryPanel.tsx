@@ -8,7 +8,14 @@ type TerritoryPanelProps = {
   territoryOptions: readonly TerritoryOption[]
   selectedTerritoryId: number
   onSelectTerritory: (id: number) => void
-  territoryDotIds: string[]
+  /** Rings for the selected territory. */
+  territoryRings: readonly string[][]
+  activeRingIndex: number
+  onSelectRing: (index: number) => void
+  onAddRing: () => void
+  onRemoveActiveRing: () => void
+  /** Whether the active ring's dots+borders form a closed loop. */
+  activeRingClosed: boolean
   dotsById: Map<string, IntersectionDot>
   selectedDotId: string | null
   onSelectDot: (id: string) => void
@@ -16,7 +23,7 @@ type TerritoryPanelProps = {
   onRemoveDotFromTerritory: (dotId: string) => void
   onMoveDot: (dotId: string, direction: -1 | 1) => void
   canAssignSelected: boolean
-  /** Territories whose dots + paths form a closed ring. */
+  /** Territories whose every ring is closed. */
   closedRingTerritoryIds: ReadonlySet<number>
   labelPosition: Point2 | null
   pendingLabelPlacement: boolean
@@ -31,11 +38,20 @@ function renderOption(opt: TerritoryOption) {
   )
 }
 
+function ringLabel(index: number): string {
+  return index === 0 ? 'Outer (0)' : `Ring ${index} (island/hole)`
+}
+
 export function TerritoryPanel({
   territoryOptions,
   selectedTerritoryId,
   onSelectTerritory,
-  territoryDotIds,
+  territoryRings,
+  activeRingIndex,
+  onSelectRing,
+  onAddRing,
+  onRemoveActiveRing,
+  activeRingClosed,
   dotsById,
   selectedDotId,
   onSelectDot,
@@ -52,6 +68,9 @@ export function TerritoryPanel({
     territoryOptions,
     closedRingTerritoryIds,
   )
+  const territoryDotIds = territoryRings[activeRingIndex] ?? []
+  const canRemoveRing =
+    territoryRings.length > 1 || (territoryRings.length === 1 && territoryDotIds.length === 0)
 
   return (
     <section className="territory-panel">
@@ -75,6 +94,41 @@ export function TerritoryPanel({
         ) : null}
       </select>
 
+      <label className="territory-select-label" htmlFor="ring-select">
+        Active ring
+      </label>
+      <select
+        id="ring-select"
+        className="territory-select"
+        value={activeRingIndex}
+        onChange={(e) => onSelectRing(Number(e.target.value))}
+      >
+        {(territoryRings.length === 0 ? [0] : territoryRings.map((_, i) => i)).map((i) => (
+          <option key={i} value={i}>
+            {ringLabel(i)}
+          </option>
+        ))}
+      </select>
+      <div className="ring-actions">
+        <button
+          type="button"
+          className="tool-btn assign-btn"
+          onClick={onAddRing}
+          title="Add another ring (island outline or sea-zone hole)"
+        >
+          Add ring
+        </button>
+        <button
+          type="button"
+          className="tool-btn assign-btn danger-btn"
+          disabled={!canRemoveRing}
+          onClick={onRemoveActiveRing}
+          title="Remove the active ring"
+        >
+          Remove ring
+        </button>
+      </div>
+
       <button
         type="button"
         className="tool-btn assign-btn"
@@ -82,7 +136,7 @@ export function TerritoryPanel({
         onClick={onAssignSelectedDot}
         title={
           canAssignSelected
-            ? 'Append the selected map dot to this territory'
+            ? 'Append the selected map dot to this ring'
             : 'Select a dot that is not already on this territory'
         }
       >
@@ -113,19 +167,22 @@ export function TerritoryPanel({
       </p>
 
       <p className="muted territory-hint">
-        New dots in Create mode are appended here. Use Assign to add an
-        existing selected dot. Territories with a closed path ring appear in
-        Complete rings (A–Z).
+        Ring 0 is the outer boundary. Extra rings are islands (land) or holes
+        cut out of a sea zone. New Create-mode dots append to the active ring.
+        A territory is complete when every ring is closed.
       </p>
 
       <h4 className="territory-dots-heading">
         Ordered dots ({territoryDotIds.length})
-        {closedRingTerritoryIds.has(selectedTerritoryId) ? (
+        {activeRingClosed ? (
           <span className="ring-complete-badge"> ring complete</span>
+        ) : null}
+        {closedRingTerritoryIds.has(selectedTerritoryId) ? (
+          <span className="ring-complete-badge"> territory complete</span>
         ) : null}
       </h4>
       {territoryDotIds.length === 0 ? (
-        <p className="muted empty-logs">No dots for this territory yet.</p>
+        <p className="muted empty-logs">No dots for this ring yet.</p>
       ) : (
         <ol className="territory-dot-list">
           {territoryDotIds.map((dotId, index) => {
