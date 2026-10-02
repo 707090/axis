@@ -6,6 +6,7 @@ import type {
   PathDraft,
   Point2,
   TerritoryDots,
+  TerritoryHitzones,
 } from './editorTypes'
 import { BOARD_EDGE_ID } from './editorTypes'
 
@@ -74,6 +75,18 @@ export function territoryHasClosedRing(
     if (!edges.has(undirectedDotEdgeKey(a, b))) return false
   }
   return true
+}
+
+/** Normalize authored/imported hitzone map (string keys → numeric). */
+export function normalizeTerritoryHitzones(raw: unknown): TerritoryHitzones {
+  if (raw === null || typeof raw !== 'object') return {}
+  const out: TerritoryHitzones = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const id = Number(key)
+    if (!Number.isFinite(id) || typeof value !== 'string' || value.length === 0) continue
+    out[id] = value
+  }
+  return out
 }
 
 /**

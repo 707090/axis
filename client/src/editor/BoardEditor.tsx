@@ -14,6 +14,7 @@ import {
   BORDER_STROKE_WIDTH_DRAFT,
   BORDER_STROKE_WIDTH_SELECTED,
   DEFAULT_VIEW_BOX,
+  HITZONE_STROKE_WIDTH,
   DOT_HIT_RADIUS,
   DOT_LABEL_FONT_SIZE,
   DOT_LABEL_OFFSET,
@@ -32,6 +33,7 @@ import {
   type PathDraft,
   type Point2,
   type TerritoryDots,
+  type TerritoryHitzones,
 } from './editorTypes'
 import { PathPanel } from './PathPanel'
 import {
@@ -43,6 +45,7 @@ import {
   findSectionByEndpoints,
   nextSectionId,
   normalizeTerritoryDots,
+  normalizeTerritoryHitzones,
   pointsToCubicPath,
   territoriesSharingDots,
   territoryHasClosedRing,
@@ -357,6 +360,11 @@ function BoardEditorInner({
   const [labels, setLabels] = useState<Point2[]>(() =>
     Array.isArray(stored?.labels) ? stored.labels : [],
   )
+  const [hitzones, setHitzones] = useState<TerritoryHitzones>(() =>
+    normalizeTerritoryHitzones(stored?.hitzones ?? {}),
+  )
+  /** Non-null while placing a freeform hitzone (waypoints in source space). */
+  const [hitzoneDraft, setHitzoneDraft] = useState<Point2[] | null>(null)
   const [viewBox, setViewBox] = useState(
     () => stored?.view_box ?? DEFAULT_VIEW_BOX,
   )
@@ -425,6 +433,9 @@ function BoardEditorInner({
 
   const pendingLabelPlacementRef = useRef(pendingLabelPlacement)
   pendingLabelPlacementRef.current = pendingLabelPlacement
+
+  const hitzoneDraftRef = useRef(hitzoneDraft)
+  hitzoneDraftRef.current = hitzoneDraft
 
   const isPanningRef = useRef(false)
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
@@ -510,9 +521,10 @@ function BoardEditorInner({
       territoryDots,
       borderSections,
       labels,
+      hitzones,
     }
     localStorage.setItem(editorStorageKey(configId), JSON.stringify(payload))
-  }, [configId, dots, territoryDots, borderSections, labels, viewBox])
+  }, [configId, dots, territoryDots, borderSections, labels, hitzones, viewBox])
 
   // Smooth wheel zoom centered on cursor
   useEffect(() => {
@@ -697,6 +709,25 @@ function BoardEditorInner({
         e.preventDefault()
         setPendingLabelPlacement(false)
         return
+      }
+
+      if (hitzoneDraftRef.current !== null) {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          setHitzoneDraft(null)
+          return
+        }
+        if (e.key === 'Enter') {
+          const draft = hitzoneDraftRef.current
+          if (!draft || draft.length < 3) return
+          e.preventDefault()
+          const closed = [...draft, draft[0]!] as Point2[]
+          const d = `${pointsToCubicPath(closed)} Z`
+          const territoryId = selectedTerritoryIdRef.current
+          setHitzones((prev) => ({ ...prev, [territoryId]: d }))
+          setHitzoneDraft(null)
+          return
+        }
       }
 
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
@@ -951,6 +982,11 @@ function BoardEditorInner({
       return
     }
 
+    if (hitzoneDraftRef.current !== null) {
+      setHitzoneDraft((prev) => (prev === null ? [[x, y]] : [...prev, [x, y]]))
+      return
+    }
+
     if (currentMode === 'create') {
       let placeX = x
       let placeY = y
@@ -1127,6 +1163,40 @@ function BoardEditorInner({
     setActiveRingIndex((prev) => Math.max(0, Math.min(prev, clampedRingIndex - 1)))
   }, [selectedTerritoryId, clampedRingIndex])
 
+  const handleStartHitzoneDraft = useCallback(() => {
+    setPendingLabelPlacement(false)
+    setHitzoneDraft([])
+  }, [])
+
+  const handleCancelHitzoneDraft = useCallback(() => {
+    setHitzoneDraft(null)
+  }, [])
+
+  const handleFinishHitzoneDraft = useCallback(() => {
+    const draft = hitzoneDraftRef.current
+    if (!draft || draft.length < 3) return
+    const closed = [...draft, draft[0]!] as Point2[]
+    const d = `${pointsToCubicPath(closed)} Z`
+    const territoryId = selectedTerritoryIdRef.current
+    setHitzones((prev) => ({ ...prev, [territoryId]: d }))
+    setHitzoneDraft(null)
+  }, [])
+
+  const handleClearHitzone = useCallback(() => {
+    setHitzones((prev) => {
+      if (!(selectedTerritoryId in prev)) return prev
+      const next = { ...prev }
+      delete next[selectedTerritoryId]
+      return next
+    })
+    setHitzoneDraft(null)
+  }, [selectedTerritoryId])
+
+  const hitzoneDraftPathD = useMemo(() => {
+    if (!hitzoneDraft || hitzoneDraft.length < 2) return null
+    return pointsToCubicPath(hitzoneDraft)
+  }, [hitzoneDraft])
+
   const handleExport = useCallback(() => {
     const payload: EditorExportPayload = {
       version: 1,
@@ -1135,6 +1205,7 @@ function BoardEditorInner({
       territoryDots,
       borderSections,
       labels,
+      hitzones,
     }
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json',
@@ -1145,7 +1216,7 @@ function BoardEditorInner({
     a.download = 'unbaked_aa_1942.json'
     a.click()
     URL.revokeObjectURL(url)
-  }, [dots, territoryDots, borderSections, labels, viewBox])
+  }, [dots, territoryDots, borderSections, labels, hitzones, viewBox])
 
   const handleImportFile = useCallback(async (file: File) => {
     const text = await file.text()
@@ -1164,6 +1235,8 @@ function BoardEditorInner({
     setTerritoryDots(normalizeTerritoryDots(data.territoryDots ?? {}))
     setBorderSections(data.borderSections ?? {})
     setLabels(hasLabels ? data.labels! : [])
+    setHitzones(normalizeTerritoryHitzones(data.hitzones ?? {}))
+    setHitzoneDraft(null)
     setViewBox(
       typeof data.view_box === 'string' && data.view_box.length > 0
         ? data.view_box
@@ -1210,17 +1283,19 @@ function BoardEditorInner({
     ? (dots.find((d) => d.id === selectedDotId) ?? null)
     : null
 
-  const toolbarHint = pendingLabelPlacement
-    ? 'Click the map to set the label location · Esc to cancel'
-    : mode === 'path'
-      ? !pathDraft.startDotId
-        ? 'Path mode: click start intersection'
-        : !pathDraft.endDotId
-          ? 'Path mode: click end intersection'
-          : 'Path mode: click waypoints · Enter to finish · Esc to cancel'
-      : mode === 'create'
-        ? 'Create: Shift+click H/V snap · Shift+right-click dot for square corner'
-        : 'Select a dot, then Assign to add it to the territory'
+  const toolbarHint = hitzoneDraft !== null
+    ? 'Hitzone: click waypoints · Enter to finish · Esc to cancel'
+    : pendingLabelPlacement
+      ? 'Click the map to set the label location · Esc to cancel'
+      : mode === 'path'
+        ? !pathDraft.startDotId
+          ? 'Path mode: click start intersection'
+          : !pathDraft.endDotId
+            ? 'Path mode: click end intersection'
+            : 'Path mode: click waypoints · Enter to finish · Esc to cancel'
+        : mode === 'create'
+          ? 'Create: Shift+click H/V snap · Shift+right-click dot for square corner'
+          : 'Select a dot, then Assign to add it to the territory'
 
   const selectedLabel =
     selectedTerritoryId < labels.length ? labels[selectedTerritoryId] ?? null : null
@@ -1384,6 +1459,43 @@ function BoardEditorInner({
                   }}
                 />
               ) : null}
+
+              {Object.entries(hitzones).map(([key, d]) => (
+                <path
+                  key={`hitzone-${key}`}
+                  className={
+                    Number(key) === selectedTerritoryId
+                      ? 'editor-hitzone-path editor-hitzone-path--selected'
+                      : 'editor-hitzone-path'
+                  }
+                  d={d}
+                  fill="none"
+                  style={{ strokeWidth: HITZONE_STROKE_WIDTH * invZoom }}
+                />
+              ))}
+
+              {hitzoneDraftPathD ? (
+                <path
+                  className="editor-hitzone-path editor-hitzone-path--draft"
+                  d={hitzoneDraftPathD}
+                  fill="none"
+                  style={{
+                    strokeWidth: HITZONE_STROKE_WIDTH * invZoom,
+                    strokeDasharray: `${4 * invZoom} ${3 * invZoom}`,
+                  }}
+                />
+              ) : null}
+
+              {hitzoneDraft?.map(([wx, wy], index) => (
+                <circle
+                  key={`hz-${index}`}
+                  className="editor-waypoint editor-hitzone-waypoint"
+                  cx={wx}
+                  cy={wy}
+                  r={DOT_RADIUS_WAYPOINT * invZoom}
+                  style={{ strokeWidth: invZoom }}
+                />
+              ))}
 
               {pathDraft.waypoints.map(([wx, wy], index) => (
                 <circle
@@ -1583,6 +1695,13 @@ function BoardEditorInner({
               onArmLabelPlacement={() =>
                 setPendingLabelPlacement((prev) => !prev)
               }
+              hitzonePath={hitzones[selectedTerritoryId] ?? null}
+              hitzoneDrafting={hitzoneDraft !== null}
+              hitzoneDraftPointCount={hitzoneDraft?.length ?? 0}
+              onStartHitzoneDraft={handleStartHitzoneDraft}
+              onFinishHitzoneDraft={handleFinishHitzoneDraft}
+              onCancelHitzoneDraft={handleCancelHitzoneDraft}
+              onClearHitzone={handleClearHitzone}
             />
 
             <div className="sidebar-divider" />
