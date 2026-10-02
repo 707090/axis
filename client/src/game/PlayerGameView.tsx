@@ -211,16 +211,17 @@ export function PlayerGameView({
     )
     const legalPaint =
       moveDraft.destinationLayer === 'structure_airspace' ? SBR_MOVE_HIGHLIGHT : MOVE_HIGHLIGHT
-    return paintsForGradedDestinations(
-      graded.legal.map((path) => territoryFromGradedPath(path)).filter((id): id is TerritoryId => id !== null),
-      graded.needs_continuation
-        .map((e) => territoryFromGradedPath(e.path, e.error))
-        .filter((id): id is TerritoryId => id !== null),
-      graded.needs_companion
-        .map((e) => territoryFromGradedPath(e.path, e.error))
-        .filter((id): id is TerritoryId => id !== null),
-      legalPaint,
-    )
+    const legal: TerritoryId[] = []
+    const continuation: TerritoryId[] = []
+    const companion: TerritoryId[] = []
+    for (const entry of graded) {
+      const id = territoryFromGradedPath(entry.path, entry.error ?? undefined)
+      if (id === null) continue
+      if (entry.error === null) legal.push(id)
+      else if (entry.error.kind === 'NeedsCompanion') companion.push(id)
+      else continuation.push(id)
+    }
+    return paintsForGradedDestinations(legal, continuation, companion, legalPaint)
   }, [
     canAct,
     queries,

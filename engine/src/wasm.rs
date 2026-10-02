@@ -138,7 +138,7 @@ impl WasmQueries {
     /// Graded travel destinations for an OpenAPI `UnitMove` seed (empty path = tip at origin).
     ///
     /// `draft_combat_moves_json` is `{ "moves": UnitMove[], "disengaged_territories": number[] }` siblings.
-    /// Returns [`GradedDestinationsWire`] JSON (`legal` / `needs_continuation` / `needs_companion`).
+    /// Returns [`GradedDestinationsWire`] JSON (`[{ path, error }]` — `error` null when legal).
     /// Format wire `error` values with [`Self::format_next_phase_error`] (wrap as `Movement`).
     #[wasm_bindgen]
     pub fn graded_travel_destinations(
@@ -152,9 +152,9 @@ impl WasmQueries {
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
-    /// Re-grade one draft move against siblings (`{ ok, error?, grade? }`).
+    /// Re-grade one draft move against siblings (`{ error }` — `null` when submit-safe).
     ///
-    /// Format `error` with [`Self::format_next_phase_error`] (wrap as `Movement`).
+    /// Format non-null `error` with [`Self::format_next_phase_error`] (wrap as `Movement`).
     #[wasm_bindgen]
     pub fn grade_unit_move(&self, state_json: &str, unit_move_json: &str, phase_json: &str, draft_combat_moves_json: &str) -> Result<String, JsValue> {
         let grade = grade_unit_move_json(&self.game_config, state_json, unit_move_json, phase_json, draft_combat_moves_json).map_err(to_js_err)?;
@@ -179,7 +179,7 @@ impl WasmQueries {
 
     /// Graded load destinations for an OpenAPI `UnitMove` carrier seed.
     ///
-    /// Eligible lands are `needs_continuation` (empty path; land on the error). Prefer over flat
+    /// Eligible lands carry `NeedsContinuation(Incomplete)` (empty path; land on the error). Prefer over flat
     /// [`Self::legal_load_destinations`] for tentative UI.
     #[wasm_bindgen]
     pub fn graded_load_destinations(&self, state_json: &str, unit_move_json: &str, phase_json: &str, draft_combat_moves_json: &str) -> Result<String, JsValue> {

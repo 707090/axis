@@ -215,21 +215,27 @@ export function actionSigningMessage(
 
 export type DestinationGrade = 'legal' | 'needs_continuation' | 'needs_companion'
 
-export type GradedDestinationError = {
+export type GradedDestination = {
   path: MoveAction[]
-  error: MovementError
+  /** `null` when the extended move plans cleanly. */
+  error: MovementError | null
 }
 
-export type GradedDestinations = {
-  legal: MoveAction[][]
-  needs_continuation: GradedDestinationError[]
-  needs_companion: GradedDestinationError[]
-}
+export type GradedDestinations = GradedDestination[]
 
 export type GradeUnitMoveResult = {
-  ok: boolean
-  error?: MovementError
-  grade?: DestinationGrade | 'invalid'
+  /** `null` when submit-safe given the draft. */
+  error: MovementError | null
+}
+
+/** Derive UI grade from a wire movement error (`null` → legal). */
+export function destinationGradeOf(
+  error: MovementError | null | undefined,
+): DestinationGrade | 'invalid' {
+  if (error == null) return 'legal'
+  if (error.kind === 'NeedsContinuation') return 'needs_continuation'
+  if (error.kind === 'NeedsCompanion') return 'needs_companion'
+  return 'invalid'
 }
 
 /** Draft siblings JSON for graded queries (`disengaged_territories` optional). */
@@ -261,21 +267,19 @@ export function territoryFromGradedPath(
 export function gradedTerritoryIds(graded: GradedDestinations): TerritoryId[] {
   const out: TerritoryId[] = []
   const seen = new Set<TerritoryId>()
-  const push = (id: TerritoryId | null) => {
-    if (id === null || seen.has(id)) return
+  for (const entry of graded) {
+    const id = territoryFromGradedPath(entry.path, entry.error ?? undefined)
+    if (id === null || seen.has(id)) continue
     seen.add(id)
     out.push(id)
   }
-  for (const path of graded.legal) push(territoryFromGradedPath(path))
-  for (const entry of graded.needs_continuation) push(territoryFromGradedPath(entry.path, entry.error))
-  for (const entry of graded.needs_companion) push(territoryFromGradedPath(entry.path, entry.error))
   return out
 }
 
 export type GradedPathLookup = {
   grade: DestinationGrade
   path: MoveAction[]
-  error?: MovementError
+  error: MovementError | null
 }
 
 /** Look up which grade a territory fell into (if any), with the path suffix to append. */
@@ -283,26 +287,11 @@ export function gradeForTerritory(
   graded: GradedDestinations,
   territory: TerritoryId,
 ): GradedPathLookup | null {
-  for (const path of graded.legal) {
-    if (territoryFromGradedPath(path) === territory) return { grade: 'legal', path }
-  }
-  for (const entry of graded.needs_continuation) {
-    if (territoryFromGradedPath(entry.path, entry.error) === territory) {
-      return {
-        grade: 'needs_continuation',
-        path: entry.path,
-        error: entry.error,
-      }
-    }
-  }
-  for (const entry of graded.needs_companion) {
-    if (territoryFromGradedPath(entry.path, entry.error) === territory) {
-      return {
-        grade: 'needs_companion',
-        path: entry.path,
-        error: entry.error,
-      }
-    }
+  for (const entry of graded) {
+    if (territoryFromGradedPath(entry.path, entry.error ?? undefined) !== territory) continue
+    const grade = destinationGradeOf(entry.error)
+    if (grade === 'invalid') continue
+    return { grade, path: entry.path, error: entry.error }
   }
   return null
 }

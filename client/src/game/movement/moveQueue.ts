@@ -334,7 +334,7 @@ export function moveTargetGraded(
   otherMoves: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
 ): GradedDestinations {
-  const empty: GradedDestinations = { legal: [], needs_continuation: [], needs_companion: [] }
+  const empty: GradedDestinations = []
   if (!isMovePhase(state.phase) || selected === null || selected.layer !== 'default') {
     return empty
   }
@@ -1529,7 +1529,7 @@ export function useMoveDraft(
   }, [queries, state, action, draftMoves, draftDisengaged])
 
   const allDraftMovesOk = useMemo(
-    () => draftMoveGrades.every(({ grade }) => grade.ok),
+    () => draftMoveGrades.every(({ grade }) => grade.error === null),
     [draftMoveGrades],
   )
 

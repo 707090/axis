@@ -286,8 +286,8 @@ export function MovementSubview({
     let continuation = 0
     let companion = 0
     for (const { grade } of draftMoveGrades) {
-      if (grade.ok) continue
-      if (grade.grade === 'needs_companion') companion += 1
+      if (grade.error === null) continue
+      if (grade.error.kind === 'NeedsCompanion') companion += 1
       else continuation += 1
     }
     return { continuation, companion }
@@ -342,13 +342,13 @@ export function MovementSubview({
                 JSON.stringify(move.path) === JSON.stringify(first.move.path),
             )?.grade ?? null
           const rowStatusClass =
-            rowGrade && !rowGrade.ok
-              ? rowGrade.grade === 'needs_companion'
-                ? ' is-needs-companion'
-                : ' is-needs-continuation'
-              : rowGrade?.ok
+            rowGrade === null
+              ? ''
+              : rowGrade.error === null
                 ? ' is-legal'
-                : ''
+                : rowGrade.error.kind === 'NeedsCompanion'
+                  ? ' is-needs-companion'
+                  : ' is-needs-continuation'
           return (
             <li key={group.key}>
               <div
