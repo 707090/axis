@@ -1,10 +1,11 @@
 //! Graded travel / load / unload destinations for tentative move UI.
 //!
 //! Candidates are classified by extending a search seed with a path suffix and running
-//! per-move `plan_*_order` validators (no batch error laundering). Results bucket by [`ErrorGrade`].
+//! per-move `plan_*_order` validators (no batch error laundering). Results bucket by nested
+//! [`NeedsContinuation`] / [`NeedsCompanion`] on [`MovementError`].
 
 use super::combat::plan_combat_move_order;
-use super::error::{ErrorGrade, MovementError};
+use super::error::{MovementError, NeedsContinuation};
 use super::load::{legal_load_destinations, legal_unload_destinations};
 use super::noncombat::plan_noncombat_move_order;
 use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, travel_budget};
@@ -58,11 +59,9 @@ impl<'a> GradedDestinations<'a> {
     fn push_result(&mut self, path: Vec<MoveAction<'a>>, result: Result<(), MovementError>) {
         match result {
             Ok(()) => self.legal.push(path),
-            Err(error) => match error.error_grade() {
-                ErrorGrade::NeedsContinuation => self.needs_continuation.push(GradedDestinationError { path, error }),
-                ErrorGrade::NeedsCompanion => self.needs_companion.push(GradedDestinationError { path, error }),
-                ErrorGrade::Invalid => {}
-            },
+            Err(error @ MovementError::NeedsContinuation(_)) => self.needs_continuation.push(GradedDestinationError { path, error }),
+            Err(error @ MovementError::NeedsCompanion(_)) => self.needs_companion.push(GradedDestinationError { path, error }),
+            Err(_) => {}
         }
     }
 }
@@ -248,8 +247,8 @@ pub fn graded_unload_destinations<'a>(
 
 /// Graded load lands from the carrier tip of `seed`.
 ///
-/// Load requires a follow-up cargo pick, so eligible lands are `NeedsContinuation` with an empty
-/// suffix; the land is carried on [`MovementError::NeedsContinuation`].
+/// Load requires a follow-up cargo pick, so eligible lands are `NeedsContinuation::Incomplete`
+/// with an empty suffix; the land is carried on that nested error.
 pub fn graded_load_destinations<'a>(
     state: &GameState<'a>,
     board: &BoardTopology<'_>,
@@ -265,7 +264,7 @@ pub fn graded_load_destinations<'a>(
     for land in legal_load_destinations(state, board, tip, &carrier, phase) {
         out.needs_continuation.push(GradedDestinationError {
             path: vec![],
-            error: MovementError::NeedsContinuation(land),
+            error: MovementError::NeedsContinuation(NeedsContinuation::Incomplete(land)),
         });
     }
     out
@@ -371,7 +370,10 @@ mod tests {
         assert!(graded.needs_companion.is_empty());
         assert_eq!(
             graded.needs_continuation.iter().map(|e| (&e.path, &e.error)).collect::<Vec<_>>(),
-            vec![(&vec![], &MovementError::NeedsContinuation(TerritoryId::new(HOME_A)))]
+            vec![(
+                &vec![],
+                &MovementError::NeedsContinuation(NeedsContinuation::Incomplete(TerritoryId::new(HOME_A)))
+            )]
         );
     }
 

@@ -244,8 +244,8 @@ fn escort_sbr_move_rejected_when_flag_off() {
 
 #[test]
 fn escort_alone_needs_bomber_when_flag_on() {
-    use axis_engine::action::MovementError;
     use axis_engine::action::error::NextPhaseError;
+    use axis_engine::action::{MovementError, NeedsCompanion};
 
     let mut rng = TestCombatRng::new();
     let game_config = sbr_escorts_config();
@@ -269,9 +269,9 @@ fn escort_alone_needs_bomber_when_flag_on() {
         .unwrap_err();
     assert_eq!(
         err,
-        NextPhaseError::MovementError(MovementError::NeedsCompanionEscortWithoutBomber {
+        NextPhaseError::MovementError(MovementError::NeedsCompanion(NeedsCompanion::EscortWithoutBomber {
             destination: TerritoryId::new(HOME_B),
-        })
+        }))
     );
 }
 

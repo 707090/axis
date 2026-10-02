@@ -1,7 +1,7 @@
 //! Stranded defending-fighter landing (before active-player Noncombat Move).
 
 use super::air_carrier;
-use super::error::MovementError;
+use super::error::{MovementError, NeedsContinuation};
 use super::path::{check_destination_passable, check_path_intermediates_passable, plan_unit_move_path};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
@@ -140,11 +140,11 @@ pub(super) fn plan_stranded_move_order<'a>(
         return Ok(());
     }
     if stranded_landing_reachable_from(state, board, power, unit, dest, remaining, count) {
-        return Err(MovementError::NeedsContinuationAircraftLanding {
+        return Err(MovementError::NeedsContinuation(NeedsContinuation::AircraftLanding {
             unit: unit.id,
             destination: dest.id,
             remaining,
-        });
+        }));
     }
     Err(MovementError::NoAircraftLandingReachable {
         unit: unit.id,

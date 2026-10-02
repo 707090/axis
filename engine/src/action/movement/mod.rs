@@ -16,7 +16,7 @@ use crate::domain::phase::TurnPhase;
 use crate::domain::stack::UnitMoves;
 use crate::domain::state::GameState;
 pub use combat_move::{BombardSelection, CombatMoveOrders};
-pub use error::{ErrorGrade, MovementError};
+pub use error::{MovementError, NeedsCompanion, NeedsContinuation};
 pub use graded::{
     GradedDestinationError, GradedDestinations, grade_unit_move, graded_load_destinations, graded_travel_destinations, graded_unload_destinations,
 };

@@ -251,8 +251,8 @@ export function territoryFromGradedPath(
       return step.territory
     }
   }
-  if (error?.kind === 'NeedsContinuation') {
-    return error.territory
+  if (error?.kind === 'NeedsContinuation' && error.error.kind === 'Incomplete') {
+    return error.error.territory
   }
   return null
 }

@@ -2,7 +2,7 @@
 
 use crate::action::error::NextPhaseError;
 use crate::action::mobilization::MobilizationError;
-use crate::action::movement::MovementError;
+use crate::action::movement::{MovementError, NeedsCompanion, NeedsContinuation};
 use crate::action::purchase::PurchaseError;
 use crate::domain::api::convert::error::{ConvertError, TerritoryKeyContext};
 use crate::domain::api::openapi_gen;
@@ -68,6 +68,70 @@ fn territory_key_context_from_openapi(ctx: openapi_gen::TerritoryKeyContext) -> 
         W::GameStateBoardBeaches => GameStateBoardBeaches,
         W::GameStateBoardRetreated => GameStateBoardRetreated,
         W::GameStateStructures => GameStateStructures,
+    }
+}
+
+fn needs_continuation_to_openapi(err: NeedsContinuation) -> openapi_gen::NeedsContinuation {
+    match err {
+        NeedsContinuation::Incomplete(territory) => {
+            openapi_gen::NeedsContinuation::NeedsContinuationIncomplete(openapi_gen::NeedsContinuationIncomplete { territory: territory.get() })
+        }
+        NeedsContinuation::AircraftLanding { unit, destination, remaining } => {
+            openapi_gen::NeedsContinuation::NeedsContinuationAircraftLanding(openapi_gen::NeedsContinuationAircraftLanding {
+                unit: unit.get(),
+                destination: destination.get(),
+                remaining,
+            })
+        }
+        NeedsContinuation::HostileUnload => openapi_gen::NeedsContinuation::NeedsContinuationHostileUnload(openapi_gen::NeedsContinuationHostileUnload {}),
+    }
+}
+
+fn needs_continuation_from_openapi(err: openapi_gen::NeedsContinuation) -> NeedsContinuation {
+    match err {
+        openapi_gen::NeedsContinuation::NeedsContinuationIncomplete(inner) => NeedsContinuation::Incomplete(TerritoryId::from(inner.territory)),
+        openapi_gen::NeedsContinuation::NeedsContinuationAircraftLanding(inner) => NeedsContinuation::AircraftLanding {
+            unit: UnitId::from(inner.unit),
+            destination: TerritoryId::from(inner.destination),
+            remaining: inner.remaining,
+        },
+        openapi_gen::NeedsContinuation::NeedsContinuationHostileUnload(_) => NeedsContinuation::HostileUnload,
+    }
+}
+
+fn needs_companion_to_openapi(err: NeedsCompanion) -> openapi_gen::NeedsCompanion {
+    match err {
+        NeedsCompanion::TransportUnloadForBombard { sea, arriving, cap } => {
+            openapi_gen::NeedsCompanion::NeedsCompanionTransportUnloadForBombard(openapi_gen::NeedsCompanionTransportUnloadForBombard {
+                sea: sea.get(),
+                arriving,
+                cap,
+            })
+        }
+        NeedsCompanion::LoneTransportDisengagingSub { sea } => {
+            openapi_gen::NeedsCompanion::NeedsCompanionLoneTransportDisengagingSub(openapi_gen::NeedsCompanionLoneTransportDisengagingSub { sea: sea.get() })
+        }
+        NeedsCompanion::EscortWithoutBomber { destination } => {
+            openapi_gen::NeedsCompanion::NeedsCompanionEscortWithoutBomber(openapi_gen::NeedsCompanionEscortWithoutBomber {
+                destination: destination.get(),
+            })
+        }
+    }
+}
+
+fn needs_companion_from_openapi(err: openapi_gen::NeedsCompanion) -> NeedsCompanion {
+    match err {
+        openapi_gen::NeedsCompanion::NeedsCompanionTransportUnloadForBombard(inner) => NeedsCompanion::TransportUnloadForBombard {
+            sea: TerritoryId::from(inner.sea),
+            arriving: inner.arriving,
+            cap: inner.cap,
+        },
+        openapi_gen::NeedsCompanion::NeedsCompanionLoneTransportDisengagingSub(inner) => NeedsCompanion::LoneTransportDisengagingSub {
+            sea: TerritoryId::from(inner.sea),
+        },
+        openapi_gen::NeedsCompanion::NeedsCompanionEscortWithoutBomber(inner) => NeedsCompanion::EscortWithoutBomber {
+            destination: TerritoryId::from(inner.destination),
+        },
     }
 }
 
@@ -150,13 +214,6 @@ pub(crate) fn movement_error_to_openapi(err: MovementError) -> openapi_gen::Move
                 remaining: remaining,
             })
         }
-        MovementError::NeedsContinuationAircraftLanding { unit, destination, remaining } => {
-            openapi_gen::MovementError::MovementErrorNeedsContinuationAircraftLanding(openapi_gen::MovementErrorNeedsContinuationAircraftLanding {
-                unit: unit.get(),
-                destination: destination.get(),
-                remaining: remaining,
-            })
-        }
         MovementError::InvalidAirLandingDestination(territory) => {
             openapi_gen::MovementError::MovementErrorInvalidAirLandingDestination(openapi_gen::MovementErrorInvalidAirLandingDestination {
                 territory: territory.get(),
@@ -166,9 +223,6 @@ pub(crate) fn movement_error_to_openapi(err: MovementError) -> openapi_gen::Move
             unit: unit.get(),
             territory: territory.get(),
         }),
-        MovementError::NeedsContinuation(territory) => {
-            openapi_gen::MovementError::MovementErrorNeedsContinuation(openapi_gen::MovementErrorNeedsContinuation { territory: territory.get() })
-        }
         MovementError::NotStrandedOwner { unit } => {
             openapi_gen::MovementError::MovementErrorNotStrandedOwner(openapi_gen::MovementErrorNotStrandedOwner { unit: unit.get() })
         }
@@ -179,7 +233,6 @@ pub(crate) fn movement_error_to_openapi(err: MovementError) -> openapi_gen::Move
         MovementError::NonCarrierUnit { unit } => {
             openapi_gen::MovementError::MovementErrorNonCarrierUnit(openapi_gen::MovementErrorNonCarrierUnit { unit: unit.get() })
         }
-        MovementError::NeedsHostileUnload => openapi_gen::MovementError::MovementErrorNeedsHostileUnload(openapi_gen::MovementErrorNeedsHostileUnload {}),
         MovementError::LoadInNonFriendlySea { territory } => {
             openapi_gen::MovementError::MovementErrorLoadInNonFriendlySea(openapi_gen::MovementErrorLoadInNonFriendlySea { territory: territory.get() })
         }
@@ -239,15 +292,6 @@ pub(crate) fn movement_error_to_openapi(err: MovementError) -> openapi_gen::Move
         MovementError::ImpassableTerritory(territory) => {
             openapi_gen::MovementError::MovementErrorImpassableTerritory(openapi_gen::MovementErrorImpassableTerritory { territory: territory.get() })
         }
-        MovementError::NeedsCompanionTransportUnloadForBombard { sea, arriving, cap } => {
-            openapi_gen::MovementError::MovementErrorNeedsCompanionTransportUnloadForBombard(
-                openapi_gen::MovementErrorNeedsCompanionTransportUnloadForBombard {
-                    sea: sea.get(),
-                    arriving: arriving,
-                    cap: cap,
-                },
-            )
-        }
         MovementError::DisengageNoEnemies { territory } => {
             openapi_gen::MovementError::MovementErrorDisengageNoEnemies(openapi_gen::MovementErrorDisengageNoEnemies { territory: territory.get() })
         }
@@ -257,14 +301,12 @@ pub(crate) fn movement_error_to_openapi(err: MovementError) -> openapi_gen::Move
         MovementError::DisengageNoAttackers { territory } => {
             openapi_gen::MovementError::MovementErrorDisengageNoAttackers(openapi_gen::MovementErrorDisengageNoAttackers { territory: territory.get() })
         }
-        MovementError::NeedsCompanionLoneTransportDisengagingSub { sea } => openapi_gen::MovementError::MovementErrorNeedsCompanionLoneTransportDisengagingSub(
-            openapi_gen::MovementErrorNeedsCompanionLoneTransportDisengagingSub { sea: sea.get() },
-        ),
-        MovementError::NeedsCompanionEscortWithoutBomber { destination } => {
-            openapi_gen::MovementError::MovementErrorNeedsCompanionEscortWithoutBomber(openapi_gen::MovementErrorNeedsCompanionEscortWithoutBomber {
-                destination: destination.get(),
-            })
-        }
+        MovementError::NeedsContinuation(err) => openapi_gen::MovementError::MovementErrorNeedsContinuation(openapi_gen::MovementErrorNeedsContinuation {
+            error: needs_continuation_to_openapi(err),
+        }),
+        MovementError::NeedsCompanion(err) => openapi_gen::MovementError::MovementErrorNeedsCompanion(openapi_gen::MovementErrorNeedsCompanion {
+            error: needs_companion_to_openapi(err),
+        }),
     }
 }
 
@@ -323,11 +365,6 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
             destination: TerritoryId::from(inner.destination),
             remaining: inner.remaining,
         },
-        openapi_gen::MovementError::MovementErrorNeedsContinuationAircraftLanding(inner) => MovementError::NeedsContinuationAircraftLanding {
-            unit: UnitId::from(inner.unit),
-            destination: TerritoryId::from(inner.destination),
-            remaining: inner.remaining,
-        },
         openapi_gen::MovementError::MovementErrorInvalidAirLandingDestination(inner) => {
             MovementError::InvalidAirLandingDestination(TerritoryId::from(inner.territory))
         }
@@ -335,7 +372,6 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
             unit: UnitId::from(inner.unit),
             territory: TerritoryId::from(inner.territory),
         },
-        openapi_gen::MovementError::MovementErrorNeedsContinuation(inner) => MovementError::NeedsContinuation(TerritoryId::from(inner.territory)),
         openapi_gen::MovementError::MovementErrorNotStrandedOwner(inner) => MovementError::NotStrandedOwner {
             unit: UnitId::from(inner.unit),
         },
@@ -346,7 +382,6 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         openapi_gen::MovementError::MovementErrorNonCarrierUnit(inner) => MovementError::NonCarrierUnit {
             unit: UnitId::from(inner.unit),
         },
-        openapi_gen::MovementError::MovementErrorNeedsHostileUnload(_) => MovementError::NeedsHostileUnload,
         openapi_gen::MovementError::MovementErrorLoadInNonFriendlySea(inner) => MovementError::LoadInNonFriendlySea {
             territory: TerritoryId::from(inner.territory),
         },
@@ -392,11 +427,6 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
             unit: UnitId::from(inner.unit),
         },
         openapi_gen::MovementError::MovementErrorImpassableTerritory(inner) => MovementError::ImpassableTerritory(TerritoryId::from(inner.territory)),
-        openapi_gen::MovementError::MovementErrorNeedsCompanionTransportUnloadForBombard(inner) => MovementError::NeedsCompanionTransportUnloadForBombard {
-            sea: TerritoryId::from(inner.sea),
-            arriving: inner.arriving,
-            cap: inner.cap,
-        },
         openapi_gen::MovementError::MovementErrorDisengageNoEnemies(inner) => MovementError::DisengageNoEnemies {
             territory: TerritoryId::from(inner.territory),
         },
@@ -406,12 +436,8 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         openapi_gen::MovementError::MovementErrorDisengageNoAttackers(inner) => MovementError::DisengageNoAttackers {
             territory: TerritoryId::from(inner.territory),
         },
-        openapi_gen::MovementError::MovementErrorNeedsCompanionLoneTransportDisengagingSub(inner) => MovementError::NeedsCompanionLoneTransportDisengagingSub {
-            sea: TerritoryId::from(inner.sea),
-        },
-        openapi_gen::MovementError::MovementErrorNeedsCompanionEscortWithoutBomber(inner) => MovementError::NeedsCompanionEscortWithoutBomber {
-            destination: TerritoryId::from(inner.destination),
-        },
+        openapi_gen::MovementError::MovementErrorNeedsContinuation(inner) => MovementError::NeedsContinuation(needs_continuation_from_openapi(inner.error)),
+        openapi_gen::MovementError::MovementErrorNeedsCompanion(inner) => MovementError::NeedsCompanion(needs_companion_from_openapi(inner.error)),
     }
 }
 
@@ -746,8 +772,8 @@ pub fn next_phase_error_from_openapi(err: openapi_gen::NextPhaseError) -> NextPh
 mod tests {
     use super::{next_phase_error_from_openapi, next_phase_error_to_openapi};
     use crate::action::error::NextPhaseError;
-    use crate::action::movement::MovementError;
-    use crate::domain::catalog::{AllianceId, TerritoryId};
+    use crate::action::movement::{MovementError, NeedsCompanion, NeedsContinuation};
+    use crate::domain::catalog::{AllianceId, TerritoryId, UnitId};
     use crate::domain::combat::CombatError;
 
     #[test]
@@ -762,6 +788,27 @@ mod tests {
         let over = NextPhaseError::GameOver { victor: AllianceId::new(0) };
         let wire = next_phase_error_to_openapi(over.clone());
         assert_eq!(next_phase_error_from_openapi(wire), over);
+    }
+
+    #[test]
+    fn next_phase_error_round_trips_nested_movement_grades() {
+        let continuation = NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::AircraftLanding {
+            unit: UnitId::new(0),
+            destination: TerritoryId::new(3),
+            remaining: 2,
+        }));
+        let wire = next_phase_error_to_openapi(continuation.clone());
+        assert_eq!(next_phase_error_from_openapi(wire), continuation);
+
+        let companion = NextPhaseError::MovementError(MovementError::NeedsCompanion(NeedsCompanion::EscortWithoutBomber {
+            destination: TerritoryId::new(4),
+        }));
+        let wire = next_phase_error_to_openapi(companion.clone());
+        assert_eq!(next_phase_error_from_openapi(wire), companion);
+
+        let incomplete = NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(TerritoryId::new(5))));
+        let wire = next_phase_error_to_openapi(incomplete.clone());
+        assert_eq!(next_phase_error_from_openapi(wire), incomplete);
     }
 
     #[test]

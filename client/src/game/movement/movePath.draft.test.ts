@@ -132,13 +132,16 @@ const travelGraded: GradedDestinations = {
 }
 const loadGraded: GradedDestinations = {
   legal: [],
-  needs_continuation: [{ path: [], error: { kind: 'NeedsContinuation', territory: 5 } }],
+  needs_continuation: [{ path: [], error: { kind: 'NeedsContinuation', error: { kind: 'Incomplete', territory: 5 } } }],
   needs_companion: [],
 }
 const merged = mergeGradedDestinations(travelGraded, loadGraded, emptyGraded)
 assert(merged.legal.length === 1, 'merge keeps travel legal')
 assert(merged.needs_continuation.length === 1, 'merge keeps load continuation')
-assert(territoryFromGradedPath([], { kind: 'NeedsContinuation', territory: 5 }) === 5, 'empty path uses NeedsContinuation land')
+assert(
+  territoryFromGradedPath([], { kind: 'NeedsContinuation', error: { kind: 'Incomplete', territory: 5 } }) === 5,
+  'empty path uses NeedsContinuation Incomplete land',
+)
 assert(territoryFromGradedPath([{ kind: 'Unload', territory: 7 }]) === 7, 'unload tip from path')
 
 console.log('movePath.draft.test.ts: ok')

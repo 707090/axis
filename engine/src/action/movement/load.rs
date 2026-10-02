@@ -1,4 +1,4 @@
-use super::MovementError;
+use super::{MovementError, NeedsContinuation};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
@@ -46,7 +46,7 @@ pub fn validate_unloading_to_hostile_land<'a>(
         })
         .any(|territory| territory_status::is_territory_hostile(control, placements, territory, current))
         .then_some(())
-        .ok_or(MovementError::NeedsHostileUnload)
+        .ok_or(MovementError::NeedsContinuation(NeedsContinuation::HostileUnload))
 }
 
 /// During combat move, load/unload steps are only valid on an amphibious assault path

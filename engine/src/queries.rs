@@ -518,7 +518,7 @@ pub fn graded_unload_destinations_json(
 /// Graded load destinations for a carrier `UnitMove` seed (tip = path destination).
 ///
 /// Eligible lands are `needs_continuation` with empty path suffix and
-/// `MovementError::NeedsContinuation(land)` (cargo pick is a separate step).
+/// `MovementError::NeedsContinuation(Incomplete(land))` (cargo pick is a separate step).
 pub fn graded_load_destinations_json(
     game_config: &openapi_gen::GameConfig,
     state_json: &str,
@@ -582,10 +582,10 @@ pub fn grade_unit_move_json(
             grade: None,
         }),
         Err(error) => {
-            let grade = match error.error_grade() {
-                crate::action::ErrorGrade::NeedsContinuation => "needs_continuation",
-                crate::action::ErrorGrade::NeedsCompanion => "needs_companion",
-                crate::action::ErrorGrade::Invalid => "invalid",
+            let grade = match &error {
+                crate::action::MovementError::NeedsContinuation(_) => "needs_continuation",
+                crate::action::MovementError::NeedsCompanion(_) => "needs_companion",
+                _ => "invalid",
             };
             Ok(GradeUnitMoveWire {
                 ok: false,

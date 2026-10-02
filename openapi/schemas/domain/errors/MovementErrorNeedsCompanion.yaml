@@ -1,0 +1,9 @@
+type: object
+required: [kind, error]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [NeedsCompanion]
+  error:
+    $ref: './NeedsCompanion.yaml'

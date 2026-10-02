@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::MovementError;
+use super::{MovementError, NeedsContinuation};
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
@@ -250,11 +250,11 @@ pub fn check_air_noncombat_destination(
     if is_noncombat_landing_zone(power, dest, &state.control, &state.turn_history, &actual_acc, count) {
         Ok(())
     } else if noncombat_landing_reachable_from(state, board, power, dest, remaining, count, &actual_acc) {
-        Err(MovementError::NeedsContinuationAircraftLanding {
+        Err(MovementError::NeedsContinuation(NeedsContinuation::AircraftLanding {
             unit: unit.id,
             destination: dest.id,
             remaining,
-        })
+        }))
     } else {
         Err(MovementError::NoAircraftLandingReachable {
             unit: unit.id,
