@@ -45,6 +45,9 @@ export type PathDraft = {
   editingPathId: string | null
 }
 
+/** Authored hit-zone path `d` strings in source space, keyed by territory id. */
+export type TerritoryHitzones = Record<number, string>
+
 /** Authored (unbaked) map geometry — board editor export / bake input. */
 export type EditorExportPayload = {
   version: 1
@@ -54,6 +57,8 @@ export type EditorExportPayload = {
   borderSections: Record<string, BorderSection>
   /** Source-space label positions, indexed by territory id. */
   labels: Point2[]
+  /** Optional pick outlines (not drawn as fills). */
+  hitzones?: TerritoryHitzones
 }
 
 export const BOARD_WIDTH = 1024
@@ -74,6 +79,9 @@ export const DOT_RADIUS_ORTHO_GHOST = 4
 export const BORDER_STROKE_WIDTH = DOT_RADIUS_DEFAULT / 2
 export const BORDER_STROKE_WIDTH_DRAFT = DOT_RADIUS_TERRITORY / 2
 export const BORDER_STROKE_WIDTH_SELECTED = DOT_RADIUS_EMPHASIS / 2
+
+/** Hitzone stroke in screen pixels (pick outline overlay). */
+export const HITZONE_STROKE_WIDTH = DOT_RADIUS_DEFAULT / 2
 
 /** Order-index label next to a territory's dots, in screen pixels. */
 export const DOT_LABEL_FONT_SIZE = 18

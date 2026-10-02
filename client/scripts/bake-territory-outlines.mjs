@@ -497,6 +497,20 @@ function normalizeLabels(labels, transform) {
   })
 }
 
+function normalizeHitzones(raw, transform) {
+  const { offsetX, offsetY, scale } = transform
+  const byId = new Map()
+  if (raw === null || typeof raw !== 'object') return byId
+  for (const [key, value] of Object.entries(raw)) {
+    const id = Number(key)
+    if (!Number.isFinite(id) || typeof value !== 'string' || value.length === 0) continue
+    let d = value.trim()
+    if (!/\s*Z\s*$/i.test(d)) d = `${d} Z`
+    byId.set(id, normalizePathD(d, offsetX, offsetY, scale))
+  }
+  return byId
+}
+
 function bake() {
   const payload = JSON.parse(readFileSync(unbakedPath, 'utf8'))
   const bounds = dotsBounds(payload.dots)
@@ -505,6 +519,7 @@ function bake() {
   const merged = territoryPathsWithStubs(overlays, payload.labels ?? [])
   const paths = normalizeTerritoryPaths(merged, transform)
   const labels = normalizeLabels(payload.labels, transform)
+  const hitzonesById = normalizeHitzones(payload.hitzones, transform)
   const placedLabels = labels.filter((pos) => pos != null).length
   // Tokens / structures / name labels all key off this array by territory id.
   // An empty bake used to succeed silently and hide every unit on the board.
@@ -531,7 +546,7 @@ function bake() {
     height: transform.height,
     powers: powerColors(catalogs.powers),
     units: symbolsFor(catalogs.units, UNIT_SYMBOLS, dataDir, 'unit'),
-    territories: territoryCatalog(paths, labels),
+    territories: territoryCatalog(paths, labels, hitzonesById),
     structures: symbolsFor(catalogs.structures, STRUCTURE_SYMBOLS, dataDir, 'structure'),
   }
   const output = { geometry }

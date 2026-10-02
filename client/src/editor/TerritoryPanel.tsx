@@ -28,6 +28,14 @@ type TerritoryPanelProps = {
   labelPosition: Point2 | null
   pendingLabelPlacement: boolean
   onArmLabelPlacement: () => void
+  /** Committed hitzone path for the selected territory, if any. */
+  hitzonePath: string | null
+  hitzoneDrafting: boolean
+  hitzoneDraftPointCount: number
+  onStartHitzoneDraft: () => void
+  onFinishHitzoneDraft: () => void
+  onCancelHitzoneDraft: () => void
+  onClearHitzone: () => void
 }
 
 function renderOption(opt: TerritoryOption) {
@@ -63,6 +71,13 @@ export function TerritoryPanel({
   labelPosition,
   pendingLabelPlacement,
   onArmLabelPlacement,
+  hitzonePath,
+  hitzoneDrafting,
+  hitzoneDraftPointCount,
+  onStartHitzoneDraft,
+  onFinishHitzoneDraft,
+  onCancelHitzoneDraft,
+  onClearHitzone,
 }: TerritoryPanelProps) {
   const { inProgress, completeRings } = partitionTerritoryOptions(
     territoryOptions,
@@ -171,6 +186,61 @@ export function TerritoryPanel({
         cut out of a sea zone. New Create-mode dots append to the active ring.
         A territory is complete when every ring is closed.
       </p>
+
+      <h4 className="territory-dots-heading">Hitzone</h4>
+      <p className="muted territory-hint">
+        Optional pick outline (not drawn as fill). Click the map to place
+        waypoints, then Finish. Enter finishes, Esc cancels.
+      </p>
+      <p className="muted territory-hint">
+        Status:{' '}
+        {hitzoneDrafting
+          ? `drafting (${hitzoneDraftPointCount} points)`
+          : hitzonePath
+            ? 'authored'
+            : 'none (falls back to path)'}
+      </p>
+      <div className="ring-actions">
+        {hitzoneDrafting ? (
+          <>
+            <button
+              type="button"
+              className="tool-btn assign-btn"
+              disabled={hitzoneDraftPointCount < 3}
+              onClick={onFinishHitzoneDraft}
+              title="Close the hitzone path"
+            >
+              Finish hitzone
+            </button>
+            <button
+              type="button"
+              className="tool-btn assign-btn danger-btn"
+              onClick={onCancelHitzoneDraft}
+            >
+              Cancel
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="tool-btn assign-btn"
+              onClick={onStartHitzoneDraft}
+              title="Start placing hitzone waypoints on the map"
+            >
+              {hitzonePath ? 'Redraw hitzone' : 'Draw hitzone'}
+            </button>
+            <button
+              type="button"
+              className="tool-btn assign-btn danger-btn"
+              disabled={!hitzonePath}
+              onClick={onClearHitzone}
+            >
+              Clear
+            </button>
+          </>
+        )}
+      </div>
 
       <h4 className="territory-dots-heading">
         Ordered dots ({territoryDotIds.length})
