@@ -69,6 +69,28 @@ impl<'a> UnitMove<'a> {
         })
     }
 
+    /// Like [`Self::new`] but allows an empty path with `destination_layer: Default`.
+    ///
+    /// Used by graded destination search seeds (tip = origin, not yet committed). Submit still
+    /// goes through [`Self::new`] / planners that reject empty default-layer moves.
+    pub(crate) fn for_search(
+        origin: TerritoryDef<'a>,
+        path: Vec<MoveAction<'a>>,
+        stack: UnitStack<'a>,
+        destination_layer: BoardLayer,
+    ) -> Result<Self, MovementError> {
+        if path.len() > MAX_UNIT_MOVE_PATH_LEN {
+            return Err(MovementError::InvalidPath);
+        }
+        Self::validate_path_carrier_actions(&path, &stack)?;
+        Ok(Self {
+            origin,
+            path,
+            stack,
+            destination_layer,
+        })
+    }
+
     pub fn path(&self) -> &[MoveAction<'a>] {
         &self.path
     }

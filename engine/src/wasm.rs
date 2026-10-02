@@ -5,10 +5,10 @@ use wasm_bindgen::prelude::*;
 use crate::domain::api::openapi_gen::GameConfig;
 use crate::queries::{
     ability_is_active_json, acting_power_json, action_signing_message_json, bombard_selection_json, carrier_can_accept_cargoes_json, casualty_selection_json,
-    combat_roll_preview_json, enemy_has_ability_json, format_next_phase_error_json, is_territory_attackable_json, is_territory_friendly_json,
-    is_territory_hostile_json, legal_load_cargo_json, legal_load_destinations_json, legal_retreat_destinations_json, legal_strategic_bombing_destinations_json,
-    legal_travel_destinations_json, legal_unload_destinations_json, load_game_config_json, mobilization_sites_json, pending_battles_json,
-    resolvable_battles_json, shortest_travel_path_json, submerge_selection_json,
+    combat_roll_preview_json, enemy_has_ability_json, format_next_phase_error_json, grade_unit_move_json, graded_travel_destinations_json,
+    is_territory_attackable_json, is_territory_friendly_json, is_territory_hostile_json, legal_load_cargo_json, legal_load_destinations_json,
+    legal_retreat_destinations_json, legal_strategic_bombing_destinations_json, legal_travel_destinations_json, legal_unload_destinations_json,
+    load_game_config_json, mobilization_sites_json, pending_battles_json, resolvable_battles_json, shortest_travel_path_json, submerge_selection_json,
 };
 use crate::random::{RollSeed, dice_from_seed};
 
@@ -134,8 +134,35 @@ impl WasmQueries {
         action_signing_message_json(game_id, history_len, action_json).map_err(to_js_err)
     }
 
+    /// Graded travel destinations for an OpenAPI `UnitMove` seed (empty path = tip at origin).
+    ///
+    /// `draft_combat_moves_json` is `{ "moves": UnitMove[], "disengaged_territories": number[] }` siblings.
+    /// Returns [`GradedDestinationsWire`] JSON (`legal` / `needs_continuation` / `needs_companion`).
+    /// Format wire `error` values with [`Self::format_next_phase_error`] (wrap as `Movement`).
+    #[wasm_bindgen]
+    pub fn graded_travel_destinations(
+        &self,
+        state_json: &str,
+        unit_move_json: &str,
+        phase_json: &str,
+        draft_combat_moves_json: &str,
+    ) -> Result<String, JsValue> {
+        let dests = graded_travel_destinations_json(&self.game_config, state_json, unit_move_json, phase_json, draft_combat_moves_json).map_err(to_js_err)?;
+        serde_json::to_string(&dests).map_err(to_js_err)
+    }
+
+    /// Re-grade one draft move against siblings (`{ ok, error?, grade? }`).
+    ///
+    /// Format `error` with [`Self::format_next_phase_error`] (wrap as `Movement`).
+    #[wasm_bindgen]
+    pub fn grade_unit_move(&self, state_json: &str, unit_move_json: &str, phase_json: &str, draft_combat_moves_json: &str) -> Result<String, JsValue> {
+        let grade = grade_unit_move_json(&self.game_config, state_json, unit_move_json, phase_json, draft_combat_moves_json).map_err(to_js_err)?;
+        serde_json::to_string(&grade).map_err(to_js_err)
+    }
+
     /// Travel-only legal destinations for `origin` + OpenAPI `UnitStack` JSON.
     ///
+    /// Prefer [`Self::graded_travel_destinations`]. Kept for current client callers until migration.
     /// `phase_json` is an OpenAPI `TurnPhase` JSON string (e.g. `"CombatMove"`).
     /// `other_moves_json` is an OpenAPI `UnitMove[]` for air landing ACC (`"[]"` when none).
     /// Returns a JSON array of territory ids (excluding origin).

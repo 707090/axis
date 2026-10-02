@@ -28,6 +28,7 @@ use crate::random::RollSeed;
 mod error;
 mod play_error;
 
+pub(crate) use play_error::movement_error_to_openapi;
 pub use play_error::{next_phase_error_from_openapi, next_phase_error_to_openapi};
 
 pub use error::{ConvertError, TerritoryKeyContext};
@@ -684,6 +685,18 @@ pub fn unit_move_from_openapi<'a>(catalogs: &Catalogs<'a>, mv: &openapi_gen::Uni
     UnitMove::new(origin, path, stack, destination_layer).map_err(ConvertError::from_movement_wire)
 }
 
+/// Like [`unit_move_from_openapi`] but allows empty path + default layer (graded search seeds).
+pub fn unit_move_from_openapi_for_search<'a>(catalogs: &Catalogs<'a>, mv: &openapi_gen::UnitMove) -> Result<UnitMove<'a>, ConvertError> {
+    let stack = UnitStack::from_wire(&catalogs, mv.stack.as_ref()).map_err(ConvertError::from_validate)?;
+    let origin = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(mv.origin))).map_err(ConvertError::from_validate)?;
+    let mut path = Vec::with_capacity(mv.path.len());
+    for step in &mv.path {
+        path.push(move_action_from_openapi(catalogs, step)?);
+    }
+    let destination_layer = mv.destination_layer.as_ref().map(board_layer_from_openapi).unwrap_or_default();
+    UnitMove::for_search(origin, path, stack, destination_layer).map_err(ConvertError::from_movement_wire)
+}
+
 fn bombard_selection_from_openapi<'a>(catalogs: &Catalogs<'a>, selection: &openapi_gen::BombardSelection) -> Result<BombardSelection<'a>, ConvertError> {
     Ok(BombardSelection {
         sea: TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(selection.sea))).map_err(ConvertError::from_validate)?,
@@ -705,6 +718,17 @@ fn move_action_from_openapi<'a>(catalogs: &Catalogs<'a>, step: &openapi_gen::Mov
             MoveAction::Unload(TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(unload.territory))).map_err(ConvertError::from_validate)?)
         }
     })
+}
+
+pub(crate) fn move_action_to_openapi(catalogs: &Catalogs<'_>, step: &MoveAction<'_>) -> openapi_gen::MoveAction {
+    match step {
+        MoveAction::Travel(territory) => openapi_gen::MoveAction::MoveActionTravel(openapi_gen::MoveActionTravel { territory: territory.id.get() }),
+        MoveAction::Unload(territory) => openapi_gen::MoveAction::MoveActionUnload(openapi_gen::MoveActionUnload { territory: territory.id.get() }),
+        MoveAction::Load { territory, cargo } => openapi_gen::MoveAction::MoveActionLoad(openapi_gen::MoveActionLoad {
+            territory: territory.id.get(),
+            cargo: Box::new(UnitStack::to_wire(catalogs, cargo)),
+        }),
+    }
 }
 
 /// Resolve wire unit moves into catalog borrows from `catalogs`.

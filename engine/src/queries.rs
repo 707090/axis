@@ -1,8 +1,14 @@
 //! Client-facing query helpers over OpenAPI JSON (used by the WASM ABI).
 
 use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
-use crate::action::movement::{legal_strategic_bombing_destinations, legal_travel_destinations, shortest_travel_path};
-use crate::domain::api::convert::{ConvertError, game_state_from_openapi, next_phase_error_from_openapi, turn_phase_from_openapi, unit_moves_from_openapi};
+use crate::action::movement::{
+    GradedDestinationError, GradedDestinations, grade_unit_move, graded_travel_destinations, legal_strategic_bombing_destinations, legal_travel_destinations,
+    shortest_travel_path,
+};
+use crate::domain::api::convert::{
+    ConvertError, game_state_from_openapi, move_action_to_openapi, movement_error_to_openapi, next_phase_error_from_openapi, turn_phase_from_openapi,
+    unit_move_from_openapi_for_search, unit_moves_from_openapi,
+};
 use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
@@ -10,7 +16,8 @@ use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, Terri
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
-use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitPred, UnitStack, enemy_has_suppressor};
+use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitMove, UnitMoves, UnitPred, UnitStack, enemy_has_suppressor};
+use std::collections::BTreeSet;
 
 #[derive(Debug)]
 pub enum QueryError {
@@ -400,8 +407,142 @@ fn decode_other_moves<'a>(game_config: &'a openapi_gen::GameConfig, other_moves_
     Ok(unit_moves_from_openapi(&catalogs, &wire)?)
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct GradedDestinationErrorWire {
+    pub path: Vec<openapi_gen::MoveAction>,
+    pub error: openapi_gen::MovementError,
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct GradedDestinationsWire {
+    pub legal: Vec<Vec<openapi_gen::MoveAction>>,
+    pub needs_continuation: Vec<GradedDestinationErrorWire>,
+    pub needs_companion: Vec<GradedDestinationErrorWire>,
+}
+
+fn graded_to_wire(catalogs: &Catalogs<'_>, graded: GradedDestinations<'_>) -> GradedDestinationsWire {
+    let map_path = |path: Vec<crate::domain::stack::MoveAction<'_>>| path.iter().map(|step| move_action_to_openapi(catalogs, step)).collect::<Vec<_>>();
+    let map_err = |entry: GradedDestinationError<'_>| GradedDestinationErrorWire {
+        path: map_path(entry.path),
+        error: movement_error_to_openapi(entry.error),
+    };
+    GradedDestinationsWire {
+        legal: graded.legal.into_iter().map(map_path).collect(),
+        needs_continuation: graded.needs_continuation.into_iter().map(map_err).collect(),
+        needs_companion: graded.needs_companion.into_iter().map(map_err).collect(),
+    }
+}
+
+#[derive(Clone, Debug, serde::Deserialize)]
+struct DraftCombatMovesWire {
+    #[serde(default)]
+    moves: Vec<openapi_gen::UnitMove>,
+    #[serde(default)]
+    disengaged_territories: Vec<u16>,
+}
+
+fn decode_draft_combat_moves<'a>(
+    game_config: &'a openapi_gen::GameConfig,
+    draft_combat_moves_json: &str,
+) -> Result<(UnitMoves<'a>, BTreeSet<TerritoryDef<'a>>), QueryError> {
+    let catalogs = game_config.try_catalogs()?;
+    let wire: DraftCombatMovesWire = serde_json::from_str(draft_combat_moves_json)?;
+    let moves = unit_moves_from_openapi(&catalogs, &wire.moves)?;
+    let disengaged =
+        wire.disengaged_territories.into_iter().map(|id| TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(id)))).collect::<Result<BTreeSet<_>, _>>()?;
+    Ok((moves, disengaged))
+}
+
+fn decode_search_seed<'a>(game_config: &'a openapi_gen::GameConfig, unit_move_json: &str) -> Result<UnitMove<'a>, QueryError> {
+    let catalogs = game_config.try_catalogs()?;
+    let wire: openapi_gen::UnitMove = serde_json::from_str(unit_move_json)?;
+    Ok(unit_move_from_openapi_for_search(&catalogs, &wire)?)
+}
+
+/// Graded travel destinations extending `unit_move_json` (empty path allowed as tip-at-origin seed).
+///
+/// `draft_combat_moves_json` is `{ "moves": UnitMove[], "disengaged_territories": number[] }` (siblings only).
+/// Wire errors are OpenAPI `MovementError`; format with [`format_next_phase_error_json`] (wrap as `Movement`).
+pub fn graded_travel_destinations_json(
+    game_config: &openapi_gen::GameConfig,
+    state_json: &str,
+    unit_move_json: &str,
+    phase_json: &str,
+    draft_combat_moves_json: &str,
+) -> Result<GradedDestinationsWire, QueryError> {
+    let catalogs = game_config.try_catalogs()?;
+    let live = decode_live_state(&catalogs, state_json)?;
+    let seed = decode_search_seed(game_config, unit_move_json)?;
+    let phase = decode_move_phase(phase_json)?;
+    let (siblings, disengaged) = decode_draft_combat_moves(game_config, draft_combat_moves_json)?;
+    let graded = graded_travel_destinations(
+        &live,
+        &game_config.ruleset().board,
+        &seed,
+        phase,
+        &siblings,
+        &disengaged,
+        escorts_allowed(game_config),
+    );
+    Ok(graded_to_wire(&catalogs, graded))
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct GradeUnitMoveWire {
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<openapi_gen::MovementError>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grade: Option<&'static str>,
+}
+
+/// Re-grade one draft `UnitMove` against siblings (`ok: true` when submit-safe given the draft).
+///
+/// On failure, `error` is OpenAPI `MovementError`; format via [`format_next_phase_error_json`].
+pub fn grade_unit_move_json(
+    game_config: &openapi_gen::GameConfig,
+    state_json: &str,
+    unit_move_json: &str,
+    phase_json: &str,
+    draft_combat_moves_json: &str,
+) -> Result<GradeUnitMoveWire, QueryError> {
+    let catalogs = game_config.try_catalogs()?;
+    let live = decode_live_state(&catalogs, state_json)?;
+    let seed = decode_search_seed(game_config, unit_move_json)?;
+    let phase = decode_move_phase(phase_json)?;
+    let (siblings, disengaged) = decode_draft_combat_moves(game_config, draft_combat_moves_json)?;
+    match grade_unit_move(
+        &live,
+        &game_config.ruleset().board,
+        &seed,
+        phase,
+        &siblings,
+        &disengaged,
+        escorts_allowed(game_config),
+    ) {
+        Ok(()) => Ok(GradeUnitMoveWire {
+            ok: true,
+            error: None,
+            grade: None,
+        }),
+        Err(error) => {
+            let grade = match error.error_grade() {
+                crate::action::ErrorGrade::NeedsContinuation => "needs_continuation",
+                crate::action::ErrorGrade::NeedsCompanion => "needs_companion",
+                crate::action::ErrorGrade::Invalid => "invalid",
+            };
+            Ok(GradeUnitMoveWire {
+                ok: false,
+                error: Some(movement_error_to_openapi(error)),
+                grade: Some(grade),
+            })
+        }
+    }
+}
+
 /// Travel-only legal destinations for `origin` + wire `UnitStack` in `phase`.
 ///
+/// Prefer [`graded_travel_destinations_json`]. Kept for current client callers until migration.
 /// `phase_json` is an OpenAPI `TurnPhase` JSON string (e.g. `"CombatMove"`).
 /// `other_moves_json` is an OpenAPI `UnitMove[]` (sibling draft moves for ACC; use `"[]"` when none).
 /// Returns territory ids (excluding origin). Aircraft landing is checked.
