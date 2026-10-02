@@ -150,6 +150,13 @@ fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
                 remaining: remaining,
             })
         }
+        MovementError::NeedsLanding { unit, destination, remaining } => {
+            openapi_gen::MovementError::MovementErrorNeedsLanding(openapi_gen::MovementErrorNeedsLanding {
+                unit: unit.get(),
+                destination: destination.get(),
+                remaining: remaining,
+            })
+        }
         MovementError::InvalidAirLandingDestination(territory) => {
             openapi_gen::MovementError::MovementErrorInvalidAirLandingDestination(openapi_gen::MovementErrorInvalidAirLandingDestination {
                 territory: territory.get(),
@@ -307,6 +314,11 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
             MovementError::IneligibleForStructureAirspace(UnitId::from(inner.unit))
         }
         openapi_gen::MovementError::MovementErrorNoLandingReachable(inner) => MovementError::NoLandingReachable {
+            unit: UnitId::from(inner.unit),
+            destination: TerritoryId::from(inner.destination),
+            remaining: inner.remaining,
+        },
+        openapi_gen::MovementError::MovementErrorNeedsLanding(inner) => MovementError::NeedsLanding {
             unit: UnitId::from(inner.unit),
             destination: TerritoryId::from(inner.destination),
             remaining: inner.remaining,

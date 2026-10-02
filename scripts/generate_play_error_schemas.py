@@ -176,6 +176,7 @@ enum:
         ("NotBombingTarget", [("territory", "territory")]),
         ("IneligibleForStructureAirspace", [("unit", "unit")]),
         ("NoLandingReachable", [("unit", "unit"), ("destination", "territory"), ("remaining", "u16")]),
+        ("NeedsLanding", [("unit", "unit"), ("destination", "territory"), ("remaining", "u16")]),
         ("InvalidAirLandingDestination", [("territory", "territory")]),
         ("AirNotLanded", [("unit", "unit"), ("territory", "territory")]),
         ("NeedsContinuation", [("territory", "territory")]),

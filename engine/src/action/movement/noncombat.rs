@@ -206,7 +206,51 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::InvalidAirLandingDestination(TerritoryId::new(SEA_C)))
+            NextPhaseError::MovementError(MovementError::NoLandingReachable {
+                unit: UnitId::new(AIR_FIGHTER),
+                destination: TerritoryId::new(SEA_C),
+                remaining: 1,
+            })
+        );
+    }
+
+    #[test]
+    fn noncombat_air_mid_path_needs_landing_when_carrier_still_in_range() {
+        let mut rng = TestCombatRng::new();
+        const AIR_FIGHTER: u16 = 0;
+        const CARRIER: u16 = 1;
+        const HOME: u16 = 0;
+        const SEA_A: u16 = 1;
+        const SEA_B: u16 = 2;
+        let game_config = GameConfigBuilder::new("noncombat-needs-landing")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units(vec![UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)])
+            .catalog_territories(vec![Territory::land(2, RED), Territory::sea(), Territory::sea()])
+            .edges([(HOME, SEA_A), (SEA_A, SEA_B)])
+            .stacks([(HOME, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)), (SEA_A, wire_stack_new(RED, CARRIER, 1))])
+            .expect_build("noncombat-needs-landing ruleset");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &noncombat_move(vec![wire_move_new([HOME, SEA_A, SEA_B], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::NeedsLanding {
+                unit: UnitId::new(AIR_FIGHTER),
+                destination: TerritoryId::new(SEA_B),
+                remaining: 2,
+            })
         );
     }
 

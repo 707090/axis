@@ -69,6 +69,12 @@ pub enum MovementError {
         destination: TerritoryId,
         remaining: u16,
     },
+    /// Current tip is not a landing, but a legal landing is still in fuel range (continue the path).
+    NeedsLanding {
+        unit: UnitId,
+        destination: TerritoryId,
+        remaining: u16,
+    },
     InvalidAirLandingDestination(TerritoryId),
     AirNotLanded {
         unit: UnitId,
@@ -167,7 +173,7 @@ pub enum MovementError {
 impl MovementError {
     pub fn error_grade(&self) -> ErrorGrade {
         match self {
-            Self::NeedsContinuation(_) | Self::NeedsHostileUnload => ErrorGrade::NeedsContinuation,
+            Self::NeedsContinuation(_) | Self::NeedsHostileUnload | Self::NeedsLanding { .. } => ErrorGrade::NeedsContinuation,
             Self::NeedsCompanionLoneTransportDisengagingSub { .. } | Self::NeedsCompanionTransportUnloadForBombard { .. } => ErrorGrade::NeedsCompanion,
             _ => ErrorGrade::Invalid,
         }
@@ -218,6 +224,11 @@ impl MovementError {
             }
             Self::NoLandingReachable { unit, destination, remaining } => format!(
                 "unit `{}` at `{}` has {remaining} fuel remaining but no legal landing zone in range",
+                strings.unit_name(*unit),
+                strings.territory_name(*destination)
+            ),
+            Self::NeedsLanding { unit, destination, remaining } => format!(
+                "unit `{}` at `{}` has {remaining} fuel remaining and must continue to a legal landing zone",
                 strings.unit_name(*unit),
                 strings.territory_name(*destination)
             ),
@@ -335,6 +346,10 @@ impl fmt::Display for MovementError {
                 f,
                 "unit `{unit}` at `{destination}` has {remaining} fuel remaining but no legal landing zone in range"
             ),
+            Self::NeedsLanding { unit, destination, remaining } => write!(
+                f,
+                "unit `{unit}` at `{destination}` has {remaining} fuel remaining and must continue to a legal landing zone"
+            ),
             Self::InvalidAirLandingDestination(territory) => write!(f, "territory `{territory}` is not a valid air landing destination"),
             Self::AirNotLanded { unit, territory } => {
                 write!(
@@ -410,6 +425,15 @@ mod tests {
         assert_eq!(MovementError::NeedsHostileUnload.error_grade(), ErrorGrade::NeedsContinuation);
         assert_eq!(
             MovementError::NeedsContinuation(TerritoryId::new(3)).error_grade(),
+            ErrorGrade::NeedsContinuation
+        );
+        assert_eq!(
+            MovementError::NeedsLanding {
+                unit: UnitId::new(0),
+                destination: TerritoryId::new(1),
+                remaining: 1
+            }
+            .error_grade(),
             ErrorGrade::NeedsContinuation
         );
         assert_eq!(

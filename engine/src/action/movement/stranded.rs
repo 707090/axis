@@ -92,6 +92,32 @@ pub fn restow_non_active_aircraft_onto_carriers(board: &mut BoardPlacements<'_>,
     }
 }
 
+fn stranded_landing_reachable_from(
+    state: &GameState<'_>,
+    board: &BoardTopology<'_>,
+    power: PowerDef<'_>,
+    unit: UnitDef<'_>,
+    origin: TerritoryDef<'_>,
+    remaining: u16,
+    count: u16,
+) -> bool {
+    if aircraft_can_safely_land_here(&state.control, &state.board, power, unit, origin, count) {
+        return true;
+    }
+    if remaining == 0 {
+        return false;
+    }
+    for (territory, _distance) in board.territories_within(origin.id, remaining) {
+        if territory.id == origin.id {
+            continue;
+        }
+        if aircraft_can_safely_land_here(&state.control, &state.board, power, unit, territory, count) {
+            return true;
+        }
+    }
+    false
+}
+
 fn plan_stranded_moves<'a>(state: &GameState<'a>, board: &BoardTopology<'a>, power: PowerDef<'a>, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
@@ -113,9 +139,25 @@ fn plan_stranded_moves<'a>(state: &GameState<'a>, board: &BoardTopology<'a>, pow
         check_path_intermediates_passable(state, unit_move, false)?;
         check_destination_passable(unit_move)?;
         let dest = unit_move.destination();
-        if !aircraft_can_safely_land_here(&state.control, &state.board, power, unit_move.stack.unit, dest, unit_move.stack.count) {
-            return Err(MovementError::InvalidAirLandingDestination(dest.id));
+        let unit = unit_move.stack.unit;
+        let count = unit_move.stack.count;
+        let fuel = unit_move.stack.abilities.fuel.expect("stranded air landing check requires fuel");
+        let remaining = fuel.saturating_sub(unit_move.hops());
+        if aircraft_can_safely_land_here(&state.control, &state.board, power, unit, dest, count) {
+            continue;
         }
+        if stranded_landing_reachable_from(state, board, power, unit, dest, remaining, count) {
+            return Err(MovementError::NeedsLanding {
+                unit: unit.id,
+                destination: dest.id,
+                remaining,
+            });
+        }
+        return Err(MovementError::NoLandingReachable {
+            unit: unit.id,
+            destination: dest.id,
+            remaining,
+        });
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {
