@@ -1,0 +1,14 @@
+type: object
+required: [kind, unit, destination, remaining]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [NeedsContinuationAircraftLanding]
+  unit:
+    $ref: '../../game_config/catalogs/UnitId.yaml'
+  destination:
+    $ref: '../../game_config/catalogs/TerritoryId.yaml'
+  remaining:
+    type: integer
+    format: uint16

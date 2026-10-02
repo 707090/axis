@@ -493,7 +493,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::NoLandingReachable {
+            NextPhaseError::MovementError(MovementError::NoAircraftLandingReachable {
                 unit: UnitId::new(AIR_FIGHTER),
                 destination: TerritoryId::new(2),
                 remaining: 0,
@@ -522,7 +522,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::NoLandingReachable {
+            NextPhaseError::MovementError(MovementError::NoAircraftLandingReachable {
                 unit: UnitId::new(AIR_FIGHTER),
                 destination: TerritoryId::new(2),
                 remaining: 1,

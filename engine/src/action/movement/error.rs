@@ -64,7 +64,13 @@ pub enum MovementError {
     NotBombingTarget(TerritoryId),
     IneligibleForStructureAirspace(UnitId),
     /// From this tip, no legal landing is reachable with remaining fuel (impossible — not a continuation).
-    NoLandingReachable {
+    NoAircraftLandingReachable {
+        unit: UnitId,
+        destination: TerritoryId,
+        remaining: u16,
+    },
+    /// Current tip is not a landing, but a legal landing is still in fuel range (continue the path).
+    NeedsContinuationAircraftLanding {
         unit: UnitId,
         destination: TerritoryId,
         remaining: u16,
@@ -167,7 +173,7 @@ pub enum MovementError {
 impl MovementError {
     pub fn error_grade(&self) -> ErrorGrade {
         match self {
-            Self::NeedsContinuation(_) | Self::NeedsHostileUnload => ErrorGrade::NeedsContinuation,
+            Self::NeedsContinuation(_) | Self::NeedsHostileUnload | Self::NeedsContinuationAircraftLanding { .. } => ErrorGrade::NeedsContinuation,
             Self::NeedsCompanionLoneTransportDisengagingSub { .. } | Self::NeedsCompanionTransportUnloadForBombard { .. } => ErrorGrade::NeedsCompanion,
             _ => ErrorGrade::Invalid,
         }
@@ -216,8 +222,13 @@ impl MovementError {
             Self::IneligibleForStructureAirspace(unit) => {
                 format!("unit `{}` cannot enter structure airspace", strings.unit_name(*unit))
             }
-            Self::NoLandingReachable { unit, destination, remaining } => format!(
+            Self::NoAircraftLandingReachable { unit, destination, remaining } => format!(
                 "unit `{}` at `{}` has {remaining} fuel remaining but no legal landing zone in range",
+                strings.unit_name(*unit),
+                strings.territory_name(*destination)
+            ),
+            Self::NeedsContinuationAircraftLanding { unit, destination, remaining } => format!(
+                "unit `{}` at `{}` has {remaining} fuel remaining and must continue to a legal landing zone",
                 strings.unit_name(*unit),
                 strings.territory_name(*destination)
             ),
@@ -331,9 +342,13 @@ impl fmt::Display for MovementError {
             Self::IneligibleForStructureAirspace(unit) => {
                 write!(f, "unit `{unit}` cannot enter structure airspace")
             }
-            Self::NoLandingReachable { unit, destination, remaining } => write!(
+            Self::NoAircraftLandingReachable { unit, destination, remaining } => write!(
                 f,
                 "unit `{unit}` at `{destination}` has {remaining} fuel remaining but no legal landing zone in range"
+            ),
+            Self::NeedsContinuationAircraftLanding { unit, destination, remaining } => write!(
+                f,
+                "unit `{unit}` at `{destination}` has {remaining} fuel remaining and must continue to a legal landing zone"
             ),
             Self::InvalidAirLandingDestination(territory) => write!(f, "territory `{territory}` is not a valid air landing destination"),
             Self::AirNotLanded { unit, territory } => {
@@ -413,7 +428,16 @@ mod tests {
             ErrorGrade::NeedsContinuation
         );
         assert_eq!(
-            MovementError::NoLandingReachable {
+            MovementError::NeedsContinuationAircraftLanding {
+                unit: UnitId::new(0),
+                destination: TerritoryId::new(1),
+                remaining: 1
+            }
+            .error_grade(),
+            ErrorGrade::NeedsContinuation
+        );
+        assert_eq!(
+            MovementError::NoAircraftLandingReachable {
                 unit: UnitId::new(0),
                 destination: TerritoryId::new(1),
                 remaining: 0
