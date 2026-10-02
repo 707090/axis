@@ -33,25 +33,6 @@ pub fn validate_carrier_control<'a>(current: PowerDef<'a>, unit_move: &UnitMove<
     Ok(())
 }
 
-/// At most one unload, and if present it must be the final path step.
-pub fn validate_unload_steps<'a>(path: &[MoveAction<'a>]) -> Result<(), MovementError> {
-    let mut unload_index = None;
-    for (i, step) in path.iter().enumerate() {
-        if matches!(step, MoveAction::Unload(_)) {
-            if unload_index.is_some() {
-                return Err(MovementError::MultipleUnloadSteps);
-            }
-            unload_index = Some(i);
-        }
-    }
-    if let Some(i) = unload_index {
-        if i + 1 != path.len() {
-            return Err(MovementError::UnloadNotLast);
-        }
-    }
-    Ok(())
-}
-
 pub fn validate_unloading_to_hostile_land<'a>(
     control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
     placements: &BoardPlacements<'a>,
