@@ -229,6 +229,7 @@ fn combat_unload_onto_friendly_land_fails() {
     let land = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
     let step_err = axis_engine::action::movement::load::validate_unload_step(
         &state.control,
+        &state.board,
         state.current_power(),
         &ruleset.board,
         at,
@@ -281,6 +282,7 @@ fn combat_unload_onto_neutral_land_fails() {
     let land = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
     let step_err = axis_engine::action::movement::load::validate_unload_step(
         &state.control,
+        &state.board,
         state.current_power(),
         &ruleset.board,
         at,

@@ -4,7 +4,7 @@ additionalProperties: false
 properties:
   kind:
     type: string
-    enum: [NeedsUnloadCap]
+    enum: [NeedsCompanionTransportUnloadForBombard]
   sea:
     $ref: '../../game_config/catalogs/TerritoryId.yaml'
   arriving:

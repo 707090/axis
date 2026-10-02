@@ -63,11 +63,11 @@ MOVEMENT = [
     ("MultipleUnloadSteps", []),
     ("AntiAircraftCombatMove", [("unit", "unit")]),
     ("ImpassableTerritory", [("territory", "territory")]),
-    ("NeedsUnloadCap", [("sea", "territory"), ("arriving", "u16"), ("cap", "u16")]),
+    ("NeedsCompanionTransportUnloadForBombard", [("sea", "territory"), ("arriving", "u16"), ("cap", "u16")]),
     ("DisengageNoEnemies", [("territory", "territory")]),
     ("DisengageNotEligible", [("territory", "territory")]),
     ("DisengageNoAttackers", [("territory", "territory")]),
-    ("NeedsEscort", [("sea", "territory")]),
+    ("NeedsCompanionLoneTransportDisengagingSub", [("sea", "territory")]),
 ]
 
 COMBAT = [

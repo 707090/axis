@@ -231,12 +231,14 @@ fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
         MovementError::ImpassableTerritory(territory) => {
             openapi_gen::MovementError::MovementErrorImpassableTerritory(openapi_gen::MovementErrorImpassableTerritory { territory: territory.get() })
         }
-        MovementError::NeedsUnloadCap { sea, arriving, cap } => {
-            openapi_gen::MovementError::MovementErrorNeedsUnloadCap(openapi_gen::MovementErrorNeedsUnloadCap {
-                sea: sea.get(),
-                arriving: arriving,
-                cap: cap,
-            })
+        MovementError::NeedsCompanionTransportUnloadForBombard { sea, arriving, cap } => {
+            openapi_gen::MovementError::MovementErrorNeedsCompanionTransportUnloadForBombard(
+                openapi_gen::MovementErrorNeedsCompanionTransportUnloadForBombard {
+                    sea: sea.get(),
+                    arriving: arriving,
+                    cap: cap,
+                },
+            )
         }
         MovementError::DisengageNoEnemies { territory } => {
             openapi_gen::MovementError::MovementErrorDisengageNoEnemies(openapi_gen::MovementErrorDisengageNoEnemies { territory: territory.get() })
@@ -247,7 +249,9 @@ fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
         MovementError::DisengageNoAttackers { territory } => {
             openapi_gen::MovementError::MovementErrorDisengageNoAttackers(openapi_gen::MovementErrorDisengageNoAttackers { territory: territory.get() })
         }
-        MovementError::NeedsEscort { sea } => openapi_gen::MovementError::MovementErrorNeedsEscort(openapi_gen::MovementErrorNeedsEscort { sea: sea.get() }),
+        MovementError::NeedsCompanionLoneTransportDisengagingSub { sea } => openapi_gen::MovementError::MovementErrorNeedsCompanionLoneTransportDisengagingSub(
+            openapi_gen::MovementErrorNeedsCompanionLoneTransportDisengagingSub { sea: sea.get() },
+        ),
     }
 }
 
@@ -369,7 +373,7 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
             unit: UnitId::from(inner.unit),
         },
         openapi_gen::MovementError::MovementErrorImpassableTerritory(inner) => MovementError::ImpassableTerritory(TerritoryId::from(inner.territory)),
-        openapi_gen::MovementError::MovementErrorNeedsUnloadCap(inner) => MovementError::NeedsUnloadCap {
+        openapi_gen::MovementError::MovementErrorNeedsCompanionTransportUnloadForBombard(inner) => MovementError::NeedsCompanionTransportUnloadForBombard {
             sea: TerritoryId::from(inner.sea),
             arriving: inner.arriving,
             cap: inner.cap,
@@ -383,7 +387,7 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         openapi_gen::MovementError::MovementErrorDisengageNoAttackers(inner) => MovementError::DisengageNoAttackers {
             territory: TerritoryId::from(inner.territory),
         },
-        openapi_gen::MovementError::MovementErrorNeedsEscort(inner) => MovementError::NeedsEscort {
+        openapi_gen::MovementError::MovementErrorNeedsCompanionLoneTransportDisengagingSub(inner) => MovementError::NeedsCompanionLoneTransportDisengagingSub {
             sea: TerritoryId::from(inner.sea),
         },
     }

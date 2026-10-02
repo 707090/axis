@@ -139,7 +139,7 @@ pub enum MovementError {
     },
     ImpassableTerritory(TerritoryId),
     /// Bombard-capable arrivals into a sea exceed the amphibious unload cap from that sea.
-    NeedsUnloadCap {
+    NeedsCompanionTransportUnloadForBombard {
         sea: TerritoryId,
         arriving: u16,
         cap: u16,
@@ -157,7 +157,7 @@ pub enum MovementError {
         territory: TerritoryId,
     },
     /// Amphibious unload from a disengaged sea with ignored enemy subs needs an attacking warship (1942 2e p.13).
-    NeedsEscort {
+    NeedsCompanionLoneTransportDisengagingSub {
         sea: TerritoryId,
     },
 }
@@ -166,7 +166,7 @@ impl MovementError {
     pub fn error_grade(&self) -> ErrorGrade {
         match self {
             Self::NeedsContinuation(_) | Self::NeedsHostileUnload => ErrorGrade::NeedsContinuation,
-            Self::NeedsEscort { .. } | Self::NeedsUnloadCap { .. } => ErrorGrade::NeedsCompanion,
+            Self::NeedsCompanionLoneTransportDisengagingSub { .. } | Self::NeedsCompanionTransportUnloadForBombard { .. } => ErrorGrade::NeedsCompanion,
             _ => ErrorGrade::Invalid,
         }
     }
@@ -274,7 +274,7 @@ impl MovementError {
                 format!("unit `{}` cannot move during combat move", strings.unit_name(*unit))
             }
             Self::ImpassableTerritory(territory) => format!("territory `{}` is impassable", strings.territory_name(*territory)),
-            Self::NeedsUnloadCap { sea, arriving, cap } => format!(
+            Self::NeedsCompanionTransportUnloadForBombard { sea, arriving, cap } => format!(
                 "cannot combat-move {arriving} bombard-capable ships into `{}`: unload cap is {cap}",
                 strings.territory_name(*sea)
             ),
@@ -290,7 +290,7 @@ impl MovementError {
                 "cannot disengage `{}`: no attacking units present after combat move",
                 strings.territory_name(*territory)
             ),
-            Self::NeedsEscort { sea } => format!(
+            Self::NeedsCompanionLoneTransportDisengagingSub { sea } => format!(
                 "cannot amphibious-assault from `{}`: ignored enemy submarines require a warship of the attacking power",
                 strings.territory_name(*sea)
             ),
@@ -368,13 +368,13 @@ impl fmt::Display for MovementError {
             Self::MultipleUnloadSteps => write!(f, "movement path has more than one unload step"),
             Self::AntiAircraftCombatMove { unit } => write!(f, "unit `{unit}` cannot move during combat move"),
             Self::ImpassableTerritory(territory) => write!(f, "territory `{territory}` is impassable"),
-            Self::NeedsUnloadCap { sea, arriving, cap } => {
+            Self::NeedsCompanionTransportUnloadForBombard { sea, arriving, cap } => {
                 write!(f, "cannot combat-move {arriving} bombard-capable ships into `{sea}`: unload cap is {cap}")
             }
             Self::DisengageNoEnemies { territory } => write!(f, "cannot disengage `{territory}`: no enemy units present after combat move"),
             Self::DisengageNotEligible { territory } => write!(f, "cannot disengage `{territory}`: enemy units include non-Passive forces"),
             Self::DisengageNoAttackers { territory } => write!(f, "cannot disengage `{territory}`: no attacking units present after combat move"),
-            Self::NeedsEscort { sea } => write!(
+            Self::NeedsCompanionLoneTransportDisengagingSub { sea } => write!(
                 f,
                 "cannot amphibious-assault from `{sea}`: ignored enemy submarines require a warship of the attacking power"
             ),
@@ -391,11 +391,11 @@ mod tests {
     #[test]
     fn error_grade_classifies_obligation_variants() {
         assert_eq!(
-            MovementError::NeedsEscort { sea: TerritoryId::new(1) }.error_grade(),
+            MovementError::NeedsCompanionLoneTransportDisengagingSub { sea: TerritoryId::new(1) }.error_grade(),
             ErrorGrade::NeedsCompanion
         );
         assert_eq!(
-            MovementError::NeedsUnloadCap {
+            MovementError::NeedsCompanionTransportUnloadForBombard {
                 sea: TerritoryId::new(1),
                 arriving: 2,
                 cap: 1
