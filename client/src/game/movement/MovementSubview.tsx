@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { BoardLayer, GameState, PhaseAction, TerritoryId, UnitMove } from '../api/types'
-import { formatMovementError, type GradeUnitMoveResult } from '../engine'
+import type { GradeUnitMoveResult } from '../engine'
 import { useGame } from '../GameContext'
 import { formatTurnPhase } from '../turnPhase'
 import { DockBreakout } from '../ui/DockBreakout'
@@ -349,10 +349,6 @@ export function MovementSubview({
               : rowGrade?.ok
                 ? ' is-legal'
                 : ''
-          const rowStatus =
-            rowGrade && !rowGrade.ok && rowGrade.error
-              ? formatMovementError(queries, rowGrade.error)
-              : null
           return (
             <li key={group.key}>
               <div
@@ -430,7 +426,6 @@ export function MovementSubview({
                     }
                   />
                 </div>
-                {rowStatus ? <p className="movement-dock-row-status muted">{rowStatus}</p> : null}
                 {sharedBudget ? (
                   <MoveRemainingBadge left={sharedBudget.left} max={sharedBudget.max} />
                 ) : null}

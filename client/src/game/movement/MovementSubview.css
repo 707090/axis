@@ -152,13 +152,6 @@
   background: #e3f2fd;
 }
 
-.movement-dock-row-status {
-  margin: 0;
-  flex: 1 1 100%;
-  font-size: 0.72rem;
-  line-height: 1.25;
-}
-
 .movement-dock-row-path {
   display: flex;
   align-items: center;
