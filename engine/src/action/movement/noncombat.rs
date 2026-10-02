@@ -21,7 +21,6 @@ pub(super) fn plan_noncombat_move_order(
     plan_unit_move_path(state, board, unit_move, TurnPhase::NoncombatMove)?;
     check_path_intermediates_passable(state, unit_move, false)?;
     check_destination_passable(unit_move)?;
-    // TODO: This currently allows noncombat into enemy transport. Is that actually allowed?
     if !is_valid_travel_destination(
         state,
         unit_move.origin,

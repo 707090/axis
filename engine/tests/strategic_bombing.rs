@@ -269,7 +269,7 @@ fn escort_alone_needs_bomber_when_flag_on() {
         .unwrap_err();
     assert_eq!(
         err,
-        NextPhaseError::MovementError(MovementError::NeedsBomberToEscort {
+        NextPhaseError::MovementError(MovementError::NeedsCompanionEscortWithoutBomber {
             destination: TerritoryId::new(HOME_B),
         })
     );

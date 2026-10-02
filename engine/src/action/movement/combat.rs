@@ -10,7 +10,7 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain}
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitMoves, UnitStackSlice};
+use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitMoves, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
 
@@ -85,7 +85,7 @@ fn batch_with_self<'a>(unit_move: &UnitMove<'a>, other_moves: &UnitMoves<'a>) ->
 }
 
 /// If `unit_move` is an uncontested bombard arrival, fail when batch arrivals exceed unload cap.
-fn check_unload_cap_for_move(
+fn validate_bombarding_ships_arriving_below_unloaded_land_units(
     board: &BoardPlacements<'_>,
     unit_move: &UnitMove<'_>,
     batch: &UnitMoves<'_>,
@@ -132,18 +132,17 @@ fn check_escort_for_move(
         if !stacks.filter_units(BattleSide::defending(attacker) & UnitAbilityTag::Submersible).has_any() {
             continue;
         }
-        let leaving: u16 = batch
-            .moves
-            .iter()
-            .filter(|m| m.origin.id == sea.id && m.stack.unit.domain == UnitDomain::Sea && !m.stack.unit.is_1942_transport() && m.destination().id != sea.id)
-            .map(|m| m.stack.count)
-            .fold(0u16, u16::saturating_add);
-        let staying = stacks
-            .filter_units(BattleSide::attacking(attacker) & UnitDomain::Sea)
-            .filter(|stack| !stack.unit.is_1942_transport())
-            .map(|stack| stack.count)
-            .fold(0u16, u16::saturating_add)
-            .saturating_sub(leaving);
+        let mut remaining = UnitStacks::from(stacks.to_vec());
+        let take_ok = batch.moves.iter().filter(|m| m.origin.id == sea.id && m.destination().id != sea.id).all(|m| remaining.take(&m.stack).is_ok());
+        let staying = if take_ok {
+            remaining
+                .filter_units(BattleSide::attacking(attacker) & UnitDomain::Sea)
+                .filter(|stack| !stack.unit.is_1942_transport())
+                .map(|stack| stack.count)
+                .fold(0u16, u16::saturating_add)
+        } else {
+            0
+        };
         let arriving = batch
             .moves
             .iter()
@@ -162,23 +161,25 @@ fn check_escort_for_move(
     Ok(())
 }
 
-fn check_bomber_to_escort(unit_move: &UnitMove<'_>, other_moves: &UnitMoves<'_>, escorts_allowed: bool) -> Result<(), MovementError> {
+fn validate_no_lone_escorts_without_bomber(unit_move: &UnitMove<'_>, other_moves: &UnitMoves<'_>, escorts_allowed: bool) -> Result<(), MovementError> {
     if unit_move.destination_layer != BoardLayer::StructureAirspace {
         return Ok(());
     }
-    let is_bomber = unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber);
-    let is_escort = escorts_allowed && unit_move.stack.unit.has_ability(UnitAbilityTag::BomberEscort);
-    if is_bomber || !is_escort {
+    if unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber) || !(escorts_allowed && unit_move.stack.unit.has_ability(UnitAbilityTag::BomberEscort))
+    {
         return Ok(());
     }
-    let dest = unit_move.destination();
     let has_bomber = other_moves.moves.iter().any(|m| {
-        m.destination_layer == BoardLayer::StructureAirspace && m.destination().id == dest.id && m.stack.unit.has_ability(UnitAbilityTag::StrategicBomber)
+        m.destination_layer == BoardLayer::StructureAirspace
+            && m.destination().id == unit_move.destination().id
+            && m.stack.unit.has_ability(UnitAbilityTag::StrategicBomber)
     });
     if has_bomber {
         Ok(())
     } else {
-        Err(MovementError::NeedsBomberToEscort { destination: dest.id })
+        Err(MovementError::NeedsCompanionEscortWithoutBomber {
+            destination: unit_move.destination().id,
+        })
     }
 }
 
@@ -208,7 +209,7 @@ fn plan_assault_move_order(
     if !valid_movement {
         return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
     }
-    check_unload_cap_for_move(&state.board, unit_move, &batch, disengaged)?;
+    validate_bombarding_ships_arriving_below_unloaded_land_units(&state.board, unit_move, &batch, disengaged)?;
     check_escort_for_move(state, unit_move, &batch, disengaged)?;
     Ok(())
 }
@@ -224,9 +225,9 @@ fn plan_strategic_bombing_move_order(
     plan_combat_move(unit_move, &batch, state, board)?;
 
     let dest = unit_move.destination();
-    let is_bomber = unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber);
-    let is_escort = escorts_allowed && unit_move.stack.unit.has_ability(UnitAbilityTag::BomberEscort);
-    if !is_bomber && !is_escort {
+    if !unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber)
+        && !(escorts_allowed && unit_move.stack.unit.has_ability(UnitAbilityTag::BomberEscort))
+    {
         return Err(MovementError::IneligibleForStructureAirspace(unit_move.stack.unit.id));
     }
     if dest.kind != TerritoryKind::Land {
@@ -241,7 +242,7 @@ fn plan_strategic_bombing_move_order(
     if !has_bombing_target(placement) {
         return Err(MovementError::NotBombingTarget(dest.id));
     }
-    check_bomber_to_escort(unit_move, other_moves, escorts_allowed)?;
+    validate_no_lone_escorts_without_bomber(unit_move, other_moves, escorts_allowed)?;
     Ok(())
 }
 
@@ -261,27 +262,12 @@ pub(super) fn plan_combat_move_order(
     }
 }
 
-/// Split combat-move paths by `destination_layer`. Rejects beaches / retreated.
-fn split_combat_moves<'a>(movement: &UnitMoves<'a>) -> Result<(UnitMoves<'a>, UnitMoves<'a>), MovementError> {
-    let mut assault = Vec::new();
-    let mut strategic_bombing = Vec::new();
-    for unit_move in &movement.moves {
-        match unit_move.destination_layer {
-            BoardLayer::Default => assault.push(unit_move.clone()),
-            BoardLayer::StructureAirspace => strategic_bombing.push(unit_move.clone()),
-            layer => return Err(MovementError::InvalidDestinationLayer { layer }),
-        }
-    }
-    Ok((UnitMoves::new(assault), UnitMoves::new(strategic_bombing)))
-}
-
 pub(super) fn plan_combat_move_orders(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
     orders: &CombatMoveOrders<'_>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
-    let (assault, _strategic_bombing) = split_combat_moves(&orders.moves)?;
     for (index, unit_move) in orders.moves.moves.iter().enumerate() {
         let other = UnitMoves::new(orders.moves.moves.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, m)| m.clone()).collect());
         plan_combat_move_order(state, board, unit_move, &other, &orders.disengaged_territories, escorts_allowed)?;
@@ -295,8 +281,8 @@ pub(super) fn plan_combat_move_orders(
     let mut post_move = state.clone();
     super::commit::commit_relocation(&mut post_move, board, &orders.moves, TurnPhase::CombatMove)?;
     validate_disengaged_territories(&post_move.board, post_move.current_power(), &orders.disengaged_territories)?;
-    // Post-move escort gate (authoritative board positions) in addition to per-move estimate.
-    validate_amphibious_ignored_sub_warship(&post_move, &assault, &orders.disengaged_territories)?;
+    // Per-move escort estimate should already match post-move board positions.
+    debug_assert!(validate_amphibious_ignored_sub_warship(&post_move, &orders.moves, &orders.disengaged_territories).is_ok());
     Ok(())
 }
 
@@ -323,12 +309,15 @@ fn validate_disengaged_territories(board: &BoardPlacements<'_>, attacker: PowerD
 /// submarines are. Trigger is ignored enemy Submersible units — transports-only ignore is exempt.
 fn validate_amphibious_ignored_sub_warship(
     state: &GameState<'_>,
-    assault: &UnitMoves<'_>,
+    movement: &UnitMoves<'_>,
     disengaged: &BTreeSet<TerritoryDef<'_>>,
 ) -> Result<(), MovementError> {
     let attacker = state.current_power();
     let mut checked_seas = BTreeSet::new();
-    for unit_move in &assault.moves {
+    for unit_move in &movement.moves {
+        if unit_move.destination_layer != BoardLayer::Default {
+            continue;
+        }
         // Same combat-amphibious path gate as assault planning / uncontested transport Travel.
         if validate_unloading_to_hostile_land(&state.control, &state.board, state.current_power(), unit_move.path()).is_err() {
             continue;

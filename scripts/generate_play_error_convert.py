@@ -70,7 +70,7 @@ MOVEMENT = [
     ("DisengageNotEligible", [("territory", "territory")]),
     ("DisengageNoAttackers", [("territory", "territory")]),
     ("NeedsCompanionLoneTransportDisengagingSub", [("sea", "territory")]),
-    ("NeedsBomberToEscort", [("destination", "territory")]),
+    ("NeedsCompanionEscortWithoutBomber", [("destination", "territory")]),
 ]
 
 COMBAT = [
