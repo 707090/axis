@@ -85,7 +85,7 @@ fn batch_with_self<'a>(unit_move: &UnitMove<'a>, other_moves: &UnitMoves<'a>) ->
 }
 
 /// If `unit_move` is an uncontested bombard arrival, fail when batch arrivals exceed unload cap.
-fn validate_bombarding_ships_arriving_below_unloaded_land_units(
+fn validate_bombarding_ships_arriving_above_unloaded_land_units(
     board: &BoardPlacements<'_>,
     unit_move: &UnitMove<'_>,
     batch: &UnitMoves<'_>,
@@ -209,7 +209,7 @@ fn plan_assault_move_order(
     if !valid_movement {
         return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
     }
-    validate_bombarding_ships_arriving_below_unloaded_land_units(&state.board, unit_move, &batch, disengaged)?;
+    validate_bombarding_ships_arriving_above_unloaded_land_units(&state.board, unit_move, &batch, disengaged)?;
     check_escort_for_move(state, unit_move, &batch, disengaged)?;
     Ok(())
 }
