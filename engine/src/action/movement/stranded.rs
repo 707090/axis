@@ -101,21 +101,9 @@ fn stranded_landing_reachable_from(
     remaining: u16,
     count: u16,
 ) -> bool {
-    if aircraft_can_safely_land_here(&state.control, &state.board, power, unit, origin, count) {
-        return true;
-    }
-    if remaining == 0 {
-        return false;
-    }
-    for (territory, _distance) in board.territories_within(origin.id, remaining) {
-        if territory.id == origin.id {
-            continue;
-        }
-        if aircraft_can_safely_land_here(&state.control, &state.board, power, unit, territory, count) {
-            return true;
-        }
-    }
-    false
+    board
+        .territories_within(origin.id, remaining)
+        .any(|(territory, _)| aircraft_can_safely_land_here(&state.control, &state.board, power, unit, territory, count))
 }
 
 fn plan_stranded_moves<'a>(state: &GameState<'a>, board: &BoardTopology<'a>, power: PowerDef<'a>, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
@@ -147,13 +135,13 @@ fn plan_stranded_moves<'a>(state: &GameState<'a>, board: &BoardTopology<'a>, pow
             continue;
         }
         if stranded_landing_reachable_from(state, board, power, unit, dest, remaining, count) {
-            return Err(MovementError::NeedsLanding {
+            return Err(MovementError::NeedsContinuationAircraftLanding {
                 unit: unit.id,
                 destination: dest.id,
                 remaining,
             });
         }
-        return Err(MovementError::NoLandingReachable {
+        return Err(MovementError::NoAircraftLandingReachable {
             unit: unit.id,
             destination: dest.id,
             remaining,

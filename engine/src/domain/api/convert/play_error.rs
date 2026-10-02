@@ -143,15 +143,15 @@ fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
                 unit: unit.get(),
             })
         }
-        MovementError::NoLandingReachable { unit, destination, remaining } => {
-            openapi_gen::MovementError::MovementErrorNoLandingReachable(openapi_gen::MovementErrorNoLandingReachable {
+        MovementError::NoAircraftLandingReachable { unit, destination, remaining } => {
+            openapi_gen::MovementError::MovementErrorNoAircraftLandingReachable(openapi_gen::MovementErrorNoAircraftLandingReachable {
                 unit: unit.get(),
                 destination: destination.get(),
                 remaining: remaining,
             })
         }
-        MovementError::NeedsLanding { unit, destination, remaining } => {
-            openapi_gen::MovementError::MovementErrorNeedsLanding(openapi_gen::MovementErrorNeedsLanding {
+        MovementError::NeedsContinuationAircraftLanding { unit, destination, remaining } => {
+            openapi_gen::MovementError::MovementErrorNeedsContinuationAircraftLanding(openapi_gen::MovementErrorNeedsContinuationAircraftLanding {
                 unit: unit.get(),
                 destination: destination.get(),
                 remaining: remaining,
@@ -313,12 +313,12 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         openapi_gen::MovementError::MovementErrorIneligibleForStructureAirspace(inner) => {
             MovementError::IneligibleForStructureAirspace(UnitId::from(inner.unit))
         }
-        openapi_gen::MovementError::MovementErrorNoLandingReachable(inner) => MovementError::NoLandingReachable {
+        openapi_gen::MovementError::MovementErrorNoAircraftLandingReachable(inner) => MovementError::NoAircraftLandingReachable {
             unit: UnitId::from(inner.unit),
             destination: TerritoryId::from(inner.destination),
             remaining: inner.remaining,
         },
-        openapi_gen::MovementError::MovementErrorNeedsLanding(inner) => MovementError::NeedsLanding {
+        openapi_gen::MovementError::MovementErrorNeedsContinuationAircraftLanding(inner) => MovementError::NeedsContinuationAircraftLanding {
             unit: UnitId::from(inner.unit),
             destination: TerritoryId::from(inner.destination),
             remaining: inner.remaining,

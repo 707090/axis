@@ -4,7 +4,7 @@ additionalProperties: false
 properties:
   kind:
     type: string
-    enum: [NeedsLanding]
+    enum: [NeedsContinuationAircraftLanding]
   unit:
     $ref: '../../game_config/catalogs/UnitId.yaml'
   destination:

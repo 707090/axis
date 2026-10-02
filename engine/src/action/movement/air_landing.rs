@@ -172,22 +172,7 @@ fn combat_landing_reachable_from(
     count: u16,
     potential_acc: &AccLandingCapacity,
 ) -> bool {
-    if is_combat_landing_zone(state, power, origin, count, potential_acc) {
-        return true;
-    }
-    if remaining == 0 {
-        return false;
-    }
-
-    for (territory, _distance) in board.territories_within(origin.id, remaining) {
-        if territory.id == origin.id {
-            continue;
-        }
-        if is_combat_landing_zone(state, power, territory, count, potential_acc) {
-            return true;
-        }
-    }
-    false
+    board.territories_within(origin.id, remaining).any(|(territory, _)| is_combat_landing_zone(state, power, territory, count, potential_acc))
 }
 
 pub fn check_air_combat_landing_reachable(
@@ -211,7 +196,7 @@ pub fn check_air_combat_landing_reachable(
     if combat_landing_reachable_from(state, board, power, dest, remaining, count, &potential_acc) {
         Ok(())
     } else {
-        Err(MovementError::NoLandingReachable {
+        Err(MovementError::NoAircraftLandingReachable {
             unit: unit.id,
             destination: dest.id,
             remaining,
@@ -239,21 +224,9 @@ fn noncombat_landing_reachable_from(
     count: u16,
     actual_acc: &AccLandingCapacity,
 ) -> bool {
-    if is_noncombat_landing_zone(power, origin, &state.control, &state.turn_history, actual_acc, count) {
-        return true;
-    }
-    if remaining == 0 {
-        return false;
-    }
-    for (territory, _distance) in board.territories_within(origin.id, remaining) {
-        if territory.id == origin.id {
-            continue;
-        }
-        if is_noncombat_landing_zone(power, territory, &state.control, &state.turn_history, actual_acc, count) {
-            return true;
-        }
-    }
-    false
+    board
+        .territories_within(origin.id, remaining)
+        .any(|(territory, _)| is_noncombat_landing_zone(power, territory, &state.control, &state.turn_history, actual_acc, count))
 }
 
 pub fn check_air_noncombat_destination(
@@ -277,13 +250,13 @@ pub fn check_air_noncombat_destination(
     if is_noncombat_landing_zone(power, dest, &state.control, &state.turn_history, &actual_acc, count) {
         Ok(())
     } else if noncombat_landing_reachable_from(state, board, power, dest, remaining, count, &actual_acc) {
-        Err(MovementError::NeedsLanding {
+        Err(MovementError::NeedsContinuationAircraftLanding {
             unit: unit.id,
             destination: dest.id,
             remaining,
         })
     } else {
-        Err(MovementError::NoLandingReachable {
+        Err(MovementError::NoAircraftLandingReachable {
             unit: unit.id,
             destination: dest.id,
             remaining,
