@@ -93,7 +93,7 @@ fn check_bombard_arrival_caps(board: &BoardPlacements<'_>, movement: &UnitMoves<
     for (sea, arrived) in arriving {
         let cap = unload_counts.get(&sea).into_iter().flat_map(|by_land| by_land.values()).copied().fold(0u16, u16::saturating_add);
         if arrived > cap {
-            return Err(MovementError::BombardArrivalOverCap { sea, arriving: arrived, cap });
+            return Err(MovementError::NeedsUnloadCap { sea, arriving: arrived, cap });
         }
     }
     Ok(())
@@ -269,7 +269,7 @@ fn validate_amphibious_ignored_sub_warship(
             }
             let has_warship = stacks.filter_units(BattleSide::attacking(attacker) & UnitDomain::Sea).any(|stack| !stack.unit.is_1942_transport());
             if !has_warship {
-                return Err(MovementError::AmphibiousIgnoredSubsNeedWarship { sea: sea.id });
+                return Err(MovementError::NeedsEscort { sea: sea.id });
             }
         }
     }
@@ -493,7 +493,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::NoLandingReachable {
+            NextPhaseError::MovementError(MovementError::NeedsLanding {
                 unit: UnitId::new(AIR_FIGHTER),
                 destination: TerritoryId::new(2),
                 remaining: 0,
@@ -522,7 +522,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::NoLandingReachable {
+            NextPhaseError::MovementError(MovementError::NeedsLanding {
                 unit: UnitId::new(AIR_FIGHTER),
                 destination: TerritoryId::new(2),
                 remaining: 1,
@@ -948,7 +948,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::BombardArrivalOverCap {
+            NextPhaseError::MovementError(MovementError::NeedsUnloadCap {
                 sea: TerritoryId::new(CHANNEL),
                 arriving: 2,
                 cap: 1,
@@ -1050,7 +1050,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::BombardArrivalOverCap {
+            NextPhaseError::MovementError(MovementError::NeedsUnloadCap {
                 sea: TerritoryId::new(CHANNEL),
                 arriving: 2,
                 cap: 1,

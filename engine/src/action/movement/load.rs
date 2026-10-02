@@ -53,11 +53,7 @@ pub fn validate_unloading_to_hostile_land<'a>(
             _ => None,
         })
         .any(|territory| territory_status::owner(control, territory.id).is_some_and(|owner| owner.alliance != current.alliance));
-    if unloads_to_hostile {
-        Ok(())
-    } else {
-        Err(MovementError::HostileUnloadRequired)
-    }
+    if unloads_to_hostile { Ok(()) } else { Err(MovementError::NeedsHostileUnload) }
 }
 
 /// During combat move, load/unload steps are only valid on an amphibious assault path

@@ -211,7 +211,7 @@ pub fn check_air_combat_landing_reachable(
     if combat_landing_reachable_from(state, board, power, dest, remaining, count, &potential_acc) {
         Ok(())
     } else {
-        Err(MovementError::NoLandingReachable {
+        Err(MovementError::NeedsLanding {
             unit: unit.id,
             destination: dest.id,
             remaining,
