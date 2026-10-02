@@ -7,6 +7,7 @@ import type {
   GameState,
   LayeredUnitStacks,
   MobilizationSite,
+  MoveAction,
   PendingBattle,
   PhaseAction,
   PowerId,
@@ -40,12 +41,11 @@ type WasmQueriesCtor = new (gameConfigJson: string) => {
   acting_power(stateJson: string): number
   format_next_phase_error(errorJson: string, locale: string): string
   action_signing_message(gameId: string, historyLen: bigint, actionJson: string): Uint8Array
-  legal_travel_destinations(
+  graded_travel_destinations(
     stateJson: string,
-    origin: number,
-    stackJson: string,
+    unitMoveJson: string,
     phaseJson: string,
-    otherMovesJson: string,
+    draftOrdersJson: string,
   ): string
   shortest_travel_path(
     stateJson: string,
@@ -55,23 +55,23 @@ type WasmQueriesCtor = new (gameConfigJson: string) => {
     phaseJson: string,
     otherMovesJson: string,
   ): string
-  legal_strategic_bombing_destinations(
+  graded_unload_destinations(
     stateJson: string,
-    origin: number,
-    stackJson: string,
-    otherMovesJson: string,
-  ): string
-  legal_load_destinations(
-    stateJson: string,
-    at: number,
-    stackJson: string,
+    unitMoveJson: string,
     phaseJson: string,
+    draftOrdersJson: string,
   ): string
-  legal_unload_destinations(
+  graded_load_destinations(
     stateJson: string,
-    at: number,
-    stackJson: string,
+    unitMoveJson: string,
     phaseJson: string,
+    draftOrdersJson: string,
+  ): string
+  grade_unit_move(
+    stateJson: string,
+    unitMoveJson: string,
+    phaseJson: string,
+    draftOrdersJson: string,
   ): string
   legal_load_cargo(
     stateJson: string,
@@ -212,27 +212,132 @@ export function actionSigningMessage(
   return queries.action_signing_message(gameId, BigInt(historyLen), JSON.stringify(action))
 }
 
+export type DestinationGrade = 'legal' | 'needs_continuation' | 'needs_companion'
+
+export type GradedDestinationError = {
+  path: MoveAction[]
+  error: unknown
+  message: string
+}
+
+export type GradedDestinations = {
+  legal: MoveAction[][]
+  needs_continuation: GradedDestinationError[]
+  needs_companion: GradedDestinationError[]
+}
+
+export type GradeUnitMoveResult = {
+  ok: boolean
+  error?: unknown
+  message?: string
+  grade?: DestinationGrade | 'invalid'
+}
+
+/** Draft siblings JSON for graded queries (`disengaged_territories` optional). */
+export function draftOrdersPayload(
+  moves: readonly UnitMove[],
+  disengaged: readonly TerritoryId[] = [],
+): { moves: UnitMove[]; disengaged_territories: TerritoryId[] } {
+  return { moves: [...moves], disengaged_territories: [...disengaged] }
+}
+
+/** Territory keyed by the last action in a graded path suffix (or NeedsContinuation land). */
+export function territoryFromGradedPath(
+  path: readonly MoveAction[],
+  error?: unknown,
+): TerritoryId | null {
+  for (let i = path.length - 1; i >= 0; i--) {
+    const step = path[i]!
+    if (step.kind === 'Travel' || step.kind === 'Unload' || step.kind === 'Load') {
+      return step.territory
+    }
+  }
+  if (
+    error &&
+    typeof error === 'object' &&
+    error !== null &&
+    'kind' in error &&
+    (error as { kind: string }).kind === 'NeedsContinuation' &&
+    'territory' in error
+  ) {
+    return (error as { territory: TerritoryId }).territory
+  }
+  return null
+}
+
+/** Flatten all queueable territories from a graded result. */
+export function gradedTerritoryIds(graded: GradedDestinations): TerritoryId[] {
+  const out: TerritoryId[] = []
+  const seen = new Set<TerritoryId>()
+  const push = (id: TerritoryId | null) => {
+    if (id === null || seen.has(id)) return
+    seen.add(id)
+    out.push(id)
+  }
+  for (const path of graded.legal) push(territoryFromGradedPath(path))
+  for (const entry of graded.needs_continuation) push(territoryFromGradedPath(entry.path, entry.error))
+  for (const entry of graded.needs_companion) push(territoryFromGradedPath(entry.path, entry.error))
+  return out
+}
+
+export type GradedPathLookup = {
+  grade: DestinationGrade
+  path: MoveAction[]
+  message?: string
+  error?: unknown
+}
+
+/** Look up which grade a territory fell into (if any), with the path suffix to append. */
+export function gradeForTerritory(
+  graded: GradedDestinations,
+  territory: TerritoryId,
+): GradedPathLookup | null {
+  for (const path of graded.legal) {
+    if (territoryFromGradedPath(path) === territory) return { grade: 'legal', path }
+  }
+  for (const entry of graded.needs_continuation) {
+    if (territoryFromGradedPath(entry.path, entry.error) === territory) {
+      return {
+        grade: 'needs_continuation',
+        path: entry.path,
+        message: entry.message,
+        error: entry.error,
+      }
+    }
+  }
+  for (const entry of graded.needs_companion) {
+    if (territoryFromGradedPath(entry.path, entry.error) === territory) {
+      return {
+        grade: 'needs_companion',
+        path: entry.path,
+        message: entry.message,
+        error: entry.error,
+      }
+    }
+  }
+  return null
+}
+
 /**
- * Travel-only legal destinations for `origin` + `stack` in a move phase.
- * `otherMoves` are sibling draft moves used for air landing ACC (default none).
+ * Graded travel destinations for a `UnitMove` seed (empty path = tip at origin).
+ * `siblings` are other draft moves (not including the seed).
  */
-export function legalTravelDestinations(
+export function gradedTravelDestinations(
   queries: EngineQueries,
   state: GameState,
-  origin: TerritoryId,
-  stack: UnitStack,
+  unitMove: UnitMove,
   phase: MovePhase,
-  otherMoves: readonly UnitMove[] = [],
-): TerritoryId[] {
+  siblings: readonly UnitMove[] = [],
+  disengaged: readonly TerritoryId[] = [],
+): GradedDestinations {
   return JSON.parse(
-    queries.legal_travel_destinations(
+    queries.graded_travel_destinations(
       JSON.stringify(state),
-      origin,
-      JSON.stringify(stack),
+      JSON.stringify(unitMove),
       JSON.stringify(phase),
-      JSON.stringify(otherMoves),
+      JSON.stringify(draftOrdersPayload(siblings, disengaged)),
     ),
-  ) as TerritoryId[]
+  ) as GradedDestinations
 }
 
 /**
@@ -260,61 +365,61 @@ export function shortestTravelPath(
   ) as TerritoryId[] | null
 }
 
-/**
- * Legal strategic bombing destinations for `origin` + bomber stack (Combat Move).
- * Empty for non-bombers. `otherMoves` are sibling SBR draft moves for air landing ACC.
- */
-export function legalStrategicBombingDestinations(
+/** Graded unload destinations from the carrier tip of `unitMove`. */
+export function gradedUnloadDestinations(
   queries: EngineQueries,
   state: GameState,
-  origin: TerritoryId,
-  stack: UnitStack,
-  otherMoves: readonly UnitMove[] = [],
-): TerritoryId[] {
+  unitMove: UnitMove,
+  phase: MovePhase,
+  siblings: readonly UnitMove[] = [],
+  disengaged: readonly TerritoryId[] = [],
+): GradedDestinations {
   return JSON.parse(
-    queries.legal_strategic_bombing_destinations(
+    queries.graded_unload_destinations(
       JSON.stringify(state),
-      origin,
-      JSON.stringify(stack),
-      JSON.stringify(otherMoves),
+      JSON.stringify(unitMove),
+      JSON.stringify(phase),
+      JSON.stringify(draftOrdersPayload(siblings, disengaged)),
     ),
-  ) as TerritoryId[]
+  ) as GradedDestinations
 }
 
-/** Legal load lands adjacent to `at` for a carrier stack. */
-export function legalLoadDestinations(
+/** Graded load destinations from the carrier tip of `unitMove`. */
+export function gradedLoadDestinations(
   queries: EngineQueries,
   state: GameState,
-  at: TerritoryId,
-  stack: UnitStack,
+  unitMove: UnitMove,
   phase: MovePhase,
-): TerritoryId[] {
+  siblings: readonly UnitMove[] = [],
+  disengaged: readonly TerritoryId[] = [],
+): GradedDestinations {
   return JSON.parse(
-    queries.legal_load_destinations(
+    queries.graded_load_destinations(
       JSON.stringify(state),
-      at,
-      JSON.stringify(stack),
+      JSON.stringify(unitMove),
       JSON.stringify(phase),
+      JSON.stringify(draftOrdersPayload(siblings, disengaged)),
     ),
-  ) as TerritoryId[]
+  ) as GradedDestinations
 }
 
-/** Legal unload lands adjacent to `at` for a carrier stack. */
-export function legalUnloadDestinations(
+/** Re-grade one draft move against siblings. */
+export function gradeUnitMove(
   queries: EngineQueries,
   state: GameState,
-  at: TerritoryId,
-  stack: UnitStack,
+  unitMove: UnitMove,
   phase: MovePhase,
-): TerritoryId[] {
+  siblings: readonly UnitMove[] = [],
+  disengaged: readonly TerritoryId[] = [],
+): GradeUnitMoveResult {
   return JSON.parse(
-    queries.legal_unload_destinations(
+    queries.grade_unit_move(
       JSON.stringify(state),
-      at,
-      JSON.stringify(stack),
+      JSON.stringify(unitMove),
       JSON.stringify(phase),
+      JSON.stringify(draftOrdersPayload(siblings, disengaged)),
     ),
-  ) as TerritoryId[]
+  ) as GradeUnitMoveResult
 }
 
 /** Max loadable stacks from `land` onto carrier at `at` (solo capacity maxima). */

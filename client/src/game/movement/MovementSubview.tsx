@@ -73,6 +73,9 @@ export type DockMovementProps = {
   onClearDraft: () => void
   listFilter: ListFilter
   onClearListFilter: () => void
+  /** Per-move re-grade results for dock badges / confirm gate. */
+  draftMoveGrades?: readonly { move: UnitMove; grade: { ok: boolean; message?: string; grade?: string } }[]
+  allDraftMovesOk?: boolean
 }
 
 function queuedCount(draft: MoveDraftAction | null): number {
@@ -80,7 +83,17 @@ function queuedCount(draft: MoveDraftAction | null): number {
   return draft.moves.length
 }
 
-function confirmLabel(phase: GameState['phase'], count: number): string {
+function confirmLabel(
+  phase: GameState['phase'],
+  count: number,
+  unresolved: { continuation: number; companion: number },
+): string {
+  if (unresolved.continuation + unresolved.companion > 0) {
+    const parts: string[] = []
+    if (unresolved.continuation > 0) parts.push(`${unresolved.continuation} incomplete`)
+    if (unresolved.companion > 0) parts.push(`${unresolved.companion} need companion`)
+    return `Resolve ${parts.join(', ')}`
+  }
   if (phase === 'StrandedAircraftLanding') {
     if (count === 0) return 'Confirm landings'
     return `Confirm ${count} landing${count === 1 ? '' : 's'}`
@@ -121,6 +134,8 @@ export function MovementSubview({
   onClearDraft,
   listFilter,
   onClearListFilter,
+  draftMoveGrades = [],
+  allDraftMovesOk = true,
 }: MovementSubviewProps) {
   const { config: gameConfig, queries } = useGame()
   const [cargoCounts, setCargoCounts] = useState<Record<string, number>>({})
@@ -266,12 +281,23 @@ export function MovementSubview({
     })
   }
 
-  const label = confirmLabel(phase, count)
+  const unresolvedCounts = useMemo(() => {
+    let continuation = 0
+    let companion = 0
+    for (const { grade } of draftMoveGrades) {
+      if (grade.ok) continue
+      if (grade.grade === 'needs_companion') companion += 1
+      else continuation += 1
+    }
+    return { continuation, companion }
+  }, [draftMoveGrades])
+
+  const label = confirmLabel(phase, count, unresolvedCounts)
   const confirmButton = (
     <button
       type="button"
       className="movement-dock-confirm"
-      disabled={busy || !canAct}
+      disabled={busy || !canAct || (count > 0 && !allDraftMovesOk)}
       onClick={(e) => {
         e.stopPropagation()
         void onSubmit()
@@ -306,11 +332,28 @@ export function MovementSubview({
               )
             })
           const first = group.entries[0]!
+          const rowGrade =
+            draftMoveGrades.find(
+              ({ move }) =>
+                move.origin === first.move.origin &&
+                move.stack.unit === first.move.stack.unit &&
+                move.path.length === first.move.path.length &&
+                JSON.stringify(move.path) === JSON.stringify(first.move.path),
+            )?.grade ?? null
+          const rowStatusClass =
+            rowGrade && !rowGrade.ok
+              ? rowGrade.grade === 'needs_companion'
+                ? ' is-needs-companion'
+                : ' is-needs-continuation'
+              : rowGrade?.ok
+                ? ' is-legal'
+                : ''
           return (
             <li key={group.key}>
               <div
                 className={
-                  isRowSel ? 'movement-dock-row is-selected' : 'movement-dock-row'
+                  (isRowSel ? 'movement-dock-row is-selected' : 'movement-dock-row') +
+                  rowStatusClass
                 }
                 role={canAct ? 'button' : undefined}
                 tabIndex={canAct ? 0 : undefined}
@@ -382,6 +425,9 @@ export function MovementSubview({
                     }
                   />
                 </div>
+                {rowGrade && !rowGrade.ok && rowGrade.message ? (
+                  <p className="movement-dock-row-status muted">{rowGrade.message}</p>
+                ) : null}
                 {sharedBudget ? (
                   <MoveRemainingBadge left={sharedBudget.left} max={sharedBudget.max} />
                 ) : null}

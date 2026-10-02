@@ -195,7 +195,7 @@ assert(
   'acting mobilization chrome still wins when combat chrome is also present',
 )
 
-assert(MOVE_HIGHLIGHT.fill === 0xc62828 && !MOVE_HIGHLIGHT.hatch, 'combat-move overlay stays red')
+assert(MOVE_HIGHLIGHT.fill === 0x2e7d32 && !MOVE_HIGHLIGHT.hatch, 'legal move overlay is green')
 assert(QUEUED_HIGHLIGHT.hatch, 'queued paint uses hatch')
 assert(CHOOSABLE_HIGHLIGHT.fill === 0xf3e2d0, 'choosable peach')
 assert(SELECTED_HIGHLIGHT.stroke === 0x243447, 'selected ink stroke')
