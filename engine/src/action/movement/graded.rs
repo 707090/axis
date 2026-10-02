@@ -121,10 +121,10 @@ fn travel_suffix<'a>(board: &BoardTopology<'a>, tip_to_dest: &[TerritoryId]) -> 
     tip_to_dest.iter().skip(1).map(|&id| MoveAction::Travel(board.territory(id))).collect()
 }
 
-fn extend_seed_with_suffix<'a>(seed: &UnitMove<'a>, suffix: &[MoveAction<'a>]) -> UnitMove<'a> {
+fn extend_seed_with_suffix<'a>(seed: &UnitMove<'a>, suffix: &[MoveAction<'a>]) -> Result<UnitMove<'a>, MovementError> {
     let mut path = seed.path().to_vec();
     path.extend(suffix.iter().cloned());
-    UnitMove::for_search(seed.origin, path, seed.stack.clone(), seed.destination_layer).expect("travel suffix is a valid for_search path")
+    UnitMove::for_search(seed.origin, path, seed.stack.clone(), seed.destination_layer)
 }
 
 /// Siblings excluding any draft move for the same origin/stack peel as `seed`.
@@ -190,7 +190,9 @@ pub fn graded_travel_destinations<'a>(
             continue;
         };
         let suffix = travel_suffix(board, &tip_path);
-        let extended = extend_seed_with_suffix(seed, &suffix);
+        let Ok(extended) = extend_seed_with_suffix(seed, &suffix) else {
+            continue;
+        };
         let result = plan_one(state, board, phase, &extended, &other, disengaged, escorts_allowed);
         out.push_result(suffix, result);
     }
