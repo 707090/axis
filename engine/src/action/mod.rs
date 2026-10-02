@@ -15,7 +15,7 @@ use movement::{BombardSelection, CombatMoveOrders};
 pub use combat::{AttackOrder, legal_retreat_destinations};
 pub use error::NextPhaseError;
 pub use mobilization::{MobilizationAction, MobilizationError, MobilizationPlacements};
-pub use movement::{ErrorGrade, MovementError};
+pub use movement::{MovementError, NeedsCompanion, NeedsContinuation};
 pub use purchase::PurchaseAction;
 pub use purchase::PurchaseError;
 

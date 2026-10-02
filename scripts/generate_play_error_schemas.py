@@ -159,6 +159,24 @@ enum:
         encoding="utf-8",
     )
 
+    needs_continuation = [
+        ("Incomplete", [("territory", "territory")]),
+        ("AircraftLanding", [("unit", "unit"), ("destination", "territory"), ("remaining", "u16")]),
+        ("HostileUnload", []),
+    ]
+    for name, fields in needs_continuation:
+        write_variant("NeedsContinuation", name, fields)
+    write_union("NeedsContinuation", [n for n, _ in needs_continuation])
+
+    needs_companion = [
+        ("TransportUnloadForBombard", [("sea", "territory"), ("arriving", "u16"), ("cap", "u16")]),
+        ("LoneTransportDisengagingSub", [("sea", "territory")]),
+        ("EscortWithoutBomber", [("destination", "territory")]),
+    ]
+    for name, fields in needs_companion:
+        write_variant("NeedsCompanion", name, fields)
+    write_union("NeedsCompanion", [n for n, _ in needs_companion])
+
     movement = [
         ("DomainMismatch", [("unit", "unit"), ("territory", "territory")]),
         ("InvalidPath", []),
@@ -176,15 +194,12 @@ enum:
         ("NotBombingTarget", [("territory", "territory")]),
         ("IneligibleForStructureAirspace", [("unit", "unit")]),
         ("NoAircraftLandingReachable", [("unit", "unit"), ("destination", "territory"), ("remaining", "u16")]),
-        ("NeedsContinuationAircraftLanding", [("unit", "unit"), ("destination", "territory"), ("remaining", "u16")]),
         ("InvalidAirLandingDestination", [("territory", "territory")]),
         ("AirNotLanded", [("unit", "unit"), ("territory", "territory")]),
-        ("NeedsContinuation", [("territory", "territory")]),
         ("NotStrandedOwner", [("unit", "unit")]),
         ("NoStrandedAircraft", []),
         ("NoMoveLoading", [("unit", "unit")]),
         ("NonCarrierUnit", [("unit", "unit")]),
-        ("NeedsHostileUnload", []),
         ("LoadInNonFriendlySea", [("territory", "territory")]),
         ("UnloadToNonHostileInCombat", [("territory", "territory")]),
         ("UnloadToNonFriendlyInNoncombat", [("territory", "territory")]),
@@ -205,16 +220,33 @@ enum:
         ("UnloadNotLast", []),
         ("AntiAircraftCombatMove", [("unit", "unit")]),
         ("ImpassableTerritory", [("territory", "territory")]),
-        ("NeedsCompanionTransportUnloadForBombard", [("sea", "territory"), ("arriving", "u16"), ("cap", "u16")]),
         ("DisengageNoEnemies", [("territory", "territory")]),
         ("DisengageNotEligible", [("territory", "territory")]),
         ("DisengageNoAttackers", [("territory", "territory")]),
-        ("NeedsCompanionLoneTransportDisengagingSub", [("sea", "territory")]),
-        ("NeedsCompanionEscortWithoutBomber", [("destination", "territory")]),
     ]
     for name, fields in movement:
         write_variant("MovementError", name, fields)
-    write_union("MovementError", [n for n, _ in movement])
+    write_wrap("MovementError", "NeedsContinuation", "NeedsContinuation")
+    write_wrap("MovementError", "NeedsCompanion", "NeedsCompanion")
+    # Insert wraps after AirNotLanded / ImpassableTerritory to keep a stable reading order.
+    movement_variants = [n for n, _ in movement]
+    air_idx = movement_variants.index("AirNotLanded") + 1
+    movement_variants.insert(air_idx, "NeedsContinuation")
+    impassable_idx = movement_variants.index("ImpassableTerritory") + 1
+    movement_variants.insert(impassable_idx, "NeedsCompanion")
+    write_union("MovementError", movement_variants)
+
+    # Remove superseded flat obligation schemas from earlier generators.
+    for stale in [
+        "MovementErrorNeedsContinuationAircraftLanding.yaml",
+        "MovementErrorNeedsHostileUnload.yaml",
+        "MovementErrorNeedsCompanionTransportUnloadForBombard.yaml",
+        "MovementErrorNeedsCompanionLoneTransportDisengagingSub.yaml",
+        "MovementErrorNeedsCompanionEscortWithoutBomber.yaml",
+    ]:
+        stale_path = ROOT / stale
+        if stale_path.exists():
+            stale_path.unlink()
 
     combat = [
         ("BadCasualties", []),

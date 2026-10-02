@@ -5,7 +5,7 @@
 import type { UnitMove, UnitStack } from '../api/types'
 import { loadTestGameConfig } from '../board/testGameConfig'
 import type { MoveAction } from '../api/types'
-import type { GradedDestinations } from '../engine'
+import type { GradedDestination } from '../engine'
 import { territoryFromGradedPath } from '../engine'
 import {
   appendGradedSuffix,
@@ -124,21 +124,24 @@ const suffix: MoveAction[] = [{ kind: 'Travel', territory: 11 }]
 const extended = appendGradedSuffix(seed, suffix)
 assert(extended.path.length === 1 && extended.path[0]?.kind === 'Travel', 'append graded travel suffix')
 
-const emptyGraded: GradedDestinations = { legal: [], needs_continuation: [], needs_companion: [] }
-const travelGraded: GradedDestinations = {
-  legal: [[{ kind: 'Travel', territory: 11 }]],
-  needs_continuation: [],
-  needs_companion: [],
-}
-const loadGraded: GradedDestinations = {
-  legal: [],
-  needs_continuation: [{ path: [], error: { kind: 'NeedsContinuation', territory: 5 } }],
-  needs_companion: [],
-}
+const emptyGraded: GradedDestination[] = []
+const travelGraded: GradedDestination[] = [
+  { path: [{ kind: 'Travel', territory: 11 }], error: null },
+]
+const loadGraded: GradedDestination[] = [
+  {
+    path: [],
+    error: { kind: 'NeedsContinuation', error: { kind: 'Incomplete', territory: 5 } },
+  },
+]
 const merged = mergeGradedDestinations(travelGraded, loadGraded, emptyGraded)
-assert(merged.legal.length === 1, 'merge keeps travel legal')
-assert(merged.needs_continuation.length === 1, 'merge keeps load continuation')
-assert(territoryFromGradedPath([], { kind: 'NeedsContinuation', territory: 5 }) === 5, 'empty path uses NeedsContinuation land')
+assert(merged.length === 2, 'merge keeps travel legal and load continuation')
+assert(merged[0]?.error === null, 'first entry is travel legal')
+assert(merged[1]?.error?.kind === 'NeedsContinuation', 'second entry is load continuation')
+assert(
+  territoryFromGradedPath([], { kind: 'NeedsContinuation', error: { kind: 'Incomplete', territory: 5 } }) === 5,
+  'empty path uses NeedsContinuation Incomplete land',
+)
 assert(territoryFromGradedPath([{ kind: 'Unload', territory: 7 }]) === 7, 'unload tip from path')
 
 console.log('movePath.draft.test.ts: ok')

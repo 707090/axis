@@ -2,8 +2,8 @@
 
 use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{
-    GradedDestinationError, GradedDestinations, grade_unit_move, graded_load_destinations, graded_travel_destinations, graded_unload_destinations,
-    legal_strategic_bombing_destinations, legal_travel_destinations, shortest_travel_path,
+    GradedDestination, grade_unit_move, graded_load_destinations, graded_travel_destinations, graded_unload_destinations, legal_strategic_bombing_destinations,
+    legal_travel_destinations, shortest_travel_path,
 };
 use crate::domain::api::convert::{
     ConvertError, game_state_from_openapi, move_action_to_openapi, movement_error_to_openapi, next_phase_error_from_openapi, turn_phase_from_openapi,
@@ -408,29 +408,20 @@ fn decode_other_moves<'a>(game_config: &'a openapi_gen::GameConfig, other_moves_
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
-pub struct GradedDestinationErrorWire {
+pub struct GradedDestinationWire {
     pub path: Vec<openapi_gen::MoveAction>,
-    pub error: openapi_gen::MovementError,
+    /// `null` when the extended move plans cleanly; otherwise a nested continuation/companion error.
+    pub error: Option<openapi_gen::MovementError>,
 }
 
-#[derive(Clone, Debug, Default, serde::Serialize)]
-pub struct GradedDestinationsWire {
-    pub legal: Vec<Vec<openapi_gen::MoveAction>>,
-    pub needs_continuation: Vec<GradedDestinationErrorWire>,
-    pub needs_companion: Vec<GradedDestinationErrorWire>,
-}
-
-fn graded_to_wire(catalogs: &Catalogs<'_>, graded: GradedDestinations<'_>) -> GradedDestinationsWire {
-    let map_path = |path: Vec<crate::domain::stack::MoveAction<'_>>| path.iter().map(|step| move_action_to_openapi(catalogs, step)).collect::<Vec<_>>();
-    let map_err = |entry: GradedDestinationError<'_>| GradedDestinationErrorWire {
-        path: map_path(entry.path),
-        error: movement_error_to_openapi(entry.error),
-    };
-    GradedDestinationsWire {
-        legal: graded.legal.into_iter().map(map_path).collect(),
-        needs_continuation: graded.needs_continuation.into_iter().map(map_err).collect(),
-        needs_companion: graded.needs_companion.into_iter().map(map_err).collect(),
-    }
+fn graded_to_wire(catalogs: &Catalogs<'_>, graded: Vec<GradedDestination<'_>>) -> Vec<GradedDestinationWire> {
+    graded
+        .into_iter()
+        .map(|entry| GradedDestinationWire {
+            path: entry.path.iter().map(|step| move_action_to_openapi(catalogs, step)).collect(),
+            error: entry.error.map(movement_error_to_openapi),
+        })
+        .collect()
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -469,7 +460,7 @@ pub fn graded_travel_destinations_json(
     unit_move_json: &str,
     phase_json: &str,
     draft_combat_moves_json: &str,
-) -> Result<GradedDestinationsWire, QueryError> {
+) -> Result<Vec<GradedDestinationWire>, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
     let seed = decode_search_seed(game_config, unit_move_json)?;
@@ -497,7 +488,7 @@ pub fn graded_unload_destinations_json(
     unit_move_json: &str,
     phase_json: &str,
     draft_combat_moves_json: &str,
-) -> Result<GradedDestinationsWire, QueryError> {
+) -> Result<Vec<GradedDestinationWire>, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
     let seed = decode_search_seed(game_config, unit_move_json)?;
@@ -517,15 +508,15 @@ pub fn graded_unload_destinations_json(
 
 /// Graded load destinations for a carrier `UnitMove` seed (tip = path destination).
 ///
-/// Eligible lands are `needs_continuation` with empty path suffix and
-/// `MovementError::NeedsContinuation(land)` (cargo pick is a separate step).
+/// Eligible lands carry `NeedsContinuation(Incomplete(land))` with an empty path suffix
+/// (cargo pick is a separate step).
 pub fn graded_load_destinations_json(
     game_config: &openapi_gen::GameConfig,
     state_json: &str,
     unit_move_json: &str,
     phase_json: &str,
     draft_combat_moves_json: &str,
-) -> Result<GradedDestinationsWire, QueryError> {
+) -> Result<Vec<GradedDestinationWire>, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
     let seed = decode_search_seed(game_config, unit_move_json)?;
@@ -545,16 +536,13 @@ pub fn graded_load_destinations_json(
 
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct GradeUnitMoveWire {
-    pub ok: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// `null` when submit-safe given the draft; otherwise OpenAPI `MovementError`.
     pub error: Option<openapi_gen::MovementError>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub grade: Option<&'static str>,
 }
 
-/// Re-grade one draft `UnitMove` against siblings (`ok: true` when submit-safe given the draft).
+/// Re-grade one draft `UnitMove` against siblings (`error: null` when submit-safe).
 ///
-/// On failure, `error` is OpenAPI `MovementError`; format via [`format_next_phase_error_json`].
+/// Format non-null `error` via [`format_next_phase_error_json`]. Grade bucketing is a frontend concern.
 pub fn grade_unit_move_json(
     game_config: &openapi_gen::GameConfig,
     state_json: &str,
@@ -576,23 +564,10 @@ pub fn grade_unit_move_json(
         &disengaged,
         escorts_allowed(game_config),
     ) {
-        Ok(()) => Ok(GradeUnitMoveWire {
-            ok: true,
-            error: None,
-            grade: None,
+        Ok(()) => Ok(GradeUnitMoveWire { error: None }),
+        Err(error) => Ok(GradeUnitMoveWire {
+            error: Some(movement_error_to_openapi(error)),
         }),
-        Err(error) => {
-            let grade = match error.error_grade() {
-                crate::action::ErrorGrade::NeedsContinuation => "needs_continuation",
-                crate::action::ErrorGrade::NeedsCompanion => "needs_companion",
-                crate::action::ErrorGrade::Invalid => "invalid",
-            };
-            Ok(GradeUnitMoveWire {
-                ok: false,
-                error: Some(movement_error_to_openapi(error)),
-                grade: Some(grade),
-            })
-        }
     }
 }
 

@@ -58,7 +58,7 @@ mod tests {
 
     use crate::domain::ruleset::test::GameConfigBuilder;
 
-    use crate::action::{MovementError, NextPhaseError};
+    use crate::action::{MovementError, NeedsContinuation, NextPhaseError};
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, empty_noncombat_move, noncombat_move, purchase_orders};
     use crate::domain::api::convert::test::{
         empty_purchases, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
@@ -259,11 +259,11 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::NeedsContinuationAircraftLanding {
+            NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::AircraftLanding {
                 unit: UnitId::new(AIR_FIGHTER),
                 destination: TerritoryId::new(SEA_B),
                 remaining: 2,
-            })
+            }))
         );
     }
 

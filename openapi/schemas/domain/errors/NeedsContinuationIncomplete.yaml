@@ -1,9 +1,9 @@
 type: object
-required: [kind, destination]
+required: [kind, territory]
 additionalProperties: false
 properties:
   kind:
     type: string
-    enum: [NeedsCompanionEscortWithoutBomber]
-  destination:
+    enum: [Incomplete]
+  territory:
     $ref: '../../game_config/catalogs/TerritoryId.yaml'

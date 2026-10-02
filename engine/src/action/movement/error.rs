@@ -3,17 +3,26 @@ use std::fmt;
 use crate::domain::catalog::{CatalogStrings, TerritoryId, UnitId};
 use crate::domain::stack::BoardLayer;
 
-/// How a [`MovementError`] relates to tentative / graded destination UI.
-///
-/// `Legal` is not a grade — a successful plan is `Ok`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ErrorGrade {
-    /// Resolvable by extending or editing this move’s path.
-    NeedsContinuation,
-    /// Resolvable by adding or changing a companion move in the draft batch.
-    NeedsCompanion,
-    /// Not a highlightable / queueable destination.
-    Invalid,
+/// Path-local obligations: resolvable by extending or editing this move’s path.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum NeedsContinuation {
+    /// Mid-path / incomplete finalization — destination is only valid if the move continues.
+    Incomplete(TerritoryId),
+    /// Current tip is not a landing, but a legal landing is still in fuel range.
+    AircraftLanding { unit: UnitId, destination: TerritoryId, remaining: u16 },
+    /// Combat move load/unload requires a hostile or neutral unload in the path.
+    HostileUnload,
+}
+
+/// Batch-local obligations: resolvable by adding or changing a companion move in the draft.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum NeedsCompanion {
+    /// Bombard-capable arrivals into a sea exceed the amphibious unload cap from that sea.
+    TransportUnloadForBombard { sea: TerritoryId, arriving: u16, cap: u16 },
+    /// Amphibious unload from a disengaged sea with ignored enemy subs needs an attacking warship (1942 2e p.13).
+    LoneTransportDisengagingSub { sea: TerritoryId },
+    /// SBR escort ends at a dest with no strategic bomber in this batch — needs a bomber companion.
+    EscortWithoutBomber { destination: TerritoryId },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -69,19 +78,12 @@ pub enum MovementError {
         destination: TerritoryId,
         remaining: u16,
     },
-    /// Current tip is not a landing, but a legal landing is still in fuel range (continue the path).
-    NeedsContinuationAircraftLanding {
-        unit: UnitId,
-        destination: TerritoryId,
-        remaining: u16,
-    },
     InvalidAirLandingDestination(TerritoryId),
     AirNotLanded {
         unit: UnitId,
         territory: TerritoryId,
     },
-    /// Mid-path / incomplete finalization — destination is only valid if the move continues.
-    NeedsContinuation(TerritoryId),
+    NeedsContinuation(NeedsContinuation),
     /// Stranded-landing moves may only relocate the acting power's stranded aircraft.
     NotStrandedOwner {
         unit: UnitId,
@@ -94,8 +96,6 @@ pub enum MovementError {
     NonCarrierUnit {
         unit: UnitId,
     },
-    /// Combat move load/unload requires a hostile or neutral unload in the path.
-    NeedsHostileUnload,
     LoadInNonFriendlySea {
         territory: TerritoryId,
     },
@@ -146,12 +146,7 @@ pub enum MovementError {
         unit: UnitId,
     },
     ImpassableTerritory(TerritoryId),
-    /// Bombard-capable arrivals into a sea exceed the amphibious unload cap from that sea.
-    NeedsCompanionTransportUnloadForBombard {
-        sea: TerritoryId,
-        arriving: u16,
-        cap: u16,
-    },
+    NeedsCompanion(NeedsCompanion),
     /// Disengage listed a territory with no enemy units present after Combat Move.
     DisengageNoEnemies {
         territory: TerritoryId,
@@ -164,27 +159,9 @@ pub enum MovementError {
     DisengageNoAttackers {
         territory: TerritoryId,
     },
-    /// Amphibious unload from a disengaged sea with ignored enemy subs needs an attacking warship (1942 2e p.13).
-    NeedsCompanionLoneTransportDisengagingSub {
-        sea: TerritoryId,
-    },
-    /// SBR escort ends at a dest with no strategic bomber in this batch — needs a bomber companion.
-    NeedsCompanionEscortWithoutBomber {
-        destination: TerritoryId,
-    },
 }
 
 impl MovementError {
-    pub fn error_grade(&self) -> ErrorGrade {
-        match self {
-            Self::NeedsContinuation(_) | Self::NeedsHostileUnload | Self::NeedsContinuationAircraftLanding { .. } => ErrorGrade::NeedsContinuation,
-            Self::NeedsCompanionLoneTransportDisengagingSub { .. }
-            | Self::NeedsCompanionTransportUnloadForBombard { .. }
-            | Self::NeedsCompanionEscortWithoutBomber { .. } => ErrorGrade::NeedsCompanion,
-            _ => ErrorGrade::Invalid,
-        }
-    }
-
     pub fn format_with_strings(&self, strings: &CatalogStrings) -> String {
         match self {
             Self::DomainMismatch { unit, territory } => format!(
@@ -233,11 +210,6 @@ impl MovementError {
                 strings.unit_name(*unit),
                 strings.territory_name(*destination)
             ),
-            Self::NeedsContinuationAircraftLanding { unit, destination, remaining } => format!(
-                "unit `{}` at `{}` has {remaining} fuel remaining and must continue to a legal landing zone",
-                strings.unit_name(*unit),
-                strings.territory_name(*destination)
-            ),
             Self::InvalidAirLandingDestination(territory) => {
                 format!("territory `{}` is not a valid air landing destination", strings.territory_name(*territory))
             }
@@ -246,15 +218,22 @@ impl MovementError {
                 strings.unit_name(*unit),
                 strings.territory_name(*territory)
             ),
-            Self::NeedsContinuation(territory) => format!(
-                "move ending at `{}` is incomplete and needs further path steps",
-                strings.territory_name(*territory)
-            ),
+            Self::NeedsContinuation(reason) => match reason {
+                NeedsContinuation::Incomplete(territory) => format!(
+                    "move ending at `{}` is incomplete and needs further path steps",
+                    strings.territory_name(*territory)
+                ),
+                NeedsContinuation::AircraftLanding { unit, destination, remaining } => format!(
+                    "unit `{}` at `{}` has {remaining} fuel remaining and must continue to a legal landing zone",
+                    strings.unit_name(*unit),
+                    strings.territory_name(*destination)
+                ),
+                NeedsContinuation::HostileUnload => "combat move load/unload requires a hostile or neutral unload in the path".to_string(),
+            },
             Self::NotStrandedOwner { unit } => format!("unit `{}` is not owned by the power landing stranded aircraft", strings.unit_name(*unit)),
             Self::NoStrandedAircraft => "no stranded defending aircraft require a landing action".to_string(),
             Self::NoMoveLoading { unit } => format!("unit `{}` cannot load or unload during movement", strings.unit_name(*unit)),
             Self::NonCarrierUnit { unit } => format!("unit `{}` is not a cargo carrier", strings.unit_name(*unit)),
-            Self::NeedsHostileUnload => "combat move load/unload requires a hostile or neutral unload in the path".to_string(),
             Self::LoadInNonFriendlySea { territory } => {
                 format!("cannot load in non-friendly sea zone `{}`", strings.territory_name(*territory))
             }
@@ -294,10 +273,20 @@ impl MovementError {
                 format!("unit `{}` cannot move during combat move", strings.unit_name(*unit))
             }
             Self::ImpassableTerritory(territory) => format!("territory `{}` is impassable", strings.territory_name(*territory)),
-            Self::NeedsCompanionTransportUnloadForBombard { sea, arriving, cap } => format!(
-                "cannot combat-move {arriving} bombard-capable ships into `{}`: unload cap is {cap}",
-                strings.territory_name(*sea)
-            ),
+            Self::NeedsCompanion(reason) => match reason {
+                NeedsCompanion::TransportUnloadForBombard { sea, arriving, cap } => format!(
+                    "cannot combat-move {arriving} bombard-capable ships into `{}`: unload cap is {cap}",
+                    strings.territory_name(*sea)
+                ),
+                NeedsCompanion::LoneTransportDisengagingSub { sea } => format!(
+                    "cannot amphibious-assault from `{}`: ignored enemy submarines require a warship of the attacking power",
+                    strings.territory_name(*sea)
+                ),
+                NeedsCompanion::EscortWithoutBomber { destination } => format!(
+                    "strategic bombing escort at `{}` needs a bomber of the attacking power on the same target",
+                    strings.territory_name(*destination)
+                ),
+            },
             Self::DisengageNoEnemies { territory } => format!(
                 "cannot disengage `{}`: no enemy units present after combat move",
                 strings.territory_name(*territory)
@@ -309,14 +298,6 @@ impl MovementError {
             Self::DisengageNoAttackers { territory } => format!(
                 "cannot disengage `{}`: no attacking units present after combat move",
                 strings.territory_name(*territory)
-            ),
-            Self::NeedsCompanionLoneTransportDisengagingSub { sea } => format!(
-                "cannot amphibious-assault from `{}`: ignored enemy submarines require a warship of the attacking power",
-                strings.territory_name(*sea)
-            ),
-            Self::NeedsCompanionEscortWithoutBomber { destination } => format!(
-                "strategic bombing escort at `{}` needs a bomber of the attacking power on the same target",
-                strings.territory_name(*destination)
             ),
         }
     }
@@ -356,10 +337,6 @@ impl fmt::Display for MovementError {
                 f,
                 "unit `{unit}` at `{destination}` has {remaining} fuel remaining but no legal landing zone in range"
             ),
-            Self::NeedsContinuationAircraftLanding { unit, destination, remaining } => write!(
-                f,
-                "unit `{unit}` at `{destination}` has {remaining} fuel remaining and must continue to a legal landing zone"
-            ),
             Self::InvalidAirLandingDestination(territory) => write!(f, "territory `{territory}` is not a valid air landing destination"),
             Self::AirNotLanded { unit, territory } => {
                 write!(
@@ -367,12 +344,18 @@ impl fmt::Display for MovementError {
                     "unit `{unit}` at `{territory}` is not on a valid landing (ally land held since turn start, or a carrier)"
                 )
             }
-            Self::NeedsContinuation(territory) => write!(f, "move ending at `{territory}` is incomplete and needs further path steps"),
+            Self::NeedsContinuation(reason) => match reason {
+                NeedsContinuation::Incomplete(territory) => write!(f, "move ending at `{territory}` is incomplete and needs further path steps"),
+                NeedsContinuation::AircraftLanding { unit, destination, remaining } => write!(
+                    f,
+                    "unit `{unit}` at `{destination}` has {remaining} fuel remaining and must continue to a legal landing zone"
+                ),
+                NeedsContinuation::HostileUnload => write!(f, "combat move load/unload requires a hostile or neutral unload in the path"),
+            },
             Self::NotStrandedOwner { unit } => write!(f, "unit `{unit}` is not owned by the power landing stranded aircraft"),
             Self::NoStrandedAircraft => write!(f, "no stranded defending aircraft require a landing action"),
             Self::NoMoveLoading { unit } => write!(f, "unit `{unit}` cannot load or unload during movement"),
             Self::NonCarrierUnit { unit } => write!(f, "unit `{unit}` is not a cargo carrier"),
-            Self::NeedsHostileUnload => write!(f, "combat move load/unload requires a hostile or neutral unload in the path"),
             Self::LoadInNonFriendlySea { territory } => write!(f, "cannot load in non-friendly sea zone `{territory}`"),
             Self::UnloadToNonHostileInCombat { territory } => write!(f, "cannot unload to non-hostile land `{territory}` during combat move"),
             Self::UnloadToNonFriendlyInNoncombat { territory } => {
@@ -397,20 +380,22 @@ impl fmt::Display for MovementError {
             Self::UnloadNotLast => write!(f, "unload must be the last step in the movement path"),
             Self::AntiAircraftCombatMove { unit } => write!(f, "unit `{unit}` cannot move during combat move"),
             Self::ImpassableTerritory(territory) => write!(f, "territory `{territory}` is impassable"),
-            Self::NeedsCompanionTransportUnloadForBombard { sea, arriving, cap } => {
-                write!(f, "cannot combat-move {arriving} bombard-capable ships into `{sea}`: unload cap is {cap}")
-            }
+            Self::NeedsCompanion(reason) => match reason {
+                NeedsCompanion::TransportUnloadForBombard { sea, arriving, cap } => {
+                    write!(f, "cannot combat-move {arriving} bombard-capable ships into `{sea}`: unload cap is {cap}")
+                }
+                NeedsCompanion::LoneTransportDisengagingSub { sea } => write!(
+                    f,
+                    "cannot amphibious-assault from `{sea}`: ignored enemy submarines require a warship of the attacking power"
+                ),
+                NeedsCompanion::EscortWithoutBomber { destination } => write!(
+                    f,
+                    "strategic bombing escort at `{destination}` needs a bomber of the attacking power on the same target"
+                ),
+            },
             Self::DisengageNoEnemies { territory } => write!(f, "cannot disengage `{territory}`: no enemy units present after combat move"),
             Self::DisengageNotEligible { territory } => write!(f, "cannot disengage `{territory}`: enemy units include non-Passive forces"),
             Self::DisengageNoAttackers { territory } => write!(f, "cannot disengage `{territory}`: no attacking units present after combat move"),
-            Self::NeedsCompanionLoneTransportDisengagingSub { sea } => write!(
-                f,
-                "cannot amphibious-assault from `{sea}`: ignored enemy submarines require a warship of the attacking power"
-            ),
-            Self::NeedsCompanionEscortWithoutBomber { destination } => write!(
-                f,
-                "strategic bombing escort at `{destination}` needs a bomber of the attacking power on the same target"
-            ),
         }
     }
 }
@@ -422,58 +407,52 @@ mod tests {
     use super::*;
 
     #[test]
-    fn error_grade_classifies_obligation_variants() {
-        assert_eq!(
-            MovementError::NeedsCompanionLoneTransportDisengagingSub { sea: TerritoryId::new(1) }.error_grade(),
-            ErrorGrade::NeedsCompanion
-        );
-        assert_eq!(
-            MovementError::NeedsCompanionEscortWithoutBomber {
+    fn nested_grades_are_structural() {
+        assert!(matches!(
+            MovementError::NeedsCompanion(NeedsCompanion::LoneTransportDisengagingSub { sea: TerritoryId::new(1) }),
+            MovementError::NeedsCompanion(_)
+        ));
+        assert!(matches!(
+            MovementError::NeedsCompanion(NeedsCompanion::EscortWithoutBomber {
                 destination: TerritoryId::new(2)
-            }
-            .error_grade(),
-            ErrorGrade::NeedsCompanion
-        );
-        assert_eq!(
-            MovementError::NeedsCompanionTransportUnloadForBombard {
+            }),
+            MovementError::NeedsCompanion(_)
+        ));
+        assert!(matches!(
+            MovementError::NeedsCompanion(NeedsCompanion::TransportUnloadForBombard {
                 sea: TerritoryId::new(1),
                 arriving: 2,
                 cap: 1
-            }
-            .error_grade(),
-            ErrorGrade::NeedsCompanion
-        );
-        assert_eq!(MovementError::NeedsHostileUnload.error_grade(), ErrorGrade::NeedsContinuation);
-        assert_eq!(
-            MovementError::NeedsContinuation(TerritoryId::new(3)).error_grade(),
-            ErrorGrade::NeedsContinuation
-        );
-        assert_eq!(
-            MovementError::NeedsContinuationAircraftLanding {
+            }),
+            MovementError::NeedsCompanion(_)
+        ));
+        assert!(matches!(
+            MovementError::NeedsContinuation(NeedsContinuation::HostileUnload),
+            MovementError::NeedsContinuation(_)
+        ));
+        assert!(matches!(
+            MovementError::NeedsContinuation(NeedsContinuation::Incomplete(TerritoryId::new(3))),
+            MovementError::NeedsContinuation(_)
+        ));
+        assert!(matches!(
+            MovementError::NeedsContinuation(NeedsContinuation::AircraftLanding {
                 unit: UnitId::new(0),
                 destination: TerritoryId::new(1),
                 remaining: 1
-            }
-            .error_grade(),
-            ErrorGrade::NeedsContinuation
-        );
-        assert_eq!(
+            }),
+            MovementError::NeedsContinuation(_)
+        ));
+        assert!(!matches!(
             MovementError::NoAircraftLandingReachable {
                 unit: UnitId::new(0),
                 destination: TerritoryId::new(1),
                 remaining: 0
-            }
-            .error_grade(),
-            ErrorGrade::Invalid
-        );
-        assert_eq!(
-            MovementError::InvalidAirLandingDestination(TerritoryId::new(0)).error_grade(),
-            ErrorGrade::Invalid
-        );
-        assert_eq!(MovementError::InvalidPath.error_grade(), ErrorGrade::Invalid);
-        assert_eq!(
-            MovementError::InvalidMovementDestination(TerritoryId::new(0)).error_grade(),
-            ErrorGrade::Invalid
-        );
+            },
+            MovementError::NeedsContinuation(_) | MovementError::NeedsCompanion(_)
+        ));
+        assert!(!matches!(
+            MovementError::InvalidPath,
+            MovementError::NeedsContinuation(_) | MovementError::NeedsCompanion(_)
+        ));
     }
 }

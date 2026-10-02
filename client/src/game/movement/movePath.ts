@@ -18,7 +18,7 @@ import {
   shortestTravelPath,
   territoryFromGradedPath,
   type EngineQueries,
-  type GradedDestinations,
+  type GradedDestination,
   type GradedPathLookup,
   type MovePhase,
 } from '../engine'
@@ -167,33 +167,19 @@ export function searchUnitMove(
   return rest
 }
 
-/** Merge graded destination buckets (first grade wins when a territory appears twice). */
-export function mergeGradedDestinations(...parts: GradedDestinations[]): GradedDestinations {
-  const legal: GradedDestinations['legal'] = []
-  const needs_continuation: GradedDestinations['needs_continuation'] = []
-  const needs_companion: GradedDestinations['needs_companion'] = []
+/** Merge graded destination lists (first entry wins when a territory appears twice). */
+export function mergeGradedDestinations(...parts: GradedDestination[][]): GradedDestination[] {
+  const out: GradedDestination[] = []
   const seen = new Set<TerritoryId>()
   for (const part of parts) {
-    for (const path of part.legal) {
-      const id = territoryFromGradedPath(path)
+    for (const entry of part) {
+      const id = territoryFromGradedPath(entry.path, entry.error ?? undefined)
       if (id === null || seen.has(id)) continue
       seen.add(id)
-      legal.push(path)
-    }
-    for (const entry of part.needs_continuation) {
-      const id = territoryFromGradedPath(entry.path, entry.error)
-      if (id === null || seen.has(id)) continue
-      seen.add(id)
-      needs_continuation.push(entry)
-    }
-    for (const entry of part.needs_companion) {
-      const id = territoryFromGradedPath(entry.path, entry.error)
-      if (id === null || seen.has(id)) continue
-      seen.add(id)
-      needs_companion.push(entry)
+      out.push(entry)
     }
   }
-  return { legal, needs_continuation, needs_companion }
+  return out
 }
 
 /** Append a graded path suffix onto a seed move. */
@@ -215,9 +201,9 @@ export function gradedMoveDestinations(
   destinationLayer: BoardLayer | undefined,
   otherMoves: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
-): GradedDestinations {
+): GradedDestination[] {
   if (!isMovePhaseLocal(state.phase)) {
-    return { legal: [], needs_continuation: [], needs_companion: [] }
+    return []
   }
   const phase = state.phase
   const canSbr =
@@ -227,7 +213,7 @@ export function gradedMoveDestinations(
 
   if (destinationLayer === 'structure_airspace') {
     if (!canSbr) {
-      return { legal: [], needs_continuation: [], needs_companion: [] }
+      return []
     }
     const seed =
       existing && existing.path.length > 0 && existing.destination_layer === 'structure_airspace'
@@ -309,7 +295,7 @@ export function classifyCarrierDestination(
 
 /** Grade lookup for a territory in a graded result (queue row tagging). */
 export function destinationGrade(
-  graded: GradedDestinations,
+  graded: readonly GradedDestination[],
   territory: TerritoryId,
 ): GradedPathLookup | null {
   return gradeForTerritory(graded, territory)

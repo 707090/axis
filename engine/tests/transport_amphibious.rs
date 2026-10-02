@@ -1,4 +1,4 @@
-use axis_engine::action::{MovementError, NextPhaseError};
+use axis_engine::action::{MovementError, NeedsContinuation, NextPhaseError};
 use axis_engine::domain::api::convert::ConvertError;
 use axis_engine::domain::api::convert::test::{combat_move, noncombat_move, resolve_combat_kind, retreat, select_defender_casualties};
 use axis_engine::domain::api::convert::test::{
@@ -222,7 +222,10 @@ fn combat_unload_onto_friendly_land_fails() {
             &mut rng,
         )
         .unwrap_err();
-    assert!(matches!(err, NextPhaseError::MovementError(MovementError::NeedsHostileUnload)));
+    assert!(matches!(
+        err,
+        NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::HostileUnload))
+    ));
 
     // Step validation itself uses UnloadToNonHostileInCombat (legal_unload_destinations / commit).
     let carrier = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
@@ -276,7 +279,10 @@ fn combat_unload_onto_neutral_land_fails() {
             &mut rng,
         )
         .unwrap_err();
-    assert!(matches!(err, NextPhaseError::MovementError(MovementError::NeedsHostileUnload)));
+    assert!(matches!(
+        err,
+        NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::HostileUnload))
+    ));
 
     let carrier = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
     let at = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(1)));
@@ -400,7 +406,10 @@ fn rejects_combat_transport_without_hostile_unload() {
             &mut rng,
         )
         .unwrap_err();
-    assert!(matches!(err, NextPhaseError::MovementError(MovementError::NeedsHostileUnload)));
+    assert!(matches!(
+        err,
+        NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::HostileUnload))
+    ));
 }
 
 fn beach_assault_config(with_overland_neighbor: bool) -> GameConfig {

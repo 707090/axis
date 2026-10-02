@@ -1,10 +1,12 @@
 //! Graded travel / load / unload destinations for tentative move UI.
 //!
 //! Candidates are classified by extending a search seed with a path suffix and running
-//! per-move `plan_*_order` validators (no batch error laundering). Results bucket by [`ErrorGrade`].
+//! per-move `plan_*_order` validators (no batch error laundering). Queueable results are a flat
+//! list of [`GradedDestination`]: `error: None` is legal; [`NeedsContinuation`] /
+//! [`NeedsCompanion`] are the highlightable failures (invalid plan errors are dropped).
 
 use super::combat::plan_combat_move_order;
-use super::error::{ErrorGrade, MovementError};
+use super::error::{MovementError, NeedsContinuation};
 use super::load::{legal_load_destinations, legal_unload_destinations};
 use super::noncombat::plan_noncombat_move_order;
 use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, travel_budget};
@@ -36,34 +38,24 @@ fn stack_after_path<'a>(seed: &UnitMove<'a>) -> UnitStack<'a> {
     stack
 }
 
-/// One path suffix that failed plan with a resolvable grade (continuation or companion).
+/// One path suffix from the search seed tip to a candidate destination.
+///
+/// `error: None` means the extended move plans cleanly. Otherwise the error is a nested
+/// [`NeedsContinuation`] / [`NeedsCompanion`] the UI can highlight; other plan failures are omitted.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct GradedDestinationError<'a> {
+pub struct GradedDestination<'a> {
     /// Suffix to append onto the search seed’s existing path.
     pub path: Vec<MoveAction<'a>>,
-    pub error: MovementError,
+    pub error: Option<MovementError>,
 }
 
-/// Destinations bucketed for map highlights and dock status.
-///
-/// Each entry’s `path` is the **suffix** to append onto the search seed (tip → candidate).
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct GradedDestinations<'a> {
-    pub legal: Vec<Vec<MoveAction<'a>>>,
-    pub needs_continuation: Vec<GradedDestinationError<'a>>,
-    pub needs_companion: Vec<GradedDestinationError<'a>>,
-}
-
-impl<'a> GradedDestinations<'a> {
-    fn push_result(&mut self, path: Vec<MoveAction<'a>>, result: Result<(), MovementError>) {
-        match result {
-            Ok(()) => self.legal.push(path),
-            Err(error) => match error.error_grade() {
-                ErrorGrade::NeedsContinuation => self.needs_continuation.push(GradedDestinationError { path, error }),
-                ErrorGrade::NeedsCompanion => self.needs_companion.push(GradedDestinationError { path, error }),
-                ErrorGrade::Invalid => {}
-            },
+fn push_result<'a>(out: &mut Vec<GradedDestination<'a>>, path: Vec<MoveAction<'a>>, result: Result<(), MovementError>) {
+    match result {
+        Ok(()) => out.push(GradedDestination { path, error: None }),
+        Err(error @ MovementError::NeedsContinuation(_)) | Err(error @ MovementError::NeedsCompanion(_)) => {
+            out.push(GradedDestination { path, error: Some(error) })
         }
+        Err(_) => {}
     }
 }
 
@@ -183,8 +175,8 @@ pub fn graded_travel_destinations<'a>(
     siblings: &UnitMoves<'a>,
     disengaged: &BTreeSet<TerritoryDef<'a>>,
     escorts_allowed: bool,
-) -> GradedDestinations<'a> {
-    let mut out = GradedDestinations::default();
+) -> Vec<GradedDestination<'a>> {
+    let mut out = Vec::new();
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove | TurnPhase::StrandedAircraftLanding) {
         return out;
     }
@@ -213,7 +205,7 @@ pub fn graded_travel_destinations<'a>(
             continue;
         };
         let result = plan_one(state, board, phase, &extended, &other, disengaged, escorts_allowed);
-        out.push_result(suffix, result);
+        push_result(&mut out, suffix, result);
     }
     out
 }
@@ -229,8 +221,8 @@ pub fn graded_unload_destinations<'a>(
     siblings: &UnitMoves<'a>,
     disengaged: &BTreeSet<TerritoryDef<'a>>,
     escorts_allowed: bool,
-) -> GradedDestinations<'a> {
-    let mut out = GradedDestinations::default();
+) -> Vec<GradedDestination<'a>> {
+    let mut out = Vec::new();
     let tip = seed.destination().id;
     let carrier = stack_after_path(seed);
     let lands = legal_unload_destinations(state, board, tip, &carrier, phase);
@@ -241,15 +233,15 @@ pub fn graded_unload_destinations<'a>(
             continue;
         };
         let result = plan_one(state, board, phase, &extended, &other, disengaged, escorts_allowed);
-        out.push_result(suffix, result);
+        push_result(&mut out, suffix, result);
     }
     out
 }
 
 /// Graded load lands from the carrier tip of `seed`.
 ///
-/// Load requires a follow-up cargo pick, so eligible lands are `NeedsContinuation` with an empty
-/// suffix; the land is carried on [`MovementError::NeedsContinuation`].
+/// Load requires a follow-up cargo pick, so eligible lands are `NeedsContinuation::Incomplete`
+/// with an empty suffix; the land is carried on that nested error.
 pub fn graded_load_destinations<'a>(
     state: &GameState<'a>,
     board: &BoardTopology<'_>,
@@ -258,14 +250,14 @@ pub fn graded_load_destinations<'a>(
     _siblings: &UnitMoves<'a>,
     _disengaged: &BTreeSet<TerritoryDef<'a>>,
     _escorts_allowed: bool,
-) -> GradedDestinations<'a> {
-    let mut out = GradedDestinations::default();
+) -> Vec<GradedDestination<'a>> {
+    let mut out = Vec::new();
     let tip = seed.destination().id;
     let carrier = stack_after_path(seed);
     for land in legal_load_destinations(state, board, tip, &carrier, phase) {
-        out.needs_continuation.push(GradedDestinationError {
+        out.push(GradedDestination {
             path: vec![],
-            error: MovementError::NeedsContinuation(land),
+            error: Some(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(land))),
         });
     }
     out
@@ -327,10 +319,9 @@ mod tests {
         let stack = UnitStack::from_wire(&catalogs, &wire_stack_new(RED, 0u16, 1)).expect("stack");
         let seed = UnitMove::for_search(board.territory(TerritoryId::new(0)), vec![], stack, BoardLayer::Default).unwrap();
         let graded = graded_travel_destinations(&state, board, &seed, TurnPhase::NoncombatMove, &UnitMoves::new(vec![]), &BTreeSet::new(), false);
-        let dests: Vec<_> = graded.legal.iter().map(|p| last_travel_id(p)).collect();
+        let dests: Vec<_> = graded.iter().filter(|e| e.error.is_none()).map(|e| last_travel_id(&e.path)).collect();
         assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
-        assert!(graded.needs_continuation.is_empty());
-        assert!(graded.needs_companion.is_empty());
+        assert!(graded.iter().all(|e| e.error.is_none()));
     }
 
     #[test]
@@ -367,11 +358,12 @@ mod tests {
         let stack = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, Vec::new())).expect("carrier");
         let seed = UnitMove::for_search(board.territory(TerritoryId::new(1)), vec![], stack, BoardLayer::Default).unwrap();
         let graded = graded_load_destinations(&state, board, &seed, TurnPhase::NoncombatMove, &UnitMoves::new(vec![]), &BTreeSet::new(), false);
-        assert!(graded.legal.is_empty());
-        assert!(graded.needs_companion.is_empty());
         assert_eq!(
-            graded.needs_continuation.iter().map(|e| (&e.path, &e.error)).collect::<Vec<_>>(),
-            vec![(&vec![], &MovementError::NeedsContinuation(TerritoryId::new(HOME_A)))]
+            graded.iter().map(|e| (&e.path, &e.error)).collect::<Vec<_>>(),
+            vec![(
+                &vec![],
+                &Some(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(TerritoryId::new(HOME_A))))
+            )]
         );
     }
 
@@ -387,16 +379,15 @@ mod tests {
         let seed = UnitMove::for_search(board.territory(TerritoryId::new(1)), vec![], stack, BoardLayer::Default).unwrap();
         let graded = graded_unload_destinations(&state, board, &seed, TurnPhase::NoncombatMove, &UnitMoves::new(vec![]), &BTreeSet::new(), false);
         let lands: BTreeSet<_> = graded
-            .legal
             .iter()
-            .map(|path| match path.as_slice() {
+            .filter(|e| e.error.is_none())
+            .map(|e| match e.path.as_slice() {
                 [MoveAction::Unload(land)] => land.id,
                 other => panic!("expected unload suffix, got {other:?}"),
             })
             .collect();
         assert_eq!(lands, BTreeSet::from([TerritoryId::new(HOME_A), TerritoryId::new(HOME_C)]));
-        assert!(graded.needs_continuation.is_empty());
-        assert!(graded.needs_companion.is_empty());
+        assert!(graded.iter().all(|e| e.error.is_none()));
     }
 
     #[test]
@@ -420,9 +411,9 @@ mod tests {
         .unwrap();
         let graded = graded_unload_destinations(&state, board, &seed, TurnPhase::NoncombatMove, &UnitMoves::new(vec![]), &BTreeSet::new(), false);
         let lands: BTreeSet<_> = graded
-            .legal
             .iter()
-            .filter_map(|path| match path.as_slice() {
+            .filter(|e| e.error.is_none())
+            .filter_map(|e| match e.path.as_slice() {
                 [MoveAction::Unload(land)] => Some(land.id),
                 _ => None,
             })

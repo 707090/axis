@@ -1,0 +1,10 @@
+oneOf:
+  - $ref: './NeedsContinuationIncomplete.yaml'
+  - $ref: './NeedsContinuationAircraftLanding.yaml'
+  - $ref: './NeedsContinuationHostileUnload.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Incomplete: './NeedsContinuationIncomplete.yaml'
+    AircraftLanding: './NeedsContinuationAircraftLanding.yaml'
+    HostileUnload: './NeedsContinuationHostileUnload.yaml'

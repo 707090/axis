@@ -1,9 +1,9 @@
 type: object
-required: [kind, territory]
+required: [kind, error]
 additionalProperties: false
 properties:
   kind:
     type: string
     enum: [NeedsContinuation]
-  territory:
-    $ref: '../../game_config/catalogs/TerritoryId.yaml'
+  error:
+    $ref: './NeedsContinuation.yaml'

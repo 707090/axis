@@ -1,6 +1,6 @@
 use super::air_landing::check_air_combat_landing_reachable;
 use super::combat_move::CombatMoveOrders;
-use super::error::MovementError;
+use super::error::{MovementError, NeedsCompanion};
 use super::load::validate_unloading_to_hostile_land;
 use super::path::{
     check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, path_has_blitz_intermediate, plan_unit_move_path,
@@ -104,7 +104,7 @@ fn validate_bombarding_ships_arriving_above_unloaded_land_units(
         .map(|m| m.stack.count)
         .fold(0u16, u16::saturating_add);
     if arriving > cap {
-        return Err(MovementError::NeedsCompanionTransportUnloadForBombard { sea, arriving, cap });
+        return Err(MovementError::NeedsCompanion(NeedsCompanion::TransportUnloadForBombard { sea, arriving, cap }));
     }
     Ok(())
 }
@@ -155,7 +155,7 @@ fn check_escort_for_move(
             .map(|m| m.stack.count)
             .fold(0u16, u16::saturating_add);
         if staying.saturating_add(arriving) == 0 {
-            return Err(MovementError::NeedsCompanionLoneTransportDisengagingSub { sea: sea.id });
+            return Err(MovementError::NeedsCompanion(NeedsCompanion::LoneTransportDisengagingSub { sea: sea.id }));
         }
     }
     Ok(())
@@ -177,9 +177,9 @@ fn validate_no_lone_escorts_without_bomber(unit_move: &UnitMove<'_>, other_moves
     if has_bomber {
         Ok(())
     } else {
-        Err(MovementError::NeedsCompanionEscortWithoutBomber {
+        Err(MovementError::NeedsCompanion(NeedsCompanion::EscortWithoutBomber {
             destination: unit_move.destination().id,
-        })
+        }))
     }
 }
 
@@ -335,7 +335,7 @@ fn validate_amphibious_ignored_sub_warship(
             }
             let has_warship = stacks.filter_units(BattleSide::attacking(attacker) & UnitDomain::Sea).any(|stack| !stack.unit.is_1942_transport());
             if !has_warship {
-                return Err(MovementError::NeedsCompanionLoneTransportDisengagingSub { sea: sea.id });
+                return Err(MovementError::NeedsCompanion(NeedsCompanion::LoneTransportDisengagingSub { sea: sea.id }));
             }
         }
     }
@@ -347,7 +347,7 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
-    use crate::action::{MovementError, NextPhaseError};
+    use crate::action::{MovementError, NeedsCompanion, NextPhaseError};
     use crate::domain::PendingBattle;
     use crate::domain::api::convert::test::{combat_move, combat_move_disengaged, empty_combat_move, noncombat_move};
     use crate::domain::api::convert::test::{
@@ -1014,11 +1014,11 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::NeedsCompanionTransportUnloadForBombard {
+            NextPhaseError::MovementError(MovementError::NeedsCompanion(NeedsCompanion::TransportUnloadForBombard {
                 sea: TerritoryId::new(CHANNEL),
                 arriving: 2,
                 cap: 1,
-            })
+            }))
         );
     }
 
@@ -1116,11 +1116,11 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::NeedsCompanionTransportUnloadForBombard {
+            NextPhaseError::MovementError(MovementError::NeedsCompanion(NeedsCompanion::TransportUnloadForBombard {
                 sea: TerritoryId::new(CHANNEL),
                 arriving: 2,
                 cap: 1,
-            })
+            }))
         );
     }
 

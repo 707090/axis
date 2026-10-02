@@ -1,8 +1,8 @@
 //! Combat Move `disengaged_territories`: default engage Passive-only co-presence; listed
 //! territories suppress pending battles when every defender has the Passive tag.
 
-use axis_engine::action::MovementError;
 use axis_engine::action::NextPhaseError;
+use axis_engine::action::{MovementError, NeedsCompanion};
 use axis_engine::domain::api::convert::test::{combat_move, combat_move_disengaged, empty_combat_move};
 use axis_engine::domain::api::convert::test::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
 use axis_engine::domain::api::openapi_gen::GameConfig;
@@ -373,7 +373,9 @@ fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
         .unwrap_err();
     assert_eq!(
         err,
-        NextPhaseError::MovementError(MovementError::NeedsCompanionLoneTransportDisengagingSub { sea: TerritoryId::new(1) })
+        NextPhaseError::MovementError(MovementError::NeedsCompanion(NeedsCompanion::LoneTransportDisengagingSub {
+            sea: TerritoryId::new(1)
+        }))
     );
 }
 
@@ -522,6 +524,8 @@ fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
         .unwrap_err();
     assert_eq!(
         err,
-        NextPhaseError::MovementError(MovementError::NeedsCompanionLoneTransportDisengagingSub { sea: TerritoryId::new(1) })
+        NextPhaseError::MovementError(MovementError::NeedsCompanion(NeedsCompanion::LoneTransportDisengagingSub {
+            sea: TerritoryId::new(1)
+        }))
     );
 }

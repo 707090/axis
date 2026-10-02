@@ -14,7 +14,7 @@ import {
   gradedTerritoryIds,
   type EngineQueries,
   type GradeUnitMoveResult,
-  type GradedDestinations,
+  type GradedDestination,
   type MovePhase,
 } from '../engine'
 import {
@@ -333,13 +333,12 @@ export function moveTargetGraded(
   destinationLayer?: BoardLayer,
   otherMoves: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
-): GradedDestinations {
-  const empty: GradedDestinations = { legal: [], needs_continuation: [], needs_companion: [] }
+): GradedDestination[] {
   if (!isMovePhase(state.phase) || selected === null || selected.layer !== 'default') {
-    return empty
+    return []
   }
   const stack = stackAtSelection(state, selected)
-  if (stack === undefined) return empty
+  if (stack === undefined) return []
   return gradedMoveDestinationsForStack(
     queries,
     gameConfig,
@@ -386,7 +385,7 @@ export function gradedMoveDestinationsForStack(
   destinationLayer?: BoardLayer,
   otherMoves: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
-): GradedDestinations {
+): GradedDestination[] {
   return gradedMoveDestinations(
     queries,
     gameConfig,
@@ -1529,7 +1528,7 @@ export function useMoveDraft(
   }, [queries, state, action, draftMoves, draftDisengaged])
 
   const allDraftMovesOk = useMemo(
-    () => draftMoveGrades.every(({ grade }) => grade.ok),
+    () => draftMoveGrades.every(({ grade }) => grade.error === null),
     [draftMoveGrades],
   )
 
