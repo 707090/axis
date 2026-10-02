@@ -633,3 +633,57 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
         }
     ));
 }
+
+#[test]
+fn rejects_unload_when_not_last_path_step() {
+    let mut rng = TestCombatRng::new();
+    let game_config = transport_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    state.phase = TurnPhase::NoncombatMove;
+
+    let err = state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &noncombat_move(vec![wire_move_with_actions(
+                1u16,
+                [
+                    wire_load(0u16, wire_stack_new(RED, 0u16, 1)),
+                    wire_unload(2u16),
+                    wire_load(0u16, wire_stack_new(RED, 0u16, 1)),
+                ],
+                wire_stack_carrier(RED, 1u16, Vec::new()),
+            )]),
+            &mut rng,
+        )
+        .unwrap_err();
+    assert!(matches!(err, NextPhaseError::MovementError(MovementError::UnloadNotLast)));
+}
+
+#[test]
+fn rejects_multiple_unload_steps() {
+    let mut rng = TestCombatRng::new();
+    let game_config = transport_config();
+    let catalogs = game_config.try_catalogs().expect("validated");
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    state.phase = TurnPhase::NoncombatMove;
+
+    let err = state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameConfigOptionalRules::default(),
+            &noncombat_move(vec![wire_move_with_actions(
+                1u16,
+                [wire_unload(2u16), wire_unload(0u16)],
+                wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1))),
+            )]),
+            &mut rng,
+        )
+        .unwrap_err();
+    assert!(matches!(err, NextPhaseError::MovementError(MovementError::MultipleUnloadSteps)));
+}

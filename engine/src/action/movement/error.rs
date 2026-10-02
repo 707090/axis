@@ -117,6 +117,8 @@ pub enum MovementError {
         have: u16,
     },
     MultipleUnloadSteps,
+    /// An unload step must be the final [`MoveAction`] in the path (no travel/load after unload).
+    UnloadNotLast,
     AntiAircraftCombatMove {
         unit: UnitId,
     },
@@ -241,6 +243,7 @@ impl MovementError {
                 strings.unit_name(*unit)
             ),
             Self::MultipleUnloadSteps => "movement path has more than one unload step".to_string(),
+            Self::UnloadNotLast => "unload must be the last step in the movement path".to_string(),
             Self::AntiAircraftCombatMove { unit } => {
                 format!("unit `{}` cannot move during combat move", strings.unit_name(*unit))
             }
@@ -336,6 +339,7 @@ impl fmt::Display for MovementError {
             Self::InvalidLoadPhase => write!(f, "load/unload not allowed in this phase"),
             Self::InsufficientUnits { territory, unit, need, have } => write!(f, "insufficient units in `{territory}`: need {need} of `{unit}`, have {have}"),
             Self::MultipleUnloadSteps => write!(f, "movement path has more than one unload step"),
+            Self::UnloadNotLast => write!(f, "unload must be the last step in the movement path"),
             Self::AntiAircraftCombatMove { unit } => write!(f, "unit `{unit}` cannot move during combat move"),
             Self::ImpassableTerritory(territory) => write!(f, "territory `{territory}` is impassable"),
             Self::BombardArrivalOverCap { sea, arriving, cap } => {
