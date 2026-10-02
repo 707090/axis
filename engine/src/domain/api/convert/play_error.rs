@@ -225,6 +225,7 @@ fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
             })
         }
         MovementError::MultipleUnloadSteps => openapi_gen::MovementError::MovementErrorMultipleUnloadSteps(openapi_gen::MovementErrorMultipleUnloadSteps {}),
+        MovementError::UnloadNotLast => openapi_gen::MovementError::MovementErrorUnloadNotLast(openapi_gen::MovementErrorUnloadNotLast {}),
         MovementError::AntiAircraftCombatMove { unit } => {
             openapi_gen::MovementError::MovementErrorAntiAircraftCombatMove(openapi_gen::MovementErrorAntiAircraftCombatMove { unit: unit.get() })
         }
@@ -369,6 +370,7 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
             have: inner.have,
         },
         openapi_gen::MovementError::MovementErrorMultipleUnloadSteps(_) => MovementError::MultipleUnloadSteps,
+        openapi_gen::MovementError::MovementErrorUnloadNotLast(_) => MovementError::UnloadNotLast,
         openapi_gen::MovementError::MovementErrorAntiAircraftCombatMove(inner) => MovementError::AntiAircraftCombatMove {
             unit: UnitId::from(inner.unit),
         },

@@ -61,6 +61,7 @@ MOVEMENT = [
     ("InvalidLoadPhase", []),
     ("InsufficientUnits", [("territory", "territory"), ("unit", "unit"), ("need", "u16"), ("have", "u16")]),
     ("MultipleUnloadSteps", []),
+    ("UnloadNotLast", []),
     ("AntiAircraftCombatMove", [("unit", "unit")]),
     ("ImpassableTerritory", [("territory", "territory")]),
     ("NeedsCompanionTransportUnloadForBombard", [("sea", "territory"), ("arriving", "u16"), ("cap", "u16")]),

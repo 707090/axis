@@ -33,10 +33,21 @@ pub fn validate_carrier_control<'a>(current: PowerDef<'a>, unit_move: &UnitMove<
     Ok(())
 }
 
-pub fn validate_only_one_unload_step<'a>(path: &[MoveAction<'a>]) -> Result<(), MovementError> {
-    let unload_steps = path.iter().filter(|step| matches!(step, MoveAction::Unload(_)));
-    if unload_steps.count() > 1 {
-        return Err(MovementError::MultipleUnloadSteps);
+/// At most one unload, and if present it must be the final path step.
+pub fn validate_unload_steps<'a>(path: &[MoveAction<'a>]) -> Result<(), MovementError> {
+    let mut unload_index = None;
+    for (i, step) in path.iter().enumerate() {
+        if matches!(step, MoveAction::Unload(_)) {
+            if unload_index.is_some() {
+                return Err(MovementError::MultipleUnloadSteps);
+            }
+            unload_index = Some(i);
+        }
+    }
+    if let Some(i) = unload_index {
+        if i + 1 != path.len() {
+            return Err(MovementError::UnloadNotLast);
+        }
     }
     Ok(())
 }
