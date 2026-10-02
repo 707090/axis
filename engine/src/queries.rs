@@ -2,8 +2,8 @@
 
 use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{
-    GradedDestinationError, GradedDestinations, grade_unit_move, graded_travel_destinations, legal_strategic_bombing_destinations, legal_travel_destinations,
-    shortest_travel_path,
+    GradedDestinationError, GradedDestinations, grade_unit_move, graded_load_destinations, graded_travel_destinations, graded_unload_destinations,
+    legal_strategic_bombing_destinations, legal_travel_destinations, shortest_travel_path,
 };
 use crate::domain::api::convert::{
     ConvertError, game_state_from_openapi, move_action_to_openapi, movement_error_to_openapi, next_phase_error_from_openapi, turn_phase_from_openapi,
@@ -476,6 +476,62 @@ pub fn graded_travel_destinations_json(
     let phase = decode_move_phase(phase_json)?;
     let (siblings, disengaged) = decode_draft_combat_moves(game_config, draft_combat_moves_json)?;
     let graded = graded_travel_destinations(
+        &live,
+        &game_config.ruleset().board,
+        &seed,
+        phase,
+        &siblings,
+        &disengaged,
+        escorts_allowed(game_config),
+    );
+    Ok(graded_to_wire(&catalogs, graded))
+}
+
+/// Graded unload destinations for a carrier `UnitMove` seed (tip = path destination).
+///
+/// Same draft JSON shape as [`graded_travel_destinations_json`]. Prefer over flat
+/// [`legal_unload_destinations_json`] for tentative UI; flat API kept until client migrates.
+pub fn graded_unload_destinations_json(
+    game_config: &openapi_gen::GameConfig,
+    state_json: &str,
+    unit_move_json: &str,
+    phase_json: &str,
+    draft_combat_moves_json: &str,
+) -> Result<GradedDestinationsWire, QueryError> {
+    let catalogs = game_config.try_catalogs()?;
+    let live = decode_live_state(&catalogs, state_json)?;
+    let seed = decode_search_seed(game_config, unit_move_json)?;
+    let phase = decode_move_phase(phase_json)?;
+    let (siblings, disengaged) = decode_draft_combat_moves(game_config, draft_combat_moves_json)?;
+    let graded = graded_unload_destinations(
+        &live,
+        &game_config.ruleset().board,
+        &seed,
+        phase,
+        &siblings,
+        &disengaged,
+        escorts_allowed(game_config),
+    );
+    Ok(graded_to_wire(&catalogs, graded))
+}
+
+/// Graded load destinations for a carrier `UnitMove` seed (tip = path destination).
+///
+/// Eligible lands are `needs_continuation` with empty path suffix and
+/// `MovementError::NeedsContinuation(land)` (cargo pick is a separate step).
+pub fn graded_load_destinations_json(
+    game_config: &openapi_gen::GameConfig,
+    state_json: &str,
+    unit_move_json: &str,
+    phase_json: &str,
+    draft_combat_moves_json: &str,
+) -> Result<GradedDestinationsWire, QueryError> {
+    let catalogs = game_config.try_catalogs()?;
+    let live = decode_live_state(&catalogs, state_json)?;
+    let seed = decode_search_seed(game_config, unit_move_json)?;
+    let phase = decode_move_phase(phase_json)?;
+    let (siblings, disengaged) = decode_draft_combat_moves(game_config, draft_combat_moves_json)?;
+    let graded = graded_load_destinations(
         &live,
         &game_config.ruleset().board,
         &seed,
