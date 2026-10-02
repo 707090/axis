@@ -206,7 +206,11 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::InvalidAirLandingDestination(TerritoryId::new(SEA_C)))
+            NextPhaseError::MovementError(MovementError::NoLandingReachable {
+                unit: UnitId::new(AIR_FIGHTER),
+                destination: TerritoryId::new(SEA_C),
+                remaining: 1,
+            })
         );
     }
 

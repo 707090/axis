@@ -211,12 +211,49 @@ pub fn check_air_combat_landing_reachable(
     if combat_landing_reachable_from(state, board, power, dest, remaining, count, &potential_acc) {
         Ok(())
     } else {
-        Err(MovementError::NeedsLanding {
+        Err(MovementError::NoLandingReachable {
             unit: unit.id,
             destination: dest.id,
             remaining,
         })
     }
+}
+
+fn is_noncombat_landing_zone(
+    power: PowerDef<'_>,
+    dest: TerritoryDef<'_>,
+    control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
+    turn_history: &TurnHistory<'_>,
+    actual_acc: &AccLandingCapacity,
+    count: u16,
+) -> bool {
+    is_ally_land_landing_zone(control, turn_history, power, dest) || (dest.kind == TerritoryKind::Sea && actual_acc.covers(dest.id, count))
+}
+
+fn noncombat_landing_reachable_from(
+    state: &GameState<'_>,
+    board: &BoardTopology<'_>,
+    power: PowerDef<'_>,
+    origin: TerritoryDef<'_>,
+    remaining: u16,
+    count: u16,
+    actual_acc: &AccLandingCapacity,
+) -> bool {
+    if is_noncombat_landing_zone(power, origin, &state.control, &state.turn_history, actual_acc, count) {
+        return true;
+    }
+    if remaining == 0 {
+        return false;
+    }
+    for (territory, _distance) in board.territories_within(origin.id, remaining) {
+        if territory.id == origin.id {
+            continue;
+        }
+        if is_noncombat_landing_zone(power, territory, &state.control, &state.turn_history, actual_acc, count) {
+            return true;
+        }
+    }
+    false
 }
 
 pub fn check_air_noncombat_destination(
@@ -228,16 +265,29 @@ pub fn check_air_noncombat_destination(
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
     }
+    let fuel = unit_move.stack.abilities.fuel.expect("air noncombat landing check requires fuel");
+    let hops = unit_move.hops();
+    let remaining = fuel - hops;
     let dest = unit_move.destination();
     let power = unit_move.stack.power;
     let unit = unit_move.stack.unit;
     let count = unit_move.stack.count;
 
     let actual_acc = compute_actual_acc_landing_capacity(state, board, power, unit, noncombat_orders);
-    if is_ally_land_landing_zone(&state.control, &state.turn_history, power, dest) || (dest.kind == TerritoryKind::Sea && actual_acc.covers(dest.id, count)) {
+    if is_noncombat_landing_zone(power, dest, &state.control, &state.turn_history, &actual_acc, count) {
         Ok(())
+    } else if noncombat_landing_reachable_from(state, board, power, dest, remaining, count, &actual_acc) {
+        Err(MovementError::NeedsLanding {
+            unit: unit.id,
+            destination: dest.id,
+            remaining,
+        })
     } else {
-        Err(MovementError::InvalidAirLandingDestination(dest.id))
+        Err(MovementError::NoLandingReachable {
+            unit: unit.id,
+            destination: dest.id,
+            remaining,
+        })
     }
 }
 
