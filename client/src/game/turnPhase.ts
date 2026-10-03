@@ -1,28 +1,28 @@
 import type { CombatStep, TurnPhase } from './api/types'
 
-/** Concluded game: live phases stay JSON strings; game over is `{ kind: 'GameOver', victor }`. */
+/** Concluded game: `{ kind: 'GameOver', victor }`. */
 export function isGameOverPhase(
   phase: TurnPhase,
 ): phase is Extract<TurnPhase, { kind: 'GameOver' }> {
-  return typeof phase !== 'string' && phase.kind === 'GameOver'
+  return phase.kind === 'GameOver'
 }
 
 export function isCommitInterceptorsPhase(
   phase: TurnPhase,
 ): phase is Extract<TurnPhase, { kind: 'CommitInterceptors' }> {
-  return typeof phase !== 'string' && phase.kind === 'CommitInterceptors'
+  return phase.kind === 'CommitInterceptors'
 }
 
 export function isStrategicBombingPhase(
   phase: TurnPhase,
 ): phase is Extract<TurnPhase, { kind: 'StrategicBombing' }> {
-  return typeof phase !== 'string' && phase.kind === 'StrategicBombing'
+  return phase.kind === 'StrategicBombing'
 }
 
 export function isCombatPhase(
   phase: TurnPhase,
 ): phase is Extract<TurnPhase, { kind: 'Combat' }> {
-  return typeof phase !== 'string' && phase.kind === 'Combat'
+  return phase.kind === 'Combat'
 }
 
 export function isCombatSubmergeStep(
@@ -105,5 +105,5 @@ export function formatTurnPhase(phase: TurnPhase): string {
     }
     return COMBAT_LIVE_STEP_LABELS[step] ?? 'Combat'
   }
-  return PHASE_LABELS[phase] ?? String(phase)
+  return PHASE_LABELS[phase.kind] ?? phase.kind
 }

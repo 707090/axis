@@ -68,7 +68,7 @@ export function CombatSelectBattleSubview({
 }: CombatSelectBattleSubviewProps) {
   const { config: gameConfig, queries } = useGame()
   const inCombat = isCombatFamilyPhase(state.phase)
-  const inSelect = state.phase === 'CombatSelectBattle'
+  const inSelect = state.phase.kind === 'CombatSelectBattle'
   const pending = useMemo(() => (inSelect ? pendingBattles(queries, state) : []), [inSelect, queries, state])
   const resolvable = useMemo(() => (inSelect ? resolvableBattles(queries, state) : []), [inSelect, queries, state])
   // One default focus per Dock mount of this subview (enter select-battle, or

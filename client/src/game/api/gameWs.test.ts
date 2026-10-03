@@ -12,7 +12,7 @@ function assert(cond: unknown, msg: string): asserts cond {
 const game = {
   id: '00000000-0000-0000-0000-000000000001',
   history: [],
-  state: { phase: 'Purchase' },
+  state: { phase: { kind: 'Purchase' } },
   roll_log: [],
 } as unknown as GameResponse
 

@@ -104,7 +104,7 @@ export function PlayerGameView({
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
   canActRef.current = canAct
-  const inMobilization = phase === 'Mobilization'
+  const inMobilization = phase.kind === 'Mobilization'
   const inAttackerDecision = isCombatAttackerDecisionPhase(phase)
 
   const moveDraft = useMoveDraft(queries, gameConfig, game.state, (action) => {
@@ -236,7 +236,7 @@ export function PlayerGameView({
   // Observers keep combat chrome (informational); do not gate on canAct.
   const combatChrome = useMemo((): CombatBoardChrome | null => {
     if (!isCombatFamilyPhase(phase)) return null
-    const inSelect = phase === 'CombatSelectBattle'
+    const inSelect = phase.kind === 'CombatSelectBattle'
     const active = game.state.active_battle
     const activeTerritoryId = active?.territory ?? null
     const landForSeas =

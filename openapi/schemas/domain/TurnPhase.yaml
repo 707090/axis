@@ -1,11 +1,28 @@
 oneOf:
-  - $ref: './TurnPhaseLive.yaml'
+  - $ref: './TurnPhasePurchase.yaml'
+  - $ref: './TurnPhaseCombatMove.yaml'
   - $ref: './TurnPhaseCommitInterceptors.yaml'
+  - $ref: './TurnPhaseCombatSelectBattle.yaml'
   - $ref: './TurnPhaseCombat.yaml'
   - $ref: './TurnPhaseStrategicBombing.yaml'
+  - $ref: './TurnPhaseStrandedAircraftLanding.yaml'
+  - $ref: './TurnPhaseNoncombatMove.yaml'
+  - $ref: './TurnPhaseMobilization.yaml'
   - $ref: './TurnPhaseGameOver.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Purchase: './TurnPhasePurchase.yaml'
+    CombatMove: './TurnPhaseCombatMove.yaml'
+    CommitInterceptors: './TurnPhaseCommitInterceptors.yaml'
+    CombatSelectBattle: './TurnPhaseCombatSelectBattle.yaml'
+    Combat: './TurnPhaseCombat.yaml'
+    StrategicBombing: './TurnPhaseStrategicBombing.yaml'
+    StrandedAircraftLanding: './TurnPhaseStrandedAircraftLanding.yaml'
+    NoncombatMove: './TurnPhaseNoncombatMove.yaml'
+    Mobilization: './TurnPhaseMobilization.yaml'
+    GameOver: './TurnPhaseGameOver.yaml'
 description: >
-  Live phases without context are JSON strings (e.g. "Purchase").
-  CommitInterceptors, Combat, and StrategicBombing carry context as
-  internally tagged objects.
-  Game over is {"kind":"GameOver","victor":<AllianceId>}.
+  Internally tagged union keyed by `kind`. Plain phases are kind-only
+  objects (e.g. {"kind":"Purchase"}); contextual phases carry additional
+  fields (e.g. {"kind":"Combat","step":...}, {"kind":"GameOver","victor":...}).

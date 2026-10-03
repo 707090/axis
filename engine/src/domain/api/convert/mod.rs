@@ -35,50 +35,44 @@ pub use error::{ConvertError, TerritoryKeyContext};
 
 fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
     match phase {
-        TurnPhase::Purchase => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::Purchase),
-        TurnPhase::CombatMove => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatMove),
-        TurnPhase::CommitInterceptors { power } => openapi_gen::TurnPhase::TurnPhaseCommitInterceptors(openapi_gen::TurnPhaseCommitInterceptors {
-            kind: openapi_gen::TurnPhaseCommitInterceptorsKind::CommitInterceptors,
-            power: power.get(),
-        }),
-        TurnPhase::CombatSelectBattle => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatSelectBattle),
+        TurnPhase::Purchase => openapi_gen::TurnPhase::TurnPhasePurchase(openapi_gen::TurnPhasePurchase::default()),
+        TurnPhase::CombatMove => openapi_gen::TurnPhase::TurnPhaseCombatMove(openapi_gen::TurnPhaseCombatMove::default()),
+        TurnPhase::CommitInterceptors { power } => {
+            openapi_gen::TurnPhase::TurnPhaseCommitInterceptors(openapi_gen::TurnPhaseCommitInterceptors { power: power.get() })
+        }
+        TurnPhase::CombatSelectBattle => openapi_gen::TurnPhase::TurnPhaseCombatSelectBattle(openapi_gen::TurnPhaseCombatSelectBattle::default()),
         TurnPhase::Combat { step } => openapi_gen::TurnPhase::TurnPhaseCombat(openapi_gen::TurnPhaseCombat {
-            kind: openapi_gen::TurnPhaseCombatKind::Combat,
             step: combat_step_to_openapi(step),
         }),
         TurnPhase::StrategicBombing { step } => openapi_gen::TurnPhase::TurnPhaseStrategicBombing(openapi_gen::TurnPhaseStrategicBombing {
-            kind: openapi_gen::TurnPhaseStrategicBombingKind::StrategicBombing,
             step: sbr_raid_step_to_openapi(step),
         }),
-        TurnPhase::StrandedAircraftLanding => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::StrandedAircraftLanding),
-        TurnPhase::NoncombatMove => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::NoncombatMove),
-        TurnPhase::Mobilization => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::Mobilization),
-        TurnPhase::GameOver { victor } => openapi_gen::TurnPhase::TurnPhaseGameOver(openapi_gen::TurnPhaseGameOver {
-            kind: openapi_gen::TurnPhaseGameOverKind::GameOver,
-            victor: victor.get(),
-        }),
+        TurnPhase::StrandedAircraftLanding => {
+            openapi_gen::TurnPhase::TurnPhaseStrandedAircraftLanding(openapi_gen::TurnPhaseStrandedAircraftLanding::default())
+        }
+        TurnPhase::NoncombatMove => openapi_gen::TurnPhase::TurnPhaseNoncombatMove(openapi_gen::TurnPhaseNoncombatMove::default()),
+        TurnPhase::Mobilization => openapi_gen::TurnPhase::TurnPhaseMobilization(openapi_gen::TurnPhaseMobilization::default()),
+        TurnPhase::GameOver { victor } => openapi_gen::TurnPhase::TurnPhaseGameOver(openapi_gen::TurnPhaseGameOver { victor: victor.get() }),
     }
 }
 
 pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhase {
     match phase {
-        openapi_gen::TurnPhase::TurnPhaseLive(live) => match live {
-            openapi_gen::TurnPhaseLive::Purchase => TurnPhase::Purchase,
-            openapi_gen::TurnPhaseLive::CombatMove => TurnPhase::CombatMove,
-            openapi_gen::TurnPhaseLive::CombatSelectBattle => TurnPhase::CombatSelectBattle,
-            openapi_gen::TurnPhaseLive::StrandedAircraftLanding => TurnPhase::StrandedAircraftLanding,
-            openapi_gen::TurnPhaseLive::NoncombatMove => TurnPhase::NoncombatMove,
-            openapi_gen::TurnPhaseLive::Mobilization => TurnPhase::Mobilization,
-        },
+        openapi_gen::TurnPhase::TurnPhasePurchase(_) => TurnPhase::Purchase,
+        openapi_gen::TurnPhase::TurnPhaseCombatMove(_) => TurnPhase::CombatMove,
         openapi_gen::TurnPhase::TurnPhaseCommitInterceptors(commit) => TurnPhase::CommitInterceptors {
             power: PowerId::new(commit.power),
         },
+        openapi_gen::TurnPhase::TurnPhaseCombatSelectBattle(_) => TurnPhase::CombatSelectBattle,
         openapi_gen::TurnPhase::TurnPhaseCombat(combat) => TurnPhase::Combat {
             step: combat_step_from_openapi(combat.step),
         },
         openapi_gen::TurnPhase::TurnPhaseStrategicBombing(sbr) => TurnPhase::StrategicBombing {
             step: sbr_raid_step_from_openapi(sbr.step),
         },
+        openapi_gen::TurnPhase::TurnPhaseStrandedAircraftLanding(_) => TurnPhase::StrandedAircraftLanding,
+        openapi_gen::TurnPhase::TurnPhaseNoncombatMove(_) => TurnPhase::NoncombatMove,
+        openapi_gen::TurnPhase::TurnPhaseMobilization(_) => TurnPhase::Mobilization,
         openapi_gen::TurnPhase::TurnPhaseGameOver(over) => TurnPhase::GameOver {
             victor: AllianceId::new(over.victor),
         },
@@ -913,10 +907,7 @@ mod tests {
         assert!(!openapi.control.additional_properties.contains_key("1"));
         assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
         assert_eq!(openapi.current_power, 0);
-        assert!(matches!(
-            openapi.phase,
-            openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatMove)
-        ));
+        assert!(matches!(openapi.phase, openapi_gen::TurnPhase::TurnPhaseCombatMove(_)));
         assert!(openapi.active_battle.is_none());
         assert!(!openapi.board.default.additional_properties.is_empty());
     }

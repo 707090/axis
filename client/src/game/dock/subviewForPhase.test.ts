@@ -8,10 +8,10 @@ function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg)
 }
 
-assert(subviewForPhase('Purchase') === 'purchase', 'purchase phase routes to purchase')
-assert(subviewForPhase('Mobilization') === 'mobilize', 'mobilization phase routes to mobilize')
+assert(subviewForPhase({ kind: 'Purchase' }) === 'purchase', 'purchase phase routes to purchase')
+assert(subviewForPhase({ kind: 'Mobilization' }) === 'mobilize', 'mobilization phase routes to mobilize')
 assert(
-  subviewForPhase('CombatSelectBattle') === 'combat-select-battle',
+  subviewForPhase({ kind: 'CombatSelectBattle' }) === 'combat-select-battle',
   'select battle routes to combat-select-battle',
 )
 assert(
@@ -50,9 +50,9 @@ assert(
   subviewForPhase({ kind: 'CommitInterceptors', power: 1 }) === 'commit-interceptors',
   'commit interceptors routes to commit-interceptors',
 )
-assert(subviewForPhase('CombatMove') === 'move', 'combat move routes to move')
-assert(subviewForPhase('StrandedAircraftLanding') === 'move', 'stranded landing routes to move')
-assert(subviewForPhase('NoncombatMove') === 'move', 'noncombat move routes to move')
+assert(subviewForPhase({ kind: 'CombatMove' }) === 'move', 'combat move routes to move')
+assert(subviewForPhase({ kind: 'StrandedAircraftLanding' }) === 'move', 'stranded landing routes to move')
+assert(subviewForPhase({ kind: 'NoncombatMove' }) === 'move', 'noncombat move routes to move')
 assert(
   subviewForPhase({ kind: 'GameOver', victor: 0 }) === null,
   'game over has no dock subview',

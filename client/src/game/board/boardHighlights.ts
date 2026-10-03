@@ -129,7 +129,7 @@ export function mergeBoardHighlights(
   combat: ReadonlyMap<TerritoryId, Highlight> | null | undefined,
   combatMove: ReadonlyMap<TerritoryId, Highlight> | null | undefined,
 ): ReadonlyMap<TerritoryId, Highlight> {
-  if (canAct && phase === 'Mobilization' && mobilization != null) return mobilization
+  if (canAct && phase.kind === 'Mobilization' && mobilization != null) return mobilization
   if (combat != null) return combat
   return combatMove ?? EMPTY_HIGHLIGHTS
 }
@@ -141,7 +141,7 @@ export function boardTerritoryHighlights(
   return mergeBoardHighlights(
     state.phase,
     sources.canAct,
-    sources.canAct && state.phase === 'Mobilization' && sources.mobilizationChrome
+    sources.canAct && state.phase.kind === 'Mobilization' && sources.mobilizationChrome
       ? sources.mobilizationChrome.highlights
       : null,
     sources.combatChrome?.highlights ?? null,

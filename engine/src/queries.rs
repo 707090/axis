@@ -574,7 +574,7 @@ pub fn grade_unit_move_json(
 /// Travel-only legal destinations for `origin` + wire `UnitStack` in `phase`.
 ///
 /// Prefer [`graded_travel_destinations_json`]. Kept for current client callers until migration.
-/// `phase_json` is an OpenAPI `TurnPhase` JSON string (e.g. `"CombatMove"`).
+/// `phase_json` is an OpenAPI `TurnPhase` JSON object (e.g. `{"kind":"CombatMove"}`).
 /// `other_moves_json` is an OpenAPI `UnitMove[]` (sibling draft moves for ACC; use `"[]"` when none).
 /// Returns territory ids (excluding origin). Aircraft landing is checked.
 pub fn legal_travel_destinations_json(
@@ -735,7 +735,7 @@ mod load_query_tests {
                 .unwrap();
         let carrier = wire_stack_carrier(RED, 1u16, Vec::new());
         let carrier_json = serde_json::to_string(&carrier).unwrap();
-        let phase = serde_json::to_string(&openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::NoncombatMove)).unwrap();
+        let phase = serde_json::to_string(&openapi_gen::TurnPhase::TurnPhaseNoncombatMove(openapi_gen::TurnPhaseNoncombatMove::default())).unwrap();
 
         let loads = legal_load_destinations_json(&game_config, &state_json, 1, &carrier_json, &phase).unwrap();
         assert_eq!(loads, vec![0]);
@@ -759,7 +759,7 @@ mod load_query_tests {
             serde_json::to_string(&crate::domain::api::convert::game_state_to_openapi(&game_config.try_catalogs().expect("validated"), &state).unwrap())
                 .unwrap();
         let carrier_json = serde_json::to_string(&carrier).unwrap();
-        let phase = serde_json::to_string(&openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::NoncombatMove)).unwrap();
+        let phase = serde_json::to_string(&openapi_gen::TurnPhase::TurnPhaseNoncombatMove(openapi_gen::TurnPhaseNoncombatMove::default())).unwrap();
 
         let unloads = legal_unload_destinations_json(&game_config, &state_json, 1, &carrier_json, &phase).unwrap();
         assert_eq!(unloads, vec![0, 2]);
