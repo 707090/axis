@@ -15,7 +15,7 @@ Workspace layout (Cargo workspace at repo root, members `engine`, `store`, `serv
 - `store/` (`axis-store`) — durable game/lobby blob store (`GameStore` backends: filesystem, Tigris/S3, memory), persisted lobby documents, and on-disk config library loading. Shared by `axis-server` and `axis-cli`.
 - `server/` (`axis-server`) — Axum HTTP binary; thin adapter over `axis-engine` + `axis-store` (read-through hot caches, Ed25519 action signing/verification, lobby HTTP, static file serving for the SPA at `/`).
 - `cli/` (`axis-cli`) — host-side agent tooling; scenario editor today (`scenario list|run|expand`), more store CRUD later.
-- `client/` — React + Vite + TypeScript SPA (`src/lobby`, `src/game`, `src/editor`, `src/admin`). Compiles `axis-engine` to WASM (`wasm` feature) for client-side query/preview logic, and generates TS API types from `openapi.yaml` (game) and `lobby.yaml` (lobby).
+- `client/` — React + Vite + TypeScript SPA (`src/lobby`, `src/game`, `src/editor`). Compiles `axis-engine` to WASM (`wasm` feature) for client-side query/preview logic, and generates TS API types from `openapi.yaml` (game) and `lobby.yaml` (lobby).
 - `postman/` — API collection for manual testing of `axis-server`.
 - Backlog lives on the **Axis** Trello board (https://trello.com/b/sUbHXXbv/axis), not in-repo markdown. See `.cursor/skills/backlog-maintenance/SKILL.md`.
 
@@ -95,7 +95,7 @@ npm run generate:api      # bundles openapi.yaml + lobby.yaml, regenerates src/g
 npm run bake:territory-paths  # src/data/unbaked_*.json + icon SVGs → public/geometry/*.json (gitignored)
 ```
 
-Dev server (`http://localhost:5173`) proxies `/games`, `/lobby`, `/debug`, and `/configs` to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy for the Game API (lobby cookies need same-origin / the Vite proxy). `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. `/` is the lobby (passkey accounts); play via `/game/{id}` table links. The board editor is typed-URL-only at `/editor`. Admin (list/delete all games) is typed-URL-only at `/admin`.
+Dev server (`http://localhost:5173`) proxies `/games`, `/lobby`, `/debug`, and `/configs` to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy for the Game API (lobby cookies need same-origin / the Vite proxy). `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. `/` is the lobby (passkey accounts); play via `/game/{id}` table links. The board editor is typed-URL-only at `/editor`.
 
 ### Deploy
 

@@ -13,11 +13,6 @@ const BoardEditor = lazy(async () => {
   return { default: Loaded }
 })
 
-const AdminApp = lazy(async () => {
-  const { AdminApp: Loaded } = await import('./admin/AdminApp')
-  return { default: Loaded }
-})
-
 function RouteFallback() {
   return <p className="boot-status">Loading…</p>
 }
@@ -42,16 +37,6 @@ export default function App() {
       <>
         {scaleFloat}
         <LobbyApp />
-      </>
-    )
-  }
-  if (route.kind === 'admin') {
-    return (
-      <>
-        {scaleFloat}
-        <Suspense fallback={<RouteFallback />}>
-          <AdminApp />
-        </Suspense>
       </>
     )
   }
