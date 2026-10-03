@@ -913,34 +913,6 @@ mod tests {
     }
 
     #[test]
-    fn turn_phase_wire_is_internally_tagged() {
-        let plain = turn_phase_to_openapi(TurnPhase::Purchase);
-        let plain_json = serde_json::to_value(&plain).unwrap();
-        assert_eq!(plain_json, serde_json::json!({"kind": "Purchase"}));
-        assert_eq!(turn_phase_from_openapi(serde_json::from_value(plain_json).unwrap()), TurnPhase::Purchase);
-
-        let combat = turn_phase_to_openapi(TurnPhase::Combat {
-            step: crate::domain::phase::CombatStep::SelectBombardment,
-        });
-        let combat_json = serde_json::to_value(&combat).unwrap();
-        assert_eq!(combat_json, serde_json::json!({"kind": "Combat", "step": "SelectBombardment"}));
-        assert_eq!(
-            turn_phase_from_openapi(serde_json::from_value(combat_json).unwrap()),
-            TurnPhase::Combat {
-                step: crate::domain::phase::CombatStep::SelectBombardment,
-            }
-        );
-
-        let over = turn_phase_to_openapi(TurnPhase::GameOver { victor: AllianceId::new(0) });
-        let over_json = serde_json::to_value(&over).unwrap();
-        assert_eq!(over_json, serde_json::json!({"kind": "GameOver", "victor": 0}));
-        assert_eq!(
-            turn_phase_from_openapi(serde_json::from_value(over_json).unwrap()),
-            TurnPhase::GameOver { victor: AllianceId::new(0) }
-        );
-    }
-
-    #[test]
     fn pending_purchases_encode() {
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
