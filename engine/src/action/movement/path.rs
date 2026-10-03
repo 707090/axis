@@ -22,7 +22,7 @@ pub(super) fn travel_budget(stack: &UnitStack<'_>) -> u16 {
 }
 
 /// Whether `unit` may occupy `territory` by domain.
-pub(super) fn check_domain_on_territory(unit: UnitDef<'_>, territory: TerritoryDef<'_>) -> Result<(), MovementError> {
+pub(super) fn validate_domain_on_territory(unit: UnitDef<'_>, territory: TerritoryDef<'_>) -> Result<(), MovementError> {
     if unit.domain.allowed_on(territory.kind) {
         Ok(())
     } else {
@@ -34,7 +34,7 @@ pub(super) fn check_domain_on_territory(unit: UnitDef<'_>, territory: TerritoryD
 }
 
 /// Canal gate for a single Travel edge. Air ignores canals; same-territory hops are free.
-pub(super) fn check_canal_edge(
+pub(super) fn validate_canal_edge(
     turn_history: &TurnHistory<'_>,
     board: &BoardTopology<'_>,
     from: TerritoryId,
@@ -58,16 +58,16 @@ pub(super) fn check_canal_edge(
     Ok(())
 }
 
-fn check_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+fn validate_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let unit = unit_move.stack.unit;
-    check_domain_on_territory(unit, unit_move.origin)?;
+    validate_domain_on_territory(unit, unit_move.origin)?;
     for territory in unit_move.travel_steps() {
-        check_domain_on_territory(unit, territory)?;
+        validate_domain_on_territory(unit, territory)?;
     }
     Ok(())
 }
 
-fn check_path_adjacency(board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+fn validate_path_adjacency(board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let mut current = unit_move.origin;
     for step in unit_move.path() {
         let MoveAction::Travel(dest) = step else {
@@ -81,19 +81,19 @@ fn check_path_adjacency(board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> 
     Ok(())
 }
 
-fn check_canal_passages(turn_history: &TurnHistory<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+fn validate_canal_passages(turn_history: &TurnHistory<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let mut current = unit_move.origin;
     for step in unit_move.path() {
         let MoveAction::Travel(dest) = step else {
             continue;
         };
-        check_canal_edge(turn_history, board, current.id, dest.id, unit_move.stack.unit, unit_move.stack.power)?;
+        validate_canal_edge(turn_history, board, current.id, dest.id, unit_move.stack.unit, unit_move.stack.power)?;
         current = *dest;
     }
     Ok(())
 }
 
-fn check_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+fn validate_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let hops = unit_move.hops();
     let movement_limit = unit_move.stack.unit.stats.movement;
     if hops > movement_limit {
@@ -106,7 +106,7 @@ fn check_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     Ok(())
 }
 
-fn check_air_fuel(unit: UnitId, fuel: Option<u16>, hops: u16) -> Result<(), MovementError> {
+fn validate_air_fuel(unit: UnitId, fuel: Option<u16>, hops: u16) -> Result<(), MovementError> {
     let Some(fuel) = fuel else {
         return Err(MovementError::MissingFuelAbility(unit));
     };
@@ -150,7 +150,7 @@ pub(super) fn path_has_blitz_intermediate(state: &GameState<'_>, unit_move: &Uni
 }
 
 /// Whether `territory` may be traversed by a unit of `unit`'s domain.
-pub(super) fn check_territory_passable(
+pub(super) fn validate_territory_passable(
     state: &GameState<'_>,
     territory: TerritoryDef<'_>,
     power: PowerDef<'_>,
@@ -198,7 +198,7 @@ pub(super) fn is_valid_travel_destination(
     if dest.has_trait(TerritoryTrait::Impassable) {
         return false;
     }
-    if check_domain_on_territory(stack.unit, dest).is_err() {
+    if validate_domain_on_territory(stack.unit, dest).is_err() {
         return false;
     }
     match phase {
@@ -242,16 +242,16 @@ pub(super) fn is_valid_travel_destination(
 }
 
 /// Validate passability along intermediate travel steps, excluding the final destination.
-pub(super) fn check_path_intermediates_passable(state: &GameState<'_>, unit_move: &UnitMove<'_>, allow_blitz: bool) -> Result<(), MovementError> {
+pub(super) fn validate_path_intermediates_passable(state: &GameState<'_>, unit_move: &UnitMove<'_>, allow_blitz: bool) -> Result<(), MovementError> {
     let mut travels = unit_move.travel_steps().peekable();
     while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
-        check_territory_passable(state, territory, unit_move.stack.power, unit_move.stack.unit, allow_blitz)?;
+        validate_territory_passable(state, territory, unit_move.stack.power, unit_move.stack.unit, allow_blitz)?;
     }
     Ok(())
 }
 
 /// Reject moves whose destination is impassable.
-pub(super) fn check_destination_passable(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+pub(super) fn validate_destination_passable(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let dest = unit_move.destination();
     if dest.has_trait(TerritoryTrait::Impassable) {
         return Err(MovementError::ImpassableTerritory(dest.id));
@@ -261,7 +261,7 @@ pub(super) fn check_destination_passable(unit_move: &UnitMove<'_>) -> Result<(),
 
 /// Own stacks may move freely. Unowned stacks are allowed only via
 /// [`load::validate_carrier_control`] (ally guest Load XOR Unload).
-pub(super) fn check_stack_ownership(current: PowerDef<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+pub(super) fn validate_stack_ownership(current: PowerDef<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     if unit_move.stack.power.id == current.id {
         Ok(())
     } else {
@@ -269,22 +269,27 @@ pub(super) fn check_stack_ownership(current: PowerDef<'_>, unit_move: &UnitMove<
     }
 }
 
-pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>, phase: TurnPhase) -> Result<(), MovementError> {
+pub(super) fn validate_unit_move_path(
+    state: &GameState<'_>,
+    board: &BoardTopology<'_>,
+    unit_move: &UnitMove<'_>,
+    phase: TurnPhase,
+) -> Result<(), MovementError> {
     // Stranded landing is submitted by the fighter's owner (`acting_power`), not the turn holder.
     let mover = if phase == TurnPhase::StrandedAircraftLanding {
         state.acting_power(false)
     } else {
         state.current_power()
     };
-    check_stack_ownership(mover, unit_move)?;
+    validate_stack_ownership(mover, unit_move)?;
     load::validate_combat_transport_path(&state.control, &state.board, mover, unit_move.path(), phase)?;
-    check_unit_domain_on_path(unit_move)?;
-    check_path_adjacency(board, unit_move)?;
-    check_canal_passages(&state.turn_history, board, unit_move)?;
+    validate_unit_domain_on_path(unit_move)?;
+    validate_path_adjacency(board, unit_move)?;
+    validate_canal_passages(&state.turn_history, board, unit_move)?;
     if unit_move.stack.spends_fuel() {
-        check_air_fuel(unit_move.stack.unit.id, unit_move.stack.abilities.fuel, unit_move.hops())?;
+        validate_air_fuel(unit_move.stack.unit.id, unit_move.stack.abilities.fuel, unit_move.hops())?;
     } else {
-        check_movement_limit(unit_move)?;
+        validate_movement_limit(unit_move)?;
     }
     Ok(())
 }

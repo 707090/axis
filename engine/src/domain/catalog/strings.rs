@@ -143,31 +143,31 @@ impl CatalogStrings {
     /// Ensure every catalog id has a unique non-empty name entry (and no orphan string ids).
     pub fn validate_against(&self, catalogs: &Catalogs<'_>) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
-        check_kind(
+        validate_kind(
             CatalogKind::Alliance,
             catalogs.alliances.keys().map(|id| id.get()),
             &self.catalogs.alliances.additional_properties,
             &mut errors,
         );
-        check_kind(
+        validate_kind(
             CatalogKind::Power,
             catalogs.powers.keys().map(|id| id.get()),
             &self.catalogs.powers.additional_properties,
             &mut errors,
         );
-        check_kind(
+        validate_kind(
             CatalogKind::Unit,
             catalogs.units.keys().map(|id| id.get()),
             &self.catalogs.units.additional_properties,
             &mut errors,
         );
-        check_kind(
+        validate_kind(
             CatalogKind::Territory,
             catalogs.territories.keys().map(|id| id.get()),
             &self.catalogs.territories.additional_properties,
             &mut errors,
         );
-        check_kind(
+        validate_kind(
             CatalogKind::Structure,
             catalogs.structures.keys().map(|id| id.get()),
             &self.catalogs.structures.additional_properties,
@@ -177,7 +177,7 @@ impl CatalogStrings {
     }
 }
 
-fn check_kind(kind: CatalogKind, catalog_ids: impl Iterator<Item = u16>, strings: &BTreeMap<String, NamedEntry>, errors: &mut Vec<ValidateError>) {
+fn validate_kind(kind: CatalogKind, catalog_ids: impl Iterator<Item = u16>, strings: &BTreeMap<String, NamedEntry>, errors: &mut Vec<ValidateError>) {
     let mut seen_names = std::collections::BTreeSet::new();
     let mut catalog_id_set = std::collections::BTreeSet::new();
     for id in catalog_ids {

@@ -1,9 +1,9 @@
-use super::air_landing::check_air_combat_landing_reachable;
+use super::air_landing::validate_air_combat_landing_reachable;
 use super::combat_move::CombatMoveOrders;
 use super::error::{MovementError, NeedsCompanion};
 use super::load::validate_unloading_to_hostile_land;
 use super::path::{
-    check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, path_has_blitz_intermediate, plan_unit_move_path,
+    is_valid_travel_destination, path_has_blitz_intermediate, validate_destination_passable, validate_path_intermediates_passable, validate_unit_move_path,
 };
 use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
@@ -16,16 +16,16 @@ use crate::domain::structure::has_bombing_target;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-fn plan_combat_move(ctx: UnitMoveInBatch<'_, '_>, state: &GameState<'_>, board: &BoardTopology<'_>) -> Result<(), MovementError> {
+fn validate_combat_move(ctx: UnitMoveInBatch<'_, '_>, state: &GameState<'_>, board: &BoardTopology<'_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     if unit_move.stack.unit.has_ability(UnitAbilityTag::AntiAircraft) {
         return Err(MovementError::AntiAircraftCombatMove { unit: unit_move.stack.unit.id });
     }
-    plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
-    check_path_intermediates_passable(state, unit_move, true)?;
-    check_destination_passable(unit_move)?;
+    validate_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
+    validate_path_intermediates_passable(state, unit_move, true)?;
+    validate_destination_passable(unit_move)?;
     if unit_move.stack.spends_fuel() {
-        check_air_combat_landing_reachable(state, board, ctx.batch(), unit_move)?;
+        validate_air_combat_landing_reachable(state, board, ctx.batch(), unit_move)?;
     }
     Ok(())
 }
@@ -109,7 +109,7 @@ fn validate_bombarding_ships_arriving_above_unloaded_land_units(
 ///
 /// Uses live-board subs/disengage plus warships that end in the sea from `batch` destinations
 /// or unmoved warships still present on the live board.
-fn check_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_, '_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> Result<(), MovementError> {
+fn validate_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_, '_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     if validate_unloading_to_hostile_land(&state.control, &state.board, state.current_power(), unit_move.path()).is_err() {
         return Ok(());
@@ -177,14 +177,14 @@ fn validate_no_lone_escorts_without_bomber(ctx: UnitMoveInBatch<'_, '_>, escorts
     }
 }
 
-fn plan_assault_move_order(
+fn validate_assault_move_order(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
     ctx: UnitMoveInBatch<'_, '_>,
     disengaged: &BTreeSet<TerritoryDef<'_>>,
 ) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
-    plan_combat_move(ctx, state, board)?;
+    validate_combat_move(ctx, state, board)?;
     let amphibious_assault_from_sea =
         !unit_move.traveled() && validate_unloading_to_hostile_land(&state.control, &state.board, state.current_power(), unit_move.path()).is_ok();
     let via_blitz = path_has_blitz_intermediate(state, unit_move);
@@ -203,18 +203,18 @@ fn plan_assault_move_order(
         return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
     }
     validate_bombarding_ships_arriving_above_unloaded_land_units(&state.board, ctx, disengaged)?;
-    check_escort_for_move(state, ctx, disengaged)?;
+    validate_escort_for_move(state, ctx, disengaged)?;
     Ok(())
 }
 
-fn plan_strategic_bombing_move_order(
+fn validate_strategic_bombing_move_order(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
     ctx: UnitMoveInBatch<'_, '_>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
-    plan_combat_move(ctx, state, board)?;
+    validate_combat_move(ctx, state, board)?;
 
     let dest = unit_move.destination();
     if !unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber)
@@ -238,8 +238,8 @@ fn plan_strategic_bombing_move_order(
     Ok(())
 }
 
-/// Plan a single combat-move order with its batch as sibling context (no error laundering).
-pub(super) fn plan_combat_move_order(
+/// Validate a single combat-move order with its batch as sibling context (no error laundering).
+pub(super) fn validate_combat_move_order(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
     ctx: UnitMoveInBatch<'_, '_>,
@@ -247,20 +247,20 @@ pub(super) fn plan_combat_move_order(
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     match ctx.selected().destination_layer {
-        BoardLayer::Default => plan_assault_move_order(state, board, ctx, disengaged),
-        BoardLayer::StructureAirspace => plan_strategic_bombing_move_order(state, board, ctx, escorts_allowed),
+        BoardLayer::Default => validate_assault_move_order(state, board, ctx, disengaged),
+        BoardLayer::StructureAirspace => validate_strategic_bombing_move_order(state, board, ctx, escorts_allowed),
         layer => Err(MovementError::InvalidDestinationLayer { layer }),
     }
 }
 
-pub(super) fn plan_combat_move_orders(
+pub(super) fn validate_combat_move_orders(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
     orders: &CombatMoveOrders<'_>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     for index in 0..orders.moves.moves.len() {
-        plan_combat_move_order(state, board, orders.moves.select(index), &orders.disengaged_territories, escorts_allowed)?;
+        validate_combat_move_order(state, board, orders.moves.select(index), &orders.disengaged_territories, escorts_allowed)?;
     }
     let mut scratch = state.clone();
     for unit_move in &orders.moves.moves {
@@ -308,7 +308,7 @@ fn validate_amphibious_ignored_sub_warship(
         if unit_move.destination_layer != BoardLayer::Default {
             continue;
         }
-        // Same combat-amphibious path gate as assault planning / uncontested transport Travel.
+        // Same combat-amphibious path gate as assault validation / uncontested transport Travel.
         if validate_unloading_to_hostile_land(&state.control, &state.board, state.current_power(), unit_move.path()).is_err() {
             continue;
         }

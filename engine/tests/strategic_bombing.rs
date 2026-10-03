@@ -6,7 +6,6 @@ use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
-use axis_engine::domain::check_battle_order;
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::pending_battle::PendingBattle;
@@ -16,6 +15,7 @@ use axis_engine::domain::ruleset::test::{sbr_config, sbr_escorts_config, split_b
 use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::test::industrial_complex;
+use axis_engine::domain::validate_battle_order;
 use axis_engine::random::test::TestCombatRng;
 
 const SBR_BOMBER: u16 = 1;
@@ -112,7 +112,7 @@ fn sbr_must_resolve_before_regular_battle() {
         PendingBattle::new(HOME_A, BattleKind::Regular),
     ];
     assert_eq!(
-        check_battle_order(&pending, &pending[1]).unwrap_err(),
+        validate_battle_order(&pending, &pending[1]).unwrap_err(),
         CombatError::MustResolveFirst {
             territory: TerritoryId::new(HOME_A),
             kind: BattleKind::Regular,

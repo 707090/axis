@@ -2,7 +2,7 @@
 
 use super::air_carrier;
 use super::error::{MovementError, NeedsContinuation};
-use super::path::{check_destination_passable, check_path_intermediates_passable, plan_unit_move_path};
+use super::path::{validate_destination_passable, validate_path_intermediates_passable, validate_unit_move_path};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, UnitDef};
@@ -106,8 +106,8 @@ fn stranded_landing_reachable_from(
         .any(|(territory, _)| aircraft_can_safely_land_here(&state.control, &state.board, power, unit, territory, count))
 }
 
-/// Plan a single stranded-aircraft landing move (no sibling context needed).
-pub(super) fn plan_stranded_move_order<'a>(
+/// Validate a single stranded-aircraft landing move (no sibling context needed).
+pub(super) fn validate_stranded_move_order<'a>(
     state: &GameState<'a>,
     board: &BoardTopology<'a>,
     power: PowerDef<'a>,
@@ -127,10 +127,10 @@ pub(super) fn plan_stranded_move_order<'a>(
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
     }
-    plan_unit_move_path(state, board, unit_move, TurnPhase::StrandedAircraftLanding)?;
+    validate_unit_move_path(state, board, unit_move, TurnPhase::StrandedAircraftLanding)?;
     // Air may pass hostile spaces; only intermediates need domain/impassable checks.
-    check_path_intermediates_passable(state, unit_move, false)?;
-    check_destination_passable(unit_move)?;
+    validate_path_intermediates_passable(state, unit_move, false)?;
+    validate_destination_passable(unit_move)?;
     let dest = unit_move.destination();
     let unit = unit_move.stack.unit;
     let count = unit_move.stack.count;
@@ -153,9 +153,9 @@ pub(super) fn plan_stranded_move_order<'a>(
     })
 }
 
-fn plan_stranded_moves<'a>(state: &GameState<'a>, board: &BoardTopology<'a>, power: PowerDef<'a>, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
+fn validate_stranded_moves<'a>(state: &GameState<'a>, board: &BoardTopology<'a>, power: PowerDef<'a>, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
-        plan_stranded_move_order(state, board, power, unit_move)?;
+        validate_stranded_move_order(state, board, power, unit_move)?;
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {
@@ -167,7 +167,7 @@ fn plan_stranded_moves<'a>(state: &GameState<'a>, board: &BoardTopology<'a>, pow
 /// Apply stranded landing moves for `power`, stow onto carriers, then destroy any of `power`'s
 /// aircraft that still cannot safely land.
 ///
-/// Planning validates against live state; relocation, stow, and destroy run on a scratch copy
+/// Validation runs against live state; relocation, stow, and destroy run on a scratch copy
 /// that replaces live state only when the full sequence succeeds.
 pub fn apply_stranded_aircraft_landing<'a>(
     state: &mut GameState<'a>,
@@ -178,7 +178,7 @@ pub fn apply_stranded_aircraft_landing<'a>(
     if !stranded_aircraft_owners(&state.control, &state.board, state.current_power()).iter().any(|owner| owner.id == power.id) {
         return Err(MovementError::NoStrandedAircraft);
     }
-    plan_stranded_moves(state, board, power, movement)?;
+    validate_stranded_moves(state, board, power, movement)?;
     let mut scratch = state.clone();
     super::commit::commit_relocation(&mut scratch, board, movement, TurnPhase::StrandedAircraftLanding)?;
     air_carrier::stow_aircraft_on_carriers_for(&mut scratch.board, power);

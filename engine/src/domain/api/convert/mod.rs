@@ -540,7 +540,7 @@ pub fn wire_stack_try_add_count(stack: &openapi_gen::UnitStack, count: u16) -> R
 
 pub fn validate_wire_move(mv: &openapi_gen::UnitMove) -> Result<(), ConvertError> {
     // Empty path is legal for same-territory layer transfers (submerge / interceptors).
-    // Ordinary Combat/Noncombat/stranded planners reject empty paths themselves.
+    // Ordinary Combat/Noncombat/stranded validators reject empty paths themselves.
     if mv.path.len() > MAX_UNIT_MOVE_PATH_LEN {
         return Err(ConvertError::MovementPathTooLong);
     }

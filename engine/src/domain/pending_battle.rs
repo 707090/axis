@@ -164,7 +164,7 @@ impl<'a> GameState<'a> {
     }
 }
 
-pub fn check_battle_order(pending: &[PendingBattle], chosen: &PendingBattle) -> Result<(), CombatError> {
+pub fn validate_battle_order(pending: &[PendingBattle], chosen: &PendingBattle) -> Result<(), CombatError> {
     let Some(required) = pending.iter().min().map(|battle| battle.kind) else {
         return Ok(());
     };
@@ -213,9 +213,9 @@ mod tests {
             PendingBattle::new(1u16, BattleKind::Amphibious),
             PendingBattle::new(0u16, BattleKind::StrategicBombing),
         ];
-        assert!(check_battle_order(&pending, &pending[2]).is_ok());
+        assert!(validate_battle_order(&pending, &pending[2]).is_ok());
         assert_eq!(
-            check_battle_order(&pending, &pending[1]).unwrap_err(),
+            validate_battle_order(&pending, &pending[1]).unwrap_err(),
             CombatError::MustResolveFirst {
                 territory: TerritoryId::new(1),
                 kind: BattleKind::Amphibious,
@@ -223,7 +223,7 @@ mod tests {
             }
         );
         assert_eq!(
-            check_battle_order(&pending, &pending[0]).unwrap_err(),
+            validate_battle_order(&pending, &pending[0]).unwrap_err(),
             CombatError::MustResolveFirst {
                 territory: TerritoryId::new(2),
                 kind: BattleKind::Regular,
@@ -235,9 +235,9 @@ mod tests {
     #[test]
     fn amphibious_must_resolve_before_regular_when_no_sbr_pending() {
         let pending = vec![PendingBattle::new(1u16, BattleKind::Amphibious), PendingBattle::new(2u16, BattleKind::Regular)];
-        assert!(check_battle_order(&pending, &pending[0]).is_ok());
+        assert!(validate_battle_order(&pending, &pending[0]).is_ok());
         assert_eq!(
-            check_battle_order(&pending, &pending[1]).unwrap_err(),
+            validate_battle_order(&pending, &pending[1]).unwrap_err(),
             CombatError::MustResolveFirst {
                 territory: TerritoryId::new(2),
                 kind: BattleKind::Regular,
@@ -249,7 +249,7 @@ mod tests {
     #[test]
     fn regular_allowed_when_no_sbr_or_amphibious_pending() {
         let pending = vec![PendingBattle::new(1u16, BattleKind::Regular)];
-        assert!(check_battle_order(&pending, &pending[0]).is_ok());
+        assert!(validate_battle_order(&pending, &pending[0]).is_ok());
     }
 
     #[test]

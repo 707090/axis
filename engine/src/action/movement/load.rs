@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 /// Ally guest Load XOR Unload on a same-alliance carrier (1942 2e p.19 / p.30).
 ///
-/// Caller must already know the moving stack is not the active power (`check_stack_ownership`).
+/// Caller must already know the moving stack is not the active power (`validate_stack_ownership`).
 pub fn validate_carrier_control<'a>(current: PowerDef<'a>, unit_move: &UnitMove<'a>) -> Result<(), MovementError> {
     let carrier = &unit_move.stack;
     debug_assert_ne!(carrier.power.id, current.id);

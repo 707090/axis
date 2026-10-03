@@ -5,8 +5,8 @@
 //! Load/unload remain out of scope. Air landing uses the same helpers as submit,
 //! with optional sibling moves for ACC capacity across a draft batch.
 
-use super::air_landing::{check_air_combat_landing_reachable, check_air_noncombat_destination};
-use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, is_valid_travel_destination, travel_budget};
+use super::air_landing::{validate_air_combat_landing_reachable, validate_air_noncombat_destination};
+use super::path::{is_valid_travel_destination, travel_budget, validate_canal_edge, validate_domain_on_territory, validate_territory_passable};
 use super::stranded::aircraft_can_safely_land_here;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
@@ -33,7 +33,7 @@ fn search_supported(phase: TurnPhase, stack: &UnitStack<'_>) -> bool {
     }
 }
 
-/// Destination filter matching [`super::combat::plan_strategic_bombing_moves`].
+/// Destination filter matching [`super::combat::validate_strategic_bombing_move_order`].
 fn is_valid_strategic_bombing_destination(
     control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
     structures: &PlacedStructures<'_>,
@@ -80,7 +80,7 @@ fn bfs_travel<'a>(
     }
 
     let origin_def = board.territory(origin);
-    if check_domain_on_territory(stack.unit, origin_def).is_err() {
+    if validate_domain_on_territory(stack.unit, origin_def).is_err() {
         return (destinations, parent);
     }
 
@@ -102,10 +102,10 @@ fn bfs_travel<'a>(
             if visited.contains(&next) {
                 continue;
             }
-            if check_domain_on_territory(stack.unit, next_def).is_err() {
+            if validate_domain_on_territory(stack.unit, next_def).is_err() {
                 continue;
             }
-            if check_canal_edge(&state.turn_history, board, current, next, stack.unit, stack.power).is_err() {
+            if validate_canal_edge(&state.turn_history, board, current, next, stack.unit, stack.power).is_err() {
                 continue;
             }
 
@@ -117,7 +117,7 @@ fn bfs_travel<'a>(
             }
 
             // Expand only through territories that would be valid intermediates.
-            if check_territory_passable(state, next_def, stack.power, stack.unit, blitz).is_ok() {
+            if validate_territory_passable(state, next_def, stack.power, stack.unit, blitz).is_ok() {
                 queue.push_back((next, dist + 1));
             }
         }
@@ -215,13 +215,13 @@ fn air_landing_ok<'a>(
             let Some(unit_move) = travel_unit_move(board, path, stack) else {
                 return false;
             };
-            check_air_combat_landing_reachable(state, board, other_moves, &unit_move).is_ok()
+            validate_air_combat_landing_reachable(state, board, other_moves, &unit_move).is_ok()
         }
         TurnPhase::NoncombatMove if stack.spends_fuel() => {
             let Some(unit_move) = travel_unit_move(board, path, stack) else {
                 return false;
             };
-            check_air_noncombat_destination(state, board, other_moves, &unit_move).is_ok()
+            validate_air_noncombat_destination(state, board, other_moves, &unit_move).is_ok()
         }
         TurnPhase::StrandedAircraftLanding => {
             let dest = board.territory(*path.last().expect("path non-empty"));
@@ -293,7 +293,7 @@ pub fn shortest_travel_path<'a>(
         return None;
     }
     let dest_def = board.territory(destination);
-    if check_domain_on_territory(stack.unit, dest_def).is_err() {
+    if validate_domain_on_territory(stack.unit, dest_def).is_err() {
         return None;
     }
     if dest_def.has_trait(TerritoryTrait::Impassable) {

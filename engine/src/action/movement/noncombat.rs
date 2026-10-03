@@ -1,22 +1,22 @@
-use super::air_landing::check_air_noncombat_destination;
+use super::air_landing::validate_air_noncombat_destination;
 use super::error::MovementError;
-use super::path::{check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, plan_unit_move_path};
+use super::path::{is_valid_travel_destination, validate_destination_passable, validate_path_intermediates_passable, validate_unit_move_path};
 use crate::domain::board::BoardTopology;
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{UnitMoveInBatch, UnitMoves};
 use crate::domain::state::GameState;
 
-/// Plan a single noncombat move with its batch as sibling context (ACC capacity, etc.).
-pub(super) fn plan_noncombat_move_order(state: &GameState<'_>, board: &BoardTopology<'_>, ctx: UnitMoveInBatch<'_, '_>) -> Result<(), MovementError> {
+/// Validate a single noncombat move with its batch as sibling context (ACC capacity, etc.).
+pub(super) fn validate_noncombat_move_order(state: &GameState<'_>, board: &BoardTopology<'_>, ctx: UnitMoveInBatch<'_, '_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
         return Err(MovementError::InvalidDestinationLayer {
             layer: unit_move.destination_layer,
         });
     }
-    plan_unit_move_path(state, board, unit_move, TurnPhase::NoncombatMove)?;
-    check_path_intermediates_passable(state, unit_move, false)?;
-    check_destination_passable(unit_move)?;
+    validate_unit_move_path(state, board, unit_move, TurnPhase::NoncombatMove)?;
+    validate_path_intermediates_passable(state, unit_move, false)?;
+    validate_destination_passable(unit_move)?;
     if !is_valid_travel_destination(
         state,
         unit_move.origin,
@@ -28,14 +28,14 @@ pub(super) fn plan_noncombat_move_order(state: &GameState<'_>, board: &BoardTopo
         return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
     }
     if unit_move.stack.spends_fuel() {
-        check_air_noncombat_destination(state, board, ctx.batch(), unit_move)?;
+        validate_air_noncombat_destination(state, board, ctx.batch(), unit_move)?;
     }
     Ok(())
 }
 
-pub(super) fn plan_noncombat_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
+pub(super) fn validate_noncombat_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
     for index in 0..movement.moves.len() {
-        plan_noncombat_move_order(state, board, movement.select(index))?;
+        validate_noncombat_move_order(state, board, movement.select(index))?;
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {

@@ -23,7 +23,7 @@ pub use catalog::{
 };
 pub use combat::{CombatHits, eligible_submerge_stacks};
 pub use game::Game;
-pub use pending_battle::{PendingBattle, check_battle_order};
+pub use pending_battle::{PendingBattle, validate_battle_order};
 pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};
 pub use stack::{

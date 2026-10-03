@@ -3,7 +3,7 @@ use std::debug_assert;
 use super::board::BoardTopology;
 use super::catalog::{PowerDef, TerritoryDef};
 use super::combat::CombatHits;
-use super::pending_battle::{PendingBattle, check_battle_order};
+use super::pending_battle::{PendingBattle, validate_battle_order};
 use super::stack::{BattleSide, LayeredUnitStacks, UnitStack, UnitStackSlice};
 use super::state::GameState;
 use crate::action::movement::air_carrier;
@@ -62,7 +62,7 @@ impl<'a> ActiveBattle<'a> {
         let pending = state.pending_battles(board);
         let chosen =
             pending.iter().find(|battle| battle.territory == territory_id && battle.kind == kind).copied().ok_or(CombatError::NotContested(territory_id))?;
-        check_battle_order(&pending, &chosen)?;
+        validate_battle_order(&pending, &chosen)?;
         Ok(chosen)
     }
 

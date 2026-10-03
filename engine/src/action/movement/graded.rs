@@ -1,16 +1,16 @@
 //! Graded travel / load / unload destinations for tentative move UI.
 //!
 //! Candidates are classified by extending a selected draft move with a path suffix and running
-//! per-move `plan_*_order` validators (no batch error laundering). Queueable results are a flat
+//! per-move `validate_*_order` validators (no batch error laundering). Queueable results are a flat
 //! list of [`GradedDestination`]: `error: None` is legal; [`NeedsContinuation`] /
-//! [`NeedsCompanion`] are the highlightable failures (invalid plan errors are dropped).
+//! [`NeedsCompanion`] are the highlightable failures (hard validation errors are dropped).
 
-use super::combat::plan_combat_move_order;
+use super::combat::validate_combat_move_order;
 use super::error::{MovementError, NeedsContinuation};
 use super::load::{legal_load_destinations, legal_unload_destinations};
-use super::noncombat::plan_noncombat_move_order;
-use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, travel_budget};
-use super::stranded::plan_stranded_move_order;
+use super::noncombat::validate_noncombat_move_order;
+use super::path::{travel_budget, validate_canal_edge, validate_domain_on_territory, validate_territory_passable};
+use super::stranded::validate_stranded_move_order;
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
@@ -81,7 +81,7 @@ fn bfs_candidates_from_tip<'a>(
     if budget == 0 || !board.has_territory(tip) {
         return (destinations, parent);
     }
-    if check_domain_on_territory(stack.unit, board.territory(tip)).is_err() {
+    if validate_domain_on_territory(stack.unit, board.territory(tip)).is_err() {
         return (destinations, parent);
     }
     let blitz = allow_blitz(phase);
@@ -96,16 +96,16 @@ fn bfs_candidates_from_tip<'a>(
             if visited.contains(&next) {
                 continue;
             }
-            if check_domain_on_territory(stack.unit, next_def).is_err() {
+            if validate_domain_on_territory(stack.unit, next_def).is_err() {
                 continue;
             }
-            if check_canal_edge(&state.turn_history, board, current, next, stack.unit, stack.power).is_err() {
+            if validate_canal_edge(&state.turn_history, board, current, next, stack.unit, stack.power).is_err() {
                 continue;
             }
             visited.insert(next);
             parent.insert(next, current);
             destinations.push(next);
-            if check_territory_passable(state, next_def, stack.power, stack.unit, blitz).is_ok() {
+            if validate_territory_passable(state, next_def, stack.power, stack.unit, blitz).is_ok() {
                 queue.push_back((next, dist + 1));
             }
         }
@@ -138,7 +138,7 @@ fn extend_with_suffix<'a>(unit_move: &UnitMove<'a>, suffix: &[MoveAction<'a>]) -
     UnitMove::for_search(unit_move.origin, path, unit_move.stack.clone(), unit_move.destination_layer)
 }
 
-fn plan_one<'a>(
+fn validate_one<'a>(
     state: &GameState<'a>,
     board: &BoardTopology<'_>,
     phase: TurnPhase,
@@ -147,11 +147,11 @@ fn plan_one<'a>(
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     match phase {
-        TurnPhase::CombatMove => plan_combat_move_order(state, board, ctx, disengaged, escorts_allowed),
-        TurnPhase::NoncombatMove => plan_noncombat_move_order(state, board, ctx),
+        TurnPhase::CombatMove => validate_combat_move_order(state, board, ctx, disengaged, escorts_allowed),
+        TurnPhase::NoncombatMove => validate_noncombat_move_order(state, board, ctx),
         TurnPhase::StrandedAircraftLanding => {
             let power = ctx.selected().stack.power;
-            plan_stranded_move_order(state, board, power, ctx.selected())
+            validate_stranded_move_order(state, board, power, ctx.selected())
         }
         _ => Err(MovementError::InvalidPath),
     }
@@ -200,7 +200,7 @@ pub fn graded_travel_destinations<'a>(
             continue;
         };
         batch.moves[index] = extended;
-        let result = plan_one(state, board, phase, batch.select(index), disengaged, escorts_allowed);
+        let result = validate_one(state, board, phase, batch.select(index), disengaged, escorts_allowed);
         push_result(&mut out, suffix, result);
     }
     out
@@ -230,7 +230,7 @@ pub fn graded_unload_destinations<'a>(
             continue;
         };
         batch.moves[index] = extended;
-        let result = plan_one(state, board, phase, batch.select(index), disengaged, escorts_allowed);
+        let result = validate_one(state, board, phase, batch.select(index), disengaged, escorts_allowed);
         push_result(&mut out, suffix, result);
     }
     out
@@ -270,7 +270,7 @@ pub fn grade_unit_move<'a>(
     disengaged: &BTreeSet<TerritoryDef<'a>>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
-    plan_one(state, board, phase, ctx, disengaged, escorts_allowed)
+    validate_one(state, board, phase, ctx, disengaged, escorts_allowed)
 }
 
 #[cfg(test)]

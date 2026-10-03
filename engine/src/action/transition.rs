@@ -208,7 +208,7 @@ impl<'a> GameState<'a> {
         movement::apply_noncombat_move(&mut scratch, board, &movement)?;
         let power = scratch.current_power();
         air_carrier::stow_aircraft_on_carriers(&mut scratch.board, power);
-        air_landing::check_active_power_aircraft_landed(&scratch)?;
+        air_landing::validate_active_power_aircraft_landed(&scratch)?;
         // Land/sea cannot move again this turn; collapse moved vs unmoved splits now
         // instead of waiting after mobilization.
         scratch.board.merge_up_moved(scratch.current_power);

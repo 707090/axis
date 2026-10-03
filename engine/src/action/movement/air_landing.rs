@@ -49,7 +49,7 @@ pub fn is_acc_landing_zone(board: &BoardPlacements<'_>, power: PowerDef<'_>, uni
     board.stacks_in(territory.id).iter().any(|stack| carrier_accepts_aircraft(stack, power, unit, count))
 }
 
-/// Combat planning: sea zones that could host allied carrier capacity for `unit` by end of noncombat.
+/// Combat-move validation: sea zones that could host allied carrier capacity for `unit` by end of noncombat.
 ///
 /// Applies carrier assault moves on a scratch board so partial stack splits are respected, then:
 /// moved carriers cover only their post-combat sea zone; unmoved carriers cover sea zones within
@@ -175,7 +175,7 @@ fn combat_landing_reachable_from(
     board.territories_within(origin.id, remaining).any(|(territory, _)| is_combat_landing_zone(state, power, territory, count, potential_acc))
 }
 
-pub fn check_air_combat_landing_reachable(
+pub fn validate_air_combat_landing_reachable(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
     combat_assault_orders: &UnitMoves<'_>,
@@ -229,7 +229,7 @@ fn noncombat_landing_reachable_from(
         .any(|(territory, _)| is_noncombat_landing_zone(power, territory, &state.control, &state.turn_history, actual_acc, count))
 }
 
-pub fn check_air_noncombat_destination(
+pub fn validate_air_noncombat_destination(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
     noncombat_orders: &UnitMoves<'_>,
@@ -270,7 +270,7 @@ pub fn check_air_noncombat_destination(
 /// was alliance-controlled at turn start. Sea leftovers (failed stow) and enemy or newly captured
 /// land all fail. Stowed carrier cargo is not on the map — [`super::air_carrier::stow_aircraft_on_carriers`]
 /// runs immediately before this audit.
-pub fn check_active_power_aircraft_landed(state: &GameState<'_>) -> Result<(), MovementError> {
+pub fn validate_active_power_aircraft_landed(state: &GameState<'_>) -> Result<(), MovementError> {
     let power = state.current_power();
 
     for (territory, stacks) in state.board.stacks().iter() {

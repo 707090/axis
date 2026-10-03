@@ -33,7 +33,7 @@ pub fn apply_combat_move_orders<'a>(
     orders: &CombatMoveOrders<'a>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
-    combat::plan_combat_move_orders(state, board, orders, escorts_allowed)?;
+    combat::validate_combat_move_orders(state, board, orders, escorts_allowed)?;
     let mut scratch = state.clone();
     scratch.turn_history.disengaged_territories = orders.disengaged_territories.iter().map(|territory| territory.id).collect();
     commit::commit_relocation(&mut scratch, board, &orders.moves, TurnPhase::CombatMove)?;
@@ -47,7 +47,7 @@ pub fn apply_combat_move_orders<'a>(
 /// or fuel limits, and passability before any stack is relocated. Commit mutates
 /// a scratch copy only; live state is replaced after the full relocation succeeds.
 pub fn apply_noncombat_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
-    noncombat::plan_noncombat_moves(state, board, movement)?;
+    noncombat::validate_noncombat_moves(state, board, movement)?;
     let mut scratch = state.clone();
     commit::commit_relocation(&mut scratch, board, movement, TurnPhase::NoncombatMove)?;
     *state = scratch;
