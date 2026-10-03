@@ -81,9 +81,6 @@ const DEFAULT_GAME_CACHE_MAX_CAPACITY: u64 = 5000;
 pub(crate) struct AppState {
     /// Preloaded component / profile library (from disk via [`load_library`] or built in-memory).
     library: Arc<ComponentLibrary>,
-    /// Standard composition for lobby seat lists until PR3 (profile `1942` or test `tiny/base`).
-    #[cfg_attr(not(test), allow(dead_code))]
-    base: Arc<GameConfig>,
     /// Read-through hot cache for games (API → cache → [`GameStore`]).
     pub(crate) games: ReadThroughCache<GameBackend>,
     /// Durable store shared with lobby blob helpers until lobby entities get their own caches.
@@ -104,19 +101,19 @@ pub(crate) struct ApiState {
 }
 
 impl ApiState {
-    fn from_parts(
-        library: Arc<ComponentLibrary>,
-        base: Arc<GameConfig>,
+    pub(crate) fn new(
+        library: ComponentLibrary,
         store: Arc<dyn GameStore>,
-        games: ReadThroughCache<GameBackend>,
         dev_auth: bool,
+        games: impl FnOnce(Arc<GameBackend>) -> ReadThroughCache<GameBackend>,
     ) -> Self {
+        let library = Arc::new(library);
+        let backend = Arc::new(GameBackend::new(Arc::clone(&store), Arc::clone(&library)));
         let (webauthn, cookie_secure) = webauthn_from_env();
         Self {
             inner: Arc::new(AppState {
                 library,
-                base,
-                games,
+                games: games(backend),
                 store,
                 lobby: RwLock::new(LobbyData::default()),
                 room_updates: RwLock::new(HashMap::new()),
@@ -127,39 +124,10 @@ impl ApiState {
             }),
         }
     }
-
-    fn build(
-        library: ComponentLibrary,
-        base: Arc<GameConfig>,
-        store: Arc<dyn GameStore>,
-        dev_auth: bool,
-        games: impl FnOnce(Arc<GameBackend>) -> ReadThroughCache<GameBackend>,
-    ) -> Self {
-        let library = Arc::new(library);
-        let backend = Arc::new(GameBackend::new(Arc::clone(&store), Arc::clone(&library)));
-        Self::from_parts(library, base, store, games(backend), dev_auth)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn new_for_tests(store: Arc<dyn GameStore>) -> Self {
-        let (library, base) = tiny_test_library();
-        Self::build(library, base, store, true, ReadThroughCache::for_tests)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn new_for_tests_without_dev_auth(store: Arc<dyn GameStore>) -> Self {
-        let (library, base) = tiny_test_library();
-        Self::build(library, base, store, false, ReadThroughCache::for_tests)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn new_for_tests_with_library(library: ComponentLibrary, base: Arc<GameConfig>, store: Arc<dyn GameStore>) -> Self {
-        Self::build(library, base, store, true, ReadThroughCache::for_tests)
-    }
 }
 
 #[cfg(test)]
-fn tiny_test_library() -> (ComponentLibrary, Arc<GameConfig>) {
+pub(crate) fn tiny_test_library() -> (ComponentLibrary, Arc<GameConfig>) {
     let mut library = ComponentLibrary::default();
     let document: serde_json::Value = serde_json::from_str(include_str!("../../test_config/components/tiny/base.json")).expect("tiny/base");
     library.insert_component("tiny/base", document).expect("insert tiny/base");
@@ -803,7 +771,7 @@ pub async fn run() {
     if dev_auth {
         tracing::warn!("AXIS_DEV_AUTH enabled: POST /lobby/dev/session accepts name-only login (do not use in production)");
     }
-    let app_state = ApiState::build(library, base, store, dev_auth, game_cache_from_env);
+    let app_state = ApiState::new(library, store, dev_auth, game_cache_from_env);
     lobby::hydrate(&app_state).await;
 
     let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors_layer());
@@ -935,8 +903,9 @@ mod tests {
         use axum::http::Request;
         use tower::ServiceExt;
 
-        let app_state = ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()));
-        let (_signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
+        let (library, base) = tiny_test_library();
+        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, ReadThroughCache::for_tests);
+        let (_signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -964,8 +933,9 @@ mod tests {
     async fn play_action_rejects_game_over_before_signature() {
         use axis_engine::domain::AllianceId;
 
-        let app_state = ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()));
-        let (_signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
+        let (library, base) = tiny_test_library();
+        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, ReadThroughCache::for_tests);
+        let (_signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1018,7 +988,8 @@ mod tests {
         use futures_util::StreamExt;
         use tokio_tungstenite::tungstenite::Message as WsMessage;
 
-        let app_state = ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()));
+        let (library, base) = tiny_test_library();
+        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, ReadThroughCache::for_tests);
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1027,7 +998,7 @@ mod tests {
             axum::serve(listener, app).await.unwrap();
         });
 
-        let (signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
+        let (signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1078,7 +1049,8 @@ mod tests {
         use futures_util::{SinkExt, StreamExt};
         use tokio_tungstenite::tungstenite::Message as WsMessage;
 
-        let app_state = ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()));
+        let (library, base) = tiny_test_library();
+        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, ReadThroughCache::for_tests);
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1087,7 +1059,7 @@ mod tests {
             axum::serve(listener, app).await.unwrap();
         });
 
-        let (signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
+        let (signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1173,9 +1145,10 @@ mod tests {
     async fn filesystem_store_survives_memory_cache_eviction() {
         let dir = std::env::temp_dir().join(format!("axis-game-store-{}", Uuid::new_v4()));
         let store = Arc::new(store::FsGameStore::new(&dir));
-        let app_state = ApiState::new_for_tests(store);
+        let (library, base) = tiny_test_library();
+        let app_state = ApiState::new(library, store, true, ReadThroughCache::for_tests);
 
-        let (signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
+        let (signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1223,9 +1196,10 @@ mod tests {
     #[tokio::test]
     async fn persisted_draft_survives_memory_cache_eviction() {
         let dir = std::env::temp_dir().join(format!("axis-game-store-draft-{}", Uuid::new_v4()));
-        let app_state = ApiState::new_for_tests(Arc::new(store::FsGameStore::new(&dir)));
+        let (library, base) = tiny_test_library();
+        let app_state = ApiState::new(library, Arc::new(store::FsGameStore::new(&dir)), true, ReadThroughCache::for_tests);
 
-        let (_signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
+        let (_signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1276,9 +1250,8 @@ mod tests {
     fn edition_fixture_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<GameConfig>) {
         let library = axis_engine::domain::ruleset::test::edition_fixture_library();
         let derivation = expand_profile(&library, "edition", &std::collections::BTreeMap::new()).expect("expand");
-        let game_config = compose_derivation(&library, &derivation).expect("compose");
-        let base = Arc::new(game_config);
-        let state = ApiState::new_for_tests_with_library(library, Arc::clone(&base), store);
+        let base = Arc::new(compose_derivation(&library, &derivation).expect("compose"));
+        let state = ApiState::new(library, store, true, ReadThroughCache::for_tests);
         (state, base)
     }
 
@@ -1454,7 +1427,14 @@ mod tests {
         use axum::http::Request;
         use tower::ServiceExt;
 
-        let app = api_router(ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()))).layer(cors_layer());
+        let (library, _) = tiny_test_library();
+        let app = api_router(ApiState::new(
+            library,
+            Arc::new(store::MemoryGameStore::new()),
+            true,
+            ReadThroughCache::for_tests,
+        ))
+        .layer(cors_layer());
         let response = app
             .oneshot(
                 Request::builder()
@@ -1485,8 +1465,14 @@ mod tests {
         std::fs::create_dir_all(&static_dir).unwrap();
         std::fs::write(static_dir.join("index.html"), "<html>spa-root</html>").unwrap();
 
+        let (library, _) = tiny_test_library();
         let app = with_static_fallback(
-            api_router(ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()))),
+            api_router(ApiState::new(
+                library,
+                Arc::new(store::MemoryGameStore::new()),
+                true,
+                ReadThroughCache::for_tests,
+            )),
             Some(static_dir.clone()),
         );
 
@@ -1516,12 +1502,11 @@ mod tests {
 
         let config_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
         let library = load_library(&config_dir).expect("load config library");
-        let derivation = expand_profile(&library, "1942", &std::collections::BTreeMap::new()).expect("expand 1942");
-        let game_config = compose_derivation(&library, &derivation).expect("compose 1942");
-        let app = api_router(ApiState::new_for_tests_with_library(
+        let app = api_router(ApiState::new(
             library,
-            Arc::new(game_config),
             Arc::new(store::MemoryGameStore::new()),
+            true,
+            ReadThroughCache::for_tests,
         ));
 
         async fn get_json(app: Router, uri: &str) -> (StatusCode, serde_json::Value) {

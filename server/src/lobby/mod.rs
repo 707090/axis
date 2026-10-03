@@ -541,7 +541,6 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use axis_engine::domain::api::compose::{compose_derivation, expand_profile};
     use axis_engine::domain::ruleset::test::lobby_test_library;
     use axum::body::Body;
     use axum::http::{HeaderMap, Method, Request, header};
@@ -552,9 +551,12 @@ mod tests {
 
     fn test_app() -> (ApiState, Router) {
         let library = lobby_test_library().expect("lobby test library");
-        let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
-        let game_config = compose_derivation(&library, &derivation).expect("compose tiny");
-        let state = ApiState::new_for_tests_with_library(library, Arc::new(game_config), Arc::new(store::MemoryGameStore::new()));
+        let state = ApiState::new(
+            library,
+            Arc::new(store::MemoryGameStore::new()),
+            true,
+            crate::cache::ReadThroughCache::for_tests,
+        );
         let app = crate::api_router(state.clone());
         (state, app)
     }
@@ -670,7 +672,13 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(session["name"], "DevAlice");
 
-        let locked = crate::api_router(ApiState::new_for_tests_without_dev_auth(Arc::new(store::MemoryGameStore::new())));
+        let (library, _) = crate::tiny_test_library();
+        let locked = crate::api_router(ApiState::new(
+            library,
+            Arc::new(store::MemoryGameStore::new()),
+            false,
+            crate::cache::ReadThroughCache::for_tests,
+        ));
         let (status, json) = call(&locked, json_req(Method::GET, "/lobby/dev/enabled", None, None)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(json["enabled"], false);
@@ -1127,9 +1135,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("axis-lobby-store-{}", Uuid::new_v4()));
         let store = Arc::new(store::FsGameStore::new(&dir));
         let library = lobby_test_library().expect("lobby test library");
-        let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
-        let game_config = compose_derivation(&library, &derivation).expect("compose tiny");
-        let state = ApiState::new_for_tests_with_library(library, Arc::new(game_config), store.clone());
+        let state = ApiState::new(library, store.clone(), true, crate::cache::ReadThroughCache::for_tests);
         let app = crate::api_router(state.clone());
 
         let host = login(&state, "Host").await;
