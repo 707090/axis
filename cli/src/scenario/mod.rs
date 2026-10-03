@@ -7,9 +7,10 @@ use std::path::{Path, PathBuf};
 
 use axis_engine::domain::api::compose::{compose_derivation, expand_profile};
 use axis_engine::domain::api::openapi_gen::GameConfigDerivation;
-use axis_store::resolve_config_dir;
+use axis_store::{GameStore, resolve_config_dir};
 use rand::RngCore;
 use rand::rngs::OsRng;
+use uuid::Uuid;
 
 use ctx::ScenarioCtx;
 
@@ -58,7 +59,7 @@ pub fn list_scenarios() {
     }
 }
 
-pub async fn run_scenario(name: &str) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn run_scenario(store: &dyn GameStore, store_label: String, name: &str, player: Uuid) -> Result<(), Box<dyn std::error::Error>> {
     let name = resolve_scenario_name(name)?;
     let entry = lookup(&name).expect("resolve_scenario_name checked");
 
@@ -71,13 +72,13 @@ pub async fn run_scenario(name: &str) -> Result<(), Box<dyn std::error::Error>> 
     let mut ctx = ScenarioCtx::new(&game_config, master);
     (entry.build)(&mut ctx)?;
 
-    let outcome = persist::persist_scenario(&ctx.game, master, &derivation).await?;
+    let outcome = persist::persist_scenario(store, store_label, player, &ctx.game, master, &derivation).await?;
 
     println!("scenario `{name}` ok");
     println!("game_id={}", outcome.game_id);
     println!("url=/game/{}", outcome.game_id);
-    println!("store={}", outcome.store_dir.display());
-    println!("note: log in as Scott with AXIS_DEV_AUTH=1");
+    println!("store={}", outcome.store_label);
+    println!("player_id={}", outcome.player_id);
     Ok(())
 }
 

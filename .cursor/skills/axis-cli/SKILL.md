@@ -4,12 +4,21 @@ description: >-
   Agent-oriented Axis store editor (entity CRUD + scenario tooling via axis-cli).
   Use when listing/getting/putting/deleting games, players, rooms, or sessions;
   writing scenario scripts; running axis-cli scenario; or setting up a game for
-  browser playtesting via the filesystem store.
+  browser playtesting via fs or Tigris store.
 ---
 
 # Axis CLI (`axis-cli`)
 
-Host-side store editor over `AXIS_GAME_STORE_DIR`. Prefer this over hand-editing store JSON.
+Host-side store editor. Global `--store fs|tigris` (default `fs`). Prefer this over hand-editing store JSON.
+
+## Store backends
+
+| `--store` | Env | Label printed on scenario run |
+| --- | --- | --- |
+| `fs` (default) | `AXIS_GAME_STORE_DIR` required | filesystem path |
+| `tigris` | `BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (optional `AWS_ENDPOINT_URL_S3` / `AWS_REGION`) | `tigris:<bucket>` |
+
+Fail hard if required env is missing — no memory fallback. Same S3/bucket env as the Fly app for `tigris`.
 
 ## Entity CRUD
 
@@ -19,6 +28,7 @@ AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- <entity> get <uuid>
 AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- <entity> create --file body.json   # default --file -
 AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- <entity> put <uuid> --file body.json
 AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- <entity> delete <uuid>
+cargo run -p axis-cli -- --store tigris <entity> list
 ```
 
 Entities: `game` | `player` | `room` | `session`.
@@ -33,14 +43,30 @@ Entities: `game` | `player` | `room` | `session`.
 
 ## Scenario editor
 
-Offline scripted games → `PersistedGame` + lobby player **Scott** (all seats) under `AXIS_GAME_STORE_DIR`.
+Offline scripted games → `PersistedGame` + seat keys on an **existing** lobby player (UUID required on `scenario run`). No Scott auto-upsert.
+
+**Local / Cloud with `AXIS_DEV_AUTH`:** create Scott via CRUD first, then pass the returned `id`:
+
+```bash
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- player create --file - <<'EOF'
+{"name":"Scott","rating":1000,"games":[]}
+EOF
+# capture id from JSON stdout, then:
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- scenario run scratch <scott-uuid>
+```
+
+**Fly / Tigris:** use a real passkey player uuid already in the bucket:
+
+```bash
+cargo run -p axis-cli -- --store tigris scenario run scratch <lobby-player-uuid>
+```
 
 ## When to use
 
 - Inspecting or editing store blobs (games, players, rooms, sessions) without hand-editing JSON paths
 - User wants a **setup / mid-game position** for playtesting
 - Editing `cli/scenario/scratch/` or adding a named scenario folder
-- Running `axis-cli scenario run …` and opening `/game/{id}` as Scott
+- Running `axis-cli scenario run … <player>` and opening `/game/{id}` as that player
 - Expanding a derivation or profile to inspect the composed `GameConfig`
 
 ## PR hygiene (testing scenarios)
@@ -73,8 +99,8 @@ Optimize for **edit scratch → run binary → play**. Avoid expensive side path
 | --- | --- |
 | Edit `scratch/scenario.rs` `build`; tweak `derivation.json` for overlays | Patch shared `config/components/1942/base.json` for a temporary setup |
 | Reach positions with play + `force_hit_miss` (prefer over new layers when reachable) | Long explore loops of the whole 1942 JSON before scripting |
-| Keep `axis-server` + Vite already running | Restart after game-only or Scott upsert rewrites (games lazy-load; dev login scans the store) |
-| One `cargo run -p axis-cli -- scenario run scratch` after edits | Browser-driving unless the user asked for browser testing |
+| Keep `axis-server` + Vite already running | Restart after game-only or player seat rewrites (games lazy-load; dev login scans the store) |
+| One `cargo run -p axis-cli -- scenario run scratch <player>` after edits | Browser-driving unless the user asked for browser testing |
 | Verify with `curl` `/games/{id}` or `/debug`; skip commit/push on scratch try-outs unless asked | Bundling unrelated refactors into the scratch loop |
 
 ## Durable setup: play-through (not in-memory mutation)
@@ -90,13 +116,13 @@ A persisted game is **derivation → composed `unit_setup` → replay `history`*
 ```bash
 AXIS_CONFIG_DIR=config \
 AXIS_GAME_STORE_DIR=./.game-store \
-  cargo run -p axis-cli -- scenario run scratch
+  cargo run -p axis-cli -- scenario run scratch <player-uuid>
 ```
 
 | Command | Behavior |
 | --- | --- |
 | `scenario list` | Print discovered scenario folder names |
-| `scenario run <name\|path>` | Compose that scenario’s derivation, run `build`, persist |
+| `scenario run <name\|path> <player-uuid>` | Compose, `build`, persist; attach all seats to that existing player |
 | `scenario expand <derivation.json>` | Compose a derivation file → pretty `GameConfig` on stdout |
 | `scenario expand --profile <id>` | `expand_profile` (empty selections) then compose → stdout |
 | `<entity> list\|get\|create\|put\|delete` | See Entity CRUD above |
@@ -129,9 +155,9 @@ Wire helpers live under `axis_engine::domain::api::convert::test` (`combat_move`
 
 ## After a successful run
 
-Binary prints `game_id`, `/game/{id}`, store path, and a Scott login note.
+Binary prints `game_id`, `/game/{id}`, store label, and `player_id`.
 
-Play stack (Cloud):
+Play stack (Cloud / local with `AXIS_DEV_AUTH`):
 
 ```bash
 AXIS_GAME_STORE_DIR=./.game-store AXIS_DEV_AUTH=1 cargo run -p axis-server   # if :3000 free
@@ -139,8 +165,8 @@ AXIS_GAME_STORE_DIR=./.game-store AXIS_DEV_AUTH=1 cargo run -p axis-server   # i
 ```
 
 - Open `http://localhost:5173/game/{id}`
-- Dev-login as **Scott** (`AXIS_DEV_AUTH=1`)
-- Scott holds **all** seats for that game
+- Dev-login as the player you attached (e.g. **Scott** after `player create`)
+- That player holds **all** seats for that game
 
 ## Verify quickly
 

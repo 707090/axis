@@ -12,12 +12,18 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
+use uuid::Uuid;
 
 use entity::EntityCmd;
+use store_open::StoreKind;
 
 #[derive(Debug, Parser)]
 #[command(name = "axis-cli")]
 struct Cli {
+    /// Game/lobby blob store backend (`fs` needs `AXIS_GAME_STORE_DIR`; `tigris` needs S3/bucket env).
+    #[arg(long, global = true, value_enum, default_value_t = StoreKind::Fs)]
+    store: StoreKind,
+
     #[command(subcommand)]
     command: Commands,
 }
@@ -46,10 +52,12 @@ struct ScenarioCmd {
 enum ScenarioAction {
     /// List discovered scenario folder names.
     List,
-    /// Compose, build, and persist a scenario.
+    /// Compose, build, and persist a scenario (attach seats to an existing lobby player).
     Run {
         /// Scenario name or path under `cli/scenario/`.
         name: String,
+        /// Existing lobby player UUID that receives all seat keys.
+        player: Uuid,
     },
     /// Compose a derivation or profile to pretty `GameConfig` JSON on stdout.
     Expand {
@@ -77,33 +85,36 @@ async fn main() -> ExitCode {
 
 async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     match cli.command {
-        Commands::Scenario(cmd) => run_scenario(cmd).await,
+        Commands::Scenario(cmd) => run_scenario(cli.store, cmd).await,
         Commands::Game(cmd) => {
-            let store = store_open::open_game_store()?;
-            game::run(store.as_ref(), cmd.action).await
+            let opened = store_open::open_game_store(cli.store)?;
+            game::run(opened.store.as_ref(), cmd.action).await
         }
         Commands::Player(cmd) => {
-            let store = store_open::open_game_store()?;
-            player::run(store.as_ref(), cmd.action).await
+            let opened = store_open::open_game_store(cli.store)?;
+            player::run(opened.store.as_ref(), cmd.action).await
         }
         Commands::Room(cmd) => {
-            let store = store_open::open_game_store()?;
-            room::run(store.as_ref(), cmd.action).await
+            let opened = store_open::open_game_store(cli.store)?;
+            room::run(opened.store.as_ref(), cmd.action).await
         }
         Commands::Session(cmd) => {
-            let store = store_open::open_game_store()?;
-            session::run(store.as_ref(), cmd.action).await
+            let opened = store_open::open_game_store(cli.store)?;
+            session::run(opened.store.as_ref(), cmd.action).await
         }
     }
 }
 
-async fn run_scenario(cmd: ScenarioCmd) -> Result<(), Box<dyn std::error::Error>> {
+async fn run_scenario(store_kind: StoreKind, cmd: ScenarioCmd) -> Result<(), Box<dyn std::error::Error>> {
     match cmd.action {
         ScenarioAction::List => {
             scenario::list_scenarios();
             Ok(())
         }
-        ScenarioAction::Run { name } => scenario::run_scenario(&name).await,
+        ScenarioAction::Run { name, player } => {
+            let opened = store_open::open_game_store(store_kind)?;
+            scenario::run_scenario(opened.store.as_ref(), opened.label, &name, player).await
+        }
         ScenarioAction::Expand {
             profile: Some(id),
             derivation: None,
