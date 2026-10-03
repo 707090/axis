@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use axis_engine::domain::api::compose::{compose_derivation, expand_profile};
 use axis_engine::domain::api::openapi_gen::GameConfigDerivation;
-use axis_server::resolve_config_dir;
+use axis_store::resolve_config_dir;
 use rand::RngCore;
 use rand::rngs::OsRng;
 
@@ -83,7 +83,7 @@ pub async fn run_scenario(name: &str) -> Result<(), Box<dyn std::error::Error>> 
 
 pub fn expand_derivation_file(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let config_dir = resolve_config_dir();
-    let library = axis_server::load_library(&config_dir).map_err(|err| format!("load_library({}): {err}", config_dir.display()))?;
+    let library = axis_store::load_library(&config_dir).map_err(|err| format!("load_library({}): {err}", config_dir.display()))?;
     let text = std::fs::read_to_string(path).map_err(|err| format!("read {}: {err}", path.display()))?;
     let derivation: GameConfigDerivation = serde_json::from_str(&text)?;
     let game_config = compose_derivation(&library, &derivation).map_err(|err| format!("compose_derivation: {err}"))?;
@@ -93,7 +93,7 @@ pub fn expand_derivation_file(path: &Path) -> Result<(), Box<dyn std::error::Err
 
 pub fn expand_profile_id(profile_id: &str) -> Result<(), Box<dyn std::error::Error>> {
     let config_dir = resolve_config_dir();
-    let library = axis_server::load_library(&config_dir).map_err(|err| format!("load_library({}): {err}", config_dir.display()))?;
+    let library = axis_store::load_library(&config_dir).map_err(|err| format!("load_library({}): {err}", config_dir.display()))?;
     let derivation = expand_profile(&library, profile_id, &Default::default()).map_err(|err| format!("expand_profile({profile_id}): {err}"))?;
     let game_config = compose_derivation(&library, &derivation).map_err(|err| format!("compose_derivation: {err}"))?;
     println!("{}", serde_json::to_string_pretty(&game_config)?);

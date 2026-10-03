@@ -6,9 +6,9 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use super::EntityBackend;
-use crate::lobby::persist::{SESSION_PREFIX, session_blob_key, uuid_from_prefixed_json_key};
-use crate::lobby::types::PersistedSession;
-use crate::store::GameStore;
+use axis_store::GameStore;
+use axis_store::PersistedSession;
+use axis_store::{SESSION_PREFIX, session_blob_key, uuid_from_prefixed_json_key};
 
 /// Loads/saves [`PersistedSession`] via `lobby/sessions/{uuid}.json`.
 pub(crate) struct SessionBackend {

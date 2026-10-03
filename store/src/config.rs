@@ -1,7 +1,7 @@
 //! Load an on-disk game-config library (`components/` + `profiles/`) into a [`ComponentLibrary`].
 //!
-//! The engine compose path accepts any preloaded [`ComponentLibrary`]; this module is the server's
-//! filesystem adapter so other hosts can supply libraries built differently.
+//! The engine compose path accepts any preloaded [`ComponentLibrary`]; this module is the filesystem
+//! adapter so hosts (`axis-server`, `axis-cli`, …) can supply libraries built differently.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -59,10 +59,11 @@ fn load_components_dir(root: &Path, dir: &Path, library: &mut ComponentLibrary) 
     Ok(())
 }
 
-/// Resolve `AXIS_CONFIG_DIR` or the workspace `config/` directory next to the server crate.
+/// Resolve `AXIS_CONFIG_DIR` or the workspace `config/` directory next to this crate.
 ///
 /// Relative `AXIS_CONFIG_DIR` values are resolved against the process cwd, the workspace root
-/// (parent of the server crate), and the server package root — same search order as `server/build.rs`.
+/// (parent of the `axis-store` crate), and the store package root — same search order as
+/// `server/build.rs`.
 pub fn resolve_config_dir() -> PathBuf {
     if let Some(raw) = std::env::var_os("AXIS_CONFIG_DIR") {
         let raw = raw.to_string_lossy();

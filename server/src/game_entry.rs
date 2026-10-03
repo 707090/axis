@@ -13,7 +13,7 @@ use self_cell::self_cell;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-use crate::store::{PersistedDraft, PersistedGame};
+use axis_store::{PersistedDraft, PersistedGame};
 
 /// How many recent WS frames to retain for late subscribers / slow clients.
 pub(crate) const GAME_BROADCAST_CAPACITY: usize = 128;
@@ -99,18 +99,18 @@ impl GameEntry {
     }
 }
 
-impl From<(Uuid, &GameEntry)> for PersistedGame {
-    fn from((id, entry): (Uuid, &GameEntry)) -> Self {
-        let game = entry.game();
+impl GameEntry {
+    pub(crate) fn to_persisted(&self, id: Uuid) -> PersistedGame {
+        let game = self.game();
         let mut record = PersistedGame::new(
             id,
-            entry.master,
-            entry.seat_keys.iter().map(|key| STANDARD_NO_PAD.encode(key.as_bytes())).collect(),
+            self.master,
+            self.seat_keys.iter().map(|key| STANDARD_NO_PAD.encode(key.as_bytes())).collect(),
             game.history.clone(),
             &game.roll_log,
-            entry.derivation.clone(),
+            self.derivation.clone(),
         );
-        record.latest_draft = entry.latest_draft.as_ref().map(|(history_len, slug, action)| PersistedDraft {
+        record.latest_draft = self.latest_draft.as_ref().map(|(history_len, slug, action)| PersistedDraft {
             history_len: *history_len,
             slug: slug.clone(),
             action: action.clone(),

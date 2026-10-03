@@ -6,9 +6,9 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use super::EntityBackend;
-use crate::lobby::persist::{ROOM_PREFIX, room_blob_key, uuid_from_prefixed_json_key};
-use crate::lobby::types::Room;
-use crate::store::GameStore;
+use axis_store::GameStore;
+use axis_store::Room;
+use axis_store::{ROOM_PREFIX, room_blob_key, uuid_from_prefixed_json_key};
 
 /// Loads/saves [`Room`] via `lobby/rooms/{uuid}.json`.
 pub(crate) struct RoomBackend {

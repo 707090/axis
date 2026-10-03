@@ -6,9 +6,9 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use super::EntityBackend;
-use crate::lobby::persist::{PLAYER_PREFIX, player_blob_key, uuid_from_prefixed_json_key};
-use crate::lobby::types::PersistedPlayer;
-use crate::store::GameStore;
+use axis_store::GameStore;
+use axis_store::PersistedPlayer;
+use axis_store::{PLAYER_PREFIX, player_blob_key, uuid_from_prefixed_json_key};
 
 /// Loads/saves [`PersistedPlayer`] via `lobby/players/{uuid}.json`.
 pub(crate) struct PlayerBackend {

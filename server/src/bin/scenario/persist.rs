@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use axis_engine::domain::Game;
 use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation};
 use axis_engine::domain::api::openapi_gen::GameConfigDerivation;
-use axis_server::{FsGameStore, GameStore, PersistedGame, PersistedPlayer, PlayerGame, load_library, load_player_by_name, persist_player, resolve_config_dir};
+use axis_store::{FsGameStore, GameStore, PersistedGame, PersistedPlayer, PlayerGame, load_library, load_player_by_name, persist_player, resolve_config_dir};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use ed25519_dalek::SigningKey;

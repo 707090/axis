@@ -621,11 +621,15 @@ mod tests {
     use serde_json::{Value, json};
     use tower::ServiceExt;
 
-    use crate::store;
-
     fn test_app() -> (ApiState, Router) {
         let library = lobby_test_library().expect("lobby test library");
-        let state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, crate::TEST_CACHE_MAX_CAPACITY, None);
+        let state = ApiState::new(
+            library,
+            Arc::new(axis_store::MemoryGameStore::new()),
+            true,
+            crate::TEST_CACHE_MAX_CAPACITY,
+            None,
+        );
         let app = crate::api_router(state.clone());
         (state, app)
     }
@@ -740,7 +744,7 @@ mod tests {
         let (library, _) = crate::tiny_test_library();
         let locked = crate::api_router(ApiState::new(
             library,
-            Arc::new(store::MemoryGameStore::new()),
+            Arc::new(axis_store::MemoryGameStore::new()),
             false,
             crate::TEST_CACHE_MAX_CAPACITY,
             None,
@@ -1203,7 +1207,7 @@ mod tests {
     #[tokio::test]
     async fn lobby_persists_across_cache_clear() {
         let dir = std::env::temp_dir().join(format!("axis-lobby-store-{}", Uuid::new_v4()));
-        let store = Arc::new(store::FsGameStore::new(&dir));
+        let store = Arc::new(axis_store::FsGameStore::new(&dir));
         let library = lobby_test_library().expect("lobby test library");
         let state = ApiState::new(library, store.clone(), true, crate::TEST_CACHE_MAX_CAPACITY, None);
         let app = crate::api_router(state.clone());

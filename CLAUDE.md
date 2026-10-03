@@ -6,13 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Axis & Allies (1942 Second Edition) implemented as a Rust rules engine + HTTP server, with a React web client. The default composed profile is `1942` (`config/components/1942/base.json` plus string pack / optional layers).
 
-Workspace layout (Cargo workspace at repo root, members `engine` and `server`):
+Workspace layout (Cargo workspace at repo root, members `engine`, `store`, and `server`):
 
 - `openapi/` — OpenAPI 3.1 source of truth: Game API (`openapi.yaml`) and Lobby API (`lobby.yaml`); the game schema drives Rust and game-client TypeScript codegen.
 - `config/` — on-disk game-config library (`components/`, `profiles/`, `strings/`) composed into a `GameConfig`; default for `AXIS_CONFIG_DIR`.
 - `test_config/` — tiny test map library (same layout as `config/`); used by engine/server tests only.
 - `engine/` (`axis-engine`) — the rules engine library. OpenAPI Rust types and (with the `http` feature) Axum router scaffolding are generated into `OUT_DIR` by `engine/build.rs` on every `cargo build` — nothing under `openapi_gen` is hand-written or committed.
-- `server/` (`axis-server`) — Axum HTTP binary; thin adapter over `axis-engine` (in-memory hot cache + durable event-log store via Tigris/S3 or filesystem, Ed25519 action signing/verification, lobby HTTP, static file serving for the SPA at `/`).
+- `store/` (`axis-store`) — durable game/lobby blob store (`GameStore` backends: filesystem, Tigris/S3, memory), persisted lobby documents, and on-disk config library loading. Shared by `axis-server` (and later tooling).
+- `server/` (`axis-server`) — Axum HTTP binary; thin adapter over `axis-engine` + `axis-store` (read-through hot caches, Ed25519 action signing/verification, lobby HTTP, static file serving for the SPA at `/`).
 - `client/` — React + Vite + TypeScript SPA (`src/lobby`, `src/game`, `src/editor`, `src/admin`). Compiles `axis-engine` to WASM (`wasm` feature) for client-side query/preview logic, and generates TS API types from `openapi.yaml` (game) and `lobby.yaml` (lobby).
 - `postman/` — API collection for manual testing of `axis-server`.
 - Backlog lives on the **Axis** Trello board (https://trello.com/b/sUbHXXbv/axis), not in-repo markdown. See `.cursor/skills/backlog-maintenance/SKILL.md`.

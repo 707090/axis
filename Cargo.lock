@@ -245,6 +245,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axis-engine",
+ "axis-store",
  "axum",
  "base64 0.22.1",
  "cookie",
@@ -252,7 +253,6 @@ dependencies = [
  "futures-util",
  "moka",
  "rand 0.8.8",
- "rust-s3",
  "self_cell",
  "serde",
  "serde_json",
@@ -263,6 +263,21 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "uuid",
+ "webauthn-rs",
+]
+
+[[package]]
+name = "axis-store"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axis-engine",
+ "rust-s3",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
  "uuid",
  "webauthn-rs",
 ]
