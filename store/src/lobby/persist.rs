@@ -44,7 +44,7 @@ pub async fn load_player(store: &dyn GameStore, id: Uuid) -> Result<Option<Persi
     Ok(Some(player))
 }
 
-/// Load a single player blob by display name (scans player keys). Used by axis-scenario and dev login.
+/// Load a single player blob by display name (scans player keys). Used by axis-cli and dev login.
 pub async fn load_player_by_name(store: &dyn GameStore, name: &str) -> Result<Option<PersistedPlayer>, String> {
     for key in store.list_keys(PLAYER_PREFIX).await? {
         let Some(bytes) = store.get_bytes(&key).await? else {

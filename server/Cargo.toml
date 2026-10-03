@@ -12,19 +12,8 @@ path = "src/lib.rs"
 name = "axis-server"
 path = "src/main.rs"
 
-[[bin]]
-name = "axis-scenario"
-path = "src/bin/axis-scenario.rs"
-
-[build-dependencies]
-axis-engine = { path = "../engine", features = ["http"] }
-axis-store = { path = "../store" }
-serde_json = "1.0.151"
-
 [dependencies]
-# `test-support` is required by the `axis-scenario` binary (ScenarioCtx / empty phase helpers /
-# TestCombatRng). It is harmless for `axis-server` itself.
-axis-engine = { path = "../engine", features = ["http", "test-support"] }
+axis-engine = { path = "../engine", features = ["http"] }
 axis-store = { path = "../store" }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs"] }
@@ -50,4 +39,3 @@ futures-util = "0.3"
 serde_json = "1.0.151"
 tokio-tungstenite = "0.29"
 tower = { version = "0.5", features = ["util"] }
-
