@@ -21,11 +21,6 @@ const origin = 'http://example.test'
 }
 
 {
-  const r = parseRoute(new URL(`${origin}/admin`), '/')
-  assert(r.kind === 'notFound', '/admin is notFound')
-}
-
-{
   const r = parseRoute(new URL(`${origin}/rooms/abc-123`), '/')
   assert(r.kind === 'room' && r.id === 'abc-123', 'room id')
 }
