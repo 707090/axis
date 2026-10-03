@@ -2,6 +2,8 @@
 # Keep in sync with the deploy Dockerfile's Rust/Node pins where practical (root Dockerfile uses rust:1.90 + Node 20).
 #
 # Multi-stage cargo-chef: cook host + wasm32 dependency graphs into CARGO_TARGET_DIR.
+# Host cook uses the default (dev) profile to match install.sh `cargo build`; wasm cook uses
+# --release to match wasm-pack (`npm run build:wasm`).
 # Cooker copies only recipe.json so dependency layers stay cached unless Cargo manifests/lock change.
 # OpenAPI codegen build.rs is stubbed by chef (or absent without an explicit build= key); do not COPY openapi/.
 #
@@ -80,6 +82,7 @@ RUN chown -R ubuntu:ubuntu /app
 USER ubuntu
 RUN cargo chef cook --recipe-path recipe.json \
     && cargo chef cook --recipe-path recipe.json \
+        --release \
         --target wasm32-unknown-unknown \
         --package axis-engine \
         --features wasm
