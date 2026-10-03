@@ -38,9 +38,23 @@ Integration tests under `engine/tests/` require the `test-support` feature (each
 
 Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_CONFIG_DIR` (defaults to `config`; loads `components/`, `profiles/`, `strings/`), `AXIS_STATIC_DIR` (SPA at `/`), `AXIS_ENABLE_DEBUG=1` (required for `POST /debug/game-states` file dumps; optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_GAME_STORE_DIR` (filesystem event-log store), or Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`). Lobby passkeys: `AXIS_WEBAUTHN_RP_ID` and `AXIS_WEBAUTHN_RP_ORIGIN` (defaults `localhost` / `http://localhost:5173`). Dev-only name login: `AXIS_DEV_AUTH=1` enables `POST /lobby/dev/session` (never on Fly). `GET /games/{id}/debug` returns the live `GameResponse` dump and is always available (used for Fly live-game inspection).
 
-#### Offline scenarios (`axis-cli`)
+#### Host CLI (`axis-cli`)
 
-Each scenario is a folder under `cli/scenario/<name>/` with `derivation.json` (static recipe) and `scenario.rs` (`get_derivation` + `build`). `cli/build.rs` discovers folders, reads `derivation.json` for per-scenario catalog consts (no compiling scenario Rust for codegen), and wires the binary.
+Agent-oriented store editor over `AXIS_GAME_STORE_DIR` (filesystem `GameStore`). Parsed with slim clap derive.
+
+**Entity CRUD** (`game` | `player` | `room` | `session`):
+
+```bash
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- player list
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- game get <uuid>
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- player create --file body.json   # or stdin via default `--file -`
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- room put <uuid> --file body.json
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- session delete <uuid>
+```
+
+- `list` — one uuid per line; `get` / `create` / `put` — pretty JSON; `create` generates id; `put` requires matching id (or empty id filled from path); missing get/delete → non-zero exit.
+
+**Scenarios:** each folder under `cli/scenario/<name>/` has `derivation.json` + `scenario.rs`. `cli/build.rs` emits per-scenario catalog consts.
 
 ```bash
 AXIS_CONFIG_DIR=config \
@@ -48,11 +62,11 @@ AXIS_CONFIG_DIR=config \
   cargo run -p axis-cli -- scenario run sample
 ```
 
-CLI: `scenario list`, `scenario run <name|path>`, `scenario expand <derivation.json>`, `scenario expand --profile <id>`.
+Also: `scenario list`, `scenario expand <derivation.json>`, `scenario expand --profile <id>`.
 
-- `AXIS_CONFIG_DIR` — config library root for compose at build time and when the binary runs (defaults to workspace `config/`). Prefer component refs and/or **inline** `GameConfigLayer` steps in `derivation.json` so customizations persist on server resume.
-- `AXIS_GAME_STORE_DIR` — required for `run`; writes `games/{uuid}.json` and upserts lobby player **Scott** (`lobby/players/{id}.json`) with seat keys for every power.
-- Play: start `axis-server` with the same `AXIS_GAME_STORE_DIR` and `AXIS_DEV_AUTH=1`, then log in as **Scott** and open `/game/{id}`.
+- `AXIS_CONFIG_DIR` — config library root for compose (defaults to workspace `config/`). Prefer component refs and/or **inline** `GameConfigLayer` steps in `derivation.json`.
+- `AXIS_GAME_STORE_DIR` — required for entity CRUD and `scenario run`; scenario run also upserts lobby player **Scott** with seat keys.
+- Play: start `axis-server` with the same store dir and `AXIS_DEV_AUTH=1`, log in as **Scott**, open `/game/{id}`.
 
 `scratch` is the agent one-off (keep `build` empty on product PRs); `sample` is a minimal scripted combat. Playtest bodies belong on a side branch off the PR tip, not in the product PR.
 
