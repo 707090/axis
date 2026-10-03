@@ -19,10 +19,9 @@ use webauthn_rs::prelude::{
     WebauthnBuilder,
 };
 
-use super::persist::{delete_session as delete_session_blob, persist_player, persist_session};
 use super::types::{
-    CEREMONY_COOKIE, CEREMONY_TTL_SECS, DevAuthStatus, LobbyData, LoginRequest, PersistedPlayer, PersistedSession, Player, RegisterNameRequest,
-    RegisterRequest, SESSION_COOKIE, SESSION_TTL_SECS,
+    CEREMONY_COOKIE, CEREMONY_TTL_SECS, DevAuthStatus, LoginRequest, PersistedPlayer, PersistedSession, Player, RegisterNameRequest, RegisterRequest,
+    SESSION_COOKIE, SESSION_TTL_SECS,
 };
 use super::{LobbyError, bad_request, not_found, persist_failed, unauthorized};
 use crate::ApiState;
@@ -63,16 +62,32 @@ impl FromRequestParts<ApiState> for KnownPlayer {
             return Err(unauthorized("missing session"));
         };
         let session_id = Uuid::parse_str(&session_id).map_err(|_| unauthorized("invalid session"))?;
-        let lobby = state.inner.lobby.read().await;
-        let Some(session) = lobby.sessions.get(&session_id) else {
-            return Err(unauthorized("unknown session"));
+        let shared_session = match state.inner.sessions.get(session_id).await {
+            Ok(Some(shared)) => shared,
+            Ok(None) => return Err(unauthorized("unknown session")),
+            Err(err) => {
+                tracing::error!(error = %err, %session_id, "failed to load session");
+                return Err(unauthorized("unknown session"));
+            }
         };
-        if session.expired() {
-            return Err(unauthorized("expired session"));
-        }
-        let Some(player) = lobby.players_by_id.get(&session.player_id) else {
-            return Err(unauthorized("unknown session"));
+        let player_id = {
+            let session = shared_session.read().await;
+            if session.expired() {
+                drop(session);
+                let _ = state.inner.sessions.remove(&session_id).await;
+                return Err(unauthorized("expired session"));
+            }
+            session.player_id
         };
+        let shared_player = match state.inner.players.get(player_id).await {
+            Ok(Some(shared)) => shared,
+            Ok(None) => return Err(unauthorized("unknown session")),
+            Err(err) => {
+                tracing::error!(error = %err, %player_id, "failed to load player for session");
+                return Err(unauthorized("unknown session"));
+            }
+        };
+        let player = shared_player.read().await;
         Ok(KnownPlayer {
             id: player.id,
             name: player.name.clone(),
@@ -174,14 +189,26 @@ async fn take_ceremony(state: &ApiState, headers: &HeaderMap) -> Result<Ceremony
 
 async fn issue_session(state: &ApiState, player_id: Uuid) -> Result<Cookie<'static>, LobbyError> {
     let session = PersistedSession::new(player_id);
-    persist_session(&*state.inner.store, &session).await.map_err(|err| persist_failed("session", err))?;
     let cookie = make_cookie(SESSION_COOKIE, session.id.to_string(), SESSION_TTL_SECS, state.inner.cookie_secure);
-    state.inner.lobby.write().await.sessions.insert(session.id, session);
+    state.inner.sessions.insert(session.id, session).await.map_err(|err| persist_failed("session", err))?;
     Ok(cookie)
 }
 
-fn passkey_already_registered(lobby: &LobbyData, cred_id: &CredentialID) -> bool {
-    lobby.players_by_id.values().any(|player| player.passkey.as_ref().is_some_and(|passkey| passkey.cred_id() == cred_id))
+async fn passkey_already_registered(state: &ApiState, cred_id: &CredentialID) -> Result<bool, LobbyError> {
+    let ids = state.inner.players.list_keys().await.map_err(|err| {
+        tracing::error!(error = %err, "failed to list players for passkey check");
+        persist_failed("player", err)
+    })?;
+    for id in ids {
+        let Ok(Some(shared)) = state.inner.players.get(id).await else {
+            continue;
+        };
+        let player = shared.read().await;
+        if player.passkey.as_ref().is_some_and(|passkey| passkey.cred_id() == cred_id) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// `start_passkey_registration` defaults to `residentKey: discouraged`. Usernameless login needs a discoverable credential.
@@ -246,25 +273,24 @@ pub(super) async fn register(
         .webauthn
         .finish_passkey_registration(&body.credential, &passkey_state)
         .map_err(|err| bad_request(format!("passkey registration failed: {err}")))?;
-    let player = {
+    if passkey_already_registered(&state, passkey.cred_id()).await? {
+        return Err(bad_request("passkey already registered"));
+    }
+    let player = PersistedPlayer {
+        id: user_id,
+        name: name.clone(),
+        rating: super::types::DEFAULT_RATING,
+        games: Vec::new(),
+        passkey: Some(passkey),
+    };
+    {
         let mut lobby = state.inner.lobby.write().await;
         if lobby.name_taken(&name) {
             return Err(bad_request("name already taken"));
         }
-        if passkey_already_registered(&lobby, passkey.cred_id()) {
-            return Err(bad_request("passkey already registered"));
-        }
-        let player = PersistedPlayer {
-            id: user_id,
-            name,
-            rating: super::types::DEFAULT_RATING,
-            games: Vec::new(),
-            passkey: Some(passkey),
-        };
-        lobby.insert_player(player.clone());
-        player
-    };
-    persist_player(&*state.inner.store, &player).await.map_err(|err| persist_failed("player", err))?;
+        lobby.player_ids_by_name.insert(name, player.id);
+    }
+    state.inner.players.insert(player.id, player.clone()).await.map_err(|err| persist_failed("player", err))?;
     let session = issue_session(&state, player.id).await?;
     Ok(JsonCookies {
         body: player.public(),
@@ -292,45 +318,58 @@ pub(super) async fn login(
     };
     let (user_id, _) =
         state.inner.webauthn.identify_discoverable_authentication(&body.credential).map_err(|err| unauthorized(format!("passkey login failed: {err}")))?;
-    let mut player = {
-        let lobby = state.inner.lobby.read().await;
-        lobby.players_by_id.get(&user_id).cloned().ok_or_else(|| unauthorized("unknown passkey"))?
+    let shared = match state.inner.players.get(user_id).await {
+        Ok(Some(shared)) => shared,
+        Ok(None) => return Err(unauthorized("unknown passkey")),
+        Err(err) => {
+            tracing::error!(error = %err, %user_id, "failed to load player for login");
+            return Err(unauthorized("unknown passkey"));
+        }
     };
-    let Some(passkey) = player.passkey.as_ref() else {
-        return Err(unauthorized("unknown passkey"));
-    };
-    let discoverable = [DiscoverableKey::from(passkey)];
-    let result = state
-        .inner
-        .webauthn
-        .finish_discoverable_authentication(&body.credential, auth_state, &discoverable)
-        .map_err(|err| unauthorized(format!("passkey login failed: {err}")))?;
-    if let Some(passkey) = player.passkey.as_mut() {
-        if passkey.update_credential(&result) == Some(true) {
-            persist_player(&*state.inner.store, &player).await.map_err(|err| persist_failed("player", err))?;
-            if let Some(stored) = state.inner.lobby.write().await.players_by_id.get_mut(&player.id) {
-                stored.passkey = player.passkey.clone();
+    {
+        let player = shared.read().await;
+        let Some(passkey) = player.passkey.as_ref() else {
+            return Err(unauthorized("unknown passkey"));
+        };
+        let discoverable = [DiscoverableKey::from(passkey)];
+        let result = state
+            .inner
+            .webauthn
+            .finish_discoverable_authentication(&body.credential, auth_state, &discoverable)
+            .map_err(|err| unauthorized(format!("passkey login failed: {err}")))?;
+        drop(player);
+        let mut player = shared.write().await;
+        if let Some(passkey) = player.passkey.as_mut() {
+            if passkey.update_credential(&result) == Some(true) {
+                state.inner.players.save(&user_id, &player).await.map_err(|err| persist_failed("player", err))?;
             }
         }
     }
-    let session = issue_session(&state, player.id).await?;
+    let session = issue_session(&state, user_id).await?;
+    let body = shared.read().await.public();
     Ok(JsonCookies {
-        body: player.public(),
+        body,
         cookies: vec![session, clear_cookie(CEREMONY_COOKIE, state.inner.cookie_secure)],
     })
 }
 
 pub(super) async fn get_session(player: KnownPlayer, State(state): State<ApiState>) -> Result<Json<Player>, LobbyError> {
-    let lobby = state.inner.lobby.read().await;
-    lobby.players_by_id.get(&player.id).map(|stored| Json(stored.public())).ok_or_else(|| unauthorized("unknown session"))
+    let shared = match state.inner.players.get(player.id).await {
+        Ok(Some(shared)) => shared,
+        Ok(None) => return Err(unauthorized("unknown session")),
+        Err(err) => {
+            tracing::error!(error = %err, player_id = %player.id, "failed to load player for session");
+            return Err(unauthorized("unknown session"));
+        }
+    };
+    Ok(Json(shared.read().await.public()))
 }
 
 pub(super) async fn delete_session(State(state): State<ApiState>, headers: HeaderMap) -> EmptyCookies {
     if let Some(raw) = cookie_from_headers(&headers, SESSION_COOKIE) {
         if let Ok(id) = Uuid::parse_str(&raw) {
-            state.inner.lobby.write().await.sessions.remove(&id);
-            if let Err(err) = delete_session_blob(&*state.inner.store, id).await {
-                tracing::error!(error = %err, "failed to delete session blob");
+            if let Err(err) = state.inner.sessions.remove(&id).await {
+                tracing::error!(error = %err, "failed to delete session");
             }
         }
     }
@@ -361,17 +400,29 @@ pub(super) async fn create_dev_session(
 }
 
 async fn upsert_player_by_name(state: &ApiState, name: &str) -> Result<PersistedPlayer, LobbyError> {
-    let player = {
-        let mut lobby = state.inner.lobby.write().await;
-        if let Some(existing) = lobby.player_by_name(name) {
-            existing.clone()
-        } else {
-            let player = PersistedPlayer::new(name.to_string());
-            lobby.insert_player(player.clone());
-            player
+    let existing_id = state.inner.lobby.read().await.player_ids_by_name.get(name).copied();
+    if let Some(id) = existing_id {
+        match state.inner.players.get(id).await {
+            Ok(Some(shared)) => return Ok(shared.read().await.clone()),
+            Ok(None) => {}
+            Err(err) => return Err(persist_failed("player", err)),
         }
-    };
-    persist_player(&*state.inner.store, &player).await.map_err(|err| persist_failed("player", err))?;
+    }
+    let player = PersistedPlayer::new(name.to_string());
+    {
+        let mut lobby = state.inner.lobby.write().await;
+        if let Some(id) = lobby.player_ids_by_name.get(name).copied() {
+            drop(lobby);
+            match state.inner.players.get(id).await {
+                Ok(Some(shared)) => return Ok(shared.read().await.clone()),
+                Ok(None) => {}
+                Err(err) => return Err(persist_failed("player", err)),
+            }
+        } else {
+            lobby.player_ids_by_name.insert(player.name.clone(), player.id);
+        }
+    }
+    state.inner.players.insert(player.id, player.clone()).await.map_err(|err| persist_failed("player", err))?;
     Ok(player)
 }
 
@@ -380,7 +431,6 @@ pub(super) async fn force_login(state: &ApiState, name: &str) -> String {
     let player = upsert_player_by_name(state, name).await.expect("force_login persist");
     let session = PersistedSession::new(player.id);
     let cookie = format!("{SESSION_COOKIE}={}", session.id);
-    let _ = persist_session(&*state.inner.store, &session).await;
-    state.inner.lobby.write().await.sessions.insert(session.id, session);
+    state.inner.sessions.insert(session.id, session).await.expect("force_login session");
     cookie
 }

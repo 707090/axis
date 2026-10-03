@@ -15,7 +15,7 @@ mod store;
 pub use config_library::{load_library, resolve_config_dir};
 
 /// Lobby hydrate helpers used by `axis-scenario` when upserting the Scott player.
-pub use lobby::persist::{load_lobby, persist_player};
+pub use lobby::persist::{load_lobby, load_player_by_name, persist_player};
 pub use lobby::types::{PersistedPlayer, PlayerGame};
 /// Durable game / lobby blob store (filesystem, S3, or memory).
 pub use store::{FsGameStore, GameStore, PersistedGame, open_from_env};
@@ -66,7 +66,7 @@ use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
 use webauthn_rs::prelude::Webauthn;
 
-use cache::{GameBackend, ReadThroughCache};
+use cache::{GameBackend, PlayerBackend, ReadThroughCache, SessionBackend};
 use game_entry::{GameEntry, LiveGame, decode_verifying_key};
 use lobby::{Ceremony, LobbyData, webauthn_from_env};
 // GameStore / PersistedGame / open_from_env re-exported at crate root above.
@@ -75,15 +75,21 @@ use lobby::{Ceremony, LobbyData, webauthn_from_env};
 const WS_PING_INTERVAL: Duration = Duration::from_secs(30);
 const GAME_NOT_FOUND: &str = "game not found";
 const INVALID_GAME_ID: &str = "invalid game id";
-const DEFAULT_GAME_CACHE_TTI_SECS: u64 = 3 * 60 * 60;
-const DEFAULT_GAME_CACHE_MAX_CAPACITY: u64 = 5000;
+const DEFAULT_CACHE_TTI_SECS: u64 = 3 * 60 * 60;
+const DEFAULT_CACHE_MAX_CAPACITY: u64 = 5000;
+#[cfg(test)]
+pub(crate) const TEST_CACHE_MAX_CAPACITY: u64 = 100_000;
 
 pub(crate) struct AppState {
     /// Preloaded component / profile library (from disk via [`load_library`] or built in-memory).
     library: Arc<ComponentLibrary>,
     /// Read-through hot cache for games (API → cache → [`GameStore`]).
     pub(crate) games: ReadThroughCache<GameBackend>,
-    /// Durable store shared with lobby blob helpers until lobby entities get their own caches.
+    /// Read-through hot cache for lobby players.
+    pub(crate) players: ReadThroughCache<PlayerBackend>,
+    /// Read-through hot cache for lobby sessions.
+    pub(crate) sessions: ReadThroughCache<SessionBackend>,
+    /// Durable store shared with lobby room blob helpers until rooms get their own cache.
     store: Arc<dyn GameStore>,
     lobby: RwLock<LobbyData>,
     /// Live room snapshot fans for `GET /lobby/rooms/{id}/ws` (not persisted).
@@ -101,19 +107,18 @@ pub(crate) struct ApiState {
 }
 
 impl ApiState {
-    pub(crate) fn new(
-        library: ComponentLibrary,
-        store: Arc<dyn GameStore>,
-        dev_auth: bool,
-        games: impl FnOnce(Arc<GameBackend>) -> ReadThroughCache<GameBackend>,
-    ) -> Self {
+    pub(crate) fn new(library: ComponentLibrary, store: Arc<dyn GameStore>, dev_auth: bool, max_capacity: u64, time_to_idle: Option<Duration>) -> Self {
         let library = Arc::new(library);
-        let backend = Arc::new(GameBackend::new(Arc::clone(&store), Arc::clone(&library)));
+        let games = ReadThroughCache::new(Arc::new(GameBackend::new(Arc::clone(&store), Arc::clone(&library))), max_capacity, time_to_idle);
+        let players = ReadThroughCache::new(Arc::new(PlayerBackend::new(Arc::clone(&store))), max_capacity, time_to_idle);
+        let sessions = ReadThroughCache::new(Arc::new(SessionBackend::new(Arc::clone(&store))), max_capacity, time_to_idle);
         let (webauthn, cookie_secure) = webauthn_from_env();
         Self {
             inner: Arc::new(AppState {
                 library,
-                games: games(backend),
+                games,
+                players,
+                sessions,
                 store,
                 lobby: RwLock::new(LobbyData::default()),
                 room_updates: RwLock::new(HashMap::new()),
@@ -771,7 +776,9 @@ pub async fn run() {
     if dev_auth {
         tracing::warn!("AXIS_DEV_AUTH enabled: POST /lobby/dev/session accepts name-only login (do not use in production)");
     }
-    let app_state = ApiState::new(library, store, dev_auth, game_cache_from_env);
+    let max_capacity = env_u64("AXIS_GAME_CACHE_MAX_CAPACITY", DEFAULT_CACHE_MAX_CAPACITY);
+    let tti_secs = env_u64("AXIS_GAME_CACHE_TTI_SECS", DEFAULT_CACHE_TTI_SECS);
+    let app_state = ApiState::new(library, store, dev_auth, max_capacity, Some(Duration::from_secs(tti_secs)));
     lobby::hydrate(&app_state).await;
 
     let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors_layer());
@@ -781,12 +788,6 @@ pub async fn run() {
     tracing::info!(%addr, "listening");
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap_or_else(|err| panic!("failed to bind {addr}: {err}"));
     axum::serve(listener, app).await.unwrap_or_else(|err| panic!("server error: {err}"));
-}
-
-fn game_cache_from_env(backend: Arc<GameBackend>) -> ReadThroughCache<GameBackend> {
-    let max_capacity = env_u64("AXIS_GAME_CACHE_MAX_CAPACITY", DEFAULT_GAME_CACHE_MAX_CAPACITY);
-    let tti_secs = env_u64("AXIS_GAME_CACHE_TTI_SECS", DEFAULT_GAME_CACHE_TTI_SECS);
-    ReadThroughCache::new(backend, max_capacity, Some(Duration::from_secs(tti_secs)))
 }
 
 fn env_u64(name: &str, default: u64) -> u64 {
@@ -904,7 +905,7 @@ mod tests {
         use tower::ServiceExt;
 
         let (library, base) = tiny_test_library();
-        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, ReadThroughCache::for_tests);
+        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
         let (_signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
@@ -934,7 +935,7 @@ mod tests {
         use axis_engine::domain::AllianceId;
 
         let (library, base) = tiny_test_library();
-        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, ReadThroughCache::for_tests);
+        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
         let (_signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
@@ -989,7 +990,7 @@ mod tests {
         use tokio_tungstenite::tungstenite::Message as WsMessage;
 
         let (library, base) = tiny_test_library();
-        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, ReadThroughCache::for_tests);
+        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1050,7 +1051,7 @@ mod tests {
         use tokio_tungstenite::tungstenite::Message as WsMessage;
 
         let (library, base) = tiny_test_library();
-        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, ReadThroughCache::for_tests);
+        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1146,7 +1147,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("axis-game-store-{}", Uuid::new_v4()));
         let store = Arc::new(store::FsGameStore::new(&dir));
         let (library, base) = tiny_test_library();
-        let app_state = ApiState::new(library, store, true, ReadThroughCache::for_tests);
+        let app_state = ApiState::new(library, store, true, TEST_CACHE_MAX_CAPACITY, None);
 
         let (signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
@@ -1197,7 +1198,7 @@ mod tests {
     async fn persisted_draft_survives_memory_cache_eviction() {
         let dir = std::env::temp_dir().join(format!("axis-game-store-draft-{}", Uuid::new_v4()));
         let (library, base) = tiny_test_library();
-        let app_state = ApiState::new(library, Arc::new(store::FsGameStore::new(&dir)), true, ReadThroughCache::for_tests);
+        let app_state = ApiState::new(library, Arc::new(store::FsGameStore::new(&dir)), true, TEST_CACHE_MAX_CAPACITY, None);
 
         let (_signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
@@ -1251,7 +1252,7 @@ mod tests {
         let library = axis_engine::domain::ruleset::test::edition_fixture_library();
         let derivation = expand_profile(&library, "edition", &std::collections::BTreeMap::new()).expect("expand");
         let base = Arc::new(compose_derivation(&library, &derivation).expect("compose"));
-        let state = ApiState::new(library, store, true, ReadThroughCache::for_tests);
+        let state = ApiState::new(library, store, true, TEST_CACHE_MAX_CAPACITY, None);
         (state, base)
     }
 
@@ -1432,7 +1433,8 @@ mod tests {
             library,
             Arc::new(store::MemoryGameStore::new()),
             true,
-            ReadThroughCache::for_tests,
+            TEST_CACHE_MAX_CAPACITY,
+            None,
         ))
         .layer(cors_layer());
         let response = app
@@ -1471,7 +1473,8 @@ mod tests {
                 library,
                 Arc::new(store::MemoryGameStore::new()),
                 true,
-                ReadThroughCache::for_tests,
+                TEST_CACHE_MAX_CAPACITY,
+                None,
             )),
             Some(static_dir.clone()),
         );
@@ -1506,7 +1509,8 @@ mod tests {
             library,
             Arc::new(store::MemoryGameStore::new()),
             true,
-            ReadThroughCache::for_tests,
+            TEST_CACHE_MAX_CAPACITY,
+            None,
         ));
 
         async fn get_json(app: Router, uri: &str) -> (StatusCode, serde_json::Value) {

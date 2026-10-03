@@ -191,30 +191,14 @@ pub fn unix_now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
+/// In-memory lobby indexes still owned outside the player/session caches (rooms until PR5).
 #[derive(Clone, Debug, Default)]
 pub struct LobbyData {
-    pub players_by_id: HashMap<Uuid, PersistedPlayer>,
     pub player_ids_by_name: HashMap<String, Uuid>,
     pub rooms: HashMap<Uuid, Room>,
-    pub sessions: HashMap<Uuid, PersistedSession>,
 }
 
 impl LobbyData {
-    pub fn insert_player(&mut self, player: PersistedPlayer) {
-        self.player_ids_by_name.insert(player.name.clone(), player.id);
-        self.players_by_id.insert(player.id, player);
-    }
-
-    pub fn player_by_name(&self, name: &str) -> Option<&PersistedPlayer> {
-        let id = self.player_ids_by_name.get(name)?;
-        self.players_by_id.get(id)
-    }
-
-    pub fn player_by_name_mut(&mut self, name: &str) -> Option<&mut PersistedPlayer> {
-        let id = *self.player_ids_by_name.get(name)?;
-        self.players_by_id.get_mut(&id)
-    }
-
     pub fn name_taken(&self, name: &str) -> bool {
         self.player_ids_by_name.contains_key(name)
     }
