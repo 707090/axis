@@ -19,12 +19,10 @@ use webauthn_rs::prelude::{
     WebauthnBuilder,
 };
 
-use super::types::{
-    CEREMONY_COOKIE, CEREMONY_TTL_SECS, DevAuthStatus, LoginRequest, PersistedPlayer, PersistedSession, Player, RegisterNameRequest, RegisterRequest,
-    SESSION_COOKIE, SESSION_TTL_SECS,
-};
+use super::types::{CEREMONY_COOKIE, CEREMONY_TTL_SECS, DevAuthStatus, LoginRequest, RegisterNameRequest, RegisterRequest, SESSION_COOKIE};
 use super::{LobbyError, bad_request, not_found, persist_failed, unauthorized};
 use crate::ApiState;
+use axis_store::{DEFAULT_RATING, PersistedPlayer, PersistedSession, Player, SESSION_TTL_SECS, load_player_by_name};
 
 pub(crate) enum CeremonyKind {
     Register { name: String, user_id: Uuid, state: PasskeyRegistration },
@@ -273,7 +271,7 @@ pub(super) async fn register(
     let player = PersistedPlayer {
         id: user_id,
         name,
-        rating: super::types::DEFAULT_RATING,
+        rating: DEFAULT_RATING,
         games: Vec::new(),
         passkey: Some(passkey),
     };
@@ -387,7 +385,7 @@ pub(super) async fn create_dev_session(
 }
 
 async fn upsert_player_by_name(state: &ApiState, name: &str) -> Result<PersistedPlayer, LobbyError> {
-    if let Some(existing) = super::persist::load_player_by_name(&*state.inner.store, name).await.map_err(|err| persist_failed("player", err))? {
+    if let Some(existing) = load_player_by_name(&*state.inner.store, name).await.map_err(|err| persist_failed("player", err))? {
         match state.inner.players.get(existing.id).await {
             Ok(Some(shared)) => return Ok(shared.read().await.clone()),
             Ok(None) => {}

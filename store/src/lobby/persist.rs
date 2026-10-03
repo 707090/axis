@@ -1,9 +1,9 @@
-//! Lobby blob keys and load/save helpers on top of [`GameStore`].
+//! Lobby blob keys and load/save helpers on top of [`GameStore`](crate::GameStore).
 
 use uuid::Uuid;
 
 use super::types::{PersistedPlayer, PersistedSession};
-use crate::store::GameStore;
+use crate::GameStore;
 
 pub const PLAYER_PREFIX: &str = "lobby/players/";
 pub const ROOM_PREFIX: &str = "lobby/rooms/";
@@ -26,10 +26,22 @@ pub fn uuid_from_prefixed_json_key(key: &str, prefix: &str) -> Option<Uuid> {
     Uuid::parse_str(stem).ok()
 }
 
-/// Offline / scenario helper: write a player blob without going through the hot cache.
+/// Write a player blob without going through a hot cache.
 pub async fn persist_player(store: &dyn GameStore, player: &PersistedPlayer) -> Result<(), String> {
     let json = serde_json::to_vec_pretty(player).map_err(|err| format!("failed to serialize player: {err}"))?;
     store.put_bytes(&player_blob_key(player.id), &json).await
+}
+
+/// Load a single player blob by id.
+pub async fn load_player(store: &dyn GameStore, id: Uuid) -> Result<Option<PersistedPlayer>, String> {
+    let Some(bytes) = store.get_bytes(&player_blob_key(id)).await? else {
+        return Ok(None);
+    };
+    let player: PersistedPlayer = serde_json::from_slice(&bytes).map_err(|err| format!("failed to parse player {id}: {err}"))?;
+    if player.id != id {
+        return Err(format!("persisted player id {} does not match requested {id}", player.id));
+    }
+    Ok(Some(player))
 }
 
 /// Load a single player blob by display name (scans player keys). Used by axis-scenario and dev login.

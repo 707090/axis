@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::EntityBackend;
 use crate::game_entry::GameEntry;
-use crate::store::{GameStore, PersistedGame};
+use axis_store::GameStore;
 
 /// Loads/saves [`GameEntry`] via event-log blobs on a [`GameStore`].
 pub(crate) struct GameBackend {
@@ -39,7 +39,7 @@ impl EntityBackend for GameBackend {
     }
 
     async fn save(&self, key: &Uuid, value: &GameEntry) -> Result<(), String> {
-        self.store.put(&PersistedGame::from((*key, value))).await
+        self.store.put(&value.to_persisted(*key)).await
     }
 
     async fn delete(&self, key: &Uuid) -> Result<(), String> {

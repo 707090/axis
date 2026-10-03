@@ -3,12 +3,10 @@
 //! Keep playtest bodies off product PRs — develop them on a side branch off the PR tip.
 //! Customize `derivation.json` (including inline GameConfigLayer steps) for resume-safe overlays.
 
-#[path = "../../src/config_library.rs"]
-mod config_library;
 
 use axis_engine::domain::api::compose::ComponentLibrary;
 use axis_engine::domain::api::openapi_gen::GameConfigDerivation;
-use config_library::{load_library, resolve_config_dir};
+use axis_store::{load_library, resolve_config_dir};
 
 use crate::scenario::ctx::ScenarioCtx;
 

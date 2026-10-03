@@ -1,4 +1,4 @@
-//! Library crate for the Axis HTTP server and shared server modules.
+//! Library crate for the Axis HTTP server.
 //!
 //! The `axis-server` binary calls [`run`]. Seat clients can subscribe to live board updates via
 //! `GET /games/{id}/ws`. Frames are a `kind`-tagged `GameWsMessage` envelope: `Snapshot` (full
@@ -6,19 +6,10 @@
 //! `Draft` (in-progress `PhaseAction`, inbound from clients, persisted on the game blob, and fanned out to subscribers).
 
 mod cache;
-mod config_library;
 mod game_entry;
 mod lobby;
-mod store;
 
-/// Load `components/` + `profiles/` from a config directory into a [`ComponentLibrary`].
-pub use config_library::{load_library, resolve_config_dir};
-
-/// Lobby helpers used by `axis-scenario` when upserting the Scott player.
-pub use lobby::persist::{load_player_by_name, persist_player};
-pub use lobby::types::{PersistedPlayer, PlayerGame};
-/// Durable game / lobby blob store (filesystem, S3, or memory).
-pub use store::{FsGameStore, GameStore, PersistedGame, open_from_env};
+use axis_store::{GameStore, load_library, open_from_env, resolve_config_dir};
 
 use std::collections::HashMap;
 use std::env;
@@ -69,7 +60,6 @@ use webauthn_rs::prelude::Webauthn;
 use cache::{GameBackend, PlayerBackend, ReadThroughCache, RoomBackend, SessionBackend};
 use game_entry::{GameEntry, LiveGame, decode_verifying_key};
 use lobby::{Ceremony, webauthn_from_env};
-// GameStore / PersistedGame / open_from_env re-exported at crate root above.
 
 /// Interval for WebSocket ping frames (keeps proxies from closing idle seats).
 const WS_PING_INTERVAL: Duration = Duration::from_secs(30);
@@ -772,7 +762,7 @@ pub async fn run() {
         "game_config default composed ruleset"
     );
 
-    let store = store::open_from_env().await.unwrap_or_else(|err| panic!("failed to open game store: {err}"));
+    let store = open_from_env().await.unwrap_or_else(|err| panic!("failed to open game store: {err}"));
 
     let dev_auth = env::var("AXIS_DEV_AUTH").as_deref() == Ok("1");
     if dev_auth {
@@ -907,7 +897,7 @@ mod tests {
         use tower::ServiceExt;
 
         let (library, base) = tiny_test_library();
-        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
+        let app_state = ApiState::new(library, Arc::new(axis_store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
         let (_signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
@@ -937,7 +927,7 @@ mod tests {
         use axis_engine::domain::AllianceId;
 
         let (library, base) = tiny_test_library();
-        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
+        let app_state = ApiState::new(library, Arc::new(axis_store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
         let (_signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
@@ -992,7 +982,7 @@ mod tests {
         use tokio_tungstenite::tungstenite::Message as WsMessage;
 
         let (library, base) = tiny_test_library();
-        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
+        let app_state = ApiState::new(library, Arc::new(axis_store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1053,7 +1043,7 @@ mod tests {
         use tokio_tungstenite::tungstenite::Message as WsMessage;
 
         let (library, base) = tiny_test_library();
-        let app_state = ApiState::new(library, Arc::new(store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
+        let app_state = ApiState::new(library, Arc::new(axis_store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1147,7 +1137,7 @@ mod tests {
     #[tokio::test]
     async fn filesystem_store_survives_memory_cache_eviction() {
         let dir = std::env::temp_dir().join(format!("axis-game-store-{}", Uuid::new_v4()));
-        let store = Arc::new(store::FsGameStore::new(&dir));
+        let store = Arc::new(axis_store::FsGameStore::new(&dir));
         let (library, base) = tiny_test_library();
         let app_state = ApiState::new(library, store, true, TEST_CACHE_MAX_CAPACITY, None);
 
@@ -1200,7 +1190,7 @@ mod tests {
     async fn persisted_draft_survives_memory_cache_eviction() {
         let dir = std::env::temp_dir().join(format!("axis-game-store-draft-{}", Uuid::new_v4()));
         let (library, base) = tiny_test_library();
-        let app_state = ApiState::new(library, Arc::new(store::FsGameStore::new(&dir)), true, TEST_CACHE_MAX_CAPACITY, None);
+        let app_state = ApiState::new(library, Arc::new(axis_store::FsGameStore::new(&dir)), true, TEST_CACHE_MAX_CAPACITY, None);
 
         let (_signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
@@ -1213,8 +1203,8 @@ mod tests {
             let shared = app_state.inner.games.get(game_id).await.expect("get").expect("cached");
             let mut entry = shared.write().await;
             entry.latest_draft = Some((0, "purchase-1".into(), Some(purchase.clone())));
-            let record = PersistedGame::from((game_id, &*entry));
-            assert_eq!(record.v, PersistedGame::VERSION);
+            let record = entry.to_persisted(game_id);
+            assert_eq!(record.v, axis_store::PersistedGame::VERSION);
             assert_eq!(record.latest_draft.as_ref().map(|d| d.slug.as_str()), Some("purchase-1"));
             app_state.inner.games.save(&game_id, &entry).await.expect("persist draft");
         }
@@ -1268,7 +1258,7 @@ mod tests {
     #[tokio::test]
     async fn derivation_create_and_resume_applies_larry_harris() {
         let dir = std::env::temp_dir().join(format!("axis-game-store-opts-{}", Uuid::new_v4()));
-        let store = Arc::new(store::FsGameStore::new(&dir));
+        let store = Arc::new(axis_store::FsGameStore::new(&dir));
         let (app_state, base) = edition_fixture_test_state(store);
 
         let request = request_with_profile_selections(base.catalogs.powers.additional_properties.len(), &[("initial_setup", "larry_harris")]);
@@ -1332,7 +1322,7 @@ mod tests {
 
     #[tokio::test]
     async fn get_game_config_returns_behavioral_flags() {
-        let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
+        let (app_state, base) = edition_fixture_test_state(Arc::new(axis_store::MemoryGameStore::new()));
         let request = request_with_profile_selections(
             base.catalogs.powers.additional_properties.len(),
             &[("dice_mode", "LowLuck"), ("sbr_escorts", "on")],
@@ -1371,7 +1361,7 @@ mod tests {
 
     #[tokio::test]
     async fn get_game_config_rejects_missing_locale() {
-        let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
+        let (app_state, base) = edition_fixture_test_state(Arc::new(axis_store::MemoryGameStore::new()));
         let request = request_with_profile_selections(base.catalogs.powers.additional_properties.len(), &[]);
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
@@ -1384,7 +1374,7 @@ mod tests {
 
     #[tokio::test]
     async fn distinct_derivations_own_distinct_arcs() {
-        let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
+        let (app_state, base) = edition_fixture_test_state(Arc::new(axis_store::MemoryGameStore::new()));
         let n = base.catalogs.powers.additional_properties.len();
 
         let CreateGameResponse::Ok(larry) = app_state.create_game(request_with_profile_selections(n, &[("initial_setup", "larry_harris")])).await else {
@@ -1415,7 +1405,7 @@ mod tests {
 
     #[tokio::test]
     async fn create_game_rejects_seat_key_count_mismatch_after_compose() {
-        let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
+        let (app_state, base) = edition_fixture_test_state(Arc::new(axis_store::MemoryGameStore::new()));
         let mut request = request_with_profile_selections(base.catalogs.powers.additional_properties.len(), &[("initial_setup", "larry_harris")]);
         request.seat_keys.pop();
         let CreateGameResponse::BadRequest(err) = app_state.create_game(request).await else {
@@ -1433,7 +1423,7 @@ mod tests {
         let (library, _) = tiny_test_library();
         let app = api_router(ApiState::new(
             library,
-            Arc::new(store::MemoryGameStore::new()),
+            Arc::new(axis_store::MemoryGameStore::new()),
             true,
             TEST_CACHE_MAX_CAPACITY,
             None,
@@ -1473,7 +1463,7 @@ mod tests {
         let app = with_static_fallback(
             api_router(ApiState::new(
                 library,
-                Arc::new(store::MemoryGameStore::new()),
+                Arc::new(axis_store::MemoryGameStore::new()),
                 true,
                 TEST_CACHE_MAX_CAPACITY,
                 None,
@@ -1509,7 +1499,7 @@ mod tests {
         let library = load_library(&config_dir).expect("load config library");
         let app = api_router(ApiState::new(
             library,
-            Arc::new(store::MemoryGameStore::new()),
+            Arc::new(axis_store::MemoryGameStore::new()),
             true,
             TEST_CACHE_MAX_CAPACITY,
             None,

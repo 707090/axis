@@ -1,14 +1,12 @@
 //! Minimal sample: Soviet infantry attack into Belorussia with resume-safe HIT/MISS forcing.
 
-#[path = "../../src/config_library.rs"]
-mod config_library;
 
 use axis_engine::domain::api::compose::ComponentLibrary;
 use axis_engine::domain::api::convert::test::{
     combat_move, empty_mobilization, empty_noncombat_move, empty_purchase, resolve_combat, retreat, wire_move_new, wire_stack_new,
 };
 use axis_engine::domain::api::openapi_gen::GameConfigDerivation;
-use config_library::{load_library, resolve_config_dir};
+use axis_store::{load_library, resolve_config_dir};
 
 use crate::scenario::ctx::ScenarioCtx;
 use super::{power, territory, unit};

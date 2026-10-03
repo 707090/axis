@@ -9,10 +9,7 @@ use std::path::{Path, PathBuf};
 use axis_engine::domain::api::compose::compose_derivation;
 use axis_engine::domain::api::openapi_gen::{CatalogStrings, GameConfigDerivation};
 
-#[allow(dead_code)]
-#[path = "src/config_library.rs"]
-mod config_library;
-use config_library::load_library;
+use axis_store::load_library;
 
 fn main() {
     println!("cargo:rerun-if-env-changed=AXIS_CONFIG_DIR");
