@@ -1,30 +1,33 @@
-//! Persist a finished scenario as `PersistedGame` v3 and upsert lobby player "Scott".
-
-use std::path::PathBuf;
+//! Persist a finished scenario as `PersistedGame` v3 and attach seat keys to an existing lobby player.
 
 use axis_engine::domain::Game;
 use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation};
 use axis_engine::domain::api::openapi_gen::GameConfigDerivation;
-use axis_store::{GameStore, PersistedGame, PersistedPlayer, PlayerGame, load_library, load_player_by_name, persist_player, resolve_config_dir};
+use axis_store::{GameStore, PersistedGame, PlayerGame, load_library, load_player, persist_player, resolve_config_dir};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use ed25519_dalek::SigningKey;
 use rand::rngs::OsRng;
 use uuid::Uuid;
 
-use crate::store_open;
-
-const SCOTT: &str = "Scott";
 const RULESET_ID: &str = "scenario";
 
 pub struct PersistOutcome {
     pub game_id: Uuid,
-    pub store_dir: PathBuf,
+    pub player_id: Uuid,
+    pub store_label: String,
 }
 
-/// Write the scenario game + Scott's seat keys under `AXIS_GAME_STORE_DIR`, then verify resume.
-pub async fn persist_scenario(game: &Game<'_>, master: [u8; 32], derivation: &GameConfigDerivation) -> Result<PersistOutcome, String> {
-    let (store_dir, store) = store_open::open_fs_store()?;
+/// Write the scenario game and append seat keys on `player_id`, then verify resume.
+pub async fn persist_scenario(
+    store: &dyn GameStore,
+    store_label: String,
+    player_id: Uuid,
+    game: &Game<'_>,
+    master: [u8; 32],
+    derivation: &GameConfigDerivation,
+) -> Result<PersistOutcome, String> {
+    let mut player = load_player(store, player_id).await?.ok_or_else(|| format!("player {player_id} not found; create or pass an existing lobby player id"))?;
 
     let config_dir = resolve_config_dir();
     let library = load_library(&config_dir).map_err(|err| format!("load_library({}): {err}", config_dir.display()))?;
@@ -55,19 +58,16 @@ pub async fn persist_scenario(game: &Game<'_>, master: [u8; 32], derivation: &Ga
 
     store.put(&record).await?;
 
-    let player = if let Some(mut existing) = load_player_by_name(&store, SCOTT).await? {
-        existing.games.extend(player_games);
-        existing
-    } else {
-        let mut created = PersistedPlayer::new(SCOTT.to_string());
-        created.games.extend(player_games);
-        created
-    };
-    persist_player(&store, &player).await?;
+    player.games.extend(player_games);
+    persist_player(store, &player).await?;
 
-    verify_resume(&library, &store, game_id).await?;
+    verify_resume(&library, store, game_id).await?;
 
-    Ok(PersistOutcome { game_id, store_dir })
+    Ok(PersistOutcome {
+        game_id,
+        player_id,
+        store_label,
+    })
 }
 
 async fn verify_resume(library: &ComponentLibrary, store: &dyn GameStore, id: Uuid) -> Result<(), String> {
