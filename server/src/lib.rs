@@ -91,10 +91,8 @@ pub(crate) struct AppState {
     pub(crate) sessions: ReadThroughCache<SessionBackend>,
     /// Read-through hot cache for lobby rooms.
     pub(crate) rooms: ReadThroughCache<RoomBackend>,
-    /// Durable store used to hydrate the player name index (and session expiry sweep).
-    store: Arc<dyn GameStore>,
-    /// Display-name → player id (hydrated at startup; updated on register / dev login).
-    pub(crate) player_ids_by_name: RwLock<HashMap<String, Uuid>>,
+    /// Durable store for startup session expiry sweep (entity caches hold their own store arcs).
+    pub(crate) store: Arc<dyn GameStore>,
     /// Live room snapshot fans for `GET /lobby/rooms/{id}/ws` (not persisted).
     pub(crate) room_updates: RwLock<HashMap<Uuid, broadcast::Sender<String>>>,
     webauthn: Webauthn,
@@ -125,7 +123,6 @@ impl ApiState {
                 sessions,
                 rooms,
                 store,
-                player_ids_by_name: RwLock::new(HashMap::new()),
                 room_updates: RwLock::new(HashMap::new()),
                 webauthn,
                 ceremonies: RwLock::new(HashMap::new()),

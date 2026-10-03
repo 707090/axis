@@ -23,7 +23,7 @@ use rand::rngs::OsRng;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-use persist::load_player_name_index;
+use persist::sweep_expired_sessions;
 use types::{
     ClaimSeatRequest, CreateRoomRequest, ErrorBody, PLAYER_NAME_MAX_CHARS, PlayerGame, ProfileOption, ProfileSummary, Room, RoomSeat, RoomStatus,
     RoomWsMessage, StartRoomResponse, UpdateRoomSettingsRequest,
@@ -164,13 +164,9 @@ pub fn router(state: ApiState) -> Router {
 }
 
 pub async fn hydrate(state: &ApiState) {
-    match load_player_name_index(&*state.inner.store).await {
-        Ok(index) => {
-            let players = index.len();
-            *state.inner.player_ids_by_name.write().await = index;
-            tracing::info!(players, "hydrated lobby player name index");
-        }
-        Err(err) => tracing::error!(error = %err, "failed to hydrate lobby player name index"),
+    match sweep_expired_sessions(&*state.inner.store).await {
+        Ok(()) => tracing::info!("swept expired lobby sessions"),
+        Err(err) => tracing::error!(error = %err, "failed to sweep expired lobby sessions"),
     }
 }
 
@@ -685,18 +681,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn register_options_rejects_empty_overlong_and_duplicate_names() {
-        let (state, app) = test_app();
+    async fn register_options_rejects_empty_and_overlong_names() {
+        let (_state, app) = test_app();
         let (status, _) = call(&app, json_req(Method::POST, "/lobby/register/options", None, Some(json!({ "name": "   " })))).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
         let long = "a".repeat(33);
         let (status, _) = call(&app, json_req(Method::POST, "/lobby/register/options", None, Some(json!({ "name": long })))).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-
-        login(&state, "Alice").await;
-        let (status, json) = call(&app, json_req(Method::POST, "/lobby/register/options", None, Some(json!({ "name": "Alice" })))).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
     }
 
     #[tokio::test]
@@ -1228,8 +1220,6 @@ mod tests {
         state.inner.players.clear().await;
         state.inner.sessions.clear().await;
         state.inner.rooms.clear().await;
-        state.inner.player_ids_by_name.write().await.clear();
-        hydrate(&state).await;
 
         let (status, json) = call(&app, json_req(Method::GET, "/lobby/session", Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK);
