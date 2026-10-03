@@ -1,0 +1,74 @@
+.game-error-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(20, 30, 40, 0.45);
+}
+
+.game-error-modal {
+  width: 100%;
+  max-width: 22rem;
+  padding: 1rem 1.125rem 1.125rem;
+  border: 1px solid #c45c4a;
+  background: var(--bgh-cream, #f7f8f4);
+  color: var(--bgh-ink, #243447);
+  box-shadow: 0 8px 28px rgba(20, 30, 40, 0.18);
+}
+
+.game-error-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.game-error-title {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #8a3a2e;
+}
+
+.game-error-close {
+  border: 1px solid var(--bgh-bar-border, #a8b8c8);
+  background: var(--bgh-white, #ffffff);
+  color: var(--bgh-ink, #243447);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.2rem 0.5rem;
+  cursor: pointer;
+}
+
+.game-error-message {
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.75rem;
+  background: #f8e0dc;
+  border: 1px solid #c45c4a;
+  color: #5c241c;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.game-error-dismiss {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid #c45c4a;
+  background: #fff8f6;
+  color: #5c241c;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.game-error-dismiss:hover {
+  background: #f8e0dc;
+}

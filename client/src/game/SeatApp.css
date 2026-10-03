@@ -13,12 +13,3 @@
 .seat-app-status {
   padding: 1rem;
 }
-
-.seat-app .error {
-  flex: 0 0 auto;
-  background: #f8e0dc;
-  border-bottom: 1px solid #c45c4a;
-  color: #5c241c;
-  padding: 0.55rem 0.7rem;
-  font-size: 0.9rem;
-}
