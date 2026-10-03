@@ -1,6 +1,5 @@
 //! Lobby API DTOs matching `openapi/lobby.yaml` / `openapi/schemas/lobby/`.
 
-use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -189,17 +188,4 @@ impl PersistedSession {
 
 pub fn unix_now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
-}
-
-/// In-memory lobby indexes still owned outside the player/session caches (rooms until PR5).
-#[derive(Clone, Debug, Default)]
-pub struct LobbyData {
-    pub player_ids_by_name: HashMap<String, Uuid>,
-    pub rooms: HashMap<Uuid, Room>,
-}
-
-impl LobbyData {
-    pub fn name_taken(&self, name: &str) -> bool {
-        self.player_ids_by_name.contains_key(name)
-    }
 }

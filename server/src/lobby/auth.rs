@@ -223,11 +223,8 @@ pub(super) async fn register_options(
     super::Json400(body): super::Json400<RegisterNameRequest>,
 ) -> Result<JsonCookies<CreationChallengeResponse>, LobbyError> {
     let name = super::normalize_player_name(&body.name).map_err(bad_request)?;
-    {
-        let lobby = state.inner.lobby.read().await;
-        if lobby.name_taken(&name) {
-            return Err(bad_request("name already taken"));
-        }
+    if state.inner.player_ids_by_name.read().await.contains_key(&name) {
+        return Err(bad_request("name already taken"));
     }
     let user_id = Uuid::new_v4();
     let (mut ccr, passkey_state) = state
@@ -284,11 +281,11 @@ pub(super) async fn register(
         passkey: Some(passkey),
     };
     {
-        let mut lobby = state.inner.lobby.write().await;
-        if lobby.name_taken(&name) {
+        let mut names = state.inner.player_ids_by_name.write().await;
+        if names.contains_key(&name) {
             return Err(bad_request("name already taken"));
         }
-        lobby.player_ids_by_name.insert(name, player.id);
+        names.insert(name, player.id);
     }
     state.inner.players.insert(player.id, player.clone()).await.map_err(|err| persist_failed("player", err))?;
     let session = issue_session(&state, player.id).await?;
@@ -400,7 +397,7 @@ pub(super) async fn create_dev_session(
 }
 
 async fn upsert_player_by_name(state: &ApiState, name: &str) -> Result<PersistedPlayer, LobbyError> {
-    let existing_id = state.inner.lobby.read().await.player_ids_by_name.get(name).copied();
+    let existing_id = state.inner.player_ids_by_name.read().await.get(name).copied();
     if let Some(id) = existing_id {
         match state.inner.players.get(id).await {
             Ok(Some(shared)) => return Ok(shared.read().await.clone()),
@@ -410,16 +407,16 @@ async fn upsert_player_by_name(state: &ApiState, name: &str) -> Result<Persisted
     }
     let player = PersistedPlayer::new(name.to_string());
     {
-        let mut lobby = state.inner.lobby.write().await;
-        if let Some(id) = lobby.player_ids_by_name.get(name).copied() {
-            drop(lobby);
+        let mut names = state.inner.player_ids_by_name.write().await;
+        if let Some(id) = names.get(name).copied() {
+            drop(names);
             match state.inner.players.get(id).await {
                 Ok(Some(shared)) => return Ok(shared.read().await.clone()),
                 Ok(None) => {}
                 Err(err) => return Err(persist_failed("player", err)),
             }
         } else {
-            lobby.player_ids_by_name.insert(player.name.clone(), player.id);
+            names.insert(player.name.clone(), player.id);
         }
     }
     state.inner.players.insert(player.id, player.clone()).await.map_err(|err| persist_failed("player", err))?;

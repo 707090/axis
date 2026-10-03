@@ -14,8 +14,8 @@ mod store;
 /// Load `components/` + `profiles/` from a config directory into a [`ComponentLibrary`].
 pub use config_library::{load_library, resolve_config_dir};
 
-/// Lobby hydrate helpers used by `axis-scenario` when upserting the Scott player.
-pub use lobby::persist::{load_lobby, load_player_by_name, persist_player};
+/// Lobby helpers used by `axis-scenario` when upserting the Scott player.
+pub use lobby::persist::{load_player_by_name, persist_player};
 pub use lobby::types::{PersistedPlayer, PlayerGame};
 /// Durable game / lobby blob store (filesystem, S3, or memory).
 pub use store::{FsGameStore, GameStore, PersistedGame, open_from_env};
@@ -66,9 +66,9 @@ use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
 use webauthn_rs::prelude::Webauthn;
 
-use cache::{GameBackend, PlayerBackend, ReadThroughCache, SessionBackend};
+use cache::{GameBackend, PlayerBackend, ReadThroughCache, RoomBackend, SessionBackend};
 use game_entry::{GameEntry, LiveGame, decode_verifying_key};
-use lobby::{Ceremony, LobbyData, webauthn_from_env};
+use lobby::{Ceremony, webauthn_from_env};
 // GameStore / PersistedGame / open_from_env re-exported at crate root above.
 
 /// Interval for WebSocket ping frames (keeps proxies from closing idle seats).
@@ -89,9 +89,12 @@ pub(crate) struct AppState {
     pub(crate) players: ReadThroughCache<PlayerBackend>,
     /// Read-through hot cache for lobby sessions.
     pub(crate) sessions: ReadThroughCache<SessionBackend>,
-    /// Durable store shared with lobby room blob helpers until rooms get their own cache.
+    /// Read-through hot cache for lobby rooms.
+    pub(crate) rooms: ReadThroughCache<RoomBackend>,
+    /// Durable store used to hydrate the player name index (and session expiry sweep).
     store: Arc<dyn GameStore>,
-    lobby: RwLock<LobbyData>,
+    /// Display-name → player id (hydrated at startup; updated on register / dev login).
+    pub(crate) player_ids_by_name: RwLock<HashMap<String, Uuid>>,
     /// Live room snapshot fans for `GET /lobby/rooms/{id}/ws` (not persisted).
     pub(crate) room_updates: RwLock<HashMap<Uuid, broadcast::Sender<String>>>,
     webauthn: Webauthn,
@@ -112,6 +115,7 @@ impl ApiState {
         let games = ReadThroughCache::new(Arc::new(GameBackend::new(Arc::clone(&store), Arc::clone(&library))), max_capacity, time_to_idle);
         let players = ReadThroughCache::new(Arc::new(PlayerBackend::new(Arc::clone(&store))), max_capacity, time_to_idle);
         let sessions = ReadThroughCache::new(Arc::new(SessionBackend::new(Arc::clone(&store))), max_capacity, time_to_idle);
+        let rooms = ReadThroughCache::new(Arc::new(RoomBackend::new(Arc::clone(&store))), max_capacity, time_to_idle);
         let (webauthn, cookie_secure) = webauthn_from_env();
         Self {
             inner: Arc::new(AppState {
@@ -119,8 +123,9 @@ impl ApiState {
                 games,
                 players,
                 sessions,
+                rooms,
                 store,
-                lobby: RwLock::new(LobbyData::default()),
+                player_ids_by_name: RwLock::new(HashMap::new()),
                 room_updates: RwLock::new(HashMap::new()),
                 webauthn,
                 ceremonies: RwLock::new(HashMap::new()),
