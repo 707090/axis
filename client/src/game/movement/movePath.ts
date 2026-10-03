@@ -9,6 +9,7 @@ import type {
 import type { GameConfig } from '../board/gameConfig'
 import {
   carrierCanAcceptCargoes,
+  draftBatchWithSelected,
   gradeForTerritory,
   gradedLoadDestinations,
   gradedTerritoryIds,
@@ -219,7 +220,8 @@ export function gradedMoveDestinations(
       existing && existing.path.length > 0 && existing.destination_layer === 'structure_airspace'
         ? existing
         : searchUnitMove(origin, stack, [], 'structure_airspace')
-    return gradedTravelDestinations(queries, state, seed, phase, otherMoves, disengaged)
+    const { moves, selectedIndex } = draftBatchWithSelected(otherMoves, seed)
+    return gradedTravelDestinations(queries, state, moves, selectedIndex, phase, disengaged)
   }
 
   const seed =
@@ -229,24 +231,27 @@ export function gradedMoveDestinations(
         : existing
       : searchUnitMove(origin, stack, [], 'default')
 
-  const travel = gradedTravelDestinations(queries, state, seed, phase, otherMoves, disengaged)
+  const { moves, selectedIndex } = draftBatchWithSelected(otherMoves, seed)
+  const travel = gradedTravelDestinations(queries, state, moves, selectedIndex, phase, disengaged)
   const withCarrier =
     isCarrierStack(stack) || (existing && isCarrierStack(existing.stack))
       ? mergeGradedDestinations(
           travel,
-          gradedLoadDestinations(queries, state, seed, phase, otherMoves, disengaged),
-          gradedUnloadDestinations(queries, state, seed, phase, otherMoves, disengaged),
+          gradedLoadDestinations(queries, state, moves, selectedIndex, phase, disengaged),
+          gradedUnloadDestinations(queries, state, moves, selectedIndex, phase, disengaged),
         )
       : travel
 
   // When layer is omitted (movability probe), include SBR dests so bombers-only stacks stay selectable.
   if (destinationLayer === undefined && canSbr) {
+    const sbrSeed = searchUnitMove(origin, stack, [], 'structure_airspace')
+    const sbrBatch = draftBatchWithSelected(otherMoves, sbrSeed)
     const sbr = gradedTravelDestinations(
       queries,
       state,
-      searchUnitMove(origin, stack, [], 'structure_airspace'),
+      sbrBatch.moves,
+      sbrBatch.selectedIndex,
       phase,
-      otherMoves,
       disengaged,
     )
     return mergeGradedDestinations(withCarrier, sbr)
@@ -280,14 +285,17 @@ export function classifyCarrierDestination(
     pathSeaTip(base) === tip
       ? base
       : searchUnitMove(base.origin, base.stack, base.path, base.destination_layer ?? 'default')
-  const loads = gradedTerritoryIds(gradedLoadDestinations(queries, state, tipSeed, phase, otherMoves))
+  const { moves, selectedIndex } = draftBatchWithSelected(otherMoves, tipSeed)
+  const loads = gradedTerritoryIds(
+    gradedLoadDestinations(queries, state, moves, selectedIndex, phase),
+  )
   const unloads = gradedTerritoryIds(
-    gradedUnloadDestinations(queries, state, tipSeed, phase, otherMoves),
+    gradedUnloadDestinations(queries, state, moves, selectedIndex, phase),
   )
   if (loads.includes(destination)) return 'load'
   if (unloads.includes(destination)) return 'unload'
   const travel = gradedTerritoryIds(
-    gradedTravelDestinations(queries, state, tipSeed, phase, otherMoves),
+    gradedTravelDestinations(queries, state, moves, selectedIndex, phase),
   )
   if (travel.includes(destination)) return 'travel'
   return null
@@ -445,7 +453,8 @@ export function carrierLoadLands(
   otherMoves: readonly UnitMove[] = [],
 ): TerritoryId[] {
   const tipSeed = seed ?? searchUnitMove(tip, carrier, [], 'default')
-  return gradedTerritoryIds(gradedLoadDestinations(queries, state, tipSeed, phase, otherMoves))
+  const { moves, selectedIndex } = draftBatchWithSelected(otherMoves, tipSeed)
+  return gradedTerritoryIds(gradedLoadDestinations(queries, state, moves, selectedIndex, phase))
 }
 
 export function carrierUnloadLands(
@@ -458,7 +467,8 @@ export function carrierUnloadLands(
   otherMoves: readonly UnitMove[] = [],
 ): TerritoryId[] {
   const tipSeed = seed ?? searchUnitMove(tip, carrier, [], 'default')
-  return gradedTerritoryIds(gradedUnloadDestinations(queries, state, tipSeed, phase, otherMoves))
+  const { moves, selectedIndex } = draftBatchWithSelected(otherMoves, tipSeed)
+  return gradedTerritoryIds(gradedUnloadDestinations(queries, state, moves, selectedIndex, phase))
 }
 
 /** Travel destinations from tip that fit remaining hop budget (all graded buckets). */
@@ -472,5 +482,6 @@ export function carrierTravelLands(
 ): TerritoryId[] {
   const remaining = remainingTravelHops(gameConfig, move.stack, move)
   if (remaining === 0) return []
-  return gradedTerritoryIds(gradedTravelDestinations(queries, state, move, phase, otherMoves))
+  const { moves, selectedIndex } = draftBatchWithSelected(otherMoves, move)
+  return gradedTerritoryIds(gradedTravelDestinations(queries, state, moves, selectedIndex, phase))
 }

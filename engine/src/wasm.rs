@@ -135,33 +135,34 @@ impl WasmQueries {
         action_signing_message_json(game_id, history_len, action_json).map_err(to_js_err)
     }
 
-    /// Graded travel destinations for an OpenAPI `UnitMove` seed (empty path = tip at origin).
+    /// Graded travel destinations for the selected draft move (empty path = tip at origin).
     ///
-    /// `draft_combat_moves_json` is `{ "moves": UnitMove[], "disengaged_territories": number[] }` siblings.
+    /// `draft_combat_moves_json` is `{ "moves": UnitMove[], "disengaged_territories": number[] }`
+    /// with the selected move included at `selected_index`.
     /// Returns `GradedDestinationWire[]` JSON (`[{ path, error }]` — `error` null when legal).
     /// Format wire `error` values with [`Self::format_next_phase_error`] (wrap as `Movement`).
     #[wasm_bindgen]
     pub fn graded_travel_destinations(
         &self,
         state_json: &str,
-        unit_move_json: &str,
-        phase_json: &str,
         draft_combat_moves_json: &str,
+        selected_index: usize,
+        phase_json: &str,
     ) -> Result<String, JsValue> {
-        let dests = graded_travel_destinations_json(&self.game_config, state_json, unit_move_json, phase_json, draft_combat_moves_json).map_err(to_js_err)?;
+        let dests = graded_travel_destinations_json(&self.game_config, state_json, draft_combat_moves_json, selected_index, phase_json).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
-    /// Re-grade one draft move against siblings (`{ error }` — `null` when submit-safe).
+    /// Re-grade the selected draft move against its batch (`{ error }` — `null` when submit-safe).
     ///
     /// Format non-null `error` with [`Self::format_next_phase_error`] (wrap as `Movement`).
     #[wasm_bindgen]
-    pub fn grade_unit_move(&self, state_json: &str, unit_move_json: &str, phase_json: &str, draft_combat_moves_json: &str) -> Result<String, JsValue> {
-        let grade = grade_unit_move_json(&self.game_config, state_json, unit_move_json, phase_json, draft_combat_moves_json).map_err(to_js_err)?;
+    pub fn grade_unit_move(&self, state_json: &str, draft_combat_moves_json: &str, selected_index: usize, phase_json: &str) -> Result<String, JsValue> {
+        let grade = grade_unit_move_json(&self.game_config, state_json, draft_combat_moves_json, selected_index, phase_json).map_err(to_js_err)?;
         serde_json::to_string(&grade).map_err(to_js_err)
     }
 
-    /// Graded unload destinations for an OpenAPI `UnitMove` carrier seed.
+    /// Graded unload destinations for the selected carrier draft move.
     ///
     /// Same draft JSON as [`Self::graded_travel_destinations`]. Prefer over flat
     /// [`Self::legal_unload_destinations`] for tentative UI.
@@ -169,21 +170,27 @@ impl WasmQueries {
     pub fn graded_unload_destinations(
         &self,
         state_json: &str,
-        unit_move_json: &str,
-        phase_json: &str,
         draft_combat_moves_json: &str,
+        selected_index: usize,
+        phase_json: &str,
     ) -> Result<String, JsValue> {
-        let dests = graded_unload_destinations_json(&self.game_config, state_json, unit_move_json, phase_json, draft_combat_moves_json).map_err(to_js_err)?;
+        let dests = graded_unload_destinations_json(&self.game_config, state_json, draft_combat_moves_json, selected_index, phase_json).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
-    /// Graded load destinations for an OpenAPI `UnitMove` carrier seed.
+    /// Graded load destinations for the selected carrier draft move.
     ///
     /// Eligible lands carry `NeedsContinuation(Incomplete)` (empty path; land on the error). Prefer over flat
     /// [`Self::legal_load_destinations`] for tentative UI.
     #[wasm_bindgen]
-    pub fn graded_load_destinations(&self, state_json: &str, unit_move_json: &str, phase_json: &str, draft_combat_moves_json: &str) -> Result<String, JsValue> {
-        let dests = graded_load_destinations_json(&self.game_config, state_json, unit_move_json, phase_json, draft_combat_moves_json).map_err(to_js_err)?;
+    pub fn graded_load_destinations(
+        &self,
+        state_json: &str,
+        draft_combat_moves_json: &str,
+        selected_index: usize,
+        phase_json: &str,
+    ) -> Result<String, JsValue> {
+        let dests = graded_load_destinations_json(&self.game_config, state_json, draft_combat_moves_json, selected_index, phase_json).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 

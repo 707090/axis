@@ -740,6 +740,15 @@ pub fn unit_moves_from_openapi<'a>(catalogs: &Catalogs<'a>, moves: &[openapi_gen
     Ok(UnitMoves::new(out))
 }
 
+/// Like [`unit_moves_from_openapi`] but allows empty path + default layer (graded search seeds).
+pub fn unit_moves_from_openapi_for_search<'a>(catalogs: &Catalogs<'a>, moves: &[openapi_gen::UnitMove]) -> Result<UnitMoves<'a>, ConvertError> {
+    let mut out = Vec::with_capacity(moves.len());
+    for unit_move in moves {
+        out.push(unit_move_from_openapi_for_search(&catalogs, unit_move)?);
+    }
+    Ok(UnitMoves::new(out))
+}
+
 pub fn combat_move_orders_from_openapi<'a>(catalogs: &Catalogs<'a>, action: &openapi_gen::PhaseActionCombatMove) -> Result<CombatMoveOrders<'a>, ConvertError> {
     let mut disengaged = BTreeSet::new();
     for &id in &action.disengaged_territories {

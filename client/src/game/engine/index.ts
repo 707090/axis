@@ -44,9 +44,9 @@ type WasmQueriesCtor = new (gameConfigJson: string) => {
   action_signing_message(gameId: string, historyLen: bigint, actionJson: string): Uint8Array
   graded_travel_destinations(
     stateJson: string,
-    unitMoveJson: string,
-    phaseJson: string,
     draftCombatMovesJson: string,
+    selectedIndex: number,
+    phaseJson: string,
   ): string
   shortest_travel_path(
     stateJson: string,
@@ -58,21 +58,21 @@ type WasmQueriesCtor = new (gameConfigJson: string) => {
   ): string
   graded_unload_destinations(
     stateJson: string,
-    unitMoveJson: string,
-    phaseJson: string,
     draftCombatMovesJson: string,
+    selectedIndex: number,
+    phaseJson: string,
   ): string
   graded_load_destinations(
     stateJson: string,
-    unitMoveJson: string,
-    phaseJson: string,
     draftCombatMovesJson: string,
+    selectedIndex: number,
+    phaseJson: string,
   ): string
   grade_unit_move(
     stateJson: string,
-    unitMoveJson: string,
-    phaseJson: string,
     draftCombatMovesJson: string,
+    selectedIndex: number,
+    phaseJson: string,
   ): string
   legal_load_cargo(
     stateJson: string,
@@ -236,12 +236,20 @@ export function destinationGradeOf(
   return 'invalid'
 }
 
-/** Draft siblings JSON for graded queries (`disengaged_territories` optional). */
+/** Draft batch JSON for graded queries (`moves` includes the selected move). */
 export function draftCombatMovesPayload(
   moves: readonly UnitMove[],
   disengaged: readonly TerritoryId[] = [],
 ): { moves: UnitMove[]; disengaged_territories: TerritoryId[] } {
   return { moves: [...moves], disengaged_territories: [...disengaged] }
+}
+
+/** Build a graded draft batch with `selected` appended (index = last). */
+export function draftBatchWithSelected(
+  siblings: readonly UnitMove[],
+  selected: UnitMove,
+): { moves: UnitMove[]; selectedIndex: number } {
+  return { moves: [...siblings, selected], selectedIndex: siblings.length }
 }
 
 /** Territory keyed by the last action in a graded path suffix (or NeedsContinuation land). */
@@ -295,23 +303,23 @@ export function gradeForTerritory(
 }
 
 /**
- * Graded travel destinations for a `UnitMove` seed (empty path = tip at origin).
- * `siblings` are other draft moves (not including the seed).
+ * Graded travel destinations for the selected draft move (empty path = tip at origin).
+ * `moves` includes the selected move at `selectedIndex`.
  */
 export function gradedTravelDestinations(
   queries: EngineQueries,
   state: GameState,
-  unitMove: UnitMove,
+  moves: readonly UnitMove[],
+  selectedIndex: number,
   phase: MovePhase,
-  siblings: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
 ): GradedDestination[] {
   return JSON.parse(
     queries.graded_travel_destinations(
       JSON.stringify(state),
-      JSON.stringify(unitMove),
+      JSON.stringify(draftCombatMovesPayload(moves, disengaged)),
+      selectedIndex,
       JSON.stringify(phase),
-      JSON.stringify(draftCombatMovesPayload(siblings, disengaged)),
     ),
   ) as GradedDestination[]
 }
@@ -341,59 +349,59 @@ export function shortestTravelPath(
   ) as TerritoryId[] | null
 }
 
-/** Graded unload destinations from the carrier tip of `unitMove`. */
+/** Graded unload destinations from the carrier tip of the selected draft move. */
 export function gradedUnloadDestinations(
   queries: EngineQueries,
   state: GameState,
-  unitMove: UnitMove,
+  moves: readonly UnitMove[],
+  selectedIndex: number,
   phase: MovePhase,
-  siblings: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
 ): GradedDestination[] {
   return JSON.parse(
     queries.graded_unload_destinations(
       JSON.stringify(state),
-      JSON.stringify(unitMove),
+      JSON.stringify(draftCombatMovesPayload(moves, disengaged)),
+      selectedIndex,
       JSON.stringify(phase),
-      JSON.stringify(draftCombatMovesPayload(siblings, disengaged)),
     ),
   ) as GradedDestination[]
 }
 
-/** Graded load destinations from the carrier tip of `unitMove`. */
+/** Graded load destinations from the carrier tip of the selected draft move. */
 export function gradedLoadDestinations(
   queries: EngineQueries,
   state: GameState,
-  unitMove: UnitMove,
+  moves: readonly UnitMove[],
+  selectedIndex: number,
   phase: MovePhase,
-  siblings: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
 ): GradedDestination[] {
   return JSON.parse(
     queries.graded_load_destinations(
       JSON.stringify(state),
-      JSON.stringify(unitMove),
+      JSON.stringify(draftCombatMovesPayload(moves, disengaged)),
+      selectedIndex,
       JSON.stringify(phase),
-      JSON.stringify(draftCombatMovesPayload(siblings, disengaged)),
     ),
   ) as GradedDestination[]
 }
 
-/** Re-grade one draft move against siblings. */
+/** Re-grade the selected draft move against its batch. */
 export function gradeUnitMove(
   queries: EngineQueries,
   state: GameState,
-  unitMove: UnitMove,
+  moves: readonly UnitMove[],
+  selectedIndex: number,
   phase: MovePhase,
-  siblings: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
 ): GradeUnitMoveResult {
   return JSON.parse(
     queries.grade_unit_move(
       JSON.stringify(state),
-      JSON.stringify(unitMove),
+      JSON.stringify(draftCombatMovesPayload(moves, disengaged)),
+      selectedIndex,
       JSON.stringify(phase),
-      JSON.stringify(draftCombatMovesPayload(siblings, disengaged)),
     ),
   ) as GradeUnitMoveResult
 }

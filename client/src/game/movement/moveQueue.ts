@@ -361,13 +361,10 @@ export function gradeDraftMoves(
 ): { move: UnitMove; grade: GradeUnitMoveResult }[] {
   if (!isMovePhase(state.phase)) return []
   const phase = state.phase
-  return moves.map((move, index) => {
-    const siblings = moves.filter((_, i) => i !== index)
-    return {
-      move,
-      grade: gradeUnitMove(queries, state, move, phase, siblings, disengaged),
-    }
-  })
+  return moves.map((move, index) => ({
+    move,
+    grade: gradeUnitMove(queries, state, moves, index, phase, disengaged),
+  }))
 }
 
 /**

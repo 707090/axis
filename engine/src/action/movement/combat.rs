@@ -93,7 +93,9 @@ fn validate_bombarding_ships_arriving_above_unloaded_land_units(
     let unload_counts = unload_counts_by_sea_and_land(ctx.batch());
     let cap = unload_counts.get(&sea).into_iter().flat_map(|by_land| by_land.values()).copied().fold(0u16, u16::saturating_add);
     let arriving = ctx
-        .all()
+        .batch()
+        .moves
+        .iter()
         .filter(|m| is_uncontested_bombard_travel(board, m, disengaged) && m.destination().id == sea)
         .map(|m| m.stack.count)
         .fold(0u16, u16::saturating_add);
@@ -123,7 +125,7 @@ fn check_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_, '_>, di
             continue;
         }
         let mut remaining = UnitStacks::from(stacks.to_vec());
-        let take_ok = ctx.all().filter(|m| m.origin.id == sea.id && m.destination().id != sea.id).all(|m| remaining.take(&m.stack).is_ok());
+        let take_ok = ctx.batch().moves.iter().filter(|m| m.origin.id == sea.id && m.destination().id != sea.id).all(|m| remaining.take(&m.stack).is_ok());
         let staying = if take_ok {
             remaining
                 .filter_units(BattleSide::attacking(attacker) & UnitDomain::Sea)
@@ -134,7 +136,9 @@ fn check_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_, '_>, di
             0
         };
         let arriving = ctx
-            .all()
+            .batch()
+            .moves
+            .iter()
             .filter(|m| {
                 m.destination().id == sea.id
                     && m.stack.unit.domain == UnitDomain::Sea

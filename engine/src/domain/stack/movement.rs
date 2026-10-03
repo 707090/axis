@@ -226,11 +226,6 @@ impl<'a, 'm> UnitMoveInBatch<'a, 'm> {
         self.moves
     }
 
-    /// Every move in the batch, including the selected one.
-    pub fn all(&self) -> impl Iterator<Item = &'m UnitMove<'a>> {
-        self.moves.moves.iter()
-    }
-
     /// Sibling moves — every move in the batch except the selected one.
     pub fn others(&self) -> impl Iterator<Item = &'m UnitMove<'a>> {
         let index = self.index;
@@ -369,7 +364,7 @@ mod tests {
     }
 
     #[test]
-    fn unit_move_in_batch_selected_all_and_others() {
+    fn unit_move_in_batch_selected_batch_and_others() {
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let first = convert::unit_move_from_openapi(
@@ -383,7 +378,7 @@ mod tests {
         let batch = UnitMoves::new(vec![first.clone(), second.clone()]);
         let ctx = batch.select(0);
         assert_eq!(ctx.selected(), &first);
-        assert_eq!(ctx.all().count(), 2);
+        assert_eq!(ctx.batch().moves.len(), 2);
         assert_eq!(ctx.others().collect::<Vec<_>>(), vec![&second]);
         let ctx1 = batch.select(1);
         assert_eq!(ctx1.selected(), &second);

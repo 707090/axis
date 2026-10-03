@@ -1,6 +1,6 @@
 //! Graded travel / load / unload destinations for tentative move UI.
 //!
-//! Candidates are classified by extending a search seed with a path suffix and running
+//! Candidates are classified by extending a selected draft move with a path suffix and running
 //! per-move `plan_*_order` validators (no batch error laundering). Queueable results are a flat
 //! list of [`GradedDestination`]: `error: None` is legal; [`NeedsContinuation`] /
 //! [`NeedsCompanion`] are the highlightable failures (invalid plan errors are dropped).
@@ -15,19 +15,19 @@ use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoveInBatch, UnitMoves, UnitStack, UnitStacks};
+use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoveInBatch, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
-/// Carrier hold after applying Load/Unload steps on `seed.path` (tip stack for load/unload search).
-fn stack_after_path<'a>(seed: &UnitMove<'a>) -> UnitStack<'a> {
-    let mut stack = seed.stack.clone();
+/// Carrier hold after applying Load/Unload steps on the selected move's path (tip stack for load/unload search).
+fn stack_after_path<'a>(unit_move: &UnitMove<'a>) -> UnitStack<'a> {
+    let mut stack = unit_move.stack.clone();
     if stack.abilities.cargo.is_none() {
         return stack;
     }
     let mut cargo = stack.abilities.cargo.take().unwrap_or_else(UnitStacks::new);
-    for step in seed.path() {
+    for step in unit_move.path() {
         match step {
             MoveAction::Load { cargo: incoming, .. } => cargo.merge(incoming.clone()),
             MoveAction::Unload(_) => cargo = UnitStacks::new(),
@@ -38,13 +38,13 @@ fn stack_after_path<'a>(seed: &UnitMove<'a>) -> UnitStack<'a> {
     stack
 }
 
-/// One path suffix from the search seed tip to a candidate destination.
+/// One path suffix from the selected move tip to a candidate destination.
 ///
 /// `error: None` means the extended move plans cleanly. Otherwise the error is a nested
 /// [`NeedsContinuation`] / [`NeedsCompanion`] the UI can highlight; other plan failures are omitted.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GradedDestination<'a> {
-    /// Suffix to append onto the search seed’s existing path.
+    /// Suffix to append onto the selected move’s existing path.
     pub path: Vec<MoveAction<'a>>,
     pub error: Option<MovementError>,
 }
@@ -132,17 +132,10 @@ fn travel_suffix<'a>(board: &BoardTopology<'a>, tip_to_dest: &[TerritoryId]) -> 
     tip_to_dest.iter().skip(1).map(|&id| MoveAction::Travel(board.territory(id))).collect()
 }
 
-fn extend_seed_with_suffix<'a>(seed: &UnitMove<'a>, suffix: &[MoveAction<'a>]) -> Result<UnitMove<'a>, MovementError> {
-    let mut path = seed.path().to_vec();
+fn extend_with_suffix<'a>(unit_move: &UnitMove<'a>, suffix: &[MoveAction<'a>]) -> Result<UnitMove<'a>, MovementError> {
+    let mut path = unit_move.path().to_vec();
     path.extend(suffix.iter().cloned());
-    UnitMove::for_search(seed.origin, path, seed.stack.clone(), seed.destination_layer)
-}
-
-/// Batch for grading `seed`: siblings (minus same origin/stack peel) with `seed` selected last.
-fn batch_for_seed<'a>(siblings: &UnitMoves<'a>, seed: UnitMove<'a>) -> UnitMoves<'a> {
-    let mut moves: Vec<_> = siblings.moves.iter().filter(|m| !(m.origin.id == seed.origin.id && m.stack.same_identity(&seed.stack))).cloned().collect();
-    moves.push(seed);
-    UnitMoves::new(moves)
+    UnitMove::for_search(unit_move.origin, path, unit_move.stack.clone(), unit_move.destination_layer)
 }
 
 fn plan_one<'a>(
@@ -164,16 +157,15 @@ fn plan_one<'a>(
     }
 }
 
-/// Graded Travel destinations extending `seed` (empty path ⇒ tip at origin).
+/// Graded Travel destinations extending the selected draft move (empty path ⇒ tip at origin).
 ///
-/// `siblings` are other draft moves (not including `seed`). Layer on `seed` selects assault vs SBR.
-/// Returned paths are **suffixes** (Travel steps from tip) to append onto `seed.path`.
+/// Layer on the selected move selects assault vs SBR. Returned paths are **suffixes** (Travel
+/// steps from tip) to append onto the selected move's path.
 pub fn graded_travel_destinations<'a>(
     state: &GameState<'a>,
     board: &BoardTopology<'a>,
-    seed: &UnitMove<'a>,
+    ctx: UnitMoveInBatch<'a, '_>,
     phase: TurnPhase,
-    siblings: &UnitMoves<'a>,
     disengaged: &BTreeSet<TerritoryDef<'a>>,
     escorts_allowed: bool,
 ) -> Vec<GradedDestination<'a>> {
@@ -181,19 +173,22 @@ pub fn graded_travel_destinations<'a>(
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove | TurnPhase::StrandedAircraftLanding) {
         return out;
     }
-    if seed.destination_layer == BoardLayer::StructureAirspace && phase != TurnPhase::CombatMove {
+    let unit_move = ctx.selected();
+    if unit_move.destination_layer == BoardLayer::StructureAirspace && phase != TurnPhase::CombatMove {
         return out;
     }
-    if seed.destination_layer == BoardLayer::StructureAirspace
-        && !seed.stack.unit.has_ability(UnitAbilityTag::StrategicBomber)
-        && !(escorts_allowed && seed.stack.unit.has_ability(UnitAbilityTag::BomberEscort))
+    if unit_move.destination_layer == BoardLayer::StructureAirspace
+        && !unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber)
+        && !(escorts_allowed && unit_move.stack.unit.has_ability(UnitAbilityTag::BomberEscort))
     {
         return out;
     }
 
-    let tip = seed.destination().id;
-    let budget = remaining_budget(seed);
-    let (candidates, parent) = bfs_candidates_from_tip(state, board, tip, &seed.stack, phase, budget);
+    let tip = unit_move.destination().id;
+    let budget = remaining_budget(unit_move);
+    let (candidates, parent) = bfs_candidates_from_tip(state, board, tip, &unit_move.stack, phase, budget);
+    let index = ctx.index();
+    let mut batch = ctx.batch().clone();
 
     for dest in candidates {
         let Some(tip_path) = reconstruct_path(tip, dest, &parent) else {
@@ -201,62 +196,62 @@ pub fn graded_travel_destinations<'a>(
             continue;
         };
         let suffix = travel_suffix(board, &tip_path);
-        let Ok(extended) = extend_seed_with_suffix(seed, &suffix) else {
+        let Ok(extended) = extend_with_suffix(unit_move, &suffix) else {
             continue;
         };
-        let batch = batch_for_seed(siblings, extended);
-        let selected = batch.moves.len() - 1;
-        let result = plan_one(state, board, phase, batch.select(selected), disengaged, escorts_allowed);
+        batch.moves[index] = extended;
+        let result = plan_one(state, board, phase, batch.select(index), disengaged, escorts_allowed);
         push_result(&mut out, suffix, result);
     }
     out
 }
 
-/// Graded unload lands from the carrier tip of `seed`.
+/// Graded unload lands from the carrier tip of the selected draft move.
 ///
 /// Returned path suffix is `[Unload(land)]`.
 pub fn graded_unload_destinations<'a>(
     state: &GameState<'a>,
     board: &BoardTopology<'a>,
-    seed: &UnitMove<'a>,
+    ctx: UnitMoveInBatch<'a, '_>,
     phase: TurnPhase,
-    siblings: &UnitMoves<'a>,
     disengaged: &BTreeSet<TerritoryDef<'a>>,
     escorts_allowed: bool,
 ) -> Vec<GradedDestination<'a>> {
     let mut out = Vec::new();
-    let tip = seed.destination().id;
-    let carrier = stack_after_path(seed);
+    let unit_move = ctx.selected();
+    let tip = unit_move.destination().id;
+    let carrier = stack_after_path(unit_move);
     let lands = legal_unload_destinations(state, board, tip, &carrier, phase);
+    let index = ctx.index();
+    let mut batch = ctx.batch().clone();
     for land in lands {
         let suffix = vec![MoveAction::Unload(board.territory(land))];
-        let Ok(extended) = extend_seed_with_suffix(seed, &suffix) else {
+        let Ok(extended) = extend_with_suffix(unit_move, &suffix) else {
             continue;
         };
-        let batch = batch_for_seed(siblings, extended);
-        let selected = batch.moves.len() - 1;
-        let result = plan_one(state, board, phase, batch.select(selected), disengaged, escorts_allowed);
+        batch.moves[index] = extended;
+        let result = plan_one(state, board, phase, batch.select(index), disengaged, escorts_allowed);
         push_result(&mut out, suffix, result);
     }
     out
 }
 
-/// Graded load lands from the carrier tip of `seed`.
+/// Graded load lands from the carrier tip of the selected draft move.
 ///
 /// Load requires a follow-up cargo pick, so eligible lands are `NeedsContinuation::Incomplete`
 /// with an empty suffix; the land is carried on that nested error.
 pub fn graded_load_destinations<'a>(
     state: &GameState<'a>,
     board: &BoardTopology<'_>,
-    seed: &UnitMove<'a>,
+    ctx: UnitMoveInBatch<'a, '_>,
     phase: TurnPhase,
-    _siblings: &UnitMoves<'a>,
     _disengaged: &BTreeSet<TerritoryDef<'a>>,
     _escorts_allowed: bool,
 ) -> Vec<GradedDestination<'a>> {
     let mut out = Vec::new();
-    let tip = seed.destination().id;
-    let carrier = stack_after_path(seed);
+    let unit_move = ctx.selected();
+    let tip = unit_move.destination().id;
+    let carrier = stack_after_path(unit_move);
     for land in legal_load_destinations(state, board, tip, &carrier, phase) {
         out.push(GradedDestination {
             path: vec![],
@@ -266,19 +261,16 @@ pub fn graded_load_destinations<'a>(
     out
 }
 
-/// Re-grade a completed draft move against its siblings (confirm gate / dock refresh).
+/// Re-grade the selected draft move against its batch (confirm gate / dock refresh).
 pub fn grade_unit_move<'a>(
     state: &GameState<'a>,
     board: &BoardTopology<'_>,
-    unit_move: &UnitMove<'a>,
+    ctx: UnitMoveInBatch<'a, '_>,
     phase: TurnPhase,
-    siblings: &UnitMoves<'a>,
     disengaged: &BTreeSet<TerritoryDef<'a>>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
-    let batch = batch_for_seed(siblings, unit_move.clone());
-    let selected = batch.moves.len() - 1;
-    plan_one(state, board, phase, batch.select(selected), disengaged, escorts_allowed)
+    plan_one(state, board, phase, ctx, disengaged, escorts_allowed)
 }
 
 #[cfg(test)]
@@ -289,7 +281,7 @@ mod tests {
     use crate::domain::catalog::CatalogResolved;
     use crate::domain::catalog::test::{HOME_A, HOME_C, RED, alliances_axis, powers_red};
     use crate::domain::ruleset::test::{GameConfigBuilder, transport_config};
-    use crate::domain::stack::BoardLayer;
+    use crate::domain::stack::{BoardLayer, UnitMoves};
     use crate::domain::state::GameState;
 
     fn three_friendly_land() -> GameConfig {
@@ -322,7 +314,8 @@ mod tests {
         let state = GameState::from_game_config(&catalogs, &ruleset);
         let stack = UnitStack::from_wire(&catalogs, &wire_stack_new(RED, 0u16, 1)).expect("stack");
         let seed = UnitMove::for_search(board.territory(TerritoryId::new(0)), vec![], stack, BoardLayer::Default).unwrap();
-        let graded = graded_travel_destinations(&state, board, &seed, TurnPhase::NoncombatMove, &UnitMoves::new(vec![]), &BTreeSet::new(), false);
+        let batch = UnitMoves::new(vec![seed]);
+        let graded = graded_travel_destinations(&state, board, batch.select(0), TurnPhase::NoncombatMove, &BTreeSet::new(), false);
         let dests: Vec<_> = graded.iter().filter(|e| e.error.is_none()).map(|e| last_travel_id(&e.path)).collect();
         assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
         assert!(graded.iter().all(|e| e.error.is_none()));
@@ -343,13 +336,13 @@ mod tests {
             BoardLayer::Default,
         )
         .unwrap();
-        // Force different abilities identity via moved flag so both stay in batch_for_seed.
+        // Distinct stack identity so both entries coexist in the batch.
         let mut other_stack = stack.clone();
         other_stack.moved = true;
         let incomplete = UnitMove::for_search(board.territory(TerritoryId::new(0)), vec![], other_stack, BoardLayer::Default).unwrap();
         // Empty default path cannot be submitted — grading `legal` with incomplete as sibling must still Ok.
-        let siblings = UnitMoves::new(vec![incomplete]);
-        assert!(grade_unit_move(&state, board, &legal, TurnPhase::NoncombatMove, &siblings, &BTreeSet::new(), false).is_ok());
+        let batch = UnitMoves::new(vec![incomplete, legal]);
+        assert!(grade_unit_move(&state, board, batch.select(1), TurnPhase::NoncombatMove, &BTreeSet::new(), false).is_ok());
     }
 
     #[test]
@@ -361,7 +354,8 @@ mod tests {
         let state = GameState::from_game_config(&catalogs, &ruleset);
         let stack = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, Vec::new())).expect("carrier");
         let seed = UnitMove::for_search(board.territory(TerritoryId::new(1)), vec![], stack, BoardLayer::Default).unwrap();
-        let graded = graded_load_destinations(&state, board, &seed, TurnPhase::NoncombatMove, &UnitMoves::new(vec![]), &BTreeSet::new(), false);
+        let batch = UnitMoves::new(vec![seed]);
+        let graded = graded_load_destinations(&state, board, batch.select(0), TurnPhase::NoncombatMove, &BTreeSet::new(), false);
         assert_eq!(
             graded.iter().map(|e| (&e.path, &e.error)).collect::<Vec<_>>(),
             vec![(
@@ -381,7 +375,8 @@ mod tests {
         let stack =
             UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).expect("carrier with cargo");
         let seed = UnitMove::for_search(board.territory(TerritoryId::new(1)), vec![], stack, BoardLayer::Default).unwrap();
-        let graded = graded_unload_destinations(&state, board, &seed, TurnPhase::NoncombatMove, &UnitMoves::new(vec![]), &BTreeSet::new(), false);
+        let batch = UnitMoves::new(vec![seed]);
+        let graded = graded_unload_destinations(&state, board, batch.select(0), TurnPhase::NoncombatMove, &BTreeSet::new(), false);
         let lands: BTreeSet<_> = graded
             .iter()
             .filter(|e| e.error.is_none())
@@ -413,7 +408,8 @@ mod tests {
             BoardLayer::Default,
         )
         .unwrap();
-        let graded = graded_unload_destinations(&state, board, &seed, TurnPhase::NoncombatMove, &UnitMoves::new(vec![]), &BTreeSet::new(), false);
+        let batch = UnitMoves::new(vec![seed]);
+        let graded = graded_unload_destinations(&state, board, batch.select(0), TurnPhase::NoncombatMove, &BTreeSet::new(), false);
         let lands: BTreeSet<_> = graded
             .iter()
             .filter(|e| e.error.is_none())
