@@ -97,9 +97,7 @@ impl GameEntry {
         entry.latest_draft = latest_draft;
         Ok((id, entry))
     }
-}
 
-impl GameEntry {
     pub(crate) fn to_persisted(&self, id: Uuid) -> PersistedGame {
         let game = self.game();
         let mut record = PersistedGame::new(

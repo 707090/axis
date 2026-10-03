@@ -1,14 +1,9 @@
 //! Lobby HTTP API DTOs matching `openapi/lobby.yaml` / `openapi/schemas/lobby/`.
-//!
-//! Persisted lobby documents live in [`axis_store`]; this module keeps request/response types
-//! and re-exports the store types lobby routes still use via `types::…`.
 
 use serde::{Deserialize, Serialize};
 use webauthn_rs::prelude::{PublicKeyCredential, RegisterPublicKeyCredential};
 
-pub use axis_store::{
-    DEFAULT_RATING, PLAYER_NAME_MAX_CHARS, PersistedPlayer, PersistedSession, Player, PlayerGame, Room, RoomSeat, RoomSettings, RoomStatus, SESSION_TTL_SECS,
-};
+use axis_store::{Room, RoomSettings};
 
 pub const SESSION_COOKIE: &str = "axis_session";
 pub const CEREMONY_COOKIE: &str = "axis_webauthn";

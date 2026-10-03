@@ -6,10 +6,7 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use super::EntityBackend;
-use axis_store::GameStore;
-use axis_store::Room;
-use axis_store::{ROOM_PREFIX, room_blob_key, uuid_from_prefixed_json_key};
-
+use axis_store::{GameStore, ROOM_PREFIX, Room, room_blob_key, uuid_from_prefixed_json_key};
 /// Loads/saves [`Room`] via `lobby/rooms/{uuid}.json`.
 pub(crate) struct RoomBackend {
     store: Arc<dyn GameStore>,

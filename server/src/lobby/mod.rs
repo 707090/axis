@@ -1,13 +1,13 @@
 //! Lobby HTTP API: passkey players, rooms, seat claims, and host start.
 
 mod auth;
-pub mod persist;
 pub mod types;
 
 use std::time::Duration;
 
 use axis_engine::domain::api::openapi_gen::CreateGameRequest;
 use axis_engine::domain::api::openapi_gen::server::{CreateGameResponse, GamesApi};
+use axis_store::{PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomSettings, RoomStatus, sweep_expired_sessions};
 use axum::Json;
 use axum::Router;
 use axum::body::Bytes;
@@ -23,11 +23,7 @@ use rand::rngs::OsRng;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-use persist::sweep_expired_sessions;
-use types::{
-    ClaimSeatRequest, CreateRoomRequest, ErrorBody, PLAYER_NAME_MAX_CHARS, PlayerGame, ProfileOption, ProfileSummary, Room, RoomSeat, RoomStatus,
-    RoomWsMessage, StartRoomResponse, UpdateRoomSettingsRequest,
-};
+use types::{ClaimSeatRequest, CreateRoomRequest, ErrorBody, ProfileOption, ProfileSummary, RoomWsMessage, StartRoomResponse, UpdateRoomSettingsRequest};
 
 pub(crate) use auth::{Ceremony, webauthn_from_env};
 
@@ -226,7 +222,7 @@ fn profile_summaries(state: &ApiState) -> Vec<ProfileSummary> {
     profiles
 }
 
-fn seats_for_settings(state: &ApiState, settings: &types::RoomSettings) -> Result<Vec<RoomSeat>, LobbyError> {
+fn seats_for_settings(state: &ApiState, settings: &RoomSettings) -> Result<Vec<RoomSeat>, LobbyError> {
     let derivation = axis_engine::domain::api::compose::expand_profile(&state.inner.library, &settings.profile_id, &settings.selections)
         .map_err(|err| bad_request(err.to_string()))?;
     let game_config = axis_engine::domain::api::compose::compose_derivation(&state.inner.library, &derivation).map_err(|err| bad_request(err.to_string()))?;
