@@ -635,6 +635,9 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
         }
     }
 
+    // Subscribe keeps the hot entry idle-timer fresh for the seat's session.
+    state.inner.games.touch(&game_id).await;
+
     let mut ping = tokio::time::interval(WS_PING_INTERVAL);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     // Skip the immediate first tick so we don't ping right after hello.
@@ -670,6 +673,8 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
                 }
             }
             _ = ping.tick() => {
+                // Cheap Fly: server ping also refreshes TTI so idle seats stay hot.
+                state.inner.games.touch(&game_id).await;
                 if socket.send(Message::Ping(Vec::new().into())).await.is_err() {
                     break;
                 }
