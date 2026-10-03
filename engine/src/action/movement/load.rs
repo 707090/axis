@@ -77,7 +77,7 @@ pub fn validate_load_step<'a>(
     carrier: &UnitStack<'a>,
     land_from: TerritoryDef<'a>,
     cargo: &UnitStack<'a>,
-    _phase: TurnPhase,
+    phase: TurnPhase,
 ) -> Result<(), MovementError> {
     if !carrier.unit.has_ability(UnitAbilityTag::MoveLoading) {
         return Err(MovementError::NoMoveLoading { unit: carrier.unit.id });
@@ -102,6 +102,10 @@ pub fn validate_load_step<'a>(
     }
     if cargo.moved {
         return Err(MovementError::UnitAlreadyMoved { unit: cargo.unit.id });
+    }
+    // 1942 Limited Move: AAA may ride only if loaded on a prior turn — no Combat Move load.
+    if phase == TurnPhase::CombatMove && cargo.unit.has_ability(UnitAbilityTag::AntiAircraft) {
+        return Err(MovementError::AntiAircraftCombatMove { unit: cargo.unit.id });
     }
     let land_stacks = placements.stacks_in(land_from.id);
     if !land_stacks.iter().any(|existing| existing.same_identity(cargo)) {
@@ -160,6 +164,12 @@ pub fn validate_unload_step<'a>(
     let has_own = cargo.iter().any(|stack| stack.power.id == current.id);
     if !has_own {
         return Err(MovementError::ForeignCargo);
+    }
+    // Full unload only: AAA aboard blocks Combat Move unload (Limited Move / prior-turn carry).
+    if phase == TurnPhase::CombatMove
+        && let Some(aaa) = cargo.iter().find(|stack| stack.power.id == current.id && stack.unit.has_ability(UnitAbilityTag::AntiAircraft))
+    {
+        return Err(MovementError::AntiAircraftCombatMove { unit: aaa.unit.id });
     }
     match phase {
         TurnPhase::CombatMove => territory_status::is_territory_hostile(control, placements, land_to, current)
@@ -333,4 +343,294 @@ pub fn carrier_can_accept_cargoes<'a>(carrier: &UnitStack<'a>, additions: &[Unit
         merged.merge(add.clone());
     }
     cargo_matches(profile, &merged)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{legal_load_cargo, legal_unload_destinations};
+    use crate::action::{MovementError, NextPhaseError};
+    use crate::domain::api::convert::test::{
+        combat_move, empty_combat_move, noncombat_move, unit_stacks_from_wire, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions,
+        wire_stack_carrier, wire_stack_new, wire_unload,
+    };
+    use crate::domain::api::openapi_gen::{
+        CargoLayout, CargoSlot, CombatStats, GameConfigOptionalRules, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
+        UnitFilterInclude,
+    };
+    use crate::domain::catalog::CatalogResolved;
+    use crate::domain::catalog::test::{
+        BLUE, RED, UNIT_AAA, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
+    };
+    use crate::domain::catalog::{TerritoryId, UnitId};
+    use crate::domain::phase::TurnPhase;
+    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::stack::UnitStack;
+    use crate::domain::state::GameState;
+    use crate::random::test::TestCombatRng;
+
+    const SHORE: u16 = 0;
+    const SEA: u16 = 1;
+    const BEACH: u16 = 2;
+    const INF: u16 = 0;
+    const AAA: u16 = 1;
+    const TRANSPORT: u16 = 2;
+    const DESTROYER: u16 = 3;
+
+    /// 1942-shaped hold: one infantry-only slot + one infantry/AAA slot.
+    fn transport_1942_inf_aaa() -> Unit {
+        Unit::new(
+            UnitDomain::Sea,
+            CombatStats::new(0, 0, 2, 7),
+            HitConstraint::Any,
+            [
+                UnitAbility::named(UnitAbilityTag::LastCasualty),
+                UnitAbility::named(UnitAbilityTag::MoveLoading),
+                UnitAbility::named(UnitAbilityTag::Passive),
+                UnitAbility::cargo([CargoLayout {
+                    slots: vec![
+                        CargoSlot {
+                            min: 0,
+                            max: 1,
+                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INF] }),
+                        },
+                        CargoSlot {
+                            min: 0,
+                            max: 1,
+                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INF, AAA] }),
+                        },
+                    ],
+                }]),
+            ],
+        )
+    }
+
+    /// Shore (RED) — sea — beach (BLUE), with optional starting stacks.
+    fn amph_config(stacks: impl IntoIterator<Item = (u16, crate::domain::api::openapi_gen::UnitStack)>) -> crate::domain::api::openapi_gen::GameConfig {
+        GameConfigBuilder::new("aaa-cargo-amph")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_INFANTRY, &UNIT_AAA, &transport_1942_inf_aaa(), &UNIT_DESTROYER])
+            .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)])
+            .edges([(SHORE, SEA), (SEA, BEACH)])
+            .stacks(stacks)
+            .expect_build("aaa-cargo-amph")
+    }
+
+    #[test]
+    fn rejects_combat_move_load_of_aaa() {
+        let mut rng = TestCombatRng::new();
+        let game_config = amph_config([
+            (SHORE, wire_stack_new(RED, AAA, 1)),
+            (SEA, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+            (BEACH, wire_stack_new(BLUE, INF, 1)),
+        ]);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move(vec![wire_move_with_actions(
+                    SEA,
+                    [wire_load(SHORE, wire_stack_new(RED, AAA, 1)), wire_unload(BEACH)],
+                    wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+                )]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::AntiAircraftCombatMove { unit: UnitId::new(AAA) })
+        );
+    }
+
+    #[test]
+    fn rejects_combat_move_unload_with_aaa_only_cargo() {
+        let mut rng = TestCombatRng::new();
+        let game_config = amph_config([
+            (SEA, wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, AAA, 1)))),
+            (BEACH, wire_stack_new(BLUE, INF, 1)),
+        ]);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move(vec![wire_move_with_actions(
+                    SEA,
+                    [wire_unload(BEACH)],
+                    wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, AAA, 1))),
+                )]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::AntiAircraftCombatMove { unit: UnitId::new(AAA) })
+        );
+    }
+
+    #[test]
+    fn rejects_combat_move_unload_with_aaa_and_infantry_cargo() {
+        let mut rng = TestCombatRng::new();
+        let cargo = unit_stacks_from_wire([wire_stack_new(RED, INF, 1), wire_stack_new(RED, AAA, 1)]);
+        let game_config = amph_config([(SEA, wire_stack_carrier(RED, TRANSPORT, cargo.clone())), (BEACH, wire_stack_new(BLUE, INF, 1))]);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move(vec![wire_move_with_actions(
+                    SEA,
+                    [wire_unload(BEACH)],
+                    wire_stack_carrier(RED, TRANSPORT, cargo),
+                )]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::AntiAircraftCombatMove { unit: UnitId::new(AAA) })
+        );
+    }
+
+    #[test]
+    fn allows_combat_travel_with_prior_loaded_aaa_into_contested_sea() {
+        let mut rng = TestCombatRng::new();
+        let game_config = GameConfigBuilder::new("aaa-cargo-contested-sea")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_INFANTRY, &UNIT_AAA, &transport_1942_inf_aaa(), &UNIT_DESTROYER])
+            .catalog_territories(vec![Territory::sea(), Territory::sea()])
+            .edges([(0u16, 1u16)])
+            .stacks([
+                (0u16, wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, AAA, 1)))),
+                (1u16, wire_stack_new(BLUE, DESTROYER, 1)),
+            ])
+            .expect_build("aaa-cargo-contested-sea");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move(vec![wire_move_new(
+                    [0u16, 1u16],
+                    wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, AAA, 1))),
+                )]),
+                &mut rng,
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+        let hold = state
+            .board
+            .stacks_in(TerritoryId::new(1))
+            .iter()
+            .find(|s| s.unit.id.get() == TRANSPORT)
+            .and_then(|s| s.abilities.cargo.as_ref())
+            .expect("transport cargo");
+        assert!(hold.iter().any(|s| s.unit.id.get() == AAA), "AAA stays aboard");
+    }
+
+    #[test]
+    fn allows_noncombat_load_and_unload_of_aaa() {
+        let mut rng = TestCombatRng::new();
+        let game_config = GameConfigBuilder::new("aaa-ncm-load-unload")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units([&UNIT_INFANTRY, &UNIT_AAA, &transport_1942_inf_aaa()])
+            .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, RED)])
+            .edges([(SHORE, SEA), (SEA, BEACH)])
+            .stacks([(SHORE, wire_stack_new(RED, AAA, 1)), (SEA, wire_stack_carrier(RED, TRANSPORT, Vec::new()))])
+            .expect_build("aaa-ncm-load-unload");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &noncombat_move(vec![wire_move_with_actions(
+                    SEA,
+                    [wire_load(SHORE, wire_stack_new(RED, AAA, 1)), wire_unload(BEACH)],
+                    wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+                )]),
+                &mut rng,
+            )
+            .unwrap();
+
+        assert!(
+            state.board.stacks_in(TerritoryId::new(BEACH)).iter().any(|s| s.unit.id.get() == AAA),
+            "AAA unloaded in noncombat"
+        );
+        assert!(
+            state.board.stacks_in(TerritoryId::new(SHORE)).iter().all(|s| s.unit.id.get() != AAA),
+            "AAA left the load shore"
+        );
+    }
+
+    #[test]
+    fn legal_load_cargo_excludes_aaa_in_combat_move() {
+        let game_config = amph_config([
+            (SHORE, wire_stack_new(RED, INF, 1)),
+            (SHORE, wire_stack_new(RED, AAA, 1)),
+            (SEA, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+            (BEACH, wire_stack_new(BLUE, INF, 1)),
+        ]);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let carrier = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, TRANSPORT, Vec::new())).expect("carrier");
+        let cargo = legal_load_cargo(
+            &state,
+            &ruleset.board,
+            TerritoryId::new(SEA),
+            TerritoryId::new(SHORE),
+            &carrier,
+            TurnPhase::CombatMove,
+        );
+        assert!(
+            cargo.iter().all(|s| s.unit.id.get() != AAA),
+            "AAA omitted from combat load candidates: {cargo:?}"
+        );
+        assert!(cargo.iter().any(|s| s.unit.id.get() == INF), "infantry still loadable");
+    }
+
+    #[test]
+    fn legal_unload_destinations_empty_when_aaa_aboard_in_combat() {
+        let game_config = amph_config([
+            (SEA, wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, AAA, 1)))),
+            (BEACH, wire_stack_new(BLUE, INF, 1)),
+        ]);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let carrier = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, AAA, 1)))).expect("carrier");
+        let lands = legal_unload_destinations(&state, &ruleset.board, TerritoryId::new(SEA), &carrier, TurnPhase::CombatMove);
+        assert!(lands.is_empty(), "no combat unload lands with AAA aboard: {lands:?}");
+    }
 }
