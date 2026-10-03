@@ -52,10 +52,10 @@ const defender = buildCasualtyAction(
 assert(defender?.kind === 'SelectStacks', 'defender casualties mapping')
 
 assert(
-  buildCasualtyAction('CombatSelectBattle', stacks) === null,
+  buildCasualtyAction({ kind: 'CombatSelectBattle' }, stacks) === null,
   'non-casualty combat phases do not build a casualty action',
 )
-assert(buildCasualtyAction('Purchase', stacks) === null, 'purchase is not a casualty action')
+assert(buildCasualtyAction({ kind: 'Purchase' }, stacks) === null, 'purchase is not a casualty action')
 
 const press = buildCasualtyAction({ kind: 'Combat', step: 'AttackerDecision' }, {}, pressOrder())
 assert(press?.kind === 'AttackerCombatDecision' && press.order.kind === 'Press', 'press order')

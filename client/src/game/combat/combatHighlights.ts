@@ -34,12 +34,12 @@ const HIGHLIGHT_RANK = new Map<Highlight, number>([
 
 /** Conduct Combat family (not Combat Move): Combat*, CommitInterceptors, StrategicBombing. */
 export function isCombatFamilyPhase(phase: TurnPhase): boolean {
-  if (isCommitInterceptorsPhase(phase) || isStrategicBombingPhase(phase) || isCombatPhase(phase)) {
-    return true
-  }
-  if (typeof phase !== 'string') return false
-  if (phase === 'CombatMove') return false
-  return phase.startsWith('Combat')
+  return (
+    phase.kind === 'CombatSelectBattle' ||
+    isCommitInterceptorsPhase(phase) ||
+    isStrategicBombingPhase(phase) ||
+    isCombatPhase(phase)
+  )
 }
 
 /**
@@ -72,7 +72,7 @@ export function combatHighlights(input: CombatHighlightInput): ReadonlyMap<Terri
     }
   }
 
-  if (input.phase === 'CombatSelectBattle') {
+  if (input.phase.kind === 'CombatSelectBattle') {
     for (const battle of input.pending) {
       const resolvable = input.resolvable.some(
         (entry) => entry.territory === battle.territory && entry.kind === battle.kind,

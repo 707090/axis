@@ -37,7 +37,7 @@ export function subviewForPhase(phase: TurnPhase): DockSubviewId | null {
   ) {
     return 'combat-casualties'
   }
-  switch (phase) {
+  switch (phase.kind) {
     case 'Purchase':
       return 'purchase'
     case 'Mobilization':

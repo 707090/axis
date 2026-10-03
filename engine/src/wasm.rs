@@ -190,7 +190,7 @@ impl WasmQueries {
     /// Travel-only legal destinations for `origin` + OpenAPI `UnitStack` JSON.
     ///
     /// Prefer [`Self::graded_travel_destinations`]. Kept for current client callers until migration.
-    /// `phase_json` is an OpenAPI `TurnPhase` JSON string (e.g. `"CombatMove"`).
+    /// `phase_json` is an OpenAPI `TurnPhase` JSON object (e.g. `{"kind":"CombatMove"}`).
     /// `other_moves_json` is an OpenAPI `UnitMove[]` for air landing ACC (`"[]"` when none).
     /// Returns a JSON array of territory ids (excluding origin).
     #[wasm_bindgen]

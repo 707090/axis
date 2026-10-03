@@ -95,7 +95,7 @@ function confirmLabel(
     if (unresolved.companion > 0) parts.push(`${unresolved.companion} need companion`)
     return `Resolve ${parts.join(', ')}`
   }
-  if (phase === 'StrandedAircraftLanding') {
+  if (phase.kind === 'StrandedAircraftLanding') {
     if (count === 0) return 'Confirm landings'
     return `Confirm ${count} landing${count === 1 ? '' : 's'}`
   }
@@ -207,7 +207,7 @@ export function MovementSubview({
     (loadLands.length > 0 || unloadLands.length > 0)
 
   const selectedIsBomber =
-    phase === 'CombatMove' &&
+    phase.kind === 'CombatMove' &&
     selectedUnit !== null &&
     gameConfig.unitCanStrategicBomb(selectedUnit.stack.unit, gameConfig.sbrEscortsInterceptors) &&
     !isCarrierStack(selectedUnit.stack)

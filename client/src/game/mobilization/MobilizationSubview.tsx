@@ -101,7 +101,7 @@ export function MobilizationSubview({
   const [structureSelections, setStructureSelections] = useState<TerritoryId[]>([])
   const [focusedId, setFocusedId] = useState<string | null>(null)
 
-  const inMobilization = state.phase === 'Mobilization'
+  const inMobilization = state.phase.kind === 'Mobilization'
   const data = useMemo(
     () => (inMobilization ? fetchMobilizationData(queries, gameConfig, state) : null),
     [inMobilization, queries, gameConfig, state],
@@ -597,7 +597,7 @@ export function mobilizationHighlightIds(
   state: GameState,
   mode: MobilizationUiMode,
 ): TerritoryId[] {
-  if (state.phase !== 'Mobilization') return []
+  if (state.phase.kind !== 'Mobilization') return []
   const data = fetchMobilizationData(queries, gameConfig, state)
   if (mode === 'facilities') return [...data.eligibleStructureTerritories]
   return allDeployableZones(gameConfig, data.territories).map((z) => z.id)

@@ -207,7 +207,7 @@ export function gradedMoveDestinations(
   }
   const phase = state.phase
   const canSbr =
-    phase === 'CombatMove' &&
+    phase.kind === 'CombatMove' &&
     gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors) &&
     !isCarrierStack(stack)
 
@@ -257,7 +257,7 @@ export function gradedMoveDestinations(
 function isMovePhaseLocal(
   phase: GameState['phase'],
 ): phase is MovePhase {
-  return phase === 'CombatMove' || phase === 'NoncombatMove' || phase === 'StrandedAircraftLanding'
+  return phase.kind === 'CombatMove' || phase.kind === 'NoncombatMove' || phase.kind === 'StrandedAircraftLanding'
 }
 
 /**
@@ -371,7 +371,7 @@ export function replaceStrategicBombingMove(
 ): UnitMove | null {
   if (destination === origin) return null
   // Topology-generic path; caller must gate with graded SBR destinations.
-  const path = shortestTravelPath(queries, state, origin, destination, stack, 'CombatMove', otherMoves)
+  const path = shortestTravelPath(queries, state, origin, destination, stack, { kind: 'CombatMove' }, otherMoves)
   if (!path || path.length < 2 || path[0] !== origin) return null
   return {
     origin,

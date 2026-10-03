@@ -82,7 +82,7 @@ export function PurchaseSubview({
   )
   const [repairs, setRepairs] = useState<Record<string, number>>({})
 
-  const inPurchase = state.phase === 'Purchase'
+  const inPurchase = state.phase.kind === 'Purchase'
   const currentPower = state.current_power
   const bank = state.ipc[currentPower] ?? 0
   const repairTargets = damagedOwnedStructures(gameConfig, state)

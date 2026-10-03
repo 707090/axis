@@ -1,0 +1,9 @@
+type: object
+required: [kind]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [Mobilization]
+description: >
+  Place purchased units/structures. Wire: {"kind":"Mobilization"}.

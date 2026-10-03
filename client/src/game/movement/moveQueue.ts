@@ -57,7 +57,11 @@ export type CargoPickState = {
 }
 
 export function isMovePhase(phase: GameState['phase']): phase is MovePhase {
-  return phase === 'CombatMove' || phase === 'NoncombatMove' || phase === 'StrandedAircraftLanding'
+  return (
+    phase.kind === 'CombatMove' ||
+    phase.kind === 'NoncombatMove' ||
+    phase.kind === 'StrandedAircraftLanding'
+  )
 }
 
 export function stackDraftKey(origin: TerritoryId, stackIndex: number): StackDraftKey {
@@ -148,7 +152,7 @@ function withLayerMoves(
 }
 
 export function emptyMoveDraft(phase: MovePhase): MoveDraftAction {
-  if (phase === 'CombatMove') {
+  if (phase.kind === 'CombatMove') {
     return { kind: 'CombatMove', moves: [], disengaged_territories: [] }
   }
   return { kind: 'Move', moves: [] }
@@ -211,8 +215,8 @@ export function slotsFromMoveDraft(
 }
 
 export function moveDraftMatchesPhase(phase: GameState['phase'], action: MoveDraftAction): boolean {
-  if (phase === 'CombatMove') return action.kind === 'CombatMove'
-  if (phase === 'NoncombatMove' || phase === 'StrandedAircraftLanding') return action.kind === 'Move'
+  if (phase.kind === 'CombatMove') return action.kind === 'CombatMove'
+  if (phase.kind === 'NoncombatMove' || phase.kind === 'StrandedAircraftLanding') return action.kind === 'Move'
   return false
 }
 
@@ -254,7 +258,7 @@ export function isMovableStack(
   if (!isMovePhase(state.phase)) return false
   const stack = stackAtSelection(state, selected)
   if (stack === undefined || stack.power !== state.current_power) return false
-  if (state.phase === 'NoncombatMove' && stack.moved === true && stack.abilities?.fuel == null) {
+  if (state.phase.kind === 'NoncombatMove' && stack.moved === true && stack.abilities?.fuel == null) {
     return false
   }
   // Skip stacks with nowhere legal to go (e.g. inland/friendly in Combat Move, AAA).
@@ -782,7 +786,7 @@ export function useMoveDraft(
   ) => {
     if (!state || action === null || !isMovePhase(state.phase)) return
     const orderLayer: BoardLayer =
-      state.phase === 'CombatMove' &&
+      state.phase.kind === 'CombatMove' &&
       destinationLayer === 'structure_airspace' &&
       gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors) &&
       !isCarrierStack(stack)
@@ -971,7 +975,7 @@ export function useMoveDraft(
     if (!stack) return false
 
     const orderLayer: BoardLayer =
-      state.phase === 'CombatMove' &&
+      state.phase.kind === 'CombatMove' &&
       destinationLayer === 'structure_airspace' &&
       gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors) &&
       !isCarrierStack(stack)

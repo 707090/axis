@@ -6,4 +6,5 @@ enum:
   - AttackerDecision
 description: >
   Context-free steps within an active Combat nest. Encoded as JSON strings inside
-  TurnPhaseCombat.step. Submerge and Casualties are separate object variants on CombatStep.
+  TurnPhaseCombat.step (e.g. "SelectBombardment"). Submerge and Casualties are
+  separate object variants on CombatStep.

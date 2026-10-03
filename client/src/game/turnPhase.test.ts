@@ -9,17 +9,17 @@ function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg)
 }
 
-const purchase = 'Purchase' as TurnPhase
-assert(!isGameOverPhase(purchase), 'live string phase is not game over')
+const purchase = { kind: 'Purchase' } as TurnPhase
+assert(!isGameOverPhase(purchase), 'kind-only purchase phase is not game over')
 
 const over = { kind: 'GameOver', victor: 0 } as TurnPhase
 assert(isGameOverPhase(over), 'kind-tagged GameOver is concluded')
 assert(over.victor === 0, 'narrows to victor')
 
-assert(formatTurnPhase('CombatMove') === 'Combat Move', 'combat move label')
-assert(formatTurnPhase('NoncombatMove') === 'Noncombat Move', 'noncombat label')
-assert(formatTurnPhase('StrandedAircraftLanding') === 'Stranded Aircraft', 'stranded label')
-assert(formatTurnPhase('CombatSelectBattle') === 'Select Battle', 'select battle label')
+assert(formatTurnPhase({ kind: 'CombatMove' }) === 'Combat Move', 'combat move label')
+assert(formatTurnPhase({ kind: 'NoncombatMove' }) === 'Noncombat Move', 'noncombat label')
+assert(formatTurnPhase({ kind: 'StrandedAircraftLanding' }) === 'Stranded Aircraft', 'stranded label')
+assert(formatTurnPhase({ kind: 'CombatSelectBattle' }) === 'Select Battle', 'select battle label')
 assert(formatTurnPhase(over) === 'Game over', 'game over label')
 assert(
   formatTurnPhase({ kind: 'CommitInterceptors', power: 1 }) === 'Commit Interceptors',
