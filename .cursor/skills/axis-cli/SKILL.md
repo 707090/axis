@@ -1,21 +1,21 @@
 ---
-name: axis-scenario
+name: axis-cli
 description: >-
-  Author and iterate offline Axis scenarios with axis-scenario (ScenarioCtx,
+  Author and iterate offline Axis scenarios with axis-cli (ScenarioCtx,
   scratch/sample, Scott lobby seats). Use when writing or changing scenario
-  scripts, running axis-scenario, or setting up a game for browser playtesting
+  scripts, running axis-cli scenario, or setting up a game for browser playtesting
   via the filesystem store.
 ---
 
-# Axis scenario editor (`axis-scenario`)
+# Axis CLI (`axis-cli`) — scenario editor
 
-Offline scripted games → `PersistedGame` v3 + lobby player **Scott** (all seats) under `AXIS_GAME_STORE_DIR`. Prefer this over hand-editing store JSON.
+Offline scripted games → `PersistedGame` + lobby player **Scott** (all seats) under `AXIS_GAME_STORE_DIR`. Prefer this over hand-editing store JSON.
 
 ## When to use
 
 - User wants a **setup / mid-game position** for playtesting
-- Editing `server/scenario/scratch/` or adding a named scenario folder
-- Running `axis-scenario` and opening `/game/{id}` as Scott
+- Editing `cli/scenario/scratch/` or adding a named scenario folder
+- Running `axis-cli scenario run …` and opening `/game/{id}` as Scott
 - Expanding a derivation or profile to inspect the composed `GameConfig`
 
 ## PR hygiene (testing scenarios)
@@ -29,14 +29,14 @@ Playtest / one-off scenario work stays **out of the product PR**:
 ## Layout (one folder per scenario)
 
 ```text
-server/scenario/<name>/
+cli/scenario/<name>/
   derivation.json   # GameConfigDerivation (component refs and/or inline layers)
   scenario.rs       # get_derivation() + build(ctx)
 ```
 
-Discovery: any subdirectory of `server/scenario/` with both files. Folder name = CLI name.
+Discovery: any subdirectory of `cli/scenario/` with both files. Folder name = CLI name.
 
-`server/build.rs` reads `derivation.json` **statically** (no compiling scenario Rust for catalogs) to emit per-scenario `power` / `territory` / … consts. The binary path-includes `scenario.rs` only.
+`cli/build.rs` reads `derivation.json` **statically** (no compiling scenario Rust for catalogs) to emit per-scenario `power` / `territory` / … consts. The binary path-includes `scenario.rs` only.
 
 **Resume-safe customizations:** put overlays in `derivation.json` as inline `GameConfigLayer` steps (partial GameConfig). Those layers are stored on the persisted derivation and recomposed on server resume — no need for throwaway files under `config/components/`.
 
@@ -49,7 +49,7 @@ Optimize for **edit scratch → run binary → play**. Avoid expensive side path
 | Edit `scratch/scenario.rs` `build`; tweak `derivation.json` for overlays | Patch shared `config/components/1942/base.json` for a temporary setup |
 | Reach positions with play + `force_hit_miss` (prefer over new layers when reachable) | Long explore loops of the whole 1942 JSON before scripting |
 | Keep `axis-server` + Vite already running | Restart after game-only or Scott upsert rewrites (games lazy-load; dev login scans the store) |
-| One `cargo run … --bin axis-scenario -- run scratch` after edits | Browser-driving unless the user asked for browser testing |
+| One `cargo run -p axis-cli -- scenario run scratch` after edits | Browser-driving unless the user asked for browser testing |
 | Verify with `curl` `/games/{id}` or `/debug`; skip commit/push on scratch try-outs unless asked | Bundling unrelated refactors into the scratch loop |
 
 ## Durable setup: play-through (not in-memory mutation)
@@ -65,29 +65,29 @@ A persisted game is **derivation → composed `unit_setup` → replay `history`*
 ```bash
 AXIS_CONFIG_DIR=config \
 AXIS_GAME_STORE_DIR=./.game-store \
-  cargo run -p axis-server --bin axis-scenario -- run scratch
+  cargo run -p axis-cli -- scenario run scratch
 ```
 
 | Command | Behavior |
 | --- | --- |
-| `list` | Print discovered scenario folder names |
-| `run <name\|path>` | Compose that scenario’s derivation, run `build`, persist |
-| `expand <derivation.json>` | Compose a derivation file → pretty `GameConfig` on stdout |
-| `expand --profile <id>` | `expand_profile` (empty selections) then compose → stdout |
+| `scenario list` | Print discovered scenario folder names |
+| `scenario run <name\|path>` | Compose that scenario’s derivation, run `build`, persist |
+| `scenario expand <derivation.json>` | Compose a derivation file → pretty `GameConfig` on stdout |
+| `scenario expand --profile <id>` | `expand_profile` (empty selections) then compose → stdout |
 
 - Changing **`derivation.json`** or on-disk components it references → rebuild (catalog codegen).
 - Changing **only** `scenario.rs` `build` → normal incremental bin rebuild (cheap once warm).
-- `cargo run -p axis-server` (no `--bin`) → HTTP server (`default-run`).
+- `cargo run -p axis-server` → HTTP server (`default-run`).
 
 ## Where to edit
 
 | Path | Role |
 | --- | --- |
-| `server/scenario/scratch/derivation.json` | Scratch recipe (1942 base + geometry by default; add inline layers as needed). |
-| `server/scenario/scratch/scenario.rs` | **Default agent one-off** — `get_derivation` + `build`. Keep `build` empty on product PRs. |
-| `server/scenario/sample/` | Stable minimal example (`force_hit_miss` + consts). |
-| `server/src/bin/scenario/ctx.rs` | `ScenarioCtx`: `play`, `pass_full_turn`, `pass_until_power`, `force_hit_miss`. |
-| `server/src/bin/scenario/mod.rs` | CLI orchestration (`list` / `run` / `expand`). |
+| `cli/scenario/scratch/derivation.json` | Scratch recipe (1942 base + geometry by default; add inline layers as needed). |
+| `cli/scenario/scratch/scenario.rs` | **Default agent one-off** — `get_derivation` + `build`. Keep `build` empty on product PRs. |
+| `cli/scenario/sample/` | Stable minimal example (`force_hit_miss` + consts). |
+| `cli/src/scenario/ctx.rs` | `ScenarioCtx`: `play`, `pass_full_turn`, `pass_until_power`, `force_hit_miss`. |
+| `cli/src/scenario/mod.rs` | Scenario orchestration (`list` / `run` / `expand`). |
 
 `get_derivation` typically `include_str!("derivation.json")` so runtime matches catalog codegen. In `build`, use generated consts via `use super::{power, territory, unit}`.
 
@@ -124,4 +124,4 @@ curl -fsS "http://127.0.0.1:3000/games/{id}" | jq '.state.phase, .state.current_
 curl -fsS "http://127.0.0.1:3000/games/{id}/debug" | jq .
 ```
 
-Confirm `PersistedGame` `v: 3`, derivation layers, and board stacks in the territories you care about.
+Confirm `PersistedGame` derivation layers and board stacks in the territories you care about.

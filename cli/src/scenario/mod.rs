@@ -1,4 +1,4 @@
-//! Discovered scenario registry + runner / expand entry used by the `axis-scenario` binary.
+//! Discovered scenario registry + runner / expand entry used by `axis-cli scenario …`.
 
 mod ctx;
 mod persist;
@@ -23,7 +23,7 @@ fn known_names() -> Vec<&'static str> {
     SCENARIOS.iter().map(|entry| entry.name).collect()
 }
 
-/// Resolve a CLI scenario argument to a registered name (stem or path under `server/scenario/`).
+/// Resolve a CLI scenario argument to a registered name (stem or path under `cli/scenario/`).
 pub fn resolve_scenario_name(arg: &str) -> Result<String, String> {
     if let Some(entry) = lookup(arg) {
         return Ok(entry.name.to_string());
@@ -50,7 +50,7 @@ pub fn resolve_scenario_name(arg: &str) -> Result<String, String> {
 
 pub fn list_scenarios() {
     if SCENARIOS.is_empty() {
-        println!("(no scenarios discovered under server/scenario/*/)");
+        println!("(no scenarios discovered under cli/scenario/*/)");
         return;
     }
     for entry in SCENARIOS {

@@ -63,7 +63,7 @@ fn load_components_dir(root: &Path, dir: &Path, library: &mut ComponentLibrary) 
 ///
 /// Relative `AXIS_CONFIG_DIR` values are resolved against the process cwd, the workspace root
 /// (parent of the `axis-store` crate), and the store package root — same search order as
-/// `server/build.rs`.
+/// `cli/build.rs`.
 pub fn resolve_config_dir() -> PathBuf {
     if let Some(raw) = std::env::var_os("AXIS_CONFIG_DIR") {
         let raw = raw.to_string_lossy();

@@ -1,7 +1,4 @@
-//! Offline scenario CLI: list/run discovered scenarios, expand derivations/profiles.
-//!
-//! Per-scenario catalogs come from `server/build.rs` via `get_derivation()` in each
-//! `server/scenario/<name>/derivation.rs`.
+//! Axis host-side CLI: agent-oriented store tooling (scenario editor first).
 
 mod scenario;
 
@@ -11,10 +8,10 @@ use std::process::ExitCode;
 fn usage() -> ! {
     eprintln!(
         "Usage:
-  axis-scenario list
-  axis-scenario run <name|path>
-  axis-scenario expand <derivation.json>
-  axis-scenario expand --profile <id>"
+  axis-cli scenario list
+  axis-cli scenario run <name|path>
+  axis-cli scenario expand <derivation.json>
+  axis-cli scenario expand --profile <id>"
     );
     std::process::exit(2);
 }
@@ -28,32 +25,7 @@ async fn main() -> ExitCode {
     }
 
     let result = match args[0].as_str() {
-        "list" => {
-            scenario::list_scenarios();
-            Ok(())
-        }
-        "run" => {
-            let Some(name) = args.get(1) else {
-                eprintln!("run requires a scenario name or path");
-                usage();
-            };
-            scenario::run_scenario(name).await
-        }
-        "expand" => {
-            if args.get(1).map(String::as_str) == Some("--profile") {
-                let Some(id) = args.get(2) else {
-                    eprintln!("expand --profile requires a profile id");
-                    usage();
-                };
-                scenario::expand_profile_id(id)
-            } else {
-                let Some(path) = args.get(1) else {
-                    eprintln!("expand requires a derivation JSON path or --profile <id>");
-                    usage();
-                };
-                scenario::expand_derivation_file(&PathBuf::from(path))
-            }
-        }
+        "scenario" => run_scenario_command(&args[1..]).await,
         other => {
             eprintln!("unknown command `{other}`");
             usage();
@@ -63,8 +35,48 @@ async fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("axis-scenario failed: {err}");
+            eprintln!("axis-cli failed: {err}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run_scenario_command(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let Some(sub) = args.first().map(String::as_str) else {
+        eprintln!("scenario requires a subcommand");
+        usage();
+    };
+
+    match sub {
+        "list" => {
+            scenario::list_scenarios();
+            Ok(())
+        }
+        "run" => {
+            let Some(name) = args.get(1) else {
+                eprintln!("scenario run requires a scenario name or path");
+                usage();
+            };
+            scenario::run_scenario(name).await
+        }
+        "expand" => {
+            if args.get(1).map(String::as_str) == Some("--profile") {
+                let Some(id) = args.get(2) else {
+                    eprintln!("scenario expand --profile requires a profile id");
+                    usage();
+                };
+                scenario::expand_profile_id(id)
+            } else {
+                let Some(path) = args.get(1) else {
+                    eprintln!("scenario expand requires a derivation JSON path or --profile <id>");
+                    usage();
+                };
+                scenario::expand_derivation_file(&PathBuf::from(path))
+            }
+        }
+        other => {
+            eprintln!("unknown scenario subcommand `{other}`");
+            usage();
         }
     }
 }
