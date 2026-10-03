@@ -107,10 +107,12 @@ pub fn print_parsed_or_raw<T: DeserializeOwned + Serialize>(bytes: &[u8]) -> Res
                 Ok(value) => value,
                 Err(_) => Value::String(String::from_utf8_lossy(bytes).into_owned()),
             };
-            print_json(&json!({
-                "raw": raw,
-                "error": err.to_string(),
-            }))
+            #[derive(Serialize)]
+            struct ParseFailDump {
+                raw: Value,
+                error: String,
+            }
+            print_json(&ParseFailDump { raw, error: err.to_string() })
         }
     }
 }
