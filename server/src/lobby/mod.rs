@@ -6,8 +6,8 @@ pub mod types;
 use std::time::Duration;
 
 use axis_engine::domain::api::openapi_gen::CreateGameRequest;
-use axis_engine::domain::api::openapi_gen::server::{CreateGameResponse, GamesApi};
-use axis_store::{PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomSettings, RoomStatus, sweep_expired_sessions};
+use axis_engine::domain::api::openapi_gen::server::CreateGameResponse;
+use axis_store::{PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomSettings, sweep_expired_sessions};
 use axum::Json;
 use axum::Router;
 use axum::body::Bytes;
@@ -289,9 +289,7 @@ async fn list_rooms(State(state): State<ApiState>, _player: auth::KnownPlayer) -
             continue;
         };
         let room = shared.read().await;
-        if room.status == RoomStatus::Open {
-            rooms.push(room_for_clients(&state, room.clone()).await);
-        }
+        rooms.push(room_for_clients(&state, room.clone()).await);
     }
     rooms.sort_by(|a, b| a.id.cmp(&b.id));
     Json(rooms)
@@ -305,8 +303,6 @@ async fn create_room(State(state): State<ApiState>, player: auth::KnownPlayer, J
         id: id.to_string(),
         host_id: player.id,
         host_name: player.name.clone(),
-        status: RoomStatus::Open,
-        game_id: None,
         settings: body.settings,
         seats,
     };
@@ -335,9 +331,6 @@ async fn update_room_settings(
         if room.host_id != player.id {
             return Err(forbidden("only the host can update room settings"));
         }
-        if room.status != RoomStatus::Open {
-            return Err(bad_request("room already started"));
-        }
         validate_selections(&state, &room.settings.profile_id, &body.selections)?;
         room.settings.selections = body.selections;
         let next_powers = seats_for_settings(&state, &room.settings)?;
@@ -360,9 +353,6 @@ async fn claim_seat(
     let shared = load_room(&state, id).await?;
     let room = {
         let mut room = shared.write().await;
-        if room.status != RoomStatus::Open {
-            return Err(bad_request("room already started"));
-        }
         let seat = room.seats.iter_mut().find(|seat| seat.power_id == body.power_id).ok_or_else(|| not_found("seat not found"))?;
         if seat.player_id.is_some() {
             return Err(bad_request("seat already claimed"));
@@ -386,9 +376,6 @@ async fn leave_seat(
     let shared = load_room(&state, id).await?;
     let room = {
         let mut room = shared.write().await;
-        if room.status != RoomStatus::Open {
-            return Err(bad_request("room already started"));
-        }
         let seat = room.seats.iter_mut().find(|seat| seat.power_id == power_id).ok_or_else(|| not_found("seat not found"))?;
         match seat.player_id {
             Some(occupant) if occupant == player.id => {
@@ -413,15 +400,13 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
         if room.host_id != player.id {
             return Err(forbidden("only the host can start this room"));
         }
-        if room.status != RoomStatus::Open {
-            return Err(bad_request("room already started"));
-        }
         if room.seats.iter().any(|seat| seat.player_id.is_none()) {
             return Err(bad_request("all seats must be claimed before start"));
         }
         (room.seats.clone(), room.settings.profile_id.clone(), room.settings.selections.clone())
     };
 
+    let game_id = id.to_string();
     let derivation =
         axis_engine::domain::api::compose::expand_profile(&state.inner.library, &profile_id, &selections).map_err(|err| bad_request(err.to_string()))?;
     let mut seat_keys = Vec::with_capacity(seats.len());
@@ -434,7 +419,7 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
         issued.push((
             seat.player_id.expect("seats were checked filled"),
             PlayerGame {
-                game_id: String::new(),
+                game_id: game_id.clone(),
                 power_id: seat.power_id,
                 power_name: seat.power_name.clone(),
                 ruleset_id: profile_id.clone(),
@@ -445,29 +430,22 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
     }
 
     let create_request = CreateGameRequest { seat_keys, derivation };
-    let created = match state.create_game(create_request).await {
-        CreateGameResponse::Ok(body) => body,
-        CreateGameResponse::BadRequest(err) => return Err(bad_request(err.error)),
+    match state.create_game_at(id, create_request).await {
+        CreateGameResponse::Ok(_) => {}
+        CreateGameResponse::BadRequest(err) => {
+            // Peer already created the game under this room id; drop the lobby blob.
+            if err.error == "game already exists" {
+                if let Err(remove_err) = state.inner.rooms.remove(&id).await {
+                    tracing::error!(error = %remove_err, %id, "failed to delete room after start race");
+                }
+                drop_room_updates(&state, id).await;
+                return Err(bad_request("room already started"));
+            }
+            return Err(bad_request(err.error));
+        }
         CreateGameResponse::InternalServerError(err) => {
             return Err((StatusCode::INTERNAL_SERVER_ERROR, Json(ErrorBody::new(err.error))));
         }
-    };
-    let game_id = created.id.clone();
-    for (_, game) in &mut issued {
-        game.game_id = game_id.clone();
-    }
-
-    let room_snapshot = {
-        let mut room = shared.write().await;
-        if room.status != RoomStatus::Open {
-            return Err(bad_request("room already started"));
-        }
-        room.status = RoomStatus::Started;
-        room.game_id = Some(game_id.clone());
-        room.clone()
-    };
-    if let Err(err) = state.inner.rooms.save(&id, &room_snapshot).await {
-        tracing::error!(error = %err, %game_id, "failed to persist started room");
     }
 
     for (player_id, game) in issued {
@@ -483,7 +461,11 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
             Err(err) => tracing::error!(error = %err, %player_id, "failed to load player for seat keys"),
         }
     }
-    publish_room_snapshot(&state, &room_snapshot).await;
+
+    if let Err(err) = state.inner.rooms.remove(&id).await {
+        tracing::error!(error = %err, %id, "failed to delete room after start");
+    }
+    drop_room_updates(&state, id).await;
 
     Ok(Json(StartRoomResponse { game_id }))
 }
@@ -563,7 +545,8 @@ async fn list_my_games(State(state): State<ApiState>, player: auth::KnownPlayer)
     }
 }
 
-/// Drop player seat keys and started rooms that reference a deleted game.
+/// Drop player seat keys (and any leftover room blob) for a deleted game.
+/// Room and game share the same uuid after start; the room is normally gone already.
 pub async fn forget_game(state: &ApiState, game_id: &str) {
     match state.inner.players.list_keys().await {
         Ok(ids) => {
@@ -584,25 +567,12 @@ pub async fn forget_game(state: &ApiState, game_id: &str) {
         Err(err) => tracing::error!(error = %err, %game_id, "failed to list players after game delete"),
     }
 
-    let room_ids = match state.inner.rooms.list_keys().await {
-        Ok(ids) => ids,
-        Err(err) => {
-            tracing::error!(error = %err, %game_id, "failed to list rooms after game delete");
-            Vec::new()
+    if let Ok(room_id) = Uuid::parse_str(game_id) {
+        match state.inner.rooms.remove(&room_id).await {
+            Ok(true) => drop_room_updates(state, room_id).await,
+            Ok(false) => {}
+            Err(err) => tracing::error!(error = %err, %room_id, %game_id, "failed to delete leftover room after game delete"),
         }
-    };
-    for room_id in room_ids {
-        let Ok(Some(shared)) = state.inner.rooms.get(room_id).await else {
-            continue;
-        };
-        let matches = shared.read().await.game_id.as_deref() == Some(game_id);
-        if !matches {
-            continue;
-        }
-        if let Err(err) = state.inner.rooms.remove(&room_id).await {
-            tracing::error!(error = %err, %room_id, %game_id, "failed to delete room after game delete");
-        }
-        drop_room_updates(state, room_id).await;
     }
 }
 
@@ -796,8 +766,8 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{room}");
         assert!(room["host_id"].as_str().is_some());
         assert_eq!(room["host_name"], "Host");
-        assert_eq!(room["status"], "open");
-        assert!(room["game_id"].is_null());
+        assert!(room.get("status").is_none());
+        assert!(room.get("game_id").is_none());
         assert_eq!(room["settings"]["profile_id"], "tiny");
         assert_eq!(room["seats"].as_array().unwrap().len(), 2);
         assert_eq!(room["seats"][0]["power_name"], "Red Empire");
@@ -874,20 +844,19 @@ mod tests {
         let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK, "{started}");
         let game_id = started["game_id"].as_str().unwrap();
-        assert!(!game_id.is_empty());
+        assert_eq!(game_id, room_id);
 
         let (status, listed) = call(&app, json_req(Method::GET, "/lobby/rooms", Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK);
         assert!(listed.as_array().unwrap().is_empty());
 
-        let (status, detail) = call(&app, json_req(Method::GET, &format!("/lobby/rooms/{room_id}"), Some(&host), None)).await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(detail["status"], "started");
-        assert_eq!(detail["game_id"], game_id);
+        let (status, _) = call(&app, json_req(Method::GET, &format!("/lobby/rooms/{room_id}"), Some(&host), None)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
 
         let (status, games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK, "{games}");
         assert_eq!(games.as_array().unwrap().len(), 1);
+        assert_eq!(games[0]["game_id"], room_id);
         assert_eq!(games[0]["power_id"], 0);
         assert_eq!(games[0]["power_name"], "Red Empire");
         assert!(!games[0]["public_key"].as_str().unwrap().is_empty());
@@ -897,10 +866,12 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(guest_games.as_array().unwrap().len(), 1);
         assert_eq!(guest_games[0]["power_id"], 1);
+        assert_eq!(guest_games[0]["game_id"], room_id);
 
         let (status, game) = call(&app, json_req(Method::GET, &format!("/games/{game_id}"), None, None)).await;
         assert_eq!(status, StatusCode::OK, "{game}");
         assert_eq!(game["id"], game_id);
+        assert_eq!(game["id"], room_id);
 
         let (status, _) = call(&app, json_req(Method::DELETE, &format!("/games/{game_id}"), None, None)).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
@@ -957,6 +928,7 @@ mod tests {
 
         let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK, "{started}");
+        assert_eq!(started["game_id"], room_id);
         let game_id = uuid::Uuid::parse_str(started["game_id"].as_str().unwrap()).expect("game id");
         let shared = state.inner.games.get(game_id).await.expect("get").expect("started game cached");
         let entry = shared.read().await;
@@ -1010,6 +982,7 @@ mod tests {
         }
         let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK, "{started}");
+        assert_eq!(started["game_id"], room_id);
         let game_id = uuid::Uuid::parse_str(started["game_id"].as_str().unwrap()).expect("game id");
         let shared = state.inner.games.get(game_id).await.expect("get").expect("started game cached");
         let entry = shared.read().await;

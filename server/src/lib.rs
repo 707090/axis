@@ -121,6 +121,51 @@ impl ApiState {
             }),
         }
     }
+
+    /// Create a game at a fixed id (lobby start reuses the room uuid). Fails if the id is taken.
+    pub(crate) async fn create_game_at(&self, id: Uuid, body: CreateGameRequest) -> CreateGameResponse {
+        match self.inner.games.get(id).await {
+            Ok(Some(_)) => {
+                return CreateGameResponse::BadRequest(ErrorBody {
+                    error: "game already exists".into(),
+                });
+            }
+            Ok(None) => {}
+            Err(err) => {
+                tracing::error!(error = %err, %id, "failed to probe game id before create");
+                return CreateGameResponse::InternalServerError(ErrorBody {
+                    error: format!("failed to create game: {err}"),
+                });
+            }
+        }
+
+        let game_config = match compose_derivation(&self.inner.library, &body.derivation) {
+            Ok(projected) => projected,
+            Err(err) => return CreateGameResponse::BadRequest(ErrorBody { error: err.to_string() }),
+        };
+        let game_config = Arc::new(game_config);
+        let seat_keys = match parse_seat_keys(game_config.as_ref(), &body) {
+            Ok(keys) => keys,
+            Err(err) => return CreateGameResponse::BadRequest(err),
+        };
+
+        // Secret master seed: the source of every sub-seed this game will publish.
+        let mut master = [0u8; 32];
+        OsRng.fill_bytes(&mut master);
+        let live_game = LiveGame::new(game_config, |loaded| Game::secure(loaded, master));
+        let entry = GameEntry::new(live_game, body.derivation, master, seat_keys);
+        let body = match game_response(id, &entry) {
+            Ok(body) => body,
+            Err(err) => panic!("failed to encode created game: {err}"),
+        };
+        if let Err(err) = self.inner.games.insert(id, entry).await {
+            tracing::error!(error = %err, %id, "failed to persist created game");
+            return CreateGameResponse::InternalServerError(ErrorBody {
+                error: format!("failed to persist game: {err}"),
+            });
+        }
+        CreateGameResponse::Ok(body)
+    }
 }
 
 #[cfg(test)]
@@ -380,33 +425,7 @@ impl GamesApi for ApiState {
     }
 
     async fn create_game(&self, body: CreateGameRequest) -> CreateGameResponse {
-        let game_config = match compose_derivation(&self.inner.library, &body.derivation) {
-            Ok(projected) => projected,
-            Err(err) => return CreateGameResponse::BadRequest(ErrorBody { error: err.to_string() }),
-        };
-        let game_config = Arc::new(game_config);
-        let seat_keys = match parse_seat_keys(game_config.as_ref(), &body) {
-            Ok(keys) => keys,
-            Err(err) => return CreateGameResponse::BadRequest(err),
-        };
-
-        let id = Uuid::new_v4();
-        // Secret master seed: the source of every sub-seed this game will publish.
-        let mut master = [0u8; 32];
-        OsRng.fill_bytes(&mut master);
-        let live_game = LiveGame::new(game_config, |loaded| Game::secure(loaded, master));
-        let entry = GameEntry::new(live_game, body.derivation, master, seat_keys);
-        let body = match game_response(id, &entry) {
-            Ok(body) => body,
-            Err(err) => panic!("failed to encode created game: {err}"),
-        };
-        if let Err(err) = self.inner.games.insert(id, entry).await {
-            tracing::error!(error = %err, %id, "failed to persist created game");
-            return CreateGameResponse::InternalServerError(ErrorBody {
-                error: format!("failed to persist game: {err}"),
-            });
-        }
-        CreateGameResponse::Ok(body)
+        self.create_game_at(Uuid::new_v4(), body).await
     }
 
     async fn get_game_config(&self, id: String, locale: Option<String>) -> GetGameConfigResponse {

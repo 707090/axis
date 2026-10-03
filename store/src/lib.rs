@@ -13,6 +13,5 @@ pub use lobby::persist::{
     sweep_expired_sessions, uuid_from_prefixed_json_key,
 };
 pub use lobby::types::{
-    DEFAULT_RATING, PLAYER_NAME_MAX_CHARS, PersistedPlayer, PersistedSession, Player, PlayerGame, Room, RoomSeat, RoomSettings, RoomStatus, SESSION_TTL_SECS,
-    unix_now,
+    DEFAULT_RATING, PLAYER_NAME_MAX_CHARS, PersistedPlayer, PersistedSession, Player, PlayerGame, Room, RoomSeat, RoomSettings, SESSION_TTL_SECS, unix_now,
 };

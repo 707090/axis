@@ -7,9 +7,9 @@ info:
     This spec does not $ref Game API schemas for live game state (GameState,
     PhaseAction, catalogs, and so on). Room settings store a profile id plus
     selections; on start the server expands them into a GameConfigDerivation
-    for POST /games. Identity is a passkey account plus an HttpOnly
-    `axis_session` cookie. Rating is stored (default 1000) and is never
-    updated in v1.
+    and creates the game with the same uuid as the room, then deletes the room
+    blob. Identity is a passkey account plus an HttpOnly `axis_session` cookie.
+    Rating is stored (default 1000) and is never updated in v1.
 
     Future (omitted, not implemented): bidding, room chat payloads, Discord OAuth, Elo
     updates, empty-seat / AI start, custom rooms, multiple profiles beyond 1942.
@@ -209,7 +209,7 @@ paths:
       tags: [Rooms]
       operationId: listRooms
       summary: List open rooms
-      description: Rooms that have not been started. Started rooms are omitted.
+      description: Open lobby rooms only. Started rooms are deleted when the game is created.
       responses:
         '200':
           description: Open rooms

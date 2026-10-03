@@ -17,13 +17,6 @@ pub struct Player {
     pub rating: u16,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum RoomStatus {
-    Open,
-    Started,
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RoomSettings {
     pub profile_id: String,
@@ -41,6 +34,7 @@ pub struct RoomSeat {
     pub player_name: Option<String>,
 }
 
+/// Open lobby room. Deleted when the host starts; the game reuses [`Self::id`].
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Room {
     pub id: String,
@@ -48,8 +42,6 @@ pub struct Room {
     pub host_id: Uuid,
     /// Display only; resolved from [`Self::host_id`] when serving clients.
     pub host_name: String,
-    pub status: RoomStatus,
-    pub game_id: Option<String>,
     pub settings: RoomSettings,
     pub seats: Vec<RoomSeat>,
 }
