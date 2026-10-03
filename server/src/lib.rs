@@ -635,7 +635,7 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
         }
     }
 
-    // Subscribe keeps the hot entry idle-timer fresh for the seat's session.
+    // Refresh TTI while this websocket is live.
     state.inner.games.touch(&game_id).await;
 
     let mut ping = tokio::time::interval(WS_PING_INTERVAL);
