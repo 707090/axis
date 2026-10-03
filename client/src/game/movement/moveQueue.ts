@@ -248,7 +248,8 @@ export function isMovableStack(
   gameConfig: GameConfig,
   state: GameState,
   selected: SelectedStack,
-  otherMoves: readonly UnitMove[] = [],
+  moves: readonly UnitMove[],
+  selectedIndex: number,
 ): boolean {
   if (selected.layer !== 'default') return false
   if (!isMovePhase(state.phase)) return false
@@ -259,16 +260,7 @@ export function isMovableStack(
   }
   // Skip stacks with nowhere legal to go (e.g. inland/friendly in Combat Move, AAA).
   // Bombers may only have SBR destinations (empty hostile factories).
-  return legalMoveDestinations(
-    queries,
-    gameConfig,
-    state,
-    selected.territoryId,
-    stack,
-    undefined,
-    undefined,
-    otherMoves,
-  ).length > 0
+  return legalMoveDestinations(queries, gameConfig, state, moves, selectedIndex).length > 0
 }
 
 /** Destination territory hint for panel select value. */
@@ -300,25 +292,22 @@ export function moveTargetIds(
   gameConfig: GameConfig,
   state: GameState,
   selected: SelectedStack | null,
-  existing?: UnitMove | null,
+  moves: readonly UnitMove[],
+  selectedIndex: number,
   destinationLayer?: BoardLayer,
-  otherMoves: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
 ): TerritoryId[] {
   if (!isMovePhase(state.phase) || selected === null || selected.layer !== 'default') {
     return NO_MOVE_TARGETS
   }
-  const stack = stackAtSelection(state, selected)
-  if (stack === undefined) return NO_MOVE_TARGETS
+  if (stackAtSelection(state, selected) === undefined) return NO_MOVE_TARGETS
   return legalMoveDestinations(
     queries,
     gameConfig,
     state,
-    selected.territoryId,
-    stack,
-    existing,
+    moves,
+    selectedIndex,
     destinationLayer,
-    otherMoves,
     disengaged,
   )
 }
@@ -329,25 +318,22 @@ export function moveTargetGraded(
   gameConfig: GameConfig,
   state: GameState,
   selected: SelectedStack | null,
-  existing?: UnitMove | null,
+  moves: readonly UnitMove[],
+  selectedIndex: number,
   destinationLayer?: BoardLayer,
-  otherMoves: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
 ): GradedDestination[] {
   if (!isMovePhase(state.phase) || selected === null || selected.layer !== 'default') {
     return []
   }
-  const stack = stackAtSelection(state, selected)
-  if (stack === undefined) return []
-  return gradedMoveDestinationsForStack(
+  if (stackAtSelection(state, selected) === undefined) return []
+  return gradedMoveDestinations(
     queries,
     gameConfig,
     state,
-    selected.territoryId,
-    stack,
-    existing,
+    moves,
+    selectedIndex,
     destinationLayer,
-    otherMoves,
     disengaged,
   )
 }
@@ -368,59 +354,26 @@ export function gradeDraftMoves(
 }
 
 /**
- * Graded destinations for the panel/map queue (legal + NeedsContinuation + NeedsCompanion).
- * When `destinationLayer` is omitted, assault/default graded travel is used; pass
- * `structure_airspace` for SBR highlights.
- */
-export function gradedMoveDestinationsForStack(
-  queries: EngineQueries,
-  gameConfig: GameConfig,
-  state: GameState,
-  origin: TerritoryId,
-  stack: UnitStack,
-  existing?: UnitMove | null,
-  destinationLayer?: BoardLayer,
-  otherMoves: readonly UnitMove[] = [],
-  disengaged: readonly TerritoryId[] = [],
-): GradedDestination[] {
-  return gradedMoveDestinations(
-    queries,
-    gameConfig,
-    state,
-    origin,
-    stack,
-    existing,
-    destinationLayer,
-    otherMoves,
-    disengaged,
-  )
-}
-
-/**
  * Destinations for the panel/map queue (all queueable graded buckets).
  */
 export function legalMoveDestinations(
   queries: EngineQueries,
   gameConfig: GameConfig,
   state: GameState,
-  origin: TerritoryId,
-  stack: UnitStack,
-  existing?: UnitMove | null,
+  moves: readonly UnitMove[],
+  selectedIndex: number,
   destinationLayer?: BoardLayer,
-  otherMoves: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
 ): TerritoryId[] {
   if (!isMovePhase(state.phase)) return []
   return gradedTerritoryIds(
-    gradedMoveDestinationsForStack(
+    gradedMoveDestinations(
       queries,
       gameConfig,
       state,
-      origin,
-      stack,
-      existing,
+      moves,
+      selectedIndex,
       destinationLayer,
-      otherMoves,
       disengaged,
     ),
   )
@@ -524,33 +477,28 @@ function draftMoveForDestination(
   queries: EngineQueries,
   gameConfig: GameConfig,
   state: GameState,
-  origin: TerritoryId,
-  stack: UnitStack,
+  moves: readonly UnitMove[],
+  selectedIndex: number,
   destination: TerritoryId,
   destinationLayer: BoardLayer,
-  otherMoves: readonly UnitMove[] = [],
   disengaged: readonly TerritoryId[] = [],
-  existing?: UnitMove | null,
 ): UnitMove | null {
-  if (!isMovePhase(state.phase) || destination === origin) return null
-  const graded = gradedMoveDestinationsForStack(
+  const selected = moves[selectedIndex]
+  if (!selected || !isMovePhase(state.phase) || destination === selected.origin) return null
+  const graded = gradedMoveDestinations(
     queries,
     gameConfig,
     state,
-    origin,
-    stack,
-    existing,
+    moves,
+    selectedIndex,
     destinationLayer,
-    otherMoves,
     disengaged,
   )
   const lookup = gradeForTerritory(graded, destination)
   // Empty suffix is load-land NeedsContinuation — cargo pick is a separate step.
   if (!lookup || lookup.path.length === 0) return null
   const seed =
-    existing && existing.path.length > 0
-      ? existing
-      : searchUnitMove(origin, stack, [], destinationLayer)
+    selected.path.length > 0 ? selected : searchUnitMove(selected.origin, selected.stack, [], destinationLayer)
   return appendGradedSuffix(seed, lookup.path)
 }
 
@@ -750,9 +698,18 @@ export function useMoveDraft(
   ) => {
     if (!state || delta === 0 || action === null) return
     const stack = stacksAt(state, territoryId, layer)[stackIndex]
+    if (!stack) return
+    const probeSeed = searchUnitMove(territoryId, stack, [], 'default')
+    const probeMoves = [...action.moves, probeSeed]
     if (
-      !stack ||
-      !isMovableStack(queries, gameConfig, state, { territoryId, layer, stackIndex, selectedCount: 1 }, action ? action.moves : [])
+      !isMovableStack(
+        queries,
+        gameConfig,
+        state,
+        { territoryId, layer, stackIndex, selectedCount: 1 },
+        probeMoves,
+        probeMoves.length - 1,
+      )
     ) {
       return
     }
@@ -785,7 +742,7 @@ export function useMoveDraft(
       !isCarrierStack(stack)
         ? 'structure_airspace'
         : 'default'
-    const otherMoves = siblingLayerMoves(action, slots, origin, stackIndex, orderLayer)
+    const siblings = siblingLayerMoves(action, slots, origin, stackIndex, orderLayer)
 
     if (destination === '') {
       const next = removeDraftSlotsForStack(action, slots, origin, stackIndex)
@@ -800,22 +757,13 @@ export function useMoveDraft(
 
     const remaining = remainingForStack(state, action, slots, origin, stackIndex)
     const primary = primaryStackDraft(action, slots, origin, stackIndex, orderLayer)
+    const disengaged = action.kind === 'CombatMove' ? action.disengaged_territories ?? [] : []
 
     if (isCarrierStack(stack)) {
       const existing = primary?.move
       const key = primary?.key ?? draftSlotKey(origin, stackIndex, destination, 'default')
       const tip = existing ? pathSeaTip(existing) : origin
       const carrier = existing ? carrierAfterPath(existing) : stack
-      const kind = classifyCarrierDestination(
-        queries,
-        state,
-        tip,
-        carrier,
-        destination,
-        state.phase,
-        otherMoves,
-        existing ?? emptyUnitMove(origin, stack),
-      )
       const selectedSame =
         selectedStack &&
         selectedStack.territoryId === origin &&
@@ -831,6 +779,17 @@ export function useMoveDraft(
               ? remaining
               : stack.count,
         )
+      const seed = existing ?? emptyUnitMove(origin, stackWithCount(stack, count))
+      const moves = [...siblings, seed]
+      const selectedIndex = siblings.length
+      const kind = classifyCarrierDestination(
+        queries,
+        state,
+        moves,
+        selectedIndex,
+        destination,
+        state.phase,
+      )
       const keepSelected = (selectedCount: number) => {
         setSelectedStack({
           territoryId: origin,
@@ -846,8 +805,7 @@ export function useMoveDraft(
         return
       }
       if (kind === 'unload') {
-        const base = existing ?? emptyUnitMove(origin, stackWithCount(stack, count))
-        const move = appendUnloadToMove(base, destination)
+        const move = appendUnloadToMove(seed, destination)
         const next = upsertDraftMove(action, slots, key, move)
         setLocalAction(next.action)
         setSlots(next.slots)
@@ -857,25 +815,20 @@ export function useMoveDraft(
       }
       if (kind === 'travel') {
         const travelStack = stackWithCount(stack, count)
-        const base = existing ?? emptyUnitMove(origin, travelStack)
-        const disengaged = action.kind === 'CombatMove' ? action.disengaged_territories ?? [] : []
-        const graded = gradedMoveDestinationsForStack(
+        const base = { ...seed, stack: travelStack }
+        const travelMoves = [...siblings, base]
+        const graded = gradedMoveDestinations(
           queries,
           gameConfig,
           state,
-          origin,
-          travelStack,
-          base,
+          travelMoves,
+          siblings.length,
           'default',
-          otherMoves,
           disengaged,
         )
         const lookup = destinationGrade(graded, destination)
         if (!lookup || lookup.path.length === 0) return
-        const move = appendGradedSuffix(
-          { ...base, stack: travelStack },
-          lookup.path,
-        )
+        const move = appendGradedSuffix(base, lookup.path)
         const next = upsertDraftMove(action, slots, key, move)
         setLocalAction(next.action)
         setSlots(next.slots)
@@ -894,16 +847,17 @@ export function useMoveDraft(
       const onlyDest = unitMoveDestination(only.move)
       if (onlyDest !== null && onlyDest !== destination) {
         let next = removeDraftSlot(action, slots, only.key)
+        const seed = searchUnitMove(origin, stackWithCount(stack, only.move.stack.count), [], orderLayer)
+        const moves = [...siblings, seed]
         const move = draftMoveForDestination(
           queries,
           gameConfig,
           state,
-          origin,
-          stackWithCount(stack, only.move.stack.count),
+          moves,
+          siblings.length,
           destination,
           orderLayer,
-          otherMoves,
-          action.kind === 'CombatMove' ? action.disengaged_territories ?? [] : [],
+          disengaged,
         )
         if (!move) return
         next = upsertDraftMove(
@@ -937,16 +891,17 @@ export function useMoveDraft(
         : layerMoves(action, orderLayer)[existingIndex]
     const existingCount = existingMove?.stack.count ?? 0
     const count = existingCount + peel
+    const seed = searchUnitMove(origin, stackWithCount(stack, count), [], orderLayer)
+    const moves = [...siblings, seed]
     const move = draftMoveForDestination(
       queries,
       gameConfig,
       state,
-      origin,
-      stackWithCount(stack, count),
+      moves,
+      siblings.length,
       destination,
       orderLayer,
-      otherMoves,
-      action.kind === 'CombatMove' ? action.disengaged_territories ?? [] : [],
+      disengaged,
     )
     if (!move) return
     const next = upsertDraftMove(action, slots, key, move)
@@ -974,14 +929,20 @@ export function useMoveDraft(
       !isCarrierStack(stack)
         ? 'structure_airspace'
         : 'default'
-    const otherMoves = siblingLayerMoves(
+    const siblings = siblingLayerMoves(
       action,
       slots,
       selectedStack.territoryId,
       selectedStack.stackIndex,
       orderLayer,
     )
-    if (!isMovableStack(queries, gameConfig, state, selectedStack, otherMoves)) return false
+    const probeSeed = searchUnitMove(selectedStack.territoryId, stack, [], orderLayer)
+    const probeMoves = [...siblings, probeSeed]
+    if (
+      !isMovableStack(queries, gameConfig, state, selectedStack, probeMoves, siblings.length)
+    ) {
+      return false
+    }
 
     const remaining = remainingForStack(
       state,
@@ -990,6 +951,7 @@ export function useMoveDraft(
       selectedStack.territoryId,
       selectedStack.stackIndex,
     )
+    const disengaged = action.kind === 'CombatMove' ? action.disengaged_territories ?? [] : []
 
     if (isCarrierStack(stack)) {
       const primary = primaryStackDraft(
@@ -1010,15 +972,15 @@ export function useMoveDraft(
 
       const tip = pathSeaTip(base)
       const carrier = carrierAfterPath(base)
+      const moves = [...siblings, base]
+      const selectedIndex = siblings.length
       const kind = classifyCarrierDestination(
         queries,
         state,
-        tip,
-        carrier,
+        moves,
+        selectedIndex,
         destination,
         state.phase,
-        otherMoves,
-        base,
       )
       if (kind === 'load') {
         const candidates = loadCargoCandidates(queries, state, tip, destination, carrier, state.phase)
@@ -1039,16 +1001,14 @@ export function useMoveDraft(
         return true
       }
       if (kind === 'travel') {
-        const graded = gradedMoveDestinationsForStack(
+        const graded = gradedMoveDestinations(
           queries,
           gameConfig,
           state,
-          selectedStack.territoryId,
-          stack,
-          base,
+          moves,
+          selectedIndex,
           'default',
-          otherMoves,
-          action.kind === 'CombatMove' ? action.disengaged_territories ?? [] : [],
+          disengaged,
         )
         const lookup = destinationGrade(graded, destination)
         if (!lookup) return false
@@ -1066,8 +1026,6 @@ export function useMoveDraft(
       return false
     }
 
-    const disengaged = action.kind === 'CombatMove' ? action.disengaged_territories ?? [] : []
-
     // All units already drafted: extend the primary (possibly truncated) path from its tip.
     // When remaining > 0, fall through to peel so multi-destination drafts still work.
     if (remaining < 1) {
@@ -1081,15 +1039,14 @@ export function useMoveDraft(
       if (!primary || primary.move.path.length === 0) return false
       const base = baseMoveForSelection(state, selectedStack, primary.move, remaining)
       if (!base) return false
-      const graded = gradedMoveDestinationsForStack(
+      const moves = [...siblings, base]
+      const graded = gradedMoveDestinations(
         queries,
         gameConfig,
         state,
-        selectedStack.territoryId,
-        stack,
-        base,
+        moves,
+        siblings.length,
         orderLayer,
-        otherMoves,
         disengaged,
       )
       const lookup = destinationGrade(graded, destination)
@@ -1121,11 +1078,9 @@ export function useMoveDraft(
       queries,
       gameConfig,
       state,
-      selectedStack.territoryId,
-      stack,
-      null,
+      probeMoves,
+      siblings.length,
       orderLayer,
-      otherMoves,
       disengaged,
     )
     if (!legal.includes(destination)) return false
@@ -1145,15 +1100,21 @@ export function useMoveDraft(
 
     const peel = Math.max(1, Math.min(selectedStack.selectedCount, remaining))
     const totalCount = existingCount + peel
+    const peelSeed = searchUnitMove(
+      selectedStack.territoryId,
+      stackWithCount(stack, totalCount),
+      [],
+      orderLayer,
+    )
+    const peelMoves = [...siblings, peelSeed]
     const move = draftMoveForDestination(
       queries,
       gameConfig,
       state,
-      selectedStack.territoryId,
-      stackWithCount(stack, totalCount),
+      peelMoves,
+      siblings.length,
       destination,
       orderLayer,
-      otherMoves,
       disengaged,
     )
     if (!move) return false
@@ -1288,9 +1249,17 @@ export function useMoveDraft(
     )
     const base = baseMoveForSelection(state, selectedStack, primary?.move, remaining)
     if (!base) return false
-    const tip = pathSeaTip(base)
-    const carrier = carrierAfterPath(base)
-    if (!carrierUnloadLands(queries, state, tip, carrier, state.phase).includes(landId)) return false
+    const siblings = siblingLayerMoves(
+      action,
+      slots,
+      selectedStack.territoryId,
+      selectedStack.stackIndex,
+      'default',
+    )
+    const moves = [...siblings, base]
+    if (!carrierUnloadLands(queries, state, moves, siblings.length, state.phase).includes(landId)) {
+      return false
+    }
     const move = appendUnloadToMove(base, landId)
     const next = upsertDraftMove(action, slots, key, move)
     setLocalAction(next.action)
@@ -1455,14 +1424,16 @@ export function useMoveDraft(
     for (const [tidStr, stacks] of Object.entries(state.board.default)) {
       const territoryId = Number(tidStr)
       if (!Number.isFinite(territoryId)) continue
-      stacks.forEach((_stack, stackIndex) => {
+      stacks.forEach((stack, stackIndex) => {
         const selected = {
           territoryId: territoryId as TerritoryId,
           layer: 'default' as BoardLayer,
           stackIndex,
           selectedCount: 1,
         }
-        if (isMovableStack(queries, gameConfig, state, selected, draftMoves)) {
+        const seed = searchUnitMove(territoryId as TerritoryId, stack, [], 'default')
+        const moves = [...draftMoves, seed]
+        if (isMovableStack(queries, gameConfig, state, selected, moves, draftMoves.length)) {
           keys.add(stackDraftKey(territoryId as TerritoryId, stackIndex))
         }
       })
@@ -1503,16 +1474,27 @@ export function useMoveDraft(
     )?.move
   }, [selectedStack, action, slots, destinationLayer])
 
-  const siblingMovesForSelected = useMemo((): UnitMove[] => {
-    if (!selectedStack || action === null) return []
-    return siblingLayerMoves(
+  const gradedBatchForSelected = useMemo((): {
+    moves: UnitMove[]
+    selectedIndex: number
+  } => {
+    if (!selectedStack || action === null || !state) {
+      return { moves: [], selectedIndex: 0 }
+    }
+    const stack = stackAtSelection(state, selectedStack)
+    if (!stack) return { moves: [], selectedIndex: 0 }
+    const siblings = siblingLayerMoves(
       action,
       slots,
       selectedStack.territoryId,
       selectedStack.stackIndex,
       destinationLayer,
     )
-  }, [selectedStack, action, slots, destinationLayer])
+    const seed =
+      selectedDraftMove ??
+      searchUnitMove(selectedStack.territoryId, stack, [], destinationLayer)
+    return { moves: [...siblings, seed], selectedIndex: siblings.length }
+  }, [selectedStack, action, slots, destinationLayer, selectedDraftMove, state])
 
   const draftDisengaged = useMemo((): TerritoryId[] => {
     if (action?.kind !== 'CombatMove') return []
@@ -1567,7 +1549,7 @@ export function useMoveDraft(
     destinationsForStack,
     selectedStack,
     selectedDraftMove,
-    siblingMovesForSelected,
+    gradedBatchForSelected,
     draftDisengaged,
     draftMoveGrades,
     allDraftMovesOk,

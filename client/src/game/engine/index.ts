@@ -244,14 +244,6 @@ export function draftCombatMovesPayload(
   return { moves: [...moves], disengaged_territories: [...disengaged] }
 }
 
-/** Build a graded draft batch with `selected` appended (index = last). */
-export function draftBatchWithSelected(
-  siblings: readonly UnitMove[],
-  selected: UnitMove,
-): { moves: UnitMove[]; selectedIndex: number } {
-  return { moves: [...siblings, selected], selectedIndex: siblings.length }
-}
-
 /** Territory keyed by the last action in a graded path suffix (or NeedsContinuation land). */
 export function territoryFromGradedPath(
   path: readonly MoveAction[],

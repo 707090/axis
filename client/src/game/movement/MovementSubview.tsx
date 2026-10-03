@@ -21,6 +21,7 @@ import {
   carrierUnloadLands,
   moveTravelBudget,
   pathSeaTip,
+  searchUnitMove,
 } from './movePath'
 import { PathMinis } from './PathMinis'
 import {
@@ -52,6 +53,8 @@ export type DockMovementProps = {
   selectedStack: SelectedStack | null
   /** Primary draft path for the selected stack (tip / cargo after path). */
   selectedDraftMove?: UnitMove
+  /** Full graded draft batch for the selected stack (`moves` includes the selected seed). */
+  gradedBatchForSelected?: { moves: UnitMove[]; selectedIndex: number }
   cargoPick: CargoPickState | null
   draft: MoveDraftAction | null
   draftEntries: readonly { key: DraftSlotKey; move: UnitMove }[]
@@ -118,6 +121,7 @@ export function MovementSubview({
   selectedTerritoryId,
   selectedStack,
   selectedDraftMove,
+  gradedBatchForSelected,
   cargoPick,
   draft,
   draftEntries,
@@ -195,12 +199,26 @@ export function MovementSubview({
         : undefined
   const loadLands = useMemo(() => {
     if (!inMovePhase || tip === undefined || !carrierForActions) return [] as TerritoryId[]
-    return carrierLoadLands(queries, state, tip, carrierForActions, phase)
-  }, [inMovePhase, tip, carrierForActions, queries, state, phase])
+    const batch =
+      gradedBatchForSelected && gradedBatchForSelected.moves.length > 0
+        ? gradedBatchForSelected
+        : {
+            moves: [searchUnitMove(tip, carrierForActions, [], 'default')],
+            selectedIndex: 0,
+          }
+    return carrierLoadLands(queries, state, batch.moves, batch.selectedIndex, phase)
+  }, [inMovePhase, tip, carrierForActions, gradedBatchForSelected, queries, state, phase])
   const unloadLands = useMemo(() => {
     if (!inMovePhase || tip === undefined || !carrierForActions) return [] as TerritoryId[]
-    return carrierUnloadLands(queries, state, tip, carrierForActions, phase)
-  }, [inMovePhase, tip, carrierForActions, queries, state, phase])
+    const batch =
+      gradedBatchForSelected && gradedBatchForSelected.moves.length > 0
+        ? gradedBatchForSelected
+        : {
+            moves: [searchUnitMove(tip, carrierForActions, [], 'default')],
+            selectedIndex: 0,
+          }
+    return carrierUnloadLands(queries, state, batch.moves, batch.selectedIndex, phase)
+  }, [inMovePhase, tip, carrierForActions, gradedBatchForSelected, queries, state, phase])
   const showTransportActions =
     carrierForActions !== undefined &&
     !cargoPick &&

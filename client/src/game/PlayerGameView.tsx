@@ -204,9 +204,9 @@ export function PlayerGameView({
       gameConfig,
       game.state,
       moveDraft.selectedStack,
-      moveDraft.selectedDraftMove,
+      moveDraft.gradedBatchForSelected.moves,
+      moveDraft.gradedBatchForSelected.selectedIndex,
       moveDraft.destinationLayer,
-      moveDraft.siblingMovesForSelected,
       moveDraft.draftDisengaged,
     )
     const legalPaint =
@@ -228,9 +228,8 @@ export function PlayerGameView({
     gameConfig,
     game.state,
     moveDraft.selectedStack,
-    moveDraft.selectedDraftMove,
+    moveDraft.gradedBatchForSelected,
     moveDraft.destinationLayer,
-    moveDraft.siblingMovesForSelected,
     moveDraft.draftDisengaged,
   ])
   // Observers keep combat chrome (informational); do not gate on canAct.
@@ -280,6 +279,7 @@ export function PlayerGameView({
     selectedTerritoryId,
     selectedStack: canAct ? moveDraft.selectedStack : null,
     selectedDraftMove: canAct ? moveDraft.selectedDraftMove : undefined,
+    gradedBatchForSelected: canAct ? moveDraft.gradedBatchForSelected : undefined,
     cargoPick: canAct ? moveDraft.cargoPick : null,
     draft: canAct ? moveDraft.draft : observerMoveDraft,
     draftEntries: canAct ? moveDraft.draftEntries : remoteDraftEntries,
