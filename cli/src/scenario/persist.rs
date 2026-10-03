@@ -5,12 +5,14 @@ use std::path::PathBuf;
 use axis_engine::domain::Game;
 use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation};
 use axis_engine::domain::api::openapi_gen::GameConfigDerivation;
-use axis_store::{FsGameStore, GameStore, PersistedGame, PersistedPlayer, PlayerGame, load_library, load_player_by_name, persist_player, resolve_config_dir};
+use axis_store::{GameStore, PersistedGame, PersistedPlayer, PlayerGame, load_library, load_player_by_name, persist_player, resolve_config_dir};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use ed25519_dalek::SigningKey;
 use rand::rngs::OsRng;
 use uuid::Uuid;
+
+use crate::store_open;
 
 const SCOTT: &str = "Scott";
 const RULESET_ID: &str = "scenario";
@@ -22,8 +24,7 @@ pub struct PersistOutcome {
 
 /// Write the scenario game + Scott's seat keys under `AXIS_GAME_STORE_DIR`, then verify resume.
 pub async fn persist_scenario(game: &Game<'_>, master: [u8; 32], derivation: &GameConfigDerivation) -> Result<PersistOutcome, String> {
-    let store_dir =
-        std::env::var_os("AXIS_GAME_STORE_DIR").map(PathBuf::from).ok_or_else(|| "AXIS_GAME_STORE_DIR must be set (filesystem game store root)".to_string())?;
+    let (store_dir, store) = store_open::open_fs_store()?;
 
     let config_dir = resolve_config_dir();
     let library = load_library(&config_dir).map_err(|err| format!("load_library({}): {err}", config_dir.display()))?;
@@ -52,7 +53,6 @@ pub async fn persist_scenario(game: &Game<'_>, master: [u8; 32], derivation: &Ga
 
     let record = PersistedGame::new(game_id, master, seat_public, game.history.clone(), &game.roll_log, derivation.clone());
 
-    let store = FsGameStore::new(&store_dir);
     store.put(&record).await?;
 
     let player = if let Some(mut existing) = load_player_by_name(&store, SCOTT).await? {
@@ -70,7 +70,7 @@ pub async fn persist_scenario(game: &Game<'_>, master: [u8; 32], derivation: &Ga
     Ok(PersistOutcome { game_id, store_dir })
 }
 
-async fn verify_resume(library: &ComponentLibrary, store: &FsGameStore, id: Uuid) -> Result<(), String> {
+async fn verify_resume(library: &ComponentLibrary, store: &dyn GameStore, id: Uuid) -> Result<(), String> {
     let record = store.get(id).await?.ok_or_else(|| format!("persisted game {id} missing immediately after put"))?;
     if record.v != PersistedGame::VERSION {
         return Err(format!("unexpected PersistedGame version {}", record.v));

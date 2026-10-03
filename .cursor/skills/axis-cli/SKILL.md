@@ -1,18 +1,43 @@
 ---
 name: axis-cli
 description: >-
-  Author and iterate offline Axis scenarios with axis-cli (ScenarioCtx,
-  scratch/sample, Scott lobby seats). Use when writing or changing scenario
-  scripts, running axis-cli scenario, or setting up a game for browser playtesting
-  via the filesystem store.
+  Agent-oriented Axis store editor (entity CRUD + scenario tooling via axis-cli).
+  Use when listing/getting/putting/deleting games, players, rooms, or sessions;
+  writing scenario scripts; running axis-cli scenario; or setting up a game for
+  browser playtesting via the filesystem store.
 ---
 
-# Axis CLI (`axis-cli`) — scenario editor
+# Axis CLI (`axis-cli`)
 
-Offline scripted games → `PersistedGame` + lobby player **Scott** (all seats) under `AXIS_GAME_STORE_DIR`. Prefer this over hand-editing store JSON.
+Host-side store editor over `AXIS_GAME_STORE_DIR`. Prefer this over hand-editing store JSON.
+
+## Entity CRUD
+
+```bash
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- <entity> list
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- <entity> get <uuid>
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- <entity> create --file body.json   # default --file -
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- <entity> put <uuid> --file body.json
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- <entity> delete <uuid>
+```
+
+Entities: `game` | `player` | `room` | `session`.
+
+| Verb | Behavior |
+| --- | --- |
+| `list` | One uuid per line |
+| `get` / `create` / `put` | Pretty JSON on stdout |
+| `create` | New uuid; overwrites `id` in body |
+| `put` | Path id must match JSON `id` (missing / null / `""` filled from path) |
+| `delete` / `get` | Non-zero exit if missing |
+
+## Scenario editor
+
+Offline scripted games → `PersistedGame` + lobby player **Scott** (all seats) under `AXIS_GAME_STORE_DIR`.
 
 ## When to use
 
+- Inspecting or editing store blobs (games, players, rooms, sessions) without hand-editing JSON paths
 - User wants a **setup / mid-game position** for playtesting
 - Editing `cli/scenario/scratch/` or adding a named scenario folder
 - Running `axis-cli scenario run …` and opening `/game/{id}` as Scott
@@ -74,6 +99,7 @@ AXIS_GAME_STORE_DIR=./.game-store \
 | `scenario run <name\|path>` | Compose that scenario’s derivation, run `build`, persist |
 | `scenario expand <derivation.json>` | Compose a derivation file → pretty `GameConfig` on stdout |
 | `scenario expand --profile <id>` | `expand_profile` (empty selections) then compose → stdout |
+| `<entity> list\|get\|create\|put\|delete` | See Entity CRUD above |
 
 - Changing **`derivation.json`** or on-disk components it references → rebuild (catalog codegen).
 - Changing **only** `scenario.rs` `build` → normal incremental bin rebuild (cheap once warm).

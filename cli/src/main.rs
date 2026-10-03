@@ -1,37 +1,71 @@
-//! Axis host-side CLI: agent-oriented store tooling (scenario editor first).
+//! Axis host-side CLI: agent-oriented store editor (scenarios + entity CRUD).
 
+mod entity;
+mod game;
+mod player;
+mod room;
 mod scenario;
+mod session;
+mod store_open;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-fn usage() -> ! {
-    eprintln!(
-        "Usage:
-  axis-cli scenario list
-  axis-cli scenario run <name|path>
-  axis-cli scenario expand <derivation.json>
-  axis-cli scenario expand --profile <id>"
-    );
-    std::process::exit(2);
+use clap::{Args, Parser, Subcommand};
+
+use entity::EntityCmd;
+
+#[derive(Debug, Parser)]
+#[command(name = "axis-cli")]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Debug, Subcommand)]
+enum Commands {
+    /// Persisted game event-log blobs (`games/{id}.json`).
+    Game(EntityCmd),
+    /// Lobby player blobs (`lobby/players/{id}.json`).
+    Player(EntityCmd),
+    /// Lobby room blobs (`lobby/rooms/{id}.json`).
+    Room(EntityCmd),
+    /// Lobby session blobs (`lobby/sessions/{id}.json`).
+    Session(EntityCmd),
+    /// Offline scenario authoring.
+    Scenario(ScenarioCmd),
+}
+
+#[derive(Debug, Args)]
+struct ScenarioCmd {
+    #[command(subcommand)]
+    action: ScenarioAction,
+}
+
+#[derive(Debug, Subcommand)]
+enum ScenarioAction {
+    /// List discovered scenario folder names.
+    List,
+    /// Compose, build, and persist a scenario.
+    Run {
+        /// Scenario name or path under `cli/scenario/`.
+        name: String,
+    },
+    /// Compose a derivation or profile to pretty `GameConfig` JSON on stdout.
+    Expand {
+        /// Profile id (`expand_profile` with empty selections).
+        #[arg(long)]
+        profile: Option<String>,
+        /// Path to a `GameConfigDerivation` JSON file.
+        #[arg(conflicts_with = "profile")]
+        derivation: Option<PathBuf>,
+    },
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.is_empty() {
-        eprintln!("missing command");
-        usage();
-    }
-
-    let result = match args[0].as_str() {
-        "scenario" => run_scenario_command(&args[1..]).await,
-        other => {
-            eprintln!("unknown command `{other}`");
-            usage();
-        }
-    };
-
+    let cli = Cli::parse();
+    let result = run(cli).await;
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
@@ -41,42 +75,50 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn run_scenario_command(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    let Some(sub) = args.first().map(String::as_str) else {
-        eprintln!("scenario requires a subcommand");
-        usage();
-    };
+async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
+    match cli.command {
+        Commands::Scenario(cmd) => run_scenario(cmd).await,
+        Commands::Game(cmd) => {
+            let store = store_open::open_game_store()?;
+            game::run(store.as_ref(), cmd.action).await
+        }
+        Commands::Player(cmd) => {
+            let store = store_open::open_game_store()?;
+            player::run(store.as_ref(), cmd.action).await
+        }
+        Commands::Room(cmd) => {
+            let store = store_open::open_game_store()?;
+            room::run(store.as_ref(), cmd.action).await
+        }
+        Commands::Session(cmd) => {
+            let store = store_open::open_game_store()?;
+            session::run(store.as_ref(), cmd.action).await
+        }
+    }
+}
 
-    match sub {
-        "list" => {
+async fn run_scenario(cmd: ScenarioCmd) -> Result<(), Box<dyn std::error::Error>> {
+    match cmd.action {
+        ScenarioAction::List => {
             scenario::list_scenarios();
             Ok(())
         }
-        "run" => {
-            let Some(name) = args.get(1) else {
-                eprintln!("scenario run requires a scenario name or path");
-                usage();
-            };
-            scenario::run_scenario(name).await
-        }
-        "expand" => {
-            if args.get(1).map(String::as_str) == Some("--profile") {
-                let Some(id) = args.get(2) else {
-                    eprintln!("scenario expand --profile requires a profile id");
-                    usage();
-                };
-                scenario::expand_profile_id(id)
-            } else {
-                let Some(path) = args.get(1) else {
-                    eprintln!("scenario expand requires a derivation JSON path or --profile <id>");
-                    usage();
-                };
-                scenario::expand_derivation_file(&PathBuf::from(path))
-            }
-        }
-        other => {
-            eprintln!("unknown scenario subcommand `{other}`");
-            usage();
-        }
+        ScenarioAction::Run { name } => scenario::run_scenario(&name).await,
+        ScenarioAction::Expand {
+            profile: Some(id),
+            derivation: None,
+        } => scenario::expand_profile_id(&id),
+        ScenarioAction::Expand {
+            profile: None,
+            derivation: Some(path),
+        } => scenario::expand_derivation_file(&path),
+        ScenarioAction::Expand {
+            profile: None,
+            derivation: None,
+        } => Err("scenario expand requires a derivation JSON path or --profile <id>".into()),
+        ScenarioAction::Expand {
+            profile: Some(_),
+            derivation: Some(_),
+        } => unreachable!("clap conflicts_with"),
     }
 }
