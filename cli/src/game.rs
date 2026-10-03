@@ -32,10 +32,11 @@ pub async fn run(store: &dyn GameStore, action: EntityAction) -> Result<(), Box<
             print_json(&record)?;
         }
         EntityAction::Delete { id } => {
-            if store.get(id).await?.is_none() {
+            let key = format!("games/{id}.json");
+            if store.get_bytes(&key).await?.is_none() {
                 return Err(format!("game {id} not found").into());
             }
-            store.delete(id).await?;
+            store.delete_bytes(&key).await?;
             println!("{id}");
         }
     }

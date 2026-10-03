@@ -1,6 +1,6 @@
 //! CRUD for `lobby/players/{uuid}.json`.
 
-use axis_store::{GameStore, PLAYER_PREFIX, PersistedPlayer, load_player, persist_player, player_blob_key, uuid_from_prefixed_json_key};
+use axis_store::{GameStore, PLAYER_PREFIX, PersistedPlayer, persist_player, player_blob_key, uuid_from_prefixed_json_key};
 use uuid::Uuid;
 
 use crate::entity::{EntityAction, assign_create_id, from_value, print_json, print_parsed_or_raw, read_json_value, reconcile_id_value};
@@ -34,7 +34,7 @@ pub async fn run(store: &dyn GameStore, action: EntityAction) -> Result<(), Box<
             print_json(&player)?;
         }
         EntityAction::Delete { id } => {
-            if load_player(store, id).await?.is_none() {
+            if store.get_bytes(&player_blob_key(id)).await?.is_none() {
                 return Err(format!("player {id} not found").into());
             }
             store.delete_bytes(&player_blob_key(id)).await?;

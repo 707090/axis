@@ -5,14 +5,6 @@ use uuid::Uuid;
 
 use crate::entity::{EntityAction, assign_create_id, from_value, print_json, print_parsed_or_raw, read_json_value, reconcile_id_value};
 
-async fn load_room(store: &dyn GameStore, id: Uuid) -> Result<Option<Room>, String> {
-    let Some(bytes) = store.get_bytes(&room_blob_key(id)).await? else {
-        return Ok(None);
-    };
-    let room: Room = serde_json::from_slice(&bytes).map_err(|err| format!("failed to parse room {id}: {err}"))?;
-    Ok(Some(room))
-}
-
 async fn persist_room(store: &dyn GameStore, room: &Room) -> Result<(), String> {
     let id = Uuid::parse_str(&room.id).map_err(|err| format!("invalid room id: {err}"))?;
     let json = serde_json::to_vec_pretty(room).map_err(|err| format!("failed to serialize room: {err}"))?;
@@ -47,7 +39,7 @@ pub async fn run(store: &dyn GameStore, action: EntityAction) -> Result<(), Box<
             print_json(&room)?;
         }
         EntityAction::Delete { id } => {
-            if load_room(store, id).await?.is_none() {
+            if store.get_bytes(&room_blob_key(id)).await?.is_none() {
                 return Err(format!("room {id} not found").into());
             }
             store.delete_bytes(&room_blob_key(id)).await?;
