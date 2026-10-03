@@ -1,5 +1,5 @@
 type: object
-required: [power_id, power_name, player_name]
+required: [power_id, power_name, player_id, player_name]
 properties:
   power_id:
     type: integer
@@ -9,8 +9,14 @@ properties:
     type: string
     minLength: 1
     description: Display name from the loaded ruleset. Lobby UI must not load engine catalogs.
+  player_id:
+    anyOf:
+      - type: string
+        format: uuid
+      - type: 'null'
+    description: Occupying player id, or null if the seat is empty. Identity for claim/leave/start.
   player_name:
     type:
       - string
       - 'null'
-    description: Claiming player, or null if the seat is empty.
+    description: Display name resolved from player_id for UI only. Not used for authorization.
