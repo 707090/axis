@@ -77,9 +77,7 @@ pub async fn run_scenario(name: &str) -> Result<(), Box<dyn std::error::Error>> 
     println!("game_id={}", outcome.game_id);
     println!("url=/game/{}", outcome.game_id);
     println!("store={}", outcome.store_dir.display());
-    println!(
-        "note: log in as Scott with AXIS_DEV_AUTH=1. If axis-server was already running, restart it so lobby hydrate picks up Scott's seat keys (game blobs lazy-load; player keys do not)."
-    );
+    println!("note: log in as Scott with AXIS_DEV_AUTH=1");
     Ok(())
 }
 

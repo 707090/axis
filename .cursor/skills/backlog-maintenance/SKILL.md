@@ -22,7 +22,7 @@ Source of truth is the **Axis** Trello board — not markdown under `docs/` (tha
 | **Backend** | Rules engine (`engine/`) and HTTP server (`server/`). Not client/full-stack unless a Frontend card says so. |
 | **Frontend** | Game client UI (`client/`) only. |
 | **Lobby** | Lobby SPA (`lobby/`), lobby OpenAPI (`openapi/lobby.yaml`), and lobby HTTP that is not game-rules work. |
-| **Testing** | Scenario authoring / playtest tooling (`axis-scenario`, store hydrate for Scott, agent wrappers, ScenarioCtx APIs). Not product play-UI unless a Frontend card says so. |
+| **Testing** | Scenario authoring / playtest tooling (`axis-scenario`, Scott lobby seats, agent wrappers, ScenarioCtx APIs). Not product play-UI unless a Frontend card says so. |
 | **RL** | Agent / self-play training path: legal-action generators, gym-like `Session` env, baselines, eval harnesses, and related curriculum rulesets. Not play-UI work unless a Frontend card says so. |
 | **Later Editions** | Other A&A editions or cross-edition infrastructure not required for 1942 2e. Prefer engine-generic designs. |
 | **Low Priority** | Deferrable / polish / speculative engine work. |

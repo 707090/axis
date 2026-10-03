@@ -48,11 +48,9 @@ Optimize for **edit scratch → run binary → play**. Avoid expensive side path
 | --- | --- |
 | Edit `scratch/scenario.rs` `build`; tweak `derivation.json` for overlays | Patch shared `config/components/1942/base.json` for a temporary setup |
 | Reach positions with play + `force_hit_miss` (prefer over new layers when reachable) | Long explore loops of the whole 1942 JSON before scripting |
-| Keep `axis-server` + Vite already running | Restart the server unless Scott’s player blob is new/changed **and** hydrate is stale |
+| Keep `axis-server` + Vite already running | Restart after game-only or Scott upsert rewrites (games lazy-load; dev login scans the store) |
 | One `cargo run … --bin axis-scenario -- run scratch` after edits | Browser-driving unless the user asked for browser testing |
 | Verify with `curl` `/games/{id}` or `/debug`; skip commit/push on scratch try-outs unless asked | Bundling unrelated refactors into the scratch loop |
-
-**Known pain (backlog):** lobby hydrate loads Scott once at boot — today a **new** Scott/`PlayerGame` write often needs a server restart. Games themselves lazy-load from the filesystem. Prefer not cycling the server for game-only rewrites when Scott already exists with keys.
 
 ## Durable setup: play-through (not in-memory mutation)
 
@@ -105,7 +103,7 @@ Wire helpers live under `axis_engine::domain::api::convert::test` (`combat_move`
 
 ## After a successful run
 
-Binary prints `game_id`, `/game/{id}`, store path, and the Scott/restart note.
+Binary prints `game_id`, `/game/{id}`, store path, and a Scott login note.
 
 Play stack (Cloud):
 
