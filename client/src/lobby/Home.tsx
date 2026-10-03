@@ -112,7 +112,7 @@ export function Home({ player, onSignOut }: Props) {
         ) : (
           <ul className="item-list">
             {rooms.map((room) => {
-              const filled = room.seats.filter((seat) => seat.player_name).length
+              const filled = room.seats.filter((seat) => seat.player_id).length
               return (
                 <li key={room.id}>
                   <button type="button" className="linkish" onClick={() => navigate(`/rooms/${room.id}`)}>

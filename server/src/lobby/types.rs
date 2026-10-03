@@ -26,6 +26,7 @@ impl ErrorBody {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Player {
+    pub id: Uuid,
     pub name: String,
     pub rating: u16,
 }
@@ -83,12 +84,18 @@ pub struct RoomSettings {
 pub struct RoomSeat {
     pub power_id: u16,
     pub power_name: String,
+    /// Occupancy identity. Authorization uses this field, not [`Self::player_name`].
+    pub player_id: Option<Uuid>,
+    /// Display only; resolved from [`Self::player_id`] when serving clients.
     pub player_name: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Room {
     pub id: String,
+    /// Host identity. Authorization uses this field, not [`Self::host_name`].
+    pub host_id: Uuid,
+    /// Display only; resolved from [`Self::host_id`] when serving clients.
     pub host_name: String,
     pub status: RoomStatus,
     pub game_id: Option<String>,
@@ -159,6 +166,7 @@ impl PersistedPlayer {
 
     pub fn public(&self) -> Player {
         Player {
+            id: self.id,
             name: self.name.clone(),
             rating: self.rating,
         }

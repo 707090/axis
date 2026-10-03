@@ -1,7 +1,5 @@
 //! Lobby blob keys and load/save helpers on top of [`GameStore`].
 
-use std::collections::HashMap;
-
 use uuid::Uuid;
 
 use super::types::{PersistedPlayer, PersistedSession};
@@ -34,7 +32,7 @@ pub async fn persist_player(store: &dyn GameStore, player: &PersistedPlayer) -> 
     store.put_bytes(&player_blob_key(player.id), &json).await
 }
 
-/// Load a single player blob by display name (scans player keys). Used by axis-scenario.
+/// Load a single player blob by display name (scans player keys). Used by axis-scenario and dev login.
 pub async fn load_player_by_name(store: &dyn GameStore, name: &str) -> Result<Option<PersistedPlayer>, String> {
     for key in store.list_keys(PLAYER_PREFIX).await? {
         let Some(bytes) = store.get_bytes(&key).await? else {
@@ -54,27 +52,8 @@ pub async fn load_player_by_name(store: &dyn GameStore, name: &str) -> Result<Op
     Ok(None)
 }
 
-/// Build the display-name → player-id index and drop expired session blobs.
-pub async fn load_player_name_index(store: &dyn GameStore) -> Result<HashMap<String, Uuid>, String> {
-    let mut player_ids_by_name = HashMap::new();
-    for key in store.list_keys(PLAYER_PREFIX).await? {
-        let Some(bytes) = store.get_bytes(&key).await? else {
-            continue;
-        };
-        let player: PersistedPlayer = match serde_json::from_slice(&bytes) {
-            Ok(player) => player,
-            Err(err) => {
-                tracing::warn!(error = %err, %key, "skipping unreadable player blob");
-                continue;
-            }
-        };
-        if player_ids_by_name.contains_key(&player.name) {
-            tracing::warn!(name = %player.name, %key, "skipping player blob with duplicate name");
-            continue;
-        }
-        player_ids_by_name.insert(player.name, player.id);
-    }
-    // Drop expired session blobs eagerly so restarts do not leave stale cookies durable.
+/// Drop expired session blobs so restarts do not leave stale cookies durable.
+pub async fn sweep_expired_sessions(store: &dyn GameStore) -> Result<(), String> {
     for key in store.list_keys(SESSION_PREFIX).await? {
         let Some(bytes) = store.get_bytes(&key).await? else {
             continue;
@@ -90,5 +69,5 @@ pub async fn load_player_name_index(store: &dyn GameStore) -> Result<HashMap<Str
             let _ = store.delete_bytes(&key).await;
         }
     }
-    Ok(player_ids_by_name)
+    Ok(())
 }

@@ -180,8 +180,8 @@ export function RoomPage({ player, roomId }: Props) {
     })
   }
 
-  const seatsFilled = room?.seats.every((seat) => seat.player_name) ?? false
-  const isHost = room?.host_name === player.name
+  const seatsFilled = room?.seats.every((seat) => seat.player_id) ?? false
+  const isHost = room?.host_id === player.id
   const canEditSettings = Boolean(room && room.status === 'open' && isHost)
   const selections = room ? effectiveSelections(room, profile) : null
 
@@ -250,8 +250,8 @@ export function RoomPage({ player, roomId }: Props) {
             </div>
             <ul className="seat-list">
               {room.seats.map((seat) => {
-                const mine = seat.player_name === player.name
-                const empty = !seat.player_name
+                const mine = seat.player_id === player.id
+                const empty = !seat.player_id
                 return (
                   <li key={seat.power_id}>
                     <span>

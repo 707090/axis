@@ -1,13 +1,18 @@
 type: object
-required: [id, host_name, status, game_id, settings, seats]
+required: [id, host_id, host_name, status, game_id, settings, seats]
 properties:
   id:
     type: string
     format: uuid
+  host_id:
+    type: string
+    format: uuid
+    description: Player id of the room host. Identity for host-only actions.
   host_name:
     type: string
     minLength: 1
     maxLength: 32
+    description: Display name resolved from host_id for UI only. Not used for authorization.
   status:
     $ref: './RoomStatus.yaml'
   game_id:
