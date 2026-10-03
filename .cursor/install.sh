@@ -12,6 +12,9 @@ if [[ -x /usr/local/cargo/bin/cargo ]]; then
   export CARGO_HOME="${CARGO_HOME:-/usr/local/cargo}"
   export RUSTUP_HOME="${RUSTUP_HOME:-/usr/local/rustup}"
 fi
+# Prefer image-cooked deps from the multi-stage Dockerfile (cargo-chef).
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-/usr/local/cargo-target}"
+mkdir -p "${CARGO_TARGET_DIR}"
 
 if ! command -v cargo >/dev/null 2>&1; then
   if ! command -v cc >/dev/null 2>&1; then
@@ -51,6 +54,7 @@ if [[ ! -f "${bashrc}" ]] || ! grep -qF "${marker}" "${bashrc}"; then
     if [[ -n "${RUSTUP_HOME:-}" ]]; then
       echo "export RUSTUP_HOME=\"${RUSTUP_HOME}\""
     fi
+    echo "export CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-/usr/local/cargo-target}\""
   } >> "${bashrc}"
 fi
 
