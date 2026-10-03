@@ -50,7 +50,7 @@ CLI: `list`, `run <name|path>`, `expand <derivation.json>`, `expand --profile <i
 
 - `AXIS_CONFIG_DIR` — config library root for compose at build time and when the binary runs (defaults to workspace `config/`). Prefer component refs and/or **inline** `GameConfigLayer` steps in `derivation.json` so customizations persist on server resume.
 - `AXIS_GAME_STORE_DIR` — required for `run`; writes `games/{uuid}.json` and upserts lobby player **Scott** (`lobby/players/{id}.json`) with seat keys for every power.
-- Play: start `axis-server` with the same `AXIS_GAME_STORE_DIR` and `AXIS_DEV_AUTH=1`, then log in as **Scott** and open `/game/{id}`. If the server was already running when the scenario was written, **restart it** so lobby hydrate picks up Scott’s keys (game blobs lazy-load; player keys do not).
+- Play: start `axis-server` with the same `AXIS_GAME_STORE_DIR` and `AXIS_DEV_AUTH=1`, then log in as **Scott** and open `/game/{id}`.
 
 `scratch` is the agent one-off (keep `build` empty on product PRs); `sample` is a minimal scripted combat. Playtest bodies belong on a side branch off the PR tip, not in the product PR.
 
