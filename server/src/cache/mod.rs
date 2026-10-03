@@ -2,6 +2,7 @@
 
 mod game;
 mod player;
+mod room;
 mod session;
 
 use std::hash::Hash;
@@ -14,6 +15,7 @@ use tokio::sync::RwLock;
 
 pub(crate) use game::GameBackend;
 pub(crate) use player::PlayerBackend;
+pub(crate) use room::RoomBackend;
 pub(crate) use session::SessionBackend;
 
 /// Shared handle to a cached entity; clone is cheap (`Arc`).

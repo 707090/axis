@@ -1,8 +1,10 @@
 //! Lobby blob keys and load/save helpers on top of [`GameStore`].
 
+use std::collections::HashMap;
+
 use uuid::Uuid;
 
-use super::types::{LobbyData, PersistedPlayer, Room};
+use super::types::{PersistedPlayer, PersistedSession};
 use crate::store::GameStore;
 
 pub const PLAYER_PREFIX: &str = "lobby/players/";
@@ -32,16 +34,6 @@ pub async fn persist_player(store: &dyn GameStore, player: &PersistedPlayer) -> 
     store.put_bytes(&player_blob_key(player.id), &json).await
 }
 
-pub async fn persist_room(store: &dyn GameStore, room: &Room) -> Result<(), String> {
-    let json = serde_json::to_vec_pretty(room).map_err(|err| format!("failed to serialize room: {err}"))?;
-    let id = Uuid::parse_str(&room.id).map_err(|err| format!("invalid room id: {err}"))?;
-    store.put_bytes(&room_blob_key(id), &json).await
-}
-
-pub async fn delete_room(store: &dyn GameStore, id: Uuid) -> Result<(), String> {
-    store.delete_bytes(&room_blob_key(id)).await
-}
-
 /// Load a single player blob by display name (scans player keys). Used by axis-scenario.
 pub async fn load_player_by_name(store: &dyn GameStore, name: &str) -> Result<Option<PersistedPlayer>, String> {
     for key in store.list_keys(PLAYER_PREFIX).await? {
@@ -62,9 +54,9 @@ pub async fn load_player_by_name(store: &dyn GameStore, name: &str) -> Result<Op
     Ok(None)
 }
 
-/// Hydrate room map + player name index. Players/sessions are loaded lazily via caches.
-pub async fn load_lobby(store: &dyn GameStore) -> Result<LobbyData, String> {
-    let mut data = LobbyData::default();
+/// Build the display-name → player-id index and drop expired session blobs.
+pub async fn load_player_name_index(store: &dyn GameStore) -> Result<HashMap<String, Uuid>, String> {
+    let mut player_ids_by_name = HashMap::new();
     for key in store.list_keys(PLAYER_PREFIX).await? {
         let Some(bytes) = store.get_bytes(&key).await? else {
             continue;
@@ -76,26 +68,18 @@ pub async fn load_lobby(store: &dyn GameStore) -> Result<LobbyData, String> {
                 continue;
             }
         };
-        if data.name_taken(&player.name) {
+        if player_ids_by_name.contains_key(&player.name) {
             tracing::warn!(name = %player.name, %key, "skipping player blob with duplicate name");
             continue;
         }
-        data.player_ids_by_name.insert(player.name, player.id);
-    }
-    for key in store.list_keys(ROOM_PREFIX).await? {
-        let Some(bytes) = store.get_bytes(&key).await? else {
-            continue;
-        };
-        let room: Room = serde_json::from_slice(&bytes).map_err(|err| format!("failed to parse {key}: {err}"))?;
-        let id = Uuid::parse_str(&room.id).map_err(|err| format!("invalid room id in {key}: {err}"))?;
-        data.rooms.insert(id, room);
+        player_ids_by_name.insert(player.name, player.id);
     }
     // Drop expired session blobs eagerly so restarts do not leave stale cookies durable.
     for key in store.list_keys(SESSION_PREFIX).await? {
         let Some(bytes) = store.get_bytes(&key).await? else {
             continue;
         };
-        let session: super::types::PersistedSession = match serde_json::from_slice(&bytes) {
+        let session: PersistedSession = match serde_json::from_slice(&bytes) {
             Ok(session) => session,
             Err(err) => {
                 tracing::warn!(error = %err, %key, "skipping unreadable session blob");
@@ -106,5 +90,5 @@ pub async fn load_lobby(store: &dyn GameStore) -> Result<LobbyData, String> {
             let _ = store.delete_bytes(&key).await;
         }
     }
-    Ok(data)
+    Ok(player_ids_by_name)
 }
