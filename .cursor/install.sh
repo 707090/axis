@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cloud Agent Build install: npm ci + warm cargo caches.
+# Cloud Agent Build install: npm ci + warm native and wasm cargo caches.
 #
 # Cursor resets Dockerfile ENV PATH for Build `install` and agent shells to
 # something like /home/ubuntu/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -67,3 +67,5 @@ cargo fetch
 cargo build -p axis-engine
 cargo build -p axis-server
 cargo test -p axis-engine --no-run
+# wasm32 graph is separate from the host target/ warm above; needed before npm run dev (predev).
+(cd client && npm run build:wasm)
