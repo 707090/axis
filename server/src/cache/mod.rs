@@ -102,7 +102,6 @@ impl<B: EntityBackend + 'static> ReadThroughCache<B> {
     }
 
     /// Reset idle timer without requiring a load (WS ping / subscribe).
-    #[allow(dead_code)] // wired in the follow-up WS touch PR
     pub(crate) async fn touch(&self, key: &B::Key) {
         let _ = self.inner.get(key).await;
     }
@@ -125,6 +124,8 @@ enum LoadError {
 #[cfg(test)]
 mod test {
     use super::*;
+    use std::collections::HashMap;
+    use tokio::sync::Mutex;
 
     const TEST_MAX_CAPACITY: u64 = 100_000;
 
@@ -137,5 +138,64 @@ mod test {
             self.inner.invalidate_all();
             self.inner.run_pending_tasks().await;
         }
+
+        pub(crate) fn contains_key(&self, key: &B::Key) -> bool {
+            self.inner.contains_key(key)
+        }
+    }
+
+    struct MemoryBackend {
+        values: Mutex<HashMap<u64, String>>,
+    }
+
+    impl MemoryBackend {
+        fn new() -> Self {
+            Self {
+                values: Mutex::new(HashMap::new()),
+            }
+        }
+    }
+
+    #[async_trait]
+    impl EntityBackend for MemoryBackend {
+        type Key = u64;
+        type Value = String;
+
+        async fn load(&self, key: &u64) -> Result<Option<String>, String> {
+            Ok(self.values.lock().await.get(key).cloned())
+        }
+
+        async fn save(&self, key: &u64, value: &String) -> Result<(), String> {
+            self.values.lock().await.insert(*key, value.clone());
+            Ok(())
+        }
+
+        async fn delete(&self, key: &u64) -> Result<(), String> {
+            self.values.lock().await.remove(key);
+            Ok(())
+        }
+
+        async fn list_keys(&self) -> Result<Vec<u64>, String> {
+            Ok(self.values.lock().await.keys().copied().collect())
+        }
+    }
+
+    #[tokio::test]
+    async fn touch_resets_time_to_idle() {
+        let tti = Duration::from_millis(200);
+        let cache = ReadThroughCache::new(Arc::new(MemoryBackend::new()), 10, Some(tti));
+        cache.insert(1, "keep".into()).await.expect("insert");
+        assert!(cache.contains_key(&1));
+
+        for _ in 0..3 {
+            tokio::time::sleep(tti / 2).await;
+            cache.touch(&1).await;
+        }
+        cache.inner.run_pending_tasks().await;
+        assert!(cache.contains_key(&1), "touch should keep the entry past one TTI window");
+
+        tokio::time::sleep(tti + Duration::from_millis(100)).await;
+        cache.inner.run_pending_tasks().await;
+        assert!(!cache.contains_key(&1), "entry should expire after idle exceeds TTI");
     }
 }
