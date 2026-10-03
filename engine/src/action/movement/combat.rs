@@ -10,13 +10,14 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain}
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitMoves, UnitStackSlice, UnitStacks};
+use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitMoveInBatch, UnitMoves, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-fn plan_combat_move(unit_move: &UnitMove<'_>, all_moves: &UnitMoves<'_>, state: &GameState<'_>, board: &BoardTopology<'_>) -> Result<(), MovementError> {
+fn plan_combat_move(ctx: UnitMoveInBatch<'_, '_>, state: &GameState<'_>, board: &BoardTopology<'_>) -> Result<(), MovementError> {
+    let unit_move = ctx.selected();
     if unit_move.stack.unit.has_ability(UnitAbilityTag::AntiAircraft) {
         return Err(MovementError::AntiAircraftCombatMove { unit: unit_move.stack.unit.id });
     }
@@ -24,7 +25,7 @@ fn plan_combat_move(unit_move: &UnitMove<'_>, all_moves: &UnitMoves<'_>, state: 
     check_path_intermediates_passable(state, unit_move, true)?;
     check_destination_passable(unit_move)?;
     if unit_move.stack.spends_fuel() {
-        check_air_combat_landing_reachable(state, board, all_moves, unit_move)?;
+        check_air_combat_landing_reachable(state, board, ctx.batch(), unit_move)?;
     }
     Ok(())
 }
@@ -78,28 +79,21 @@ fn unload_counts_by_sea_and_land(movement: &UnitMoves<'_>) -> BTreeMap<Territory
     counts
 }
 
-fn batch_with_self<'a>(unit_move: &UnitMove<'a>, other_moves: &UnitMoves<'a>) -> UnitMoves<'a> {
-    let mut moves = other_moves.moves.clone();
-    moves.push(unit_move.clone());
-    UnitMoves::new(moves)
-}
-
 /// If `unit_move` is an uncontested bombard arrival, fail when batch arrivals exceed unload cap.
 fn validate_bombarding_ships_arriving_above_unloaded_land_units(
     board: &BoardPlacements<'_>,
-    unit_move: &UnitMove<'_>,
-    batch: &UnitMoves<'_>,
+    ctx: UnitMoveInBatch<'_, '_>,
     disengaged: &BTreeSet<TerritoryDef<'_>>,
 ) -> Result<(), MovementError> {
+    let unit_move = ctx.selected();
     if !is_uncontested_bombard_travel(board, unit_move, disengaged) {
         return Ok(());
     }
     let sea = unit_move.destination().id;
-    let unload_counts = unload_counts_by_sea_and_land(batch);
+    let unload_counts = unload_counts_by_sea_and_land(ctx.batch());
     let cap = unload_counts.get(&sea).into_iter().flat_map(|by_land| by_land.values()).copied().fold(0u16, u16::saturating_add);
-    let arriving = batch
-        .moves
-        .iter()
+    let arriving = ctx
+        .all()
         .filter(|m| is_uncontested_bombard_travel(board, m, disengaged) && m.destination().id == sea)
         .map(|m| m.stack.count)
         .fold(0u16, u16::saturating_add);
@@ -113,12 +107,8 @@ fn validate_bombarding_ships_arriving_above_unloaded_land_units(
 ///
 /// Uses live-board subs/disengage plus warships that end in the sea from `batch` destinations
 /// or unmoved warships still present on the live board.
-fn check_escort_for_move(
-    state: &GameState<'_>,
-    unit_move: &UnitMove<'_>,
-    batch: &UnitMoves<'_>,
-    disengaged: &BTreeSet<TerritoryDef<'_>>,
-) -> Result<(), MovementError> {
+fn check_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_, '_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> Result<(), MovementError> {
+    let unit_move = ctx.selected();
     if validate_unloading_to_hostile_land(&state.control, &state.board, state.current_power(), unit_move.path()).is_err() {
         return Ok(());
     }
@@ -133,7 +123,7 @@ fn check_escort_for_move(
             continue;
         }
         let mut remaining = UnitStacks::from(stacks.to_vec());
-        let take_ok = batch.moves.iter().filter(|m| m.origin.id == sea.id && m.destination().id != sea.id).all(|m| remaining.take(&m.stack).is_ok());
+        let take_ok = ctx.all().filter(|m| m.origin.id == sea.id && m.destination().id != sea.id).all(|m| remaining.take(&m.stack).is_ok());
         let staying = if take_ok {
             remaining
                 .filter_units(BattleSide::attacking(attacker) & UnitDomain::Sea)
@@ -143,9 +133,8 @@ fn check_escort_for_move(
         } else {
             0
         };
-        let arriving = batch
-            .moves
-            .iter()
+        let arriving = ctx
+            .all()
             .filter(|m| {
                 m.destination().id == sea.id
                     && m.stack.unit.domain == UnitDomain::Sea
@@ -161,7 +150,8 @@ fn check_escort_for_move(
     Ok(())
 }
 
-fn validate_no_lone_escorts_without_bomber(unit_move: &UnitMove<'_>, other_moves: &UnitMoves<'_>, escorts_allowed: bool) -> Result<(), MovementError> {
+fn validate_no_lone_escorts_without_bomber(ctx: UnitMoveInBatch<'_, '_>, escorts_allowed: bool) -> Result<(), MovementError> {
+    let unit_move = ctx.selected();
     if unit_move.destination_layer != BoardLayer::StructureAirspace {
         return Ok(());
     }
@@ -169,7 +159,7 @@ fn validate_no_lone_escorts_without_bomber(unit_move: &UnitMove<'_>, other_moves
     {
         return Ok(());
     }
-    let has_bomber = other_moves.moves.iter().any(|m| {
+    let has_bomber = ctx.others().any(|m| {
         m.destination_layer == BoardLayer::StructureAirspace
             && m.destination().id == unit_move.destination().id
             && m.stack.unit.has_ability(UnitAbilityTag::StrategicBomber)
@@ -186,12 +176,11 @@ fn validate_no_lone_escorts_without_bomber(unit_move: &UnitMove<'_>, other_moves
 fn plan_assault_move_order(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
-    unit_move: &UnitMove<'_>,
-    other_moves: &UnitMoves<'_>,
+    ctx: UnitMoveInBatch<'_, '_>,
     disengaged: &BTreeSet<TerritoryDef<'_>>,
 ) -> Result<(), MovementError> {
-    let batch = batch_with_self(unit_move, other_moves);
-    plan_combat_move(unit_move, &batch, state, board)?;
+    let unit_move = ctx.selected();
+    plan_combat_move(ctx, state, board)?;
     let amphibious_assault_from_sea =
         !unit_move.traveled() && validate_unloading_to_hostile_land(&state.control, &state.board, state.current_power(), unit_move.path()).is_ok();
     let via_blitz = path_has_blitz_intermediate(state, unit_move);
@@ -209,20 +198,19 @@ fn plan_assault_move_order(
     if !valid_movement {
         return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
     }
-    validate_bombarding_ships_arriving_above_unloaded_land_units(&state.board, unit_move, &batch, disengaged)?;
-    check_escort_for_move(state, unit_move, &batch, disengaged)?;
+    validate_bombarding_ships_arriving_above_unloaded_land_units(&state.board, ctx, disengaged)?;
+    check_escort_for_move(state, ctx, disengaged)?;
     Ok(())
 }
 
 fn plan_strategic_bombing_move_order(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
-    unit_move: &UnitMove<'_>,
-    other_moves: &UnitMoves<'_>,
+    ctx: UnitMoveInBatch<'_, '_>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
-    let batch = batch_with_self(unit_move, other_moves);
-    plan_combat_move(unit_move, &batch, state, board)?;
+    let unit_move = ctx.selected();
+    plan_combat_move(ctx, state, board)?;
 
     let dest = unit_move.destination();
     if !unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber)
@@ -242,22 +230,21 @@ fn plan_strategic_bombing_move_order(
     if !has_bombing_target(placement) {
         return Err(MovementError::NotBombingTarget(dest.id));
     }
-    validate_no_lone_escorts_without_bomber(unit_move, other_moves, escorts_allowed)?;
+    validate_no_lone_escorts_without_bomber(ctx, escorts_allowed)?;
     Ok(())
 }
 
-/// Plan a single combat-move order with `other_moves` as sibling context (no error laundering).
+/// Plan a single combat-move order with its batch as sibling context (no error laundering).
 pub(super) fn plan_combat_move_order(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
-    unit_move: &UnitMove<'_>,
-    other_moves: &UnitMoves<'_>,
+    ctx: UnitMoveInBatch<'_, '_>,
     disengaged: &BTreeSet<TerritoryDef<'_>>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
-    match unit_move.destination_layer {
-        BoardLayer::Default => plan_assault_move_order(state, board, unit_move, other_moves, disengaged),
-        BoardLayer::StructureAirspace => plan_strategic_bombing_move_order(state, board, unit_move, other_moves, escorts_allowed),
+    match ctx.selected().destination_layer {
+        BoardLayer::Default => plan_assault_move_order(state, board, ctx, disengaged),
+        BoardLayer::StructureAirspace => plan_strategic_bombing_move_order(state, board, ctx, escorts_allowed),
         layer => Err(MovementError::InvalidDestinationLayer { layer }),
     }
 }
@@ -268,9 +255,8 @@ pub(super) fn plan_combat_move_orders(
     orders: &CombatMoveOrders<'_>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
-    for (index, unit_move) in orders.moves.moves.iter().enumerate() {
-        let other = UnitMoves::new(orders.moves.moves.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, m)| m.clone()).collect());
-        plan_combat_move_order(state, board, unit_move, &other, &orders.disengaged_territories, escorts_allowed)?;
+    for index in 0..orders.moves.moves.len() {
+        plan_combat_move_order(state, board, orders.moves.select(index), &orders.disengaged_territories, escorts_allowed)?;
     }
     let mut scratch = state.clone();
     for unit_move in &orders.moves.moves {

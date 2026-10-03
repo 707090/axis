@@ -3,16 +3,12 @@ use super::error::MovementError;
 use super::path::{check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, plan_unit_move_path};
 use crate::domain::board::BoardTopology;
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{UnitMove, UnitMoves};
+use crate::domain::stack::{UnitMoveInBatch, UnitMoves};
 use crate::domain::state::GameState;
 
-/// Plan a single noncombat move with `other_moves` as sibling context (ACC capacity, etc.).
-pub(super) fn plan_noncombat_move_order(
-    state: &GameState<'_>,
-    board: &BoardTopology<'_>,
-    unit_move: &UnitMove<'_>,
-    other_moves: &UnitMoves<'_>,
-) -> Result<(), MovementError> {
+/// Plan a single noncombat move with its batch as sibling context (ACC capacity, etc.).
+pub(super) fn plan_noncombat_move_order(state: &GameState<'_>, board: &BoardTopology<'_>, ctx: UnitMoveInBatch<'_, '_>) -> Result<(), MovementError> {
+    let unit_move = ctx.selected();
     if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
         return Err(MovementError::InvalidDestinationLayer {
             layer: unit_move.destination_layer,
@@ -32,17 +28,14 @@ pub(super) fn plan_noncombat_move_order(
         return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
     }
     if unit_move.stack.spends_fuel() {
-        let mut batch = other_moves.moves.clone();
-        batch.push(unit_move.clone());
-        check_air_noncombat_destination(state, board, &UnitMoves::new(batch), unit_move)?;
+        check_air_noncombat_destination(state, board, ctx.batch(), unit_move)?;
     }
     Ok(())
 }
 
 pub(super) fn plan_noncombat_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
-    for (index, unit_move) in movement.moves.iter().enumerate() {
-        let other = UnitMoves::new(movement.moves.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, m)| m.clone()).collect());
-        plan_noncombat_move_order(state, board, unit_move, &other)?;
+    for index in 0..movement.moves.len() {
+        plan_noncombat_move_order(state, board, movement.select(index))?;
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {

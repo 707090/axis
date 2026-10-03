@@ -189,6 +189,53 @@ impl<'a> UnitMoves<'a> {
     pub fn unloads_with_location(&self) -> UnloadsWithLocation<'a, '_> {
         UnloadsWithLocation::new(&self.moves)
     }
+
+    /// Select `index` as the focused move within this batch.
+    pub fn select(&self, index: usize) -> UnitMoveInBatch<'a, '_> {
+        UnitMoveInBatch::new(self, index)
+    }
+}
+
+/// A selected [`UnitMove`] viewed together with its full turn batch.
+///
+/// Validators that need both the focused move and either the full batch or its
+/// siblings (every other move) take this instead of cloning/`push`ing `UnitMoves`.
+#[derive(Clone, Copy, Debug)]
+pub struct UnitMoveInBatch<'a, 'm> {
+    moves: &'m UnitMoves<'a>,
+    index: usize,
+}
+
+impl<'a, 'm> UnitMoveInBatch<'a, 'm> {
+    pub fn new(moves: &'m UnitMoves<'a>, index: usize) -> Self {
+        debug_assert!(index < moves.moves.len(), "selected move index out of batch");
+        Self { moves, index }
+    }
+
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
+    /// The focused move.
+    pub fn selected(&self) -> &'m UnitMove<'a> {
+        &self.moves.moves[self.index]
+    }
+
+    /// The full batch, including the selected move.
+    pub fn batch(&self) -> &'m UnitMoves<'a> {
+        self.moves
+    }
+
+    /// Every move in the batch, including the selected one.
+    pub fn all(&self) -> impl Iterator<Item = &'m UnitMove<'a>> {
+        self.moves.moves.iter()
+    }
+
+    /// Sibling moves — every move in the batch except the selected one.
+    pub fn others(&self) -> impl Iterator<Item = &'m UnitMove<'a>> {
+        let index = self.index;
+        self.moves.moves.iter().enumerate().filter_map(move |(i, m)| (i != index).then_some(m))
+    }
 }
 
 #[cfg(test)]
@@ -319,6 +366,28 @@ mod tests {
         )
         .expect("travel only");
         assert!(mv.unloads_with_location().next().is_none());
+    }
+
+    #[test]
+    fn unit_move_in_batch_selected_all_and_others() {
+        let game_config = GameConfig::example_tiny();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let first = convert::unit_move_from_openapi(
+            &catalogs,
+            &wire_move_with_actions(NARROW_SEA, [wire_unload(EASTLAND)], wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),
+        )
+        .expect("first");
+        let mut second_stack = wire_stack_carrier(BLUE, TRANSPORT, Vec::new());
+        second_stack.count = 2;
+        let second = convert::unit_move_from_openapi(&catalogs, &wire_move_with_actions(NARROW_SEA, [wire_unload(WESTLAND)], second_stack)).expect("second");
+        let batch = UnitMoves::new(vec![first.clone(), second.clone()]);
+        let ctx = batch.select(0);
+        assert_eq!(ctx.selected(), &first);
+        assert_eq!(ctx.all().count(), 2);
+        assert_eq!(ctx.others().collect::<Vec<_>>(), vec![&second]);
+        let ctx1 = batch.select(1);
+        assert_eq!(ctx1.selected(), &second);
+        assert_eq!(ctx1.others().collect::<Vec<_>>(), vec![&first]);
     }
 
     #[test]

@@ -15,7 +15,7 @@ use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves, UnitStack, UnitStacks};
+use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoveInBatch, UnitMoves, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -138,26 +138,27 @@ fn extend_seed_with_suffix<'a>(seed: &UnitMove<'a>, suffix: &[MoveAction<'a>]) -
     UnitMove::for_search(seed.origin, path, seed.stack.clone(), seed.destination_layer)
 }
 
-/// Siblings excluding any draft move for the same origin/stack peel as `seed`.
-fn siblings_for_seed<'a>(siblings: &UnitMoves<'a>, seed: &UnitMove<'a>) -> UnitMoves<'a> {
-    UnitMoves::new(siblings.moves.iter().filter(|m| !(m.origin.id == seed.origin.id && m.stack.same_identity(&seed.stack))).cloned().collect())
+/// Batch for grading `seed`: siblings (minus same origin/stack peel) with `seed` selected last.
+fn batch_for_seed<'a>(siblings: &UnitMoves<'a>, seed: UnitMove<'a>) -> UnitMoves<'a> {
+    let mut moves: Vec<_> = siblings.moves.iter().filter(|m| !(m.origin.id == seed.origin.id && m.stack.same_identity(&seed.stack))).cloned().collect();
+    moves.push(seed);
+    UnitMoves::new(moves)
 }
 
 fn plan_one<'a>(
     state: &GameState<'a>,
     board: &BoardTopology<'_>,
     phase: TurnPhase,
-    unit_move: &UnitMove<'a>,
-    other_moves: &UnitMoves<'a>,
+    ctx: UnitMoveInBatch<'a, '_>,
     disengaged: &BTreeSet<TerritoryDef<'a>>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     match phase {
-        TurnPhase::CombatMove => plan_combat_move_order(state, board, unit_move, other_moves, disengaged, escorts_allowed),
-        TurnPhase::NoncombatMove => plan_noncombat_move_order(state, board, unit_move, other_moves),
+        TurnPhase::CombatMove => plan_combat_move_order(state, board, ctx, disengaged, escorts_allowed),
+        TurnPhase::NoncombatMove => plan_noncombat_move_order(state, board, ctx),
         TurnPhase::StrandedAircraftLanding => {
-            let power = unit_move.stack.power;
-            plan_stranded_move_order(state, board, power, unit_move)
+            let power = ctx.selected().stack.power;
+            plan_stranded_move_order(state, board, power, ctx.selected())
         }
         _ => Err(MovementError::InvalidPath),
     }
@@ -193,7 +194,6 @@ pub fn graded_travel_destinations<'a>(
     let tip = seed.destination().id;
     let budget = remaining_budget(seed);
     let (candidates, parent) = bfs_candidates_from_tip(state, board, tip, &seed.stack, phase, budget);
-    let other = siblings_for_seed(siblings, seed);
 
     for dest in candidates {
         let Some(tip_path) = reconstruct_path(tip, dest, &parent) else {
@@ -204,7 +204,9 @@ pub fn graded_travel_destinations<'a>(
         let Ok(extended) = extend_seed_with_suffix(seed, &suffix) else {
             continue;
         };
-        let result = plan_one(state, board, phase, &extended, &other, disengaged, escorts_allowed);
+        let batch = batch_for_seed(siblings, extended);
+        let selected = batch.moves.len() - 1;
+        let result = plan_one(state, board, phase, batch.select(selected), disengaged, escorts_allowed);
         push_result(&mut out, suffix, result);
     }
     out
@@ -226,13 +228,14 @@ pub fn graded_unload_destinations<'a>(
     let tip = seed.destination().id;
     let carrier = stack_after_path(seed);
     let lands = legal_unload_destinations(state, board, tip, &carrier, phase);
-    let other = siblings_for_seed(siblings, seed);
     for land in lands {
         let suffix = vec![MoveAction::Unload(board.territory(land))];
         let Ok(extended) = extend_seed_with_suffix(seed, &suffix) else {
             continue;
         };
-        let result = plan_one(state, board, phase, &extended, &other, disengaged, escorts_allowed);
+        let batch = batch_for_seed(siblings, extended);
+        let selected = batch.moves.len() - 1;
+        let result = plan_one(state, board, phase, batch.select(selected), disengaged, escorts_allowed);
         push_result(&mut out, suffix, result);
     }
     out
@@ -273,8 +276,9 @@ pub fn grade_unit_move<'a>(
     disengaged: &BTreeSet<TerritoryDef<'a>>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
-    let other = siblings_for_seed(siblings, unit_move);
-    plan_one(state, board, phase, unit_move, &other, disengaged, escorts_allowed)
+    let batch = batch_for_seed(siblings, unit_move.clone());
+    let selected = batch.moves.len() - 1;
+    plan_one(state, board, phase, batch.select(selected), disengaged, escorts_allowed)
 }
 
 #[cfg(test)]
@@ -339,7 +343,7 @@ mod tests {
             BoardLayer::Default,
         )
         .unwrap();
-        // Force different abilities identity via moved flag so both stay in siblings_for_seed.
+        // Force different abilities identity via moved flag so both stay in batch_for_seed.
         let mut other_stack = stack.clone();
         other_stack.moved = true;
         let incomplete = UnitMove::for_search(board.territory(TerritoryId::new(0)), vec![], other_stack, BoardLayer::Default).unwrap();
