@@ -23,7 +23,7 @@ use rand::rngs::OsRng;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-use persist::{delete_room, load_lobby, persist_player, persist_room};
+use persist::{delete_room, load_lobby, persist_room};
 use types::{
     ClaimSeatRequest, CreateRoomRequest, ErrorBody, PLAYER_NAME_MAX_CHARS, PlayerGame, ProfileOption, ProfileSummary, Room, RoomSeat, RoomStatus,
     RoomWsMessage, StartRoomResponse, UpdateRoomSettingsRequest,
@@ -144,10 +144,10 @@ pub fn router(state: ApiState) -> Router {
 pub async fn hydrate(state: &ApiState) {
     match load_lobby(&*state.inner.store).await {
         Ok(data) => {
-            let players = data.players_by_id.len();
+            let players = data.player_ids_by_name.len();
             let rooms = data.rooms.len();
             *state.inner.lobby.write().await = data;
-            tracing::info!(players, rooms, "hydrated lobby from store");
+            tracing::info!(players, rooms, "hydrated lobby indexes from store");
         }
         Err(err) => tracing::error!(error = %err, "failed to hydrate lobby from store"),
     }
@@ -413,12 +413,10 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
     room.status = RoomStatus::Started;
     room.game_id = Some(game_id.clone());
     let room_snapshot = room.clone();
-
-    let mut players_to_persist = Vec::new();
+    let mut player_updates = Vec::with_capacity(issued.len());
     for (player_name, game) in issued {
-        if let Some(stored) = lobby.player_by_name_mut(&player_name) {
-            stored.games.push(game);
-            players_to_persist.push(stored.clone());
+        if let Some(player_id) = lobby.player_ids_by_name.get(&player_name).copied() {
+            player_updates.push((player_id, game));
         }
     }
     drop(lobby);
@@ -426,9 +424,17 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
     if let Err(err) = persist_room(&*state.inner.store, &room_snapshot).await {
         tracing::error!(error = %err, %game_id, "failed to persist started room");
     }
-    for stored in &players_to_persist {
-        if let Err(err) = persist_player(&*state.inner.store, stored).await {
-            tracing::error!(error = %err, player = %stored.name, "failed to persist player keys");
+    for (player_id, game) in player_updates {
+        match state.inner.players.get(player_id).await {
+            Ok(Some(shared)) => {
+                let mut player = shared.write().await;
+                player.games.push(game);
+                if let Err(err) = state.inner.players.save(&player_id, &player).await {
+                    tracing::error!(error = %err, %player_id, "failed to persist player keys");
+                }
+            }
+            Ok(None) => tracing::error!(%player_id, "player missing while attaching seat keys"),
+            Err(err) => tracing::error!(error = %err, %player_id, "failed to load player for seat keys"),
         }
     }
     publish_room_snapshot(&state, &room_snapshot).await;
@@ -502,32 +508,45 @@ async fn handle_room_socket(mut socket: WebSocket, hello: String, mut rx: broadc
 }
 
 async fn list_my_games(State(state): State<ApiState>, player: auth::KnownPlayer) -> Json<Vec<PlayerGame>> {
-    let lobby = state.inner.lobby.read().await;
-    Json(lobby.players_by_id.get(&player.id).map(|stored| stored.games.clone()).unwrap_or_default())
+    match state.inner.players.get(player.id).await {
+        Ok(Some(shared)) => Json(shared.read().await.games.clone()),
+        Ok(None) => Json(Vec::new()),
+        Err(err) => {
+            tracing::error!(error = %err, player_id = %player.id, "failed to load player games");
+            Json(Vec::new())
+        }
+    }
 }
 
 /// Drop player seat keys and started rooms that reference a deleted game.
 pub async fn forget_game(state: &ApiState, game_id: &str) {
-    let mut lobby = state.inner.lobby.write().await;
-    let mut players_to_persist = Vec::new();
-    for stored in lobby.players_by_id.values_mut() {
-        let before = stored.games.len();
-        stored.games.retain(|game| game.game_id != game_id);
-        if stored.games.len() != before {
-            players_to_persist.push(stored.clone());
+    match state.inner.players.list_keys().await {
+        Ok(ids) => {
+            for player_id in ids {
+                let Ok(Some(shared)) = state.inner.players.get(player_id).await else {
+                    continue;
+                };
+                let mut player = shared.write().await;
+                let before = player.games.len();
+                player.games.retain(|game| game.game_id != game_id);
+                if player.games.len() != before {
+                    if let Err(err) = state.inner.players.save(&player_id, &player).await {
+                        tracing::error!(error = %err, %player_id, %game_id, "failed to persist player after game delete");
+                    }
+                }
+            }
         }
+        Err(err) => tracing::error!(error = %err, %game_id, "failed to list players after game delete"),
     }
-    let rooms_to_remove: Vec<Uuid> = lobby.rooms.iter().filter(|(_, room)| room.game_id.as_deref() == Some(game_id)).map(|(id, _)| *id).collect();
-    for room_id in &rooms_to_remove {
-        lobby.rooms.remove(room_id);
-    }
-    drop(lobby);
 
-    for stored in &players_to_persist {
-        if let Err(err) = persist_player(&*state.inner.store, stored).await {
-            tracing::error!(error = %err, player = %stored.name, %game_id, "failed to persist player after game delete");
+    let rooms_to_remove: Vec<Uuid> = {
+        let mut lobby = state.inner.lobby.write().await;
+        let rooms_to_remove: Vec<Uuid> = lobby.rooms.iter().filter(|(_, room)| room.game_id.as_deref() == Some(game_id)).map(|(id, _)| *id).collect();
+        for room_id in &rooms_to_remove {
+            lobby.rooms.remove(room_id);
         }
-    }
+        rooms_to_remove
+    };
     for room_id in rooms_to_remove {
         if let Err(err) = delete_room(&*state.inner.store, room_id).await {
             tracing::error!(error = %err, %room_id, %game_id, "failed to delete room after game delete");
@@ -1141,10 +1160,10 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let room_id = room["id"].as_str().unwrap().to_string();
 
-        state.inner.lobby.write().await.players_by_id.clear();
+        state.inner.players.clear().await;
+        state.inner.sessions.clear().await;
         state.inner.lobby.write().await.player_ids_by_name.clear();
         state.inner.lobby.write().await.rooms.clear();
-        state.inner.lobby.write().await.sessions.clear();
         hydrate(&state).await;
 
         let (status, json) = call(&app, json_req(Method::GET, "/lobby/session", Some(&host), None)).await;

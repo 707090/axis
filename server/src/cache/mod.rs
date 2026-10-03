@@ -1,6 +1,8 @@
 //! Generic read-through cache: handlers talk to the cache; the cache owns load/save/delete.
 
 mod game;
+mod player;
+mod session;
 
 use std::hash::Hash;
 use std::sync::Arc;
@@ -11,6 +13,8 @@ use moka::future::Cache;
 use tokio::sync::RwLock;
 
 pub(crate) use game::GameBackend;
+pub(crate) use player::PlayerBackend;
+pub(crate) use session::SessionBackend;
 
 /// Shared handle to a cached entity; clone is cheap (`Arc`).
 pub(crate) type Shared<V> = Arc<RwLock<V>>;
@@ -127,13 +131,7 @@ mod test {
     use std::collections::HashMap;
     use tokio::sync::Mutex;
 
-    const TEST_MAX_CAPACITY: u64 = 100_000;
-
     impl<B: EntityBackend + 'static> ReadThroughCache<B> {
-        pub(crate) fn for_tests(backend: Arc<B>) -> Self {
-            Self::new(backend, TEST_MAX_CAPACITY, None)
-        }
-
         pub(crate) async fn clear(&self) {
             self.inner.invalidate_all();
             self.inner.run_pending_tasks().await;

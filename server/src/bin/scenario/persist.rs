@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use axis_engine::domain::Game;
 use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation};
 use axis_engine::domain::api::openapi_gen::GameConfigDerivation;
-use axis_server::{FsGameStore, GameStore, PersistedGame, PersistedPlayer, PlayerGame, load_library, load_lobby, persist_player, resolve_config_dir};
+use axis_server::{FsGameStore, GameStore, PersistedGame, PersistedPlayer, PlayerGame, load_library, load_player_by_name, persist_player, resolve_config_dir};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use ed25519_dalek::SigningKey;
@@ -55,14 +55,12 @@ pub async fn persist_scenario(game: &Game<'_>, master: [u8; 32], derivation: &Ga
     let store = FsGameStore::new(&store_dir);
     store.put(&record).await?;
 
-    let mut lobby = load_lobby(&store).await?;
-    let player = if let Some(existing) = lobby.player_by_name_mut(SCOTT) {
+    let player = if let Some(mut existing) = load_player_by_name(&store, SCOTT).await? {
         existing.games.extend(player_games);
-        existing.clone()
+        existing
     } else {
         let mut created = PersistedPlayer::new(SCOTT.to_string());
         created.games.extend(player_games);
-        lobby.insert_player(created.clone());
         created
     };
     persist_player(&store, &player).await?;
