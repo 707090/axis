@@ -3,7 +3,7 @@
 use axis_store::{GameStore, PLAYER_PREFIX, PersistedPlayer, load_player, persist_player, player_blob_key, uuid_from_prefixed_json_key};
 use uuid::Uuid;
 
-use crate::entity::{EntityAction, assign_create_id, from_value, print_json, read_json_value, reconcile_id_value};
+use crate::entity::{EntityAction, assign_create_id, from_value, print_json, print_parsed_or_raw, read_json_value, reconcile_id_value};
 
 pub async fn run(store: &dyn GameStore, action: EntityAction) -> Result<(), Box<dyn std::error::Error>> {
     match action {
@@ -16,8 +16,8 @@ pub async fn run(store: &dyn GameStore, action: EntityAction) -> Result<(), Box<
             }
         }
         EntityAction::Get { id } => {
-            let player = load_player(store, id).await?.ok_or_else(|| format!("player {id} not found"))?;
-            print_json(&player)?;
+            let bytes = store.get_bytes(&player_blob_key(id)).await?.ok_or_else(|| format!("player {id} not found"))?;
+            print_parsed_or_raw::<PersistedPlayer>(&bytes)?;
         }
         EntityAction::Create { file } => {
             let mut value = read_json_value(&file)?;

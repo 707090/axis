@@ -3,7 +3,7 @@
 use axis_store::{GameStore, ROOM_PREFIX, Room, room_blob_key, uuid_from_prefixed_json_key};
 use uuid::Uuid;
 
-use crate::entity::{EntityAction, assign_create_id, from_value, print_json, read_json_value, reconcile_id_value};
+use crate::entity::{EntityAction, assign_create_id, from_value, print_json, print_parsed_or_raw, read_json_value, reconcile_id_value};
 
 async fn load_room(store: &dyn GameStore, id: Uuid) -> Result<Option<Room>, String> {
     let Some(bytes) = store.get_bytes(&room_blob_key(id)).await? else {
@@ -29,8 +29,8 @@ pub async fn run(store: &dyn GameStore, action: EntityAction) -> Result<(), Box<
             }
         }
         EntityAction::Get { id } => {
-            let room = load_room(store, id).await?.ok_or_else(|| format!("room {id} not found"))?;
-            print_json(&room)?;
+            let bytes = store.get_bytes(&room_blob_key(id)).await?.ok_or_else(|| format!("room {id} not found"))?;
+            print_parsed_or_raw::<Room>(&bytes)?;
         }
         EntityAction::Create { file } => {
             let mut value = read_json_value(&file)?;
