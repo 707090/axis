@@ -880,8 +880,8 @@ mod tests {
         let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK, "{started}");
         let game_id = uuid::Uuid::parse_str(started["game_id"].as_str().unwrap()).expect("game id");
-        let games = state.inner.game_cache.read().await;
-        let entry = games.get(&game_id).expect("started game cached");
+        let shared = state.inner.games.get(game_id).await.expect("get").expect("started game cached");
+        let entry = shared.read().await;
         let components: Vec<&str> = entry
             .derivation
             .layers
@@ -933,8 +933,8 @@ mod tests {
         let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK, "{started}");
         let game_id = uuid::Uuid::parse_str(started["game_id"].as_str().unwrap()).expect("game id");
-        let games = state.inner.game_cache.read().await;
-        let entry = games.get(&game_id).expect("started game cached");
+        let shared = state.inner.games.get(game_id).await.expect("get").expect("started game cached");
+        let entry = shared.read().await;
         let components: Vec<&str> = entry
             .derivation
             .layers
