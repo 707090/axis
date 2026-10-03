@@ -13,6 +13,12 @@ export function isCommitInterceptorsPhase(
   return phase.kind === 'CommitInterceptors'
 }
 
+export function isStrandedAircraftLandingPhase(
+  phase: TurnPhase,
+): phase is Extract<TurnPhase, { kind: 'StrandedAircraftLanding' }> {
+  return phase.kind === 'StrandedAircraftLanding'
+}
+
 export function isStrategicBombingPhase(
   phase: TurnPhase,
 ): phase is Extract<TurnPhase, { kind: 'StrategicBombing' }> {
@@ -71,7 +77,6 @@ const PHASE_LABELS: Record<string, string> = {
   Purchase: 'Purchase',
   CombatMove: 'Combat Move',
   CombatSelectBattle: 'Select Battle',
-  StrandedAircraftLanding: 'Stranded Aircraft',
   NoncombatMove: 'Noncombat Move',
   Mobilization: 'Mobilization',
 }
@@ -93,6 +98,7 @@ const COMBAT_LIVE_STEP_LABELS: Record<string, string> = {
 export function formatTurnPhase(phase: TurnPhase): string {
   if (isGameOverPhase(phase)) return 'Game over'
   if (isCommitInterceptorsPhase(phase)) return 'Commit Interceptors'
+  if (isStrandedAircraftLandingPhase(phase)) return 'Stranded Aircraft'
   if (isStrategicBombingPhase(phase)) return SBR_STEP_LABELS[phase.step] ?? 'Strategic Bombing'
   if (isCombatPhase(phase)) {
     const step = phase.step

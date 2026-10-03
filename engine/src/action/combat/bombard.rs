@@ -286,7 +286,7 @@ mod tests {
                 step: CombatStep::SelectBombardment
             }
         );
-        assert_eq!(state.acting_power(false).id, power(&game_config, RED).id);
+        assert_eq!(state.acting_power().id, power(&game_config, RED).id);
     }
 
     #[test]

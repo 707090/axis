@@ -148,10 +148,9 @@ impl<'a> GameState<'a> {
     /// Seat entitled to submit the next phase action (for auth / client signing).
     ///
     /// Defender-controlled combat phases use [`ActiveBattle::defender_actor`];
-    /// [`TurnPhase::CommitInterceptors`] uses the power embedded in the phase;
-    /// [`TurnPhase::StrandedAircraftLanding`] uses the lowest-id power that still
-    /// has stranded defending fighters on the board; all other phases use [`Self::current_power`].
-    pub fn acting_power(&self, escorts_allowed: bool) -> PowerDef<'a> {
+    /// [`TurnPhase::CommitInterceptors`] and [`TurnPhase::StrandedAircraftLanding`] use the
+    /// power embedded in the phase; all other phases use [`Self::current_power`].
+    pub fn acting_power(&self) -> PowerDef<'a> {
         use crate::domain::phase::{CombatStep, SbrRaidStep, TurnPhase};
         use crate::domain::stack::BattleSide;
         match self.phase {
@@ -172,55 +171,34 @@ impl<'a> GameState<'a> {
             | TurnPhase::StrategicBombing {
                 step: SbrRaidStep::DefenderCasualties,
             } => self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power),
-            TurnPhase::CommitInterceptors { power } => self
-                .powers_needing_sbr_interceptor_commit(escorts_allowed)
-                .into_iter()
+            TurnPhase::CommitInterceptors { power } | TurnPhase::StrandedAircraftLanding { power } => self
+                .control
+                .values()
+                .copied()
+                .chain(self.board.stacks().values().flat_map(|stacks| stacks.iter().map(|stack| stack.power)))
                 .find(|p| p.id == power)
-                .or_else(|| self.control.values().copied().find(|p| p.id == power))
                 .unwrap_or(self.current_power),
-            TurnPhase::StrandedAircraftLanding => self.next_stranded_aircraft_owner().unwrap_or(self.current_power),
             _ => self.current_power,
         }
     }
 
     /// Powers that own BomberInterceptor fighters on Default in a pending-SBR territory on the
     /// defending side (enemy of the current attacker). Ordered by lowest [`PowerId`] first.
-    pub fn powers_needing_sbr_interceptor_commit(&self, escorts_allowed: bool) -> Vec<PowerDef<'a>> {
-        if !escorts_allowed {
-            return Vec::new();
-        }
+    ///
+    /// Only meaningful when the game has entered [`TurnPhase::CommitInterceptors`] (SBR escorts /
+    /// interceptors optional rule on). Combat move skips that phase when the option is off.
+    pub fn powers_needing_sbr_interceptor_commit(&self, board: &BoardTopology<'a>) -> Vec<PowerDef<'a>> {
         let attacker = self.current_power;
         let mut owners = BTreeSet::new();
-        for (territory, airspace) in self.board.layer(BoardLayer::StructureAirspace).iter() {
-            if !airspace.filter_units(BattleSide::attacking(attacker)).has_any() {
+        for battle in self.pending_battles(board) {
+            if battle.kind != BattleKind::StrategicBombing {
                 continue;
             }
-            for stack in self.board.stacks_in(territory.id).filter_units(BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor) {
+            for stack in self.board.stacks_in(battle.territory).filter_units(BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor) {
                 owners.insert(stack.power);
             }
         }
         owners.into_iter().collect()
-    }
-
-    pub fn next_sbr_interceptor_commit_power(&self, escorts_allowed: bool) -> Option<PowerDef<'a>> {
-        match self.phase {
-            TurnPhase::CommitInterceptors { power } => self.powers_needing_sbr_interceptor_commit(escorts_allowed).into_iter().find(|p| p.id == power),
-            _ => self.powers_needing_sbr_interceptor_commit(escorts_allowed).into_iter().next(),
-        }
-    }
-
-    /// Powers that own stranded defending aircraft (cannot safely remain where they are), in
-    /// catalog / seat id order. See [`crate::action::movement::stranded_aircraft_owners`].
-    pub fn stranded_aircraft_owners(&self) -> Vec<PowerDef<'a>> {
-        crate::action::movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power)
-    }
-
-    pub fn next_stranded_aircraft_owner(&self) -> Option<PowerDef<'a>> {
-        self.stranded_aircraft_owners().into_iter().next()
-    }
-
-    pub fn has_stranded_aircraft(&self) -> bool {
-        self.next_stranded_aircraft_owner().is_some()
     }
 
     pub fn active_battle_stacks(&self) -> Option<&[UnitStack<'a>]> {

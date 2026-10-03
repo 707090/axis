@@ -299,7 +299,7 @@ fn verify_play_signature(game_id: Uuid, entry: &GameEntry, body: SignedPhaseActi
         });
     }
 
-    let acting = game.state.acting_power(game.optional_rules.sbr_escorts_interceptors.unwrap_or(false));
+    let acting = game.state.acting_power();
     let verifying_key = entry.seat_keys.get(acting.id.as_usize()).ok_or_else(|| ErrorBody {
         error: "acting power has no seat key".into(),
     })?;

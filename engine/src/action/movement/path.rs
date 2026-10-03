@@ -236,7 +236,7 @@ pub(super) fn is_valid_travel_destination(
             !state.is_territory_hostile(dest, stack.power) || (dest.kind == TerritoryKind::Sea && stack.unit.has_ability(UnitAbilityTag::SubnauticalMovement))
         }
         // Only aircraft use this phase; landing legality is audited on submit.
-        TurnPhase::StrandedAircraftLanding => stack.unit.domain == UnitDomain::Air,
+        TurnPhase::StrandedAircraftLanding { .. } => stack.unit.domain == UnitDomain::Air,
         _ => false,
     }
 }
@@ -276,8 +276,8 @@ pub(super) fn validate_unit_move_path(
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
     // Stranded landing is submitted by the fighter's owner (`acting_power`), not the turn holder.
-    let mover = if phase == TurnPhase::StrandedAircraftLanding {
-        state.acting_power(false)
+    let mover = if matches!(phase, TurnPhase::StrandedAircraftLanding { .. }) {
+        state.acting_power()
     } else {
         state.current_power()
     };

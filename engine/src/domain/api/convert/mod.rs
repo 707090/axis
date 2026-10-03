@@ -47,8 +47,8 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
         TurnPhase::StrategicBombing { step } => openapi_gen::TurnPhase::TurnPhaseStrategicBombing(openapi_gen::TurnPhaseStrategicBombing {
             step: sbr_raid_step_to_openapi(step),
         }),
-        TurnPhase::StrandedAircraftLanding => {
-            openapi_gen::TurnPhase::TurnPhaseStrandedAircraftLanding(openapi_gen::TurnPhaseStrandedAircraftLanding::default())
+        TurnPhase::StrandedAircraftLanding { power } => {
+            openapi_gen::TurnPhase::TurnPhaseStrandedAircraftLanding(openapi_gen::TurnPhaseStrandedAircraftLanding { power: power.get() })
         }
         TurnPhase::NoncombatMove => openapi_gen::TurnPhase::TurnPhaseNoncombatMove(openapi_gen::TurnPhaseNoncombatMove::default()),
         TurnPhase::Mobilization => openapi_gen::TurnPhase::TurnPhaseMobilization(openapi_gen::TurnPhaseMobilization::default()),
@@ -70,7 +70,9 @@ pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhas
         openapi_gen::TurnPhase::TurnPhaseStrategicBombing(sbr) => TurnPhase::StrategicBombing {
             step: sbr_raid_step_from_openapi(sbr.step),
         },
-        openapi_gen::TurnPhase::TurnPhaseStrandedAircraftLanding(_) => TurnPhase::StrandedAircraftLanding,
+        openapi_gen::TurnPhase::TurnPhaseStrandedAircraftLanding(landing) => TurnPhase::StrandedAircraftLanding {
+            power: PowerId::new(landing.power),
+        },
         openapi_gen::TurnPhase::TurnPhaseNoncombatMove(_) => TurnPhase::NoncombatMove,
         openapi_gen::TurnPhase::TurnPhaseMobilization(_) => TurnPhase::Mobilization,
         openapi_gen::TurnPhase::TurnPhaseGameOver(over) => TurnPhase::GameOver {

@@ -1,5 +1,6 @@
 //! Stranded defending-fighter landing phase (carrier destroyed / one-space land).
 
+use axis_engine::action::movement::stranded_aircraft_owners;
 use axis_engine::action::{MovementError, NextPhaseError};
 use axis_engine::domain::api::convert::test::{
     empty_combat_move, empty_stranded_aircraft_landing, press, resolve_combat, select_attacker_casualties, select_defender_casualties,
@@ -143,8 +144,8 @@ fn sunk_carrier_leaves_launched_fighter_for_stranded_landing_then_noncombat() {
         .cloned()
         .expect("fighter remains on the sea board after launch and carrier sink");
     assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit.id != UnitId::new(CARRIER)));
-    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding);
-    assert_eq!(state.acting_power(false).id, PowerId::new(BLUE));
+    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(BLUE) });
+    assert_eq!(state.acting_power().id, PowerId::new(BLUE));
     assert_eq!(state.current_power().id, PowerId::new(RED));
 
     let mut rng = TestCombatRng::new();
@@ -164,7 +165,7 @@ fn sunk_carrier_leaves_launched_fighter_for_stranded_landing_then_noncombat() {
     assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit.domain != UnitDomain::Air));
     assert!(state.board.stacks_in(TerritoryId::new(BLUE_LAND)).iter().any(|s| s.unit.id == UnitId::new(AIR_FIGHTER) && s.power.id == PowerId::new(BLUE)));
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert_eq!(state.acting_power(false).id, PowerId::new(RED));
+    assert_eq!(state.acting_power().id, PowerId::new(RED));
 }
 
 #[test]
@@ -246,7 +247,7 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
     resolve_sink_carrier_fighter_survives(&mut state, &catalogs, &ruleset);
 
     // One fighter restows onto the capacity-1 carrier; the other remains free and stranded.
-    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding);
+    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(BLUE) });
     let free_fighters: u16 = state
         .board
         .stacks_in(TerritoryId::new(SEA))
@@ -272,7 +273,9 @@ fn stranded_action_errors_when_no_stranded_aircraft() {
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
-    state.phase = TurnPhase::StrandedAircraftLanding;
+    state.phase = TurnPhase::StrandedAircraftLanding {
+        power: state.current_power().id,
+    };
     let err = state
         .play_wire(
             &catalogs,
@@ -306,7 +309,7 @@ fn stranded_fighter_destroyed_when_no_legal_landing() {
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
     resolve_sink_carrier_fighter_survives(&mut state, &catalogs, &ruleset);
-    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding);
+    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(BLUE) });
     assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit.id == UnitId::new(AIR_FIGHTER)));
 
     let mut rng = TestCombatRng::new();
@@ -334,7 +337,7 @@ fn no_stranded_fighters_skips_directly_to_noncombat() {
     state.phase = TurnPhase::CombatMove;
     state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert!(!state.has_stranded_aircraft());
+    assert!(stranded_aircraft_owners(&state.control, &state.board, state.current_power()).is_empty());
 }
 
 #[test]
@@ -429,8 +432,8 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
         }
     }
 
-    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding);
-    assert_eq!(state.acting_power(false).id, PowerId::new(BLUE), "lowest id stranded owner acts first");
+    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(BLUE) });
+    assert_eq!(state.acting_power().id, PowerId::new(BLUE), "lowest id stranded owner acts first");
 
     let blue_fuel = state
         .board
@@ -449,8 +452,8 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
         )
         .unwrap();
 
-    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding);
-    assert_eq!(state.acting_power(false).id, PowerId::new(GREEN));
+    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(GREEN) });
+    assert_eq!(state.acting_power().id, PowerId::new(GREEN));
 
     let green_fuel = state
         .board
@@ -470,5 +473,5 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert_eq!(state.acting_power(false).id, PowerId::new(RED));
+    assert_eq!(state.acting_power().id, PowerId::new(RED));
 }

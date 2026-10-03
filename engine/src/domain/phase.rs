@@ -51,9 +51,10 @@ pub enum TurnPhase {
     },
     /// Defending fighters stranded after combat (carrier destroyed, or SBR interceptors whose home
     /// was captured) take their one-space landing before the active player's Noncombat Move.
-    /// [`GameState::acting_power`](crate::domain::state::GameState::acting_power) is the owner of
-    /// the fighters currently landing — not [`current_power`](crate::domain::state::GameState::current_power).
-    StrandedAircraftLanding,
+    /// `power` is the owner currently landing — not [`current_power`](crate::domain::state::GameState::current_power).
+    StrandedAircraftLanding {
+        power: PowerId,
+    },
     NoncombatMove,
     Mobilization,
     /// Terminal phase: an alliance has won. No further phase actions are legal.

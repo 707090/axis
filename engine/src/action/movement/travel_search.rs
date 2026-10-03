@@ -28,7 +28,7 @@ fn search_supported(phase: TurnPhase, stack: &UnitStack<'_>) -> bool {
     match phase {
         TurnPhase::CombatMove => !stack.unit.has_ability(UnitAbilityTag::AntiAircraft),
         TurnPhase::NoncombatMove => true,
-        TurnPhase::StrandedAircraftLanding => stack.unit.domain == UnitDomain::Air,
+        TurnPhase::StrandedAircraftLanding { .. } => stack.unit.domain == UnitDomain::Air,
         _ => false,
     }
 }
@@ -197,7 +197,7 @@ fn travel_unit_move<'a>(board: &BoardTopology<'a>, path: &[TerritoryId], stack: 
 fn needs_air_landing_check(stack: &UnitStack<'_>, phase: TurnPhase) -> bool {
     match phase {
         TurnPhase::CombatMove | TurnPhase::NoncombatMove => stack.spends_fuel(),
-        TurnPhase::StrandedAircraftLanding => true,
+        TurnPhase::StrandedAircraftLanding { .. } => true,
         _ => false,
     }
 }
@@ -223,7 +223,7 @@ fn air_landing_ok<'a>(
             };
             validate_air_noncombat_destination(state, board, other_moves, &unit_move).is_ok()
         }
-        TurnPhase::StrandedAircraftLanding => {
+        TurnPhase::StrandedAircraftLanding { .. } => {
             let dest = board.territory(*path.last().expect("path non-empty"));
             aircraft_can_safely_land_here(&state.control, &state.board, stack.power, stack.unit, dest, stack.count)
         }

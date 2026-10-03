@@ -18,12 +18,15 @@ assert(over.victor === 0, 'narrows to victor')
 
 assert(formatTurnPhase({ kind: 'CombatMove' }) === 'Combat Move', 'combat move label')
 assert(formatTurnPhase({ kind: 'NoncombatMove' }) === 'Noncombat Move', 'noncombat label')
-assert(formatTurnPhase({ kind: 'StrandedAircraftLanding' }) === 'Stranded Aircraft', 'stranded label')
 assert(formatTurnPhase({ kind: 'CombatSelectBattle' }) === 'Select Battle', 'select battle label')
 assert(formatTurnPhase(over) === 'Game over', 'game over label')
 assert(
   formatTurnPhase({ kind: 'CommitInterceptors', power: 1 }) === 'Commit Interceptors',
   'commit interceptors label',
+)
+assert(
+  formatTurnPhase({ kind: 'StrandedAircraftLanding', power: 1 }) === 'Stranded Aircraft',
+  'stranded label',
 )
 assert(
   formatTurnPhase({ kind: 'StrategicBombing', step: 'FacilityAaaCasualties' }) === 'SBR AA Casualties',

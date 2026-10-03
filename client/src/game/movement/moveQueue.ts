@@ -17,6 +17,7 @@ import {
   type GradedDestination,
   type MovePhase,
 } from '../engine'
+import { isStrandedAircraftLandingPhase } from '../turnPhase'
 import {
   appendGradedSuffix,
   appendLoadsToMove,
@@ -60,7 +61,7 @@ export function isMovePhase(phase: GameState['phase']): phase is MovePhase {
   return (
     phase.kind === 'CombatMove' ||
     phase.kind === 'NoncombatMove' ||
-    phase.kind === 'StrandedAircraftLanding'
+    isStrandedAircraftLandingPhase(phase)
   )
 }
 
@@ -216,7 +217,7 @@ export function slotsFromMoveDraft(
 
 export function moveDraftMatchesPhase(phase: GameState['phase'], action: MoveDraftAction): boolean {
   if (phase.kind === 'CombatMove') return action.kind === 'CombatMove'
-  if (phase.kind === 'NoncombatMove' || phase.kind === 'StrandedAircraftLanding') return action.kind === 'Move'
+  if (phase.kind === 'NoncombatMove' || isStrandedAircraftLandingPhase(phase)) return action.kind === 'Move'
   return false
 }
 

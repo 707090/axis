@@ -143,7 +143,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
         },
         "bombard must fire before AAA/round 1"
     );
-    assert_eq!(state.acting_power(false), blue, "defender selects bombard casualties");
+    assert_eq!(state.acting_power(), blue, "defender selects bombard casualties");
     assert_eq!(
         state.active_battle.as_ref().unwrap().attacker_hits.total(),
         1,
@@ -421,7 +421,7 @@ fn bombard_then_aaa_still_fires() {
         },
         "AAA still gets its chance after bombard resolves"
     );
-    assert_eq!(state.acting_power(false), red, "attacker selects AAA casualties");
+    assert_eq!(state.acting_power(), red, "attacker selects AAA casualties");
     assert_eq!(
         state.active_battle.as_ref().unwrap().defender_hits.total(),
         1,

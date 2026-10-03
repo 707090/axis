@@ -22,6 +22,7 @@ import {
   type GradedPathLookup,
   type MovePhase,
 } from '../engine'
+import { isStrandedAircraftLandingPhase } from '../turnPhase'
 
 /** True when the stack has a cargo hold (transport / carrier). */
 export function isCarrierStack(stack: UnitStack): boolean {
@@ -276,7 +277,11 @@ export function gradedMoveDestinations(
 function isMovePhaseLocal(
   phase: GameState['phase'],
 ): phase is MovePhase {
-  return phase.kind === 'CombatMove' || phase.kind === 'NoncombatMove' || phase.kind === 'StrandedAircraftLanding'
+  return (
+    phase.kind === 'CombatMove' ||
+    phase.kind === 'NoncombatMove' ||
+    isStrandedAircraftLandingPhase(phase)
+  )
 }
 
 /**

@@ -51,7 +51,10 @@ assert(
   'commit interceptors routes to commit-interceptors',
 )
 assert(subviewForPhase({ kind: 'CombatMove' }) === 'move', 'combat move routes to move')
-assert(subviewForPhase({ kind: 'StrandedAircraftLanding' }) === 'move', 'stranded landing routes to move')
+assert(
+  subviewForPhase({ kind: 'StrandedAircraftLanding', power: 1 }) === 'move',
+  'stranded landing routes to move',
+)
 assert(subviewForPhase({ kind: 'NoncombatMove' }) === 'move', 'noncombat move routes to move')
 assert(
   subviewForPhase({ kind: 'GameOver', victor: 0 }) === null,

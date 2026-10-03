@@ -69,7 +69,7 @@ impl<'a> PhaseAction<'a> {
             )
             | (
                 Self::Move(_),
-                TurnPhase::StrandedAircraftLanding
+                TurnPhase::StrandedAircraftLanding { .. }
                 | TurnPhase::NoncombatMove
                 | TurnPhase::CommitInterceptors { .. }
                 | TurnPhase::Combat {

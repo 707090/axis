@@ -15,16 +15,11 @@ use crate::domain::combat::CombatError;
 
 /// Validate Commit Interceptors `Move` orders: same-territory empty paths into
 /// `structure_airspace`, acting power's BomberInterceptor stacks on pending SBR territories.
-pub fn validate_for_commit_interceptors<'a>(
-    state: &GameState<'a>,
-    board: &BoardTopology<'_>,
-    movement: &UnitMoves<'a>,
-    escorts_allowed: bool,
-) -> Result<(), CombatError> {
+pub fn validate_for_commit_interceptors<'a>(state: &GameState<'a>, board: &BoardTopology<'_>, movement: &UnitMoves<'a>) -> Result<(), CombatError> {
     let TurnPhase::CommitInterceptors { power: acting_id } = state.phase else {
         return Err(CombatError::InvalidUnitMovement);
     };
-    let Some(acting) = state.powers_needing_sbr_interceptor_commit(escorts_allowed).into_iter().find(|power| power.id == acting_id) else {
+    let Some(acting) = state.powers_needing_sbr_interceptor_commit(board).into_iter().find(|power| power.id == acting_id) else {
         return Err(CombatError::InvalidUnitMovement);
     };
 

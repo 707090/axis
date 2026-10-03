@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { BoardLayer, GameState, PhaseAction, TerritoryId, UnitMove } from '../api/types'
 import type { GradeUnitMoveResult } from '../engine'
 import { useGame } from '../GameContext'
-import { formatTurnPhase } from '../turnPhase'
+import { formatTurnPhase, isStrandedAircraftLandingPhase } from '../turnPhase'
 import { DockBreakout } from '../ui/DockBreakout'
 import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
@@ -98,7 +98,7 @@ function confirmLabel(
     if (unresolved.companion > 0) parts.push(`${unresolved.companion} need companion`)
     return `Resolve ${parts.join(', ')}`
   }
-  if (phase.kind === 'StrandedAircraftLanding') {
+  if (isStrandedAircraftLandingPhase(phase)) {
     if (count === 0) return 'Confirm landings'
     return `Confirm ${count} landing${count === 1 ? '' : 's'}`
   }

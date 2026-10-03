@@ -149,9 +149,9 @@ fn validate_one<'a>(
     match phase {
         TurnPhase::CombatMove => validate_combat_move_order(state, board, ctx, disengaged, escorts_allowed),
         TurnPhase::NoncombatMove => validate_noncombat_move_order(state, board, ctx),
-        TurnPhase::StrandedAircraftLanding => {
-            let power = ctx.selected().stack.power;
-            validate_stranded_move_order(state, board, power, ctx.selected())
+        TurnPhase::StrandedAircraftLanding { .. } => {
+            // Validate against the stranded owner whose turn it is to land, not merely the stack's power.
+            validate_stranded_move_order(state, board, state.acting_power(), ctx.selected())
         }
         _ => Err(MovementError::InvalidPath),
     }
@@ -170,7 +170,10 @@ pub fn graded_travel_destinations<'a>(
     escorts_allowed: bool,
 ) -> Vec<GradedDestination<'a>> {
     let mut out = Vec::new();
-    if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove | TurnPhase::StrandedAircraftLanding) {
+    if !matches!(
+        phase,
+        TurnPhase::CombatMove | TurnPhase::NoncombatMove | TurnPhase::StrandedAircraftLanding { .. }
+    ) {
         return out;
     }
     let unit_move = ctx.selected();

@@ -1,10 +1,12 @@
 type: object
-required: [kind]
+required: [kind, power]
 additionalProperties: false
 properties:
   kind:
     type: string
     enum: [StrandedAircraftLanding]
+  power:
+    $ref: '../game_config/catalogs/PowerId.yaml'
 description: >
-  Stranded defending aircraft land one space before Noncombat Move.
-  Wire: {"kind":"StrandedAircraftLanding"}.
+  Seat that must land stranded defending aircraft before Noncombat Move.
+  Wire: {"kind":"StrandedAircraftLanding","power":<PowerId>}.

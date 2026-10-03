@@ -127,7 +127,7 @@ pub(super) fn validate_stranded_move_order<'a>(
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
     }
-    validate_unit_move_path(state, board, unit_move, TurnPhase::StrandedAircraftLanding)?;
+    validate_unit_move_path(state, board, unit_move, TurnPhase::StrandedAircraftLanding { power: power.id })?;
     // Air may pass hostile spaces; only intermediates need domain/impassable checks.
     validate_path_intermediates_passable(state, unit_move, false)?;
     validate_destination_passable(unit_move)?;
@@ -180,7 +180,7 @@ pub fn apply_stranded_aircraft_landing<'a>(
     }
     validate_stranded_moves(state, board, power, movement)?;
     let mut scratch = state.clone();
-    super::commit::commit_relocation(&mut scratch, board, movement, TurnPhase::StrandedAircraftLanding)?;
+    super::commit::commit_relocation(&mut scratch, board, movement, TurnPhase::StrandedAircraftLanding { power: power.id })?;
     air_carrier::stow_aircraft_on_carriers_for(&mut scratch.board, power);
     destroy_unlanded_stranded_aircraft(&mut scratch, power);
     *state = scratch;

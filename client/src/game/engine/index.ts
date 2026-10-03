@@ -29,7 +29,7 @@ export type { BombardSeaOption, BombardSelectionQuery } from './bombardSelection
 export type MovePhase =
   | { kind: 'CombatMove' }
   | { kind: 'NoncombatMove' }
-  | { kind: 'StrandedAircraftLanding' }
+  | Extract<GameState['phase'], { kind: 'StrandedAircraftLanding' }>
 
 type WasmQueriesCtor = new (gameConfigJson: string) => {
   pending_battles(stateJson: string): string

@@ -73,9 +73,9 @@ impl<'a> GameState<'a> {
             },
             PhaseAction::AttackerCombatDecision { order } => self.attempt_attacker_combat_decision(board, order, dice_mode, escorts_allowed, rng)?,
             PhaseAction::Move(movement) => match self.phase {
-                TurnPhase::StrandedAircraftLanding => self.attempt_stranded_aircraft_landing(board, movement)?,
+                TurnPhase::StrandedAircraftLanding { .. } => self.attempt_stranded_aircraft_landing(board, movement)?,
                 TurnPhase::NoncombatMove => self.attempt_noncombat_move(board, movement, &catalogs, ruleset)?,
-                TurnPhase::CommitInterceptors { .. } => self.attempt_commit_interceptors(board, movement, escorts_allowed)?,
+                TurnPhase::CommitInterceptors { .. } => self.attempt_commit_interceptors(board, movement)?,
                 TurnPhase::Combat {
                     step: CombatStep::Submerge { battleside },
                 } => self.attempt_submerge(board, &movement, battleside, dice_mode, escorts_allowed, rng)?,
@@ -160,7 +160,7 @@ impl<'a> GameState<'a> {
         let mut scratch = self.clone();
         movement::apply_combat_move_orders(&mut scratch, board, &orders, escorts_allowed)?;
         let next = if escorts_allowed && scratch.pending_battles(board).iter().any(|battle| battle.kind == BattleKind::StrategicBombing) {
-            scratch.enter_commit_interceptors_or_after(board, None, escorts_allowed)?
+            scratch.enter_commit_interceptors_or_after(board, None)?
         } else {
             scratch.after_pending_resolved(board)?
         };
@@ -172,24 +172,23 @@ impl<'a> GameState<'a> {
         &mut self,
         board: &BoardTopology<'a>,
         after: Option<crate::domain::catalog::PowerId>,
-        escorts_allowed: bool,
     ) -> Result<TurnPhase, NextPhaseError> {
-        let next = self.powers_needing_sbr_interceptor_commit(escorts_allowed).into_iter().find(|power| after.is_none_or(|prior| power.id > prior));
+        let next = self.powers_needing_sbr_interceptor_commit(board).into_iter().find(|power| after.is_none_or(|prior| power.id > prior));
         match next {
             Some(power) => Ok(TurnPhase::CommitInterceptors { power: power.id }),
             None => self.after_pending_resolved(board),
         }
     }
 
-    fn attempt_commit_interceptors(&mut self, board: &BoardTopology<'a>, movement: UnitMoves<'a>, escorts_allowed: bool) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_commit_interceptors(&mut self, board: &BoardTopology<'a>, movement: UnitMoves<'a>) -> Result<TurnPhase, NextPhaseError> {
         let TurnPhase::CommitInterceptors { power: acting_id } = self.phase else {
             return Err(NextPhaseError::WrongPhase { expected: self.phase });
         };
-        combat::strategic_bombing::validate_for_commit_interceptors(self, board, &movement, escorts_allowed)?;
+        combat::strategic_bombing::validate_for_commit_interceptors(self, board, &movement)?;
         let mut scratch = self.clone();
         let phase = scratch.phase;
         movement::apply_relocation(&mut scratch, board, &movement, phase)?;
-        let next = scratch.enter_commit_interceptors_or_after(board, Some(acting_id), escorts_allowed)?;
+        let next = scratch.enter_commit_interceptors_or_after(board, Some(acting_id))?;
         *self = scratch;
         Ok(next)
     }
@@ -229,12 +228,16 @@ impl<'a> GameState<'a> {
     }
 
     fn attempt_stranded_aircraft_landing(&mut self, board: &BoardTopology<'a>, movement: UnitMoves<'a>) -> Result<TurnPhase, NextPhaseError> {
-        let Some(power) = self.next_stranded_aircraft_owner() else {
+        let TurnPhase::StrandedAircraftLanding { power: acting_id } = self.phase else {
+            return Err(NextPhaseError::WrongPhase { expected: self.phase });
+        };
+        let Some(power) = movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power()).into_iter().find(|owner| owner.id == acting_id)
+        else {
             return Err(MovementError::NoStrandedAircraft.into());
         };
         let mut scratch = self.clone();
         movement::apply_stranded_aircraft_landing(&mut scratch, board, power, &movement)?;
-        let next = scratch.enter_stranded_landing_or_noncombat()?;
+        let next = scratch.enter_stranded_landing_or_noncombat(Some(acting_id))?;
         *self = scratch;
         Ok(next)
     }
@@ -778,19 +781,21 @@ impl<'a> GameState<'a> {
         combat::drain_resolvable_trivial_battles(self, board)?;
         if self.pending_battles(board).is_empty() {
             self.board.flatten_overlays_to_default()?;
-            self.enter_stranded_landing_or_noncombat()
+            self.enter_stranded_landing_or_noncombat(None)
         } else {
             Ok(TurnPhase::CombatSelectBattle)
         }
     }
 
-    fn enter_stranded_landing_or_noncombat(&mut self) -> Result<TurnPhase, NextPhaseError> {
+    fn enter_stranded_landing_or_noncombat(&mut self, after: Option<crate::domain::catalog::PowerId>) -> Result<TurnPhase, NextPhaseError> {
         let power = self.current_power();
         movement::restow_non_active_aircraft_onto_carriers(&mut self.board, power);
-        if self.has_stranded_aircraft() {
-            Ok(TurnPhase::StrandedAircraftLanding)
-        } else {
-            Ok(TurnPhase::NoncombatMove)
+        let next = movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power())
+            .into_iter()
+            .find(|owner| after.is_none_or(|prior| owner.id > prior));
+        match next {
+            Some(owner) => Ok(TurnPhase::StrandedAircraftLanding { power: owner.id }),
+            None => Ok(TurnPhase::NoncombatMove),
         }
     }
 

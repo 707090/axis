@@ -371,7 +371,7 @@ fn escorts_allowed(game_config: &openapi_gen::GameConfig) -> bool {
 pub fn acting_power_json(game_config: &openapi_gen::GameConfig, state_json: &str) -> Result<u16, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
-    Ok(live.acting_power(escorts_allowed(game_config)).id.get())
+    Ok(live.acting_power().id.get())
 }
 
 /// Canonical bytes to Ed25519-sign for `playAction`.
