@@ -3,15 +3,7 @@
 use axis_store::{GameStore, PersistedSession, SESSION_PREFIX, session_blob_key, uuid_from_prefixed_json_key};
 use uuid::Uuid;
 
-use crate::entity::{EntityAction, assign_create_id, from_value, print_json, read_json_value, reconcile_id_value};
-
-async fn load_session(store: &dyn GameStore, id: Uuid) -> Result<Option<PersistedSession>, String> {
-    let Some(bytes) = store.get_bytes(&session_blob_key(id)).await? else {
-        return Ok(None);
-    };
-    let session: PersistedSession = serde_json::from_slice(&bytes).map_err(|err| format!("failed to parse session {id}: {err}"))?;
-    Ok(Some(session))
-}
+use crate::entity::{EntityAction, assign_create_id, from_value, print_json, print_parsed_or_raw, read_json_value, reconcile_id_value};
 
 async fn persist_session(store: &dyn GameStore, session: &PersistedSession) -> Result<(), String> {
     let json = serde_json::to_vec_pretty(session).map_err(|err| format!("failed to serialize session: {err}"))?;
@@ -29,8 +21,8 @@ pub async fn run(store: &dyn GameStore, action: EntityAction) -> Result<(), Box<
             }
         }
         EntityAction::Get { id } => {
-            let session = load_session(store, id).await?.ok_or_else(|| format!("session {id} not found"))?;
-            print_json(&session)?;
+            let bytes = store.get_bytes(&session_blob_key(id)).await?.ok_or_else(|| format!("session {id} not found"))?;
+            print_parsed_or_raw::<PersistedSession>(&bytes)?;
         }
         EntityAction::Create { file } => {
             let mut value = read_json_value(&file)?;
@@ -47,7 +39,7 @@ pub async fn run(store: &dyn GameStore, action: EntityAction) -> Result<(), Box<
             print_json(&session)?;
         }
         EntityAction::Delete { id } => {
-            if load_session(store, id).await?.is_none() {
+            if store.get_bytes(&session_blob_key(id)).await?.is_none() {
                 return Err(format!("session {id} not found").into());
             }
             store.delete_bytes(&session_blob_key(id)).await?;

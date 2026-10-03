@@ -19,7 +19,7 @@ pub struct EntityCmd {
 pub enum EntityAction {
     /// Print one entity id per line.
     List,
-    /// Print the entity JSON document.
+    /// Print the entity JSON document (or `{ raw, error }` if typed parse fails).
     Get { id: Uuid },
     /// Create a new entity (generates id; body from --file).
     Create {
@@ -94,4 +94,25 @@ pub fn from_value<T: DeserializeOwned>(value: Value) -> Result<T, String> {
 pub fn print_json<T: Serialize>(value: &T) -> Result<(), String> {
     println!("{}", serde_json::to_string_pretty(value).map_err(|err| format!("serialize JSON: {err}"))?);
     Ok(())
+}
+
+/// Print a typed entity document, or `{ "raw": …, "error": "…" }` when typed parse fails.
+///
+/// `raw` is the blob as a JSON value when possible; otherwise a UTF-8 (lossy) string.
+pub fn print_parsed_or_raw<T: DeserializeOwned + Serialize>(bytes: &[u8]) -> Result<(), String> {
+    match serde_json::from_slice::<T>(bytes) {
+        Ok(value) => print_json(&value),
+        Err(err) => {
+            let raw = match serde_json::from_slice::<Value>(bytes) {
+                Ok(value) => value,
+                Err(_) => Value::String(String::from_utf8_lossy(bytes).into_owned()),
+            };
+            #[derive(Serialize)]
+            struct ParseFailDump {
+                raw: Value,
+                error: String,
+            }
+            print_json(&ParseFailDump { raw, error: err.to_string() })
+        }
+    }
 }

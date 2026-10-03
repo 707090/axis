@@ -2,7 +2,7 @@
 
 use axis_store::{GameStore, PersistedGame};
 
-use crate::entity::{EntityAction, assign_create_id, from_value, print_json, read_json_value, reconcile_id_value};
+use crate::entity::{EntityAction, assign_create_id, from_value, print_json, print_parsed_or_raw, read_json_value, reconcile_id_value};
 
 pub async fn run(store: &dyn GameStore, action: EntityAction) -> Result<(), Box<dyn std::error::Error>> {
     match action {
@@ -14,8 +14,8 @@ pub async fn run(store: &dyn GameStore, action: EntityAction) -> Result<(), Box<
             }
         }
         EntityAction::Get { id } => {
-            let record = store.get(id).await?.ok_or_else(|| format!("game {id} not found"))?;
-            print_json(&record)?;
+            let bytes = store.get_bytes(&format!("games/{id}.json")).await?.ok_or_else(|| format!("game {id} not found"))?;
+            print_parsed_or_raw::<PersistedGame>(&bytes)?;
         }
         EntityAction::Create { file } => {
             let mut value = read_json_value(&file)?;
@@ -32,10 +32,11 @@ pub async fn run(store: &dyn GameStore, action: EntityAction) -> Result<(), Box<
             print_json(&record)?;
         }
         EntityAction::Delete { id } => {
-            if store.get(id).await?.is_none() {
+            let key = format!("games/{id}.json");
+            if store.get_bytes(&key).await?.is_none() {
                 return Err(format!("game {id} not found").into());
             }
-            store.delete(id).await?;
+            store.delete_bytes(&key).await?;
             println!("{id}");
         }
     }
