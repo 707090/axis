@@ -75,7 +75,8 @@ USER root
 WORKDIR /app
 # Recipe only — any full-tree COPY here would invalidate cook on unrelated source edits.
 COPY --from=planner /app/recipe.json recipe.json
-RUN chown ubuntu:ubuntu /app/recipe.json
+# /app is root-owned from WORKDIR; cook must write Cargo.lock + skeleton sources there.
+RUN chown -R ubuntu:ubuntu /app
 USER ubuntu
 RUN cargo chef cook --recipe-path recipe.json \
     && cargo chef cook --recipe-path recipe.json \
