@@ -1,9 +1,7 @@
 import { client } from './generated/client.gen'
 import {
-  deleteGame as deleteGameSdk,
   dumpGameState as dumpGameStateSdk,
   getGame as getGameSdk,
-  listGames as listGamesSdk,
   playAction as playActionSdk,
 } from './generated/sdk.gen'
 import type {
@@ -14,7 +12,6 @@ import type {
   GameState,
   GameStateDumpBody,
   GameStateDumpResponse,
-  GameSummary,
   NextPhaseError,
   SignedPhaseAction,
 } from './types'
@@ -107,10 +104,6 @@ export function gameWebSocketUrl(id: string): string {
   return `${wsProtocol}//${host}${path}`
 }
 
-export async function listGames(): Promise<GameSummary[]> {
-  return unwrap(await listGamesSdk())
-}
-
 export async function getGame(id: string): Promise<GameResponse> {
   return unwrapGame(await getGameSdk({ path: { id } }))
 }
@@ -142,13 +135,6 @@ export async function getGameConfig(id: string, locale = 'en'): Promise<GameConf
     throw new ApiError(500, `Game config for ${id} is missing ruleset`)
   }
   return data as GameConfig
-}
-
-export async function deleteGame(id: string): Promise<void> {
-  const result = await deleteGameSdk({ path: { id } })
-  if (result.error !== undefined || !result.response.ok) {
-    throw new ApiError(result.response.status, errorMessage(result.error, result.response.status))
-  }
 }
 
 export async function playAction(

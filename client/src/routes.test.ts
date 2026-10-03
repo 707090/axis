@@ -22,7 +22,7 @@ const origin = 'http://example.test'
 
 {
   const r = parseRoute(new URL(`${origin}/admin`), '/')
-  assert(r.kind === 'admin', 'dev /admin')
+  assert(r.kind === 'notFound', '/admin is notFound')
 }
 
 {

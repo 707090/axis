@@ -1,11 +1,10 @@
-/** Minimal history-API routing: lobby `/` and `/rooms/:id`, `/admin`, `/editor`, and `/game/:id` table links. */
+/** Minimal history-API routing: lobby `/` and `/rooms/:id`, `/editor`, and `/game/:id` table links. */
 
 import { useEffect, useState } from 'react'
 
 export type Route =
   | { kind: 'home' }
   | { kind: 'room'; id: string }
-  | { kind: 'admin' }
   | { kind: 'editor' }
   | { kind: 'seat'; gameId: string }
   | { kind: 'notFound'; path: string }
@@ -18,7 +17,6 @@ export function parseRoute(url: URL, base: string = import.meta.env.BASE_URL ?? 
   }
   path = path.replace(/\/+$/, '') || '/'
   if (path === '/') return { kind: 'home' }
-  if (path === '/admin') return { kind: 'admin' }
   if (path === '/editor') return { kind: 'editor' }
   const room = /^\/rooms\/([^/]+)$/.exec(path)
   if (room) return { kind: 'room', id: room[1] }
