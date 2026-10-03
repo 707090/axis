@@ -66,7 +66,7 @@ use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
 use webauthn_rs::prelude::Webauthn;
 
-use cache::{GameBackend, GameCache, ReadThroughCache, game_cache_from_env};
+use cache::{GameBackend, ReadThroughCache};
 use game_entry::{GameEntry, LiveGame, decode_verifying_key};
 use lobby::{Ceremony, LobbyData, webauthn_from_env};
 // GameStore / PersistedGame / open_from_env re-exported at crate root above.
@@ -75,6 +75,8 @@ use lobby::{Ceremony, LobbyData, webauthn_from_env};
 const WS_PING_INTERVAL: Duration = Duration::from_secs(30);
 const GAME_NOT_FOUND: &str = "game not found";
 const INVALID_GAME_ID: &str = "invalid game id";
+const DEFAULT_GAME_CACHE_TTI_SECS: u64 = 3 * 60 * 60;
+const DEFAULT_GAME_CACHE_MAX_CAPACITY: u64 = 5000;
 
 pub(crate) struct AppState {
     /// Preloaded component / profile library (from disk via [`load_library`] or built in-memory).
@@ -83,7 +85,7 @@ pub(crate) struct AppState {
     #[cfg_attr(not(test), allow(dead_code))]
     base: Arc<GameConfig>,
     /// Read-through hot cache for games (API → cache → [`GameStore`]).
-    pub(crate) games: GameCache,
+    pub(crate) games: ReadThroughCache<GameBackend>,
     /// Durable store shared with lobby blob helpers until lobby entities get their own caches.
     store: Arc<dyn GameStore>,
     lobby: RwLock<LobbyData>,
@@ -102,7 +104,13 @@ pub(crate) struct ApiState {
 }
 
 impl ApiState {
-    fn from_parts(library: Arc<ComponentLibrary>, base: Arc<GameConfig>, store: Arc<dyn GameStore>, games: GameCache, dev_auth: bool) -> Self {
+    fn from_parts(
+        library: Arc<ComponentLibrary>,
+        base: Arc<GameConfig>,
+        store: Arc<dyn GameStore>,
+        games: ReadThroughCache<GameBackend>,
+        dev_auth: bool,
+    ) -> Self {
         let (webauthn, cookie_secure) = webauthn_from_env();
         Self {
             inner: Arc::new(AppState {
@@ -125,7 +133,7 @@ impl ApiState {
         base: Arc<GameConfig>,
         store: Arc<dyn GameStore>,
         dev_auth: bool,
-        games: impl FnOnce(Arc<GameBackend>) -> GameCache,
+        games: impl FnOnce(Arc<GameBackend>) -> ReadThroughCache<GameBackend>,
     ) -> Self {
         let library = Arc::new(library);
         let backend = Arc::new(GameBackend::new(Arc::clone(&store), Arc::clone(&library)));
@@ -800,6 +808,22 @@ pub async fn run() {
     tracing::info!(%addr, "listening");
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap_or_else(|err| panic!("failed to bind {addr}: {err}"));
     axum::serve(listener, app).await.unwrap_or_else(|err| panic!("server error: {err}"));
+}
+
+fn game_cache_from_env(backend: Arc<GameBackend>) -> ReadThroughCache<GameBackend> {
+    let max_capacity = env_u64("AXIS_GAME_CACHE_MAX_CAPACITY", DEFAULT_GAME_CACHE_MAX_CAPACITY);
+    let tti_secs = env_u64("AXIS_GAME_CACHE_TTI_SECS", DEFAULT_GAME_CACHE_TTI_SECS);
+    ReadThroughCache::new(backend, max_capacity, Some(Duration::from_secs(tti_secs)))
+}
+
+fn env_u64(name: &str, default: u64) -> u64 {
+    match env::var(name) {
+        Ok(raw) => raw.parse().unwrap_or_else(|_| {
+            tracing::warn!(%name, %raw, %default, "invalid u64 env; using default");
+            default
+        }),
+        Err(_) => default,
+    }
 }
 
 /// Opt static assets out of Fly proxy zstd so browsers cannot hang on wasm/json/js decode.

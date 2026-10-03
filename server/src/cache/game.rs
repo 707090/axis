@@ -6,16 +6,9 @@ use async_trait::async_trait;
 use axis_engine::domain::api::compose::ComponentLibrary;
 use uuid::Uuid;
 
-use super::{EntityBackend, ReadThroughCache};
+use super::EntityBackend;
 use crate::game_entry::GameEntry;
 use crate::store::{GameStore, PersistedGame};
-
-pub(crate) type GameCache = ReadThroughCache<GameBackend>;
-
-/// Production game cache: Cheap Fly defaults via `AXIS_GAME_CACHE_*`.
-pub(crate) fn game_cache_from_env(backend: Arc<GameBackend>) -> GameCache {
-    ReadThroughCache::from_env(backend, "AXIS_GAME_CACHE_MAX_CAPACITY", "AXIS_GAME_CACHE_TTI_SECS")
-}
 
 /// Loads/saves [`GameEntry`] via event-log blobs on a [`GameStore`].
 pub(crate) struct GameBackend {

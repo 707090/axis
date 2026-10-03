@@ -2,7 +2,6 @@
 
 mod game;
 
-use std::env;
 use std::hash::Hash;
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,7 +10,7 @@ use async_trait::async_trait;
 use moka::future::Cache;
 use tokio::sync::RwLock;
 
-pub(crate) use game::{GameBackend, GameCache, game_cache_from_env};
+pub(crate) use game::GameBackend;
 
 /// Shared handle to a cached entity; clone is cheap (`Arc`).
 pub(crate) type Shared<V> = Arc<RwLock<V>>;
@@ -27,11 +26,6 @@ pub(crate) trait EntityBackend: Send + Sync {
     async fn delete(&self, key: &Self::Key) -> Result<(), String>;
     async fn list_keys(&self) -> Result<Vec<Self::Key>, String>;
 }
-
-const DEFAULT_TTI_SECS: u64 = 3 * 60 * 60;
-const DEFAULT_MAX_CAPACITY: u64 = 5000;
-#[cfg(test)]
-const TEST_MAX_CAPACITY: u64 = 100_000;
 
 /// Moka-backed read-through / write-through cache over an [`EntityBackend`].
 #[derive(Clone)]
@@ -50,17 +44,6 @@ impl<B: EntityBackend + 'static> ReadThroughCache<B> {
             inner: builder.build(),
             backend,
         }
-    }
-
-    pub(crate) fn from_env(backend: Arc<B>, max_capacity_env: &str, tti_secs_env: &str) -> Self {
-        let max_capacity = env_u64(max_capacity_env, DEFAULT_MAX_CAPACITY);
-        let tti_secs = env_u64(tti_secs_env, DEFAULT_TTI_SECS);
-        Self::new(backend, max_capacity, Some(Duration::from_secs(tti_secs)))
-    }
-
-    #[cfg(test)]
-    pub(crate) fn for_tests(backend: Arc<B>) -> Self {
-        Self::new(backend, TEST_MAX_CAPACITY, None)
     }
 
     #[allow(dead_code)] // used when lobby entities share this cache surface
@@ -131,12 +114,6 @@ impl<B: EntityBackend + 'static> ReadThroughCache<B> {
     pub(crate) async fn list_keys(&self) -> Result<Vec<B::Key>, String> {
         self.backend.list_keys().await
     }
-
-    #[cfg(test)]
-    pub(crate) async fn clear(&self) {
-        self.inner.invalidate_all();
-        self.inner.run_pending_tasks().await;
-    }
 }
 
 #[derive(Debug)]
@@ -145,12 +122,20 @@ enum LoadError {
     Failed(String),
 }
 
-fn env_u64(name: &str, default: u64) -> u64 {
-    match env::var(name) {
-        Ok(raw) => raw.parse().unwrap_or_else(|_| {
-            tracing::warn!(%name, %raw, %default, "invalid u64 env; using default");
-            default
-        }),
-        Err(_) => default,
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    const TEST_MAX_CAPACITY: u64 = 100_000;
+
+    impl<B: EntityBackend + 'static> ReadThroughCache<B> {
+        pub(crate) fn for_tests(backend: Arc<B>) -> Self {
+            Self::new(backend, TEST_MAX_CAPACITY, None)
+        }
+
+        pub(crate) async fn clear(&self) {
+            self.inner.invalidate_all();
+            self.inner.run_pending_tasks().await;
+        }
     }
 }
