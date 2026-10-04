@@ -918,11 +918,29 @@ export function useMoveDraft(
       0,
       stack.count - draftedCountForStack(next.action, next.slots, origin, stackIndex),
     )
-    setSelectedStack((prev) => applyRemainingSelection(prev, origin, stackIndex, nextRemaining))
+    // Keep selection when the peel is exhausted so Incomplete destinations can be
+    // extended from the tip (matches path-extension / selectionAfterRemainingExhausted).
+    if (nextRemaining < 1) {
+      setSelectedStack((prev) => {
+        if (
+          !prev ||
+          prev.territoryId !== origin ||
+          prev.layer !== 'default' ||
+          prev.stackIndex !== stackIndex
+        ) {
+          return prev
+        }
+        return { ...prev, selectedCount: move.stack.count }
+      })
+    } else {
+      setSelectedStack((prev) => applyRemainingSelection(prev, origin, stackIndex, nextRemaining))
+    }
   }, [state, gameConfig, action, slots, selectedStack, destinationLayer])
 
   const queueToDestination = useCallback((destination: TerritoryId): boolean => {
-    if (!state || selectedStack === null || action === null) return false
+    if (!state || selectedStack === null || action === null) {
+      return false
+    }
     if (!isMovePhase(state.phase)) return false
     const stack = stackAtSelection(state, selectedStack)
     if (!stack) return false
@@ -1041,7 +1059,9 @@ export function useMoveDraft(
         selectedStack.stackIndex,
         orderLayer,
       )
-      if (!primary || primary.move.path.length === 0) return false
+      if (!primary || primary.move.path.length === 0) {
+        return false
+      }
       const base = baseMoveForSelection(state, selectedStack, primary.move, remaining)
       if (!base) return false
       const moves = [...siblings, base]
@@ -1055,7 +1075,9 @@ export function useMoveDraft(
         disengaged,
       )
       const lookup = destinationGrade(graded, destination)
-      if (!lookup || lookup.path.length === 0) return false
+      if (!lookup || lookup.path.length === 0) {
+        return false
+      }
       const move = appendGradedSuffix(base, lookup.path)
       const newKey = draftSlotKey(
         selectedStack.territoryId,
@@ -1088,7 +1110,9 @@ export function useMoveDraft(
       orderLayer,
       disengaged,
     )
-    if (!legal.includes(destination)) return false
+    if (!legal.includes(destination)) {
+      return false
+    }
 
     const key = draftSlotKey(
       selectedStack.territoryId,
@@ -1139,8 +1163,13 @@ export function useMoveDraft(
           selectedStack.stackIndex,
         ),
     )
+    // Always keep selection after a peel so NeedsContinuation tips stay extendable
+    // (same as the path-extension branch / selectionAfterRemainingExhausted).
     if (nextRemaining < 1) {
-      setSelectedStack(null)
+      setSelectedStack({
+        ...selectedStack,
+        selectedCount: move.stack.count,
+      })
     } else {
       setSelectedStack({
         ...selectedStack,
@@ -1379,12 +1408,38 @@ export function useMoveDraft(
         return
       }
       if (!moveDraftMatchesPhase(phase, next)) return
+      const nextSlots = slotsFromMoveDraft(state, next)
       setActionState(next)
-      setSlots(slotsFromMoveDraft(state, next))
+      setSlots(nextSlots)
       setCargoPick(null)
-      setSelectedStack(null)
+      // Preserve selection across hydrate so Incomplete tips stay extendable after a local
+      // queue (or a missed own-echo filter). Clear only when the stack has no draft left.
+      setSelectedStack((prev) => {
+        if (!prev || prev.layer !== 'default') return null
+        const remaining = remainingForStack(
+          state,
+          next,
+          nextSlots,
+          prev.territoryId,
+          prev.stackIndex,
+        )
+        if (remaining >= 1) {
+          return {
+            ...prev,
+            selectedCount: Math.min(Math.max(1, prev.selectedCount), remaining),
+          }
+        }
+        const preferred: BoardLayer =
+          destinationLayer === 'structure_airspace' ? 'structure_airspace' : 'default'
+        const fallback: BoardLayer =
+          preferred === 'structure_airspace' ? 'default' : 'structure_airspace'
+        const primary =
+          primaryStackDraft(next, nextSlots, prev.territoryId, prev.stackIndex, preferred) ??
+          primaryStackDraft(next, nextSlots, prev.territoryId, prev.stackIndex, fallback)
+        return selectionAfterRemainingExhausted(prev, primary)
+      })
     },
-    [state, phase],
+    [state, phase, destinationLayer],
   )
 
   const draftedByStack = useMemo(() => {
