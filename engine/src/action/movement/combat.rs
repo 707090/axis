@@ -18,8 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 fn validate_combat_move(ctx: UnitMoveInBatch<'_, '_>, state: &GameState<'_>, board: &BoardTopology<'_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
-    if unit_move.stack.unit.has_ability(UnitAbilityTag::AntiAircraft) {
-        return Err(MovementError::AntiAircraftCombatMove { unit: unit_move.stack.unit.id });
+    if unit_move.stack.unit.has_ability(UnitAbilityTag::NoCombatMovement) {
+        return Err(MovementError::NoCombatMovement { unit: unit_move.stack.unit.id });
     }
     validate_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
     validate_path_intermediates_passable(state, unit_move, true)?;
@@ -345,6 +345,7 @@ mod tests {
     };
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::test::*;
     use crate::domain::catalog::{TerritoryId, UnitId};
     use crate::domain::combat::BattleKind;
@@ -381,9 +382,67 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::NoCombatMovement { unit: UnitId::new(AAA) }));
+    }
+
+    #[test]
+    fn combat_move_blocked_by_no_combat_movement_not_antiaircraft() {
+        let mut rng = TestCombatRng::new();
+        const MOVER: u16 = 0;
+        const BLOCKED: u16 = 1;
+        let aaa_only = Unit::new(
+            UnitDomain::Land,
+            CombatStats::new(1, 2, 1, 3),
+            HitConstraint::Any,
+            [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
+        );
+        let no_combat_only = Unit::new(
+            UnitDomain::Land,
+            CombatStats::new(1, 2, 1, 3),
+            HitConstraint::Any,
+            [UnitAbility::named(UnitAbilityTag::NoCombatMovement)],
+        );
+        let game_config = GameConfigBuilder::new("ability-decouple-combat-move")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&aaa_only, &no_combat_only, &UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+            .edges([(HOME_A, HOME_B)])
+            .stacks([
+                (HOME_A, wire_stack_new(RED, MOVER, 1)),
+                (HOME_A, wire_stack_new(RED, BLOCKED, 1)),
+                (HOME_B, wire_stack_new(BLUE, 2u16, 1)),
+            ])
+            .expect_build("ability-decouple-combat-move");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+
+        let mut allowed = GameState::from_game_config(&catalogs, &ruleset);
+        allowed.phase = TurnPhase::CombatMove;
+        allowed
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, MOVER, 1))]),
+                &mut rng,
+            )
+            .expect("AntiAircraft alone must not block combat move");
+
+        let mut blocked = GameState::from_game_config(&catalogs, &ruleset);
+        blocked.phase = TurnPhase::CombatMove;
+        let err = blocked
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BLOCKED, 1))]),
+                &mut rng,
+            )
+            .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::AntiAircraftCombatMove { unit: UnitId::new(AAA) })
+            NextPhaseError::MovementError(MovementError::NoCombatMovement { unit: UnitId::new(BLOCKED) })
         );
     }
 

@@ -142,7 +142,7 @@ pub enum MovementError {
     MultipleUnloadSteps,
     /// An unload step must be the final [`MoveAction`] in the path (no travel/load after unload).
     UnloadNotLast,
-    AntiAircraftCombatMove {
+    NoCombatMovement {
         unit: UnitId,
     },
     ImpassableTerritory(TerritoryId),
@@ -269,7 +269,7 @@ impl MovementError {
             ),
             Self::MultipleUnloadSteps => "movement path has more than one unload step".to_string(),
             Self::UnloadNotLast => "unload must be the last step in the movement path".to_string(),
-            Self::AntiAircraftCombatMove { unit } => {
+            Self::NoCombatMovement { unit } => {
                 format!("unit `{}` cannot move during combat move", strings.unit_name(*unit))
             }
             Self::ImpassableTerritory(territory) => format!("territory `{}` is impassable", strings.territory_name(*territory)),
@@ -378,7 +378,7 @@ impl fmt::Display for MovementError {
             Self::InsufficientUnits { territory, unit, need, have } => write!(f, "insufficient units in `{territory}`: need {need} of `{unit}`, have {have}"),
             Self::MultipleUnloadSteps => write!(f, "movement path has more than one unload step"),
             Self::UnloadNotLast => write!(f, "unload must be the last step in the movement path"),
-            Self::AntiAircraftCombatMove { unit } => write!(f, "unit `{unit}` cannot move during combat move"),
+            Self::NoCombatMovement { unit } => write!(f, "unit `{unit}` cannot move during combat move"),
             Self::ImpassableTerritory(territory) => write!(f, "territory `{territory}` is impassable"),
             Self::NeedsCompanion(reason) => match reason {
                 NeedsCompanion::TransportUnloadForBombard { sea, arriving, cap } => {

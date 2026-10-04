@@ -94,6 +94,11 @@
             "ability": {
               "ability": "AntiAircraft"
             }
+          },
+          {
+            "ability": {
+              "ability": "NoCombatMovement"
+            }
           }
         ]
       },

@@ -105,7 +105,10 @@ pub static UNIT_AAA: LazyLock<Unit> = LazyLock::new(|| {
         UnitDomain::Land,
         CombatStats::new(0, 0, 1, 5),
         HitConstraint::Any,
-        [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
+        [
+            UnitAbility::named(UnitAbilityTag::AntiAircraft),
+            UnitAbility::named(UnitAbilityTag::NoCombatMovement),
+        ],
     )
 });
 

@@ -26,7 +26,7 @@ fn allow_blitz(phase: TurnPhase) -> bool {
 
 fn search_supported(phase: TurnPhase, stack: &UnitStack<'_>) -> bool {
     match phase {
-        TurnPhase::CombatMove => !stack.unit.has_ability(UnitAbilityTag::AntiAircraft),
+        TurnPhase::CombatMove => !stack.unit.has_ability(UnitAbilityTag::NoCombatMovement),
         TurnPhase::NoncombatMove => true,
         TurnPhase::StrandedAircraftLanding { .. } => stack.unit.domain == UnitDomain::Air,
         _ => false,

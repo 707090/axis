@@ -72,7 +72,7 @@ MOVEMENT = [
     ("InsufficientUnits", [("territory", "territory"), ("unit", "unit"), ("need", "u16"), ("have", "u16")]),
     ("MultipleUnloadSteps", []),
     ("UnloadNotLast", []),
-    ("AntiAircraftCombatMove", [("unit", "unit")]),
+    ("NoCombatMovement", [("unit", "unit")]),
     ("ImpassableTerritory", [("territory", "territory")]),
     ("DisengageNoEnemies", [("territory", "territory")]),
     ("DisengageNotEligible", [("territory", "territory")]),
