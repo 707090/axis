@@ -556,7 +556,7 @@ mod tests {
                 "research": {
                     "dice_cost": 5,
                     "success_threshold": 6,
-                    "charts": [[0, 1, 2, 3, 4, 5]]
+                    "charts": [[0, 1, 2]]
                 }
             }
         });
@@ -568,7 +568,7 @@ mod tests {
                     "research": {
                         "dice_cost": 4,
                         "success_threshold": 5,
-                        "charts": [[5, 4, 3, 2, 1, 0]]
+                        "charts": [[5, 4]]
                     }
                 }
             }),
@@ -577,7 +577,7 @@ mod tests {
         assert_eq!(doc["optional_rules"]["dice_mode"], "LowLuck");
         assert_eq!(doc["optional_rules"]["research"]["dice_cost"], 4);
         assert_eq!(doc["optional_rules"]["research"]["success_threshold"], 5);
-        assert_eq!(doc["optional_rules"]["research"]["charts"], json!([[5, 4, 3, 2, 1, 0]]));
+        assert_eq!(doc["optional_rules"]["research"]["charts"], json!([[5, 4]]));
     }
 
     #[test]

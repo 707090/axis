@@ -7,6 +7,7 @@ pub mod game;
 pub mod pending_battle;
 pub mod phase;
 pub mod purchases;
+pub mod research;
 pub mod ruleset;
 pub mod stack;
 pub mod state;
@@ -25,7 +26,8 @@ pub use combat::{CombatHits, eligible_submerge_stacks};
 pub use game::Game;
 pub use pending_battle::{PendingBattle, validate_battle_order};
 pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
-pub use ruleset::{CatalogKind, ResearchRules, Ruleset, ValidateError};
+pub use research::ResearchRules;
+pub use ruleset::{CatalogKind, Ruleset, ValidateError};
 pub use stack::{
     AbilityState, LayeredUnitStacks, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoveInBatch, UnitMoves, UnitStack, UnitStacks, UnloadsWithLocation,
 };

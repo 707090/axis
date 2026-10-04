@@ -19,14 +19,14 @@ properties:
     minItems: 1
     items:
       type: array
-      minItems: 6
-      maxItems: 6
+      minItems: 1
       items:
         $ref: './catalogs/TechId.yaml'
     description: >
-      Breakthrough charts. Each chart is exactly six tech ids (die faces 1–6).
-      When only one chart is present, chart selection is skipped after a
-      successful research roll.
+      Breakthrough charts. Each chart is a list of tech ids. After a successful
+      research roll, a tech is chosen uniformly from the chart entries the power
+      does not already own (not by rolling a fixed die face). When only one chart
+      is present, chart selection is skipped.
   shipyard_discounts:
     type: object
     additionalProperties:

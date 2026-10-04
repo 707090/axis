@@ -5,7 +5,8 @@ pub use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::api::openapi_gen::{self};
 use crate::domain::board::{BoardTopology, CanalSpec};
 use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, TerritoryId};
-use crate::domain::ruleset::{ResearchRules, Ruleset, ValidateError};
+use crate::domain::research::ResearchRules;
+use crate::domain::ruleset::{Ruleset, ValidateError};
 use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::structure::PlacedStructures;
 
