@@ -81,8 +81,8 @@ impl GameConfig {
             self.try_catalogs()?
         };
         let mut errors = Vec::new();
-        if self.optional_rules.as_ref().and_then(|r| r.research_and_development).unwrap_or(false) && self.ruleset.research.is_none() {
-            errors.push(ValidateError::MissingResearchRules);
+        if let Err(mut research_errors) = parse_research_rules(&catalogs, self.optional_rules.as_ref().and_then(|r| r.research.as_ref())) {
+            errors.append(&mut research_errors);
         }
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         if let Err(mut string_errors) = Self::validate_strings(&catalogs, self.strings.as_ref(), "en") {
@@ -166,18 +166,12 @@ fn try_ruleset_with_catalogs<'a>(game_config: &'a GameConfig, catalogs: Catalogs
     let mut board = BoardTopology::new(&catalogs, edges.iter().copied());
     board.set_canals(canals.iter().map(|canal| canal.resolve(&catalogs)).collect());
 
-    let research = match parse_research_rules(&catalogs, game_config.ruleset.research.as_ref()) {
-        Ok(research) => research,
-        Err(errors) => return Err(errors),
-    };
-
     Ok(Ruleset {
         name: game_config.ruleset.name.clone(),
         board,
         unit_setup,
         structure_setup,
         victory_cities_to_win: parse_victory_cities_to_win(&game_config.ruleset.victory_cities_to_win),
-        research,
     })
 }
 

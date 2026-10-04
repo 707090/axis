@@ -22,7 +22,7 @@ properties:
       minItems: 6
       maxItems: 6
       items:
-        $ref: './TechId.yaml'
+        $ref: './catalogs/TechId.yaml'
     description: >
       Breakthrough charts. Each chart is exactly six tech ids (die faces 1–6).
       When only one chart is present, chart selection is skipped after a
@@ -39,6 +39,6 @@ properties:
       Optional Improved Shipyards cost table keyed by unit catalog id. When a
       power owns that tech, purchase cost uses these values for matching units.
 description: >
-  Research & Development tables for an edition pack. Present on the ruleset when
-  the optional research_and_development flag is enabled (may also appear unused
-  in fixtures).
+  Research & Development tables. Presence on
+  [`GameConfigOptionalRules.research`](./GameConfigOptionalRules.yaml) enables
+  the Research phase; omit that property to leave research off.

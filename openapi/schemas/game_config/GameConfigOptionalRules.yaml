@@ -6,14 +6,15 @@ properties:
   sbr_escorts_interceptors:
     type: boolean
     description: When true, fighter escorts and interceptors participate in SBR.
-  research_and_development:
-    type: boolean
+  research:
+    $ref: './ResearchRules.yaml'
     description: >
-      When true, the turn begins with a Research phase before Purchase (capital
-      held). Requires ruleset.research tables.
+      When present, Research & Development is enabled and the turn begins with a
+      Research phase before Purchase (capital held). Omit to leave research off.
 description: >
-  Behavioral flags on a GameConfig document (or a component that contributes
-  them). Any property may be omitted; omitted flags keep the engine defaults
-  (dice Normal, sbr_escorts_interceptors false, research_and_development false)
-  unless a later component sets them. Merged by key across layers; later values
-  win.
+  Behavioral flags and optional rule packs on a GameConfig document (or a
+  component that contributes them). Any property may be omitted; omitted flags
+  keep the engine defaults (dice Normal, sbr_escorts_interceptors false, research
+  off) unless a later component sets them. Merged by key across layers; later
+  values win. The `research` object is replaced wholesale when a later layer
+  sets it.

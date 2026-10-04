@@ -201,7 +201,7 @@ mod tests {
         game_config.optional_rules = Some(openapi_gen::GameConfigOptionalRules {
             dice_mode: None,
             sbr_escorts_interceptors: Some(true),
-            research_and_development: None,
+            research: None,
         });
         let game = Game::from_game_config(&game_config);
         assert_eq!(game.optional_rules.sbr_escorts_interceptors, Some(true));

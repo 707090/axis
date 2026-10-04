@@ -77,8 +77,6 @@ pub enum ValidateError {
         structure: StructureId,
         ability: &'static str,
     },
-    /// `optional_rules.research_and_development` is on but `ruleset.research` is missing.
-    MissingResearchRules,
     /// A research chart entry references an unknown tech id.
     UnknownResearchChartTech {
         chart: u16,
@@ -249,9 +247,6 @@ impl fmt::Display for ValidateError {
             ValidateError::DuplicateStructureAbility { structure, ability } => {
                 write!(f, "structure `{structure}` has duplicate `{ability}` ability")
             }
-            ValidateError::MissingResearchRules => {
-                write!(f, "research_and_development is enabled but ruleset.research is missing")
-            }
             ValidateError::UnknownResearchChartTech { chart, face, tech } => {
                 write!(f, "research chart {chart} face {face} references unknown tech `{tech}`")
             }
@@ -378,7 +373,8 @@ impl fmt::Display for ValidateError {
 
 impl std::error::Error for ValidateError {}
 
-/// Resolved research tables from [`openapi_gen::ResearchRules`].
+/// Resolved research tables from [`openapi_gen::ResearchRules`]
+/// (`optional_rules.research`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResearchRules {
     pub dice_cost: u16,
@@ -395,7 +391,6 @@ pub struct Ruleset<'a> {
     pub unit_setup: PlacedUnitStacks<'a>,
     pub structure_setup: PlacedStructures<'a>,
     pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
-    pub research: Option<ResearchRules>,
 }
 
 #[cfg(test)]

@@ -53,7 +53,6 @@ pub(crate) fn assemble_game_config(
             victory_cities_to_win: openapi_gen::RulesetOverlayVictoryCitiesToWin {
                 additional_properties: victory_cities_to_win.iter().map(|(alliance, threshold)| (alliance.get().to_string(), *threshold)).collect(),
             },
-            research: None,
         },
         geometry: None,
         optional_rules: None,
