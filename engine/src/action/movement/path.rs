@@ -96,22 +96,20 @@ fn validate_canal_passages(turn_history: &TurnHistory<'_>, board: &BoardTopology
 fn validate_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let hops = unit_move.hops();
     let movement_limit = unit_move.stack.unit.stats.movement;
-    if hops > movement_limit {
+    if let Some(fuel) = unit_move.stack.abilities.fuel
+        && hops > fuel
+    {
+        return Err(MovementError::InsufficientFuel {
+            unit: unit_move.stack.unit.id,
+            need: hops,
+            have: fuel,
+        });
+    } else if hops > movement_limit {
         return Err(MovementError::ExceedsMovement {
             unit: unit_move.stack.unit.id,
             hops,
             movement_limit,
         });
-    }
-    Ok(())
-}
-
-fn validate_air_fuel(unit: UnitId, fuel: Option<u16>, hops: u16) -> Result<(), MovementError> {
-    let Some(fuel) = fuel else {
-        return Err(MovementError::MissingFuelAbility(unit));
-    };
-    if hops > fuel {
-        return Err(MovementError::InsufficientFuel { unit, need: hops, have: fuel });
     }
     Ok(())
 }
@@ -275,22 +273,13 @@ pub(super) fn validate_unit_move_path(
     unit_move: &UnitMove<'_>,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
-    // Stranded landing is submitted by the fighter's owner (`acting_power`), not the turn holder.
-    let mover = if matches!(phase, TurnPhase::StrandedAircraftLanding { .. }) {
-        state.acting_power()
-    } else {
-        state.current_power()
-    };
+    let mover = state.acting_power();
     validate_stack_ownership(mover, unit_move)?;
     load::validate_combat_transport_path(&state.control, &state.board, mover, unit_move.path(), phase)?;
     validate_unit_domain_on_path(unit_move)?;
     validate_path_adjacency(board, unit_move)?;
     validate_canal_passages(&state.turn_history, board, unit_move)?;
-    if unit_move.stack.spends_fuel() {
-        validate_air_fuel(unit_move.stack.unit.id, unit_move.stack.abilities.fuel, unit_move.hops())?;
-    } else {
-        validate_movement_limit(unit_move)?;
-    }
+    validate_movement_limit(unit_move)?;
     Ok(())
 }
 

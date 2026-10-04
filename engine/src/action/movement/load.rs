@@ -160,9 +160,8 @@ pub fn validate_unload_step<'a>(
     if carrier.power.alliance != current.alliance {
         return Err(MovementError::ForeignCarrier);
     }
-    let cargo = carrier.abilities.cargo.as_ref().filter(|cargo| !cargo.is_empty()).ok_or(MovementError::EmptyCargo)?;
-    let has_own = cargo.iter().any(|stack| stack.power.id == current.id);
-    if !has_own {
+    let cargo = carrier.abilities.cargo.as_ref().ok_or(MovementError::EmptyCargo)?;
+    if !cargo.filter_units(current).has_any() {
         return Err(MovementError::ForeignCargo);
     }
     // Full unload only: NoCombatMovement cargo blocks Combat Move unload (prior-turn carry).
