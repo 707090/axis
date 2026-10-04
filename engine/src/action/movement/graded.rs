@@ -5,7 +5,7 @@
 //! list of [`GradedDestination`]: `error: None` is legal; [`NeedsContinuation`] /
 //! [`NeedsCompanion`] are the highlightable failures (hard validation errors are dropped).
 
-use super::combat::validate_combat_move_order;
+use super::combat::validate_combat_move;
 use super::error::{MovementError, NeedsContinuation};
 use super::load::{legal_load_destinations, legal_unload_destinations};
 use super::noncombat::validate_noncombat_move_order;
@@ -147,7 +147,7 @@ fn validate_one<'a>(
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     match phase {
-        TurnPhase::CombatMove => validate_combat_move_order(state, board, ctx, disengaged, escorts_allowed),
+        TurnPhase::CombatMove => validate_combat_move(state, board, ctx, disengaged, escorts_allowed),
         TurnPhase::NoncombatMove => validate_noncombat_move_order(state, board, ctx),
         TurnPhase::StrandedAircraftLanding { .. } => {
             // Validate against the stranded owner whose turn it is to land, not merely the stack's power.
@@ -282,7 +282,7 @@ mod tests {
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::{CombatStats, GameConfig, HitConstraint, Territory, Unit, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
-    use crate::domain::catalog::test::{HOME_A, HOME_C, RED, alliances_axis, powers_red};
+    use crate::domain::catalog::test::{BLUE, HOME_A, HOME_B, HOME_C, RED, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue};
     use crate::domain::ruleset::test::{GameConfigBuilder, transport_config};
     use crate::domain::stack::{BoardLayer, UnitMoves};
     use crate::domain::state::GameState;
@@ -296,6 +296,20 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
             .expect_build("graded-three-friendly")
+    }
+
+    /// Friendly A–B, hostile C: combat-move tank from A marks B Incomplete and C legal.
+    fn three_land_friendly_mid_hostile_end() -> GameConfig {
+        GameConfigBuilder::new("graded-tank-mid-hostile")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .unit(&UNIT_TANK)
+            .land(2, RED)
+            .land(2, RED)
+            .land(2, BLUE)
+            .edges([(HOME_A, HOME_B), (HOME_B, HOME_C)])
+            .stacks([(HOME_A, wire_stack_new(RED, 0u16, 1)), (HOME_C, wire_stack_new(BLUE, 0u16, 1))])
+            .expect_build("graded-tank-mid-hostile")
     }
 
     fn last_travel_id(path: &[MoveAction<'_>]) -> TerritoryId {
@@ -322,6 +336,29 @@ mod tests {
         let dests: Vec<_> = graded.iter().filter(|e| e.error.is_none()).map(|e| last_travel_id(&e.path)).collect();
         assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
         assert!(graded.iter().all(|e| e.error.is_none()));
+    }
+
+    #[test]
+    fn graded_combat_travel_marks_friendly_midpath_incomplete() {
+        let game_config = three_land_friendly_mid_hostile_end();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let board = &ruleset.board;
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+        let stack = UnitStack::from_wire(&catalogs, &wire_stack_new(RED, 0u16, 1)).expect("stack");
+        let seed = UnitMove::for_search(board.territory(TerritoryId::new(HOME_A)), vec![], stack, BoardLayer::Default).unwrap();
+        let batch = UnitMoves::new(vec![seed]);
+        let graded = graded_travel_destinations(&state, board, batch.select(0), TurnPhase::CombatMove, &BTreeSet::new(), false);
+
+        let mid = graded.iter().find(|e| e.error.is_some() && last_travel_id(&e.path) == TerritoryId::new(HOME_B)).expect("friendly midpath");
+        assert_eq!(
+            mid.error,
+            Some(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(TerritoryId::new(HOME_B))))
+        );
+
+        let hostile = graded.iter().find(|e| e.error.is_none() && last_travel_id(&e.path) == TerritoryId::new(HOME_C)).expect("hostile end");
+        assert!(hostile.error.is_none(), "hostile combat end should be legal");
     }
 
     #[test]
@@ -374,7 +411,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::NoncombatMove;
         let stack =
             UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).expect("carrier with cargo");
         let seed = UnitMove::for_search(board.territory(TerritoryId::new(1)), vec![], stack, BoardLayer::Default).unwrap();
@@ -398,7 +436,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::NoncombatMove;
         let empty = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, Vec::new())).expect("empty carrier");
         let cargo = UnitStack::from_wire(&catalogs, &wire_stack_new(RED, 0u16, 1)).expect("infantry");
         let seed = UnitMove::for_search(

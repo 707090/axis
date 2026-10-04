@@ -352,7 +352,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::InsufficientFuel {
+            NextPhaseError::MovementError(MovementError::ExceedsFuel {
                 unit: UnitId::new(FIGHTER),
                 need: 2,
                 have: 1,

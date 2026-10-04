@@ -412,6 +412,7 @@ function addEdgeHit(
   g.closePath()
   g.fill({ color: 0xffffff, alpha: 0.001 })
   g.on('pointertap', (event) => {
+    if (event.button === 2) return
     event.stopPropagation()
     onSelectEdge(from, to)
   })

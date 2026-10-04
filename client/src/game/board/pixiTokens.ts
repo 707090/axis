@@ -484,6 +484,9 @@ export function syncTokenLayer(
       hit.cursor = 'pointer'
       hit.hitArea = footprint
       hit.on('pointertap', (event) => {
+        // Pixi emits pointertap after rightclick; ignore so RMB queue is not
+        // followed by a stack select/toggle.
+        if (event.button === 2) return
         event.stopPropagation()
         if (event.ctrlKey || event.metaKey) {
           handlers.onInspectTerritory(id)

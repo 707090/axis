@@ -33,7 +33,7 @@ fn search_supported(phase: TurnPhase, stack: &UnitStack<'_>) -> bool {
     }
 }
 
-/// Destination filter matching [`super::combat::validate_strategic_bombing_move_order`].
+/// Destination filter matching [`super::strategic_bombing::validate_strategic_bombing_destination`].
 fn is_valid_strategic_bombing_destination(
     control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
     structures: &PlacedStructures<'_>,
@@ -59,7 +59,7 @@ fn is_valid_strategic_bombing_destination(
     has_bombing_target(placement)
 }
 
-/// BFS over legal Travel edges within the stack's hop budget.
+/// BFS over legal Travel edges within an explicit hop `budget`.
 ///
 /// Returns `(legal_destinations, parent)` where `parent[id]` is the previous
 /// territory on a shortest path from `origin` (origin itself is absent).
@@ -70,6 +70,7 @@ fn bfs_travel<'a>(
     origin: TerritoryId,
     stack: &UnitStack<'a>,
     phase: TurnPhase,
+    budget: u16,
     is_destination: impl Fn(TerritoryDef<'_>) -> bool,
 ) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
     let mut destinations = Vec::new();
@@ -84,7 +85,6 @@ fn bfs_travel<'a>(
         return (destinations, parent);
     }
 
-    let budget = travel_budget(stack);
     if budget == 0 {
         return (destinations, parent);
     }
@@ -146,13 +146,14 @@ fn bfs_assault_travel<'a>(
     origin: TerritoryId,
     stack: &UnitStack<'a>,
     phase: TurnPhase,
+    budget: u16,
 ) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
     let origin_def = if board.has_territory(origin) {
         board.territory(origin)
     } else {
         return (Vec::new(), HashMap::new());
     };
-    bfs_travel(state, board, origin, stack, phase, |dest| {
+    bfs_travel(state, board, origin, stack, phase, budget, |dest| {
         is_valid_travel_destination(state, origin_def, dest, stack, phase, false)
     })
 }
@@ -169,7 +170,7 @@ fn bfs_strategic_bombing_travel<'a>(
     if !is_bomber && !is_escort {
         return (Vec::new(), HashMap::new());
     }
-    bfs_travel(state, board, origin, stack, TurnPhase::CombatMove, |dest| {
+    bfs_travel(state, board, origin, stack, TurnPhase::CombatMove, travel_budget(stack), |dest| {
         is_valid_strategic_bombing_destination(&state.control, &state.structures, dest, stack, escorts_allowed)
     })
 }
@@ -182,7 +183,7 @@ fn bfs_reachability<'a>(
     stack: &UnitStack<'a>,
     phase: TurnPhase,
 ) -> HashMap<TerritoryId, TerritoryId> {
-    bfs_travel(state, board, origin, stack, phase, |_| false).1
+    bfs_travel(state, board, origin, stack, phase, travel_budget(stack), |_| false).1
 }
 
 fn travel_unit_move<'a>(board: &BoardTopology<'a>, path: &[TerritoryId], stack: &UnitStack<'a>) -> Option<UnitMove<'a>> {
@@ -268,7 +269,22 @@ pub fn legal_travel_destinations<'a>(
     phase: TurnPhase,
     other_moves: &UnitMoves<'a>,
 ) -> Vec<TerritoryId> {
-    let (destinations, parent) = bfs_assault_travel(state, board, origin, stack, phase);
+    legal_travel_destinations_with_budget(state, board, origin, stack, phase, other_moves, travel_budget(stack))
+}
+
+/// Like [`legal_travel_destinations`], but caps Travel hops at `budget` (e.g. remaining movement
+/// from a mid-path tip). For fuel stacks, callers should set `stack.abilities.fuel` to that same
+/// remaining budget so air-landing checks stay aligned.
+pub(super) fn legal_travel_destinations_with_budget<'a>(
+    state: &GameState<'a>,
+    board: &BoardTopology<'a>,
+    origin: TerritoryId,
+    stack: &UnitStack<'a>,
+    phase: TurnPhase,
+    other_moves: &UnitMoves<'a>,
+    budget: u16,
+) -> Vec<TerritoryId> {
+    let (destinations, parent) = bfs_assault_travel(state, board, origin, stack, phase, budget);
     filter_air_landing_destinations(state, board, origin, stack, phase, other_moves, destinations, &parent)
 }
 

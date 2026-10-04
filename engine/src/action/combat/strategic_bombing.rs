@@ -1,55 +1,14 @@
 use crate::domain::api::openapi_gen::{DiceMode, UnitAbilityTag};
-use crate::domain::board::BoardTopology;
 use crate::domain::catalog::UnitId;
-use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatHits;
-use crate::domain::phase::{SbrRaidStep, TurnPhase};
-use crate::domain::stack::{BattleSide, BoardLayer, UnitMoves, UnitStackSlice};
+use crate::domain::phase::SbrRaidStep;
+use crate::domain::stack::{BattleSide, BoardLayer, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::structure::{apply_bombing_damage, bombing_damage_cap, has_bombing_target};
 use crate::random::{CombatRng, roll_hits};
-use std::collections::BTreeSet;
 
 use super::roll::{roll_bombing_damage, roll_facility_aaa};
 use crate::domain::combat::CombatError;
-
-/// Validate Commit Interceptors `Move` orders: same-territory empty paths into
-/// `structure_airspace`, acting power's BomberInterceptor stacks on pending SBR territories.
-pub fn validate_for_commit_interceptors<'a>(state: &GameState<'a>, board: &BoardTopology<'_>, movement: &UnitMoves<'a>) -> Result<(), CombatError> {
-    let TurnPhase::CommitInterceptors { power: acting_id } = state.phase else {
-        return Err(CombatError::InvalidUnitMovement);
-    };
-    let Some(acting) = state.powers_needing_sbr_interceptor_commit(board).into_iter().find(|power| power.id == acting_id) else {
-        return Err(CombatError::InvalidUnitMovement);
-    };
-
-    let pending_sbr: BTreeSet<_> =
-        state.pending_battles(board).into_iter().filter(|battle| battle.kind == BattleKind::StrategicBombing).map(|battle| battle.territory).collect();
-
-    let mut scratch = state.board.layer(BoardLayer::Default).clone();
-    for unit_move in &movement.moves {
-        if unit_move.destination_layer != BoardLayer::StructureAirspace {
-            return Err(CombatError::InvalidUnitMovement);
-        }
-        if !unit_move.path().is_empty() {
-            return Err(CombatError::InvalidUnitMovement);
-        }
-        if !pending_sbr.contains(&unit_move.origin.id) {
-            return Err(CombatError::NotContested(unit_move.origin.id));
-        }
-        if unit_move.stack.power.id != acting.id {
-            return Err(CombatError::NonActingPowerUnits);
-        }
-        if !unit_move.stack.unit.has_ability(UnitAbilityTag::BomberInterceptor) {
-            return Err(CombatError::InvalidUnitMovement);
-        }
-        let Some(default_stacks) = scratch.get_mut(&unit_move.origin.id) else {
-            return Err(CombatError::InvalidUnitMovement);
-        };
-        default_stacks.take_unit(&unit_move.stack).map_err(|_| CombatError::InvalidUnitMovement)?;
-    }
-    Ok(())
-}
 
 /// Begin a strategic bombing raid (air duel when escorts rule is on, then facility AA).
 /// Returns `None` when the raid finished (structure damage applied / bombers retreated).

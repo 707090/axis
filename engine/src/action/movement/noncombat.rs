@@ -1,6 +1,7 @@
 use super::air_landing::validate_air_noncombat_destination;
 use super::error::MovementError;
-use super::path::{is_valid_travel_destination, validate_destination_passable, validate_path_intermediates_passable, validate_unit_move_path};
+use super::load::validate_unit_move_cargo_path;
+use super::path::{is_valid_travel_destination, validate_destination_passable, validate_unit_move_travel_path};
 use crate::domain::board::BoardTopology;
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{UnitMoveInBatch, UnitMoves};
@@ -14,8 +15,8 @@ pub(super) fn validate_noncombat_move_order(state: &GameState<'_>, board: &Board
             layer: unit_move.destination_layer,
         });
     }
-    validate_unit_move_path(state, board, unit_move, TurnPhase::NoncombatMove)?;
-    validate_path_intermediates_passable(state, unit_move, false)?;
+    validate_unit_move_travel_path(state, board, unit_move, false)?;
+    validate_unit_move_cargo_path(state, board, unit_move)?;
     validate_destination_passable(unit_move)?;
     if !is_valid_travel_destination(
         state,

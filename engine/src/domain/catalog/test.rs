@@ -31,7 +31,7 @@ pub const HOME_C: u16 = 2;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-use super::{AllianceId, CatalogStrings, Catalogs, NamedEntry, PowerId, StructureId, TerritoryDef, TerritoryId, UnitId};
+use super::{AllianceId, CatalogStrings, NamedEntry, PowerId, TerritoryDef, TerritoryId};
 use crate::domain::api::openapi_gen::{
     Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryKind, Unit, UnitAbility, UnitAbilitySupportStat, UnitAbilityTag,
     UnitDomain, UnitFilter, UnitFilterInclude,
@@ -281,6 +281,7 @@ impl CatalogStrings {
 mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::{Catalogs, StructureId, UnitId};
     use crate::domain::ruleset::ValidateError;
     use std::collections::BTreeMap;
 

@@ -253,7 +253,7 @@ fn escort_alone_needs_bomber_when_flag_on() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     let escorts_on = GameConfigOptionalRules {
-        sbr_escorts_interceptors: Some(true),
+        sbr_escorts_interceptors: true,
         ..Default::default()
     };
     state.phase = TurnPhase::CombatMove;
@@ -285,7 +285,7 @@ fn escort_sbr_move_and_commit_when_flag_on() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     let escorts_on = GameConfigOptionalRules {
-        sbr_escorts_interceptors: Some(true),
+        sbr_escorts_interceptors: true,
         ..Default::default()
     };
     state.phase = TurnPhase::CombatMove;
@@ -336,7 +336,7 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     let escorts_on = GameConfigOptionalRules {
-        sbr_escorts_interceptors: Some(true),
+        sbr_escorts_interceptors: true,
         ..Default::default()
     };
     state.phase = TurnPhase::CombatMove;
@@ -428,7 +428,7 @@ fn flag_on_no_interceptors_still_withdraws_escorts_before_aa() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     let escorts_on = GameConfigOptionalRules {
-        sbr_escorts_interceptors: Some(true),
+        sbr_escorts_interceptors: true,
         ..Default::default()
     };
     state.phase = TurnPhase::CombatMove;

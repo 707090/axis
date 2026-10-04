@@ -1333,7 +1333,7 @@ mod tests {
             config.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()).unwrap_or(DiceMode::Normal),
             DiceMode::Normal
         );
-        assert!(!config.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors).unwrap_or(false));
+        assert!(!config.optional_rules.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
         assert!(config.geometry.is_some());
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -1354,7 +1354,7 @@ mod tests {
             panic!("get_game_config failed");
         };
         assert_eq!(config.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
-        assert_eq!(config.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors), Some(true));
+        assert!(config.optional_rules.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
         assert!(!config.catalogs.powers.additional_properties.is_empty());
         assert!(!config.ruleset.name.is_empty());
         assert!(config.geometry.is_some());

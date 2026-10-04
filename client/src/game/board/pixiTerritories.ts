@@ -216,6 +216,9 @@ export function buildTerritoryLayer(
     onHover(null)
   })
   fills.on('pointertap', (event) => {
+    // Pixi emits pointertap after rightclick; ignore so queue-to-destination
+    // does not get immediately cleared by onSelect → clear stack.
+    if (event.button === 2) return
     const id = resolve(event)
     onSelect(id, event)
   })

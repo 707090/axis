@@ -157,7 +157,16 @@ export function Chip({
   }
 
   return (
-    <div className="chip-wrap" style={{ opacity: enabled ? 1 : 0.4 }}>
+    <div
+      className="chip-wrap"
+      style={{ opacity: enabled ? 1 : 0.4 }}
+      onContextMenu={(e) => {
+        // Cover the cost label too — browser menu must not win over −1.
+        e.preventDefault()
+        if (busy || !onAdjust || !enabled) return
+        if (removable) onAdjust(-1)
+      }}
+    >
       <div
         ref={chipRef}
         role="button"
@@ -178,11 +187,6 @@ export function Chip({
           } else if (canAdd) {
             onAdjust(1)
           }
-        }}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          if (busy || !onAdjust || !enabled) return
-          if (removable) onAdjust(-1)
         }}
         onPointerDown={(e) => {
           if (busy || !enabled) return

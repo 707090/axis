@@ -1,6 +1,6 @@
 //! Client-facing query helpers over OpenAPI JSON (used by the WASM ABI).
 
-use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
+use crate::action::movement::load::{legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{
     GradedDestination, grade_unit_move, graded_load_destinations, graded_travel_destinations, graded_unload_destinations, legal_strategic_bombing_destinations,
     legal_travel_destinations, shortest_travel_path,
@@ -16,7 +16,7 @@ use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, Terri
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
-use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitMoves, UnitPred, UnitStack, enemy_has_suppressor};
+use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitMoves, UnitPred, UnitStack, carrier_can_accept_cargoes, enemy_has_suppressor};
 use std::collections::BTreeSet;
 
 #[derive(Debug)]
@@ -364,7 +364,7 @@ pub(crate) fn bombard_selection_json(game_config: &openapi_gen::GameConfig, stat
 }
 
 fn escorts_allowed(game_config: &openapi_gen::GameConfig) -> bool {
-    game_config.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors).unwrap_or(false)
+    game_config.optional_rules.as_ref().is_some_and(|r| r.sbr_escorts_interceptors)
 }
 
 /// PowerId of the seat entitled to submit the next action.

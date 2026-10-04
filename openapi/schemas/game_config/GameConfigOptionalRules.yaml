@@ -5,6 +5,7 @@ properties:
     $ref: '../domain/DiceMode.yaml'
   sbr_escorts_interceptors:
     type: boolean
+    default: false
     description: When true, fighter escorts and interceptors participate in SBR.
   research:
     $ref: './ResearchRules.yaml'

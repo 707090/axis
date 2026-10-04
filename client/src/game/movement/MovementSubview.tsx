@@ -67,6 +67,8 @@ export type DockMovementProps = {
     stackIndex: number,
     delta: number,
   ) => void
+  /** Change unit count on a queued path chip (capped by undrafted origin units). */
+  onAdjustDraftMoveCount: (key: DraftSlotKey, delta: number) => void
   onSetDestinationLayer: (layer: BoardLayer) => void
   onRemoveDraftMove: (keys: readonly DraftSlotKey[]) => void
   onTruncateDraftMoveAt: (keys: readonly DraftSlotKey[], pathIndex: number) => void
@@ -129,6 +131,7 @@ export function MovementSubview({
   destinationLayer,
   onSelectStack,
   onAdjustSelectedCount,
+  onAdjustDraftMoveCount,
   onSetDestinationLayer,
   onRemoveDraftMove,
   onTruncateDraftMoveAt,
@@ -146,6 +149,7 @@ export function MovementSubview({
   const [cargoCounts, setCargoCounts] = useState<Record<string, number>>({})
   const [focusedPeel, setFocusedPeel] = useState(false)
   const [focusedCargoId, setFocusedCargoId] = useState<string | null>(null)
+  const [focusedQueuedKey, setFocusedQueuedKey] = useState<DraftSlotKey | null>(null)
 
   const phase = state.phase
   const inMovePhase = isMovePhase(phase)
@@ -170,6 +174,15 @@ export function MovementSubview({
   useEffect(() => {
     setFocusedPeel(false)
   }, [selectedStack?.territoryId, selectedStack?.stackIndex])
+
+  useEffect(() => {
+    if (
+      focusedQueuedKey !== null &&
+      !draftEntries.some((entry) => entry.key === focusedQueuedKey)
+    ) {
+      setFocusedQueuedKey(null)
+    }
+  }, [draftEntries, focusedQueuedKey])
 
   const selectedUnit = useMemo(() => {
     if (!selectedStack) return null
@@ -380,6 +393,10 @@ export function MovementSubview({
                 onClick={() => {
                   selectQueuedRow(first.key, first.move)
                 }}
+                onContextMenu={(e) => {
+                  // Chip / path RMB gestures; never show the browser menu on a queue row.
+                  e.preventDefault()
+                }}
                 onKeyDown={(e) => {
                   if (e.key !== 'Enter' && e.key !== ' ') return
                   e.preventDefault()
@@ -395,6 +412,16 @@ export function MovementSubview({
                         parsed !== null &&
                         selectedStack.territoryId === parsed.origin &&
                         selectedStack.stackIndex === parsed.stackIndex
+                      const remaining =
+                        parsed !== null ? remainingCount(parsed.origin, parsed.stackIndex) : 0
+                      const pathMax = move.stack.count + remaining
+                      const canAdd = canAct && remaining > 0
+                      const canRemove = canAct && move.stack.count > 1
+                      const unitName = gameConfig.unitName(move.stack.unit)
+                      const chipItem = chipFromUnit(gameConfig, move.stack.unit, {
+                        id: `queued:${key}`,
+                        costLabel: gameConfig.unitAbbrev(move.stack.unit),
+                      })
                       return (
                         <span
                           key={key}
@@ -403,28 +430,51 @@ export function MovementSubview({
                               ? 'movement-dock-row-unit is-selected'
                               : 'movement-dock-row-unit'
                           }
-                          title={
-                            canAct
-                              ? `Select ${gameConfig.unitName(move.stack.unit)} ×${move.stack.count}`
-                              : `${gameConfig.unitName(move.stack.unit)} ×${move.stack.count}`
-                          }
                           onClick={(e) => {
                             e.stopPropagation()
                             selectQueuedRow(key, move)
                           }}
+                          onContextMenu={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                          }}
                         >
                           <Chip
-                            item={chipFromUnit(gameConfig, move.stack.unit, {
-                              id: `queued:${key}`,
-                              costLabel: gameConfig.unitAbbrev(move.stack.unit),
-                            })}
+                            item={chipItem}
                             qty={move.stack.count}
-                            canAdd={false}
-                            canRemove={false}
-                            busy={busy}
-                            mode="desktop"
-                            title={`${gameConfig.unitName(move.stack.unit)} ×${move.stack.count}`}
+                            canAdd={canAdd}
+                            canRemove={canRemove}
+                            busy={busy || !canAct}
+                            mode={mode}
+                            focused={focusedQueuedKey === key}
+                            title={
+                              canAct
+                                ? `${unitName}: path count (max ${pathMax}) · click +1 · right-click −1 · scroll/drag`
+                                : `${unitName} ×${move.stack.count}`
+                            }
+                            onAdjust={
+                              mode === 'desktop' && canAct
+                                ? (delta) => onAdjustDraftMoveCount(key, delta)
+                                : undefined
+                            }
+                            onFocus={
+                              mode === 'mobile' && canAct
+                                ? () =>
+                                    setFocusedQueuedKey((prev) => (prev === key ? null : key))
+                                : undefined
+                            }
                           />
+                          {compact && focusedQueuedKey === key ? (
+                            <DockBreakout
+                              item={chipItem}
+                              qty={move.stack.count}
+                              canAdd={canAdd}
+                              canRemove={canRemove}
+                              busy={busy || !canAct}
+                              title={`${unitName} · path count`}
+                              onAdjust={(delta) => onAdjustDraftMoveCount(key, delta)}
+                            />
+                          ) : null}
                         </span>
                       )
                     })}

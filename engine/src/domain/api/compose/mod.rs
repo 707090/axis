@@ -389,7 +389,7 @@ mod tests {
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(file.ruleset.name, "Edition Fixture");
         assert_eq!(file.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
-        assert_eq!(file.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors), Some(true));
+        assert!(file.optional_rules.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
         assert_eq!(
             file.strings.as_ref().expect("strings").additional_properties.get("en").expect("en").power_name(crate::domain::catalog::PowerId::new(0)),
             "Red Empire"
@@ -419,7 +419,7 @@ mod tests {
                 GameConfigDerivationLayer::GameConfigLayer(GameConfigLayer {
                     optional_rules: Some(crate::domain::api::openapi_gen::GameConfigOptionalRules {
                         dice_mode: Some(DiceMode::LowLuck),
-                        sbr_escorts_interceptors: None,
+                        sbr_escorts_interceptors: false,
                         research: None,
                     }),
                     ..GameConfigLayer::default()

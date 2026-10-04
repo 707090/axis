@@ -3,7 +3,7 @@ use super::load;
 use crate::domain::BattleSide;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardPlacements, MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 
 /// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
 pub(super) fn travel_budget(stack: &UnitStack<'_>) -> u16 {
-    if stack.spends_fuel() {
-        stack.abilities.fuel.unwrap_or(0)
+    if let Some(fuel) = stack.abilities.fuel {
+        fuel
     } else {
         stack.unit.stats.movement
     }
@@ -96,22 +96,20 @@ fn validate_canal_passages(turn_history: &TurnHistory<'_>, board: &BoardTopology
 fn validate_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let hops = unit_move.hops();
     let movement_limit = unit_move.stack.unit.stats.movement;
-    if hops > movement_limit {
+    if let Some(fuel) = unit_move.stack.abilities.fuel
+        && hops > fuel
+    {
+        return Err(MovementError::ExceedsFuel {
+            unit: unit_move.stack.unit.id,
+            need: hops,
+            have: fuel,
+        });
+    } else if hops > movement_limit {
         return Err(MovementError::ExceedsMovement {
             unit: unit_move.stack.unit.id,
             hops,
             movement_limit,
         });
-    }
-    Ok(())
-}
-
-fn validate_air_fuel(unit: UnitId, fuel: Option<u16>, hops: u16) -> Result<(), MovementError> {
-    let Some(fuel) = fuel else {
-        return Err(MovementError::MissingFuelAbility(unit));
-    };
-    if hops > fuel {
-        return Err(MovementError::InsufficientFuel { unit, need: hops, have: fuel });
     }
     Ok(())
 }
@@ -183,6 +181,15 @@ pub(super) fn validate_territory_passable(
     }
 }
 
+/// Validate passability along intermediate travel steps, excluding the final destination.
+pub(super) fn validate_path_intermediates_passable(state: &GameState<'_>, unit_move: &UnitMove<'_>, allow_blitz: bool) -> Result<(), MovementError> {
+    let mut travels = unit_move.travel_steps().peekable();
+    while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
+        validate_territory_passable(state, territory, unit_move.stack.power, unit_move.stack.unit, allow_blitz)?;
+    }
+    Ok(())
+}
+
 /// Phase destination filter for Travel-only assault / noncombat moves (no unload / SBR).
 ///
 /// `via_blitz` is true when the path includes a blitzable intermediate; Combat Move then allows
@@ -241,15 +248,6 @@ pub(super) fn is_valid_travel_destination(
     }
 }
 
-/// Validate passability along intermediate travel steps, excluding the final destination.
-pub(super) fn validate_path_intermediates_passable(state: &GameState<'_>, unit_move: &UnitMove<'_>, allow_blitz: bool) -> Result<(), MovementError> {
-    let mut travels = unit_move.travel_steps().peekable();
-    while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
-        validate_territory_passable(state, territory, unit_move.stack.power, unit_move.stack.unit, allow_blitz)?;
-    }
-    Ok(())
-}
-
 /// Reject moves whose destination is impassable.
 pub(super) fn validate_destination_passable(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let dest = unit_move.destination();
@@ -269,28 +267,25 @@ pub(super) fn validate_stack_ownership(current: PowerDef<'_>, unit_move: &UnitMo
     }
 }
 
-pub(super) fn validate_unit_move_path(
+/// Validate a unit move path travel segments. Load and unload are validated separately, and destination is validated separately.
+pub(super) fn validate_unit_move_travel_path(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
     unit_move: &UnitMove<'_>,
-    phase: TurnPhase,
+    allow_blitz: bool,
 ) -> Result<(), MovementError> {
-    // Stranded landing is submitted by the fighter's owner (`acting_power`), not the turn holder.
-    let mover = if matches!(phase, TurnPhase::StrandedAircraftLanding { .. }) {
-        state.acting_power()
-    } else {
-        state.current_power()
-    };
-    validate_stack_ownership(mover, unit_move)?;
-    load::validate_combat_transport_path(&state.control, &state.board, mover, unit_move.path(), phase)?;
+    if unit_move.stack.moved {
+        return Err(MovementError::AlreadyMoved {
+            territory: unit_move.origin.id,
+            unit: unit_move.stack.unit.id,
+        });
+    }
+    validate_stack_ownership(state.acting_power(), unit_move)?;
     validate_unit_domain_on_path(unit_move)?;
     validate_path_adjacency(board, unit_move)?;
     validate_canal_passages(&state.turn_history, board, unit_move)?;
-    if unit_move.stack.spends_fuel() {
-        validate_air_fuel(unit_move.stack.unit.id, unit_move.stack.abilities.fuel, unit_move.hops())?;
-    } else {
-        validate_movement_limit(unit_move)?;
-    }
+    validate_path_intermediates_passable(state, unit_move, allow_blitz)?;
+    validate_movement_limit(unit_move)?;
     Ok(())
 }
 
