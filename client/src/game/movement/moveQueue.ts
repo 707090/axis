@@ -604,11 +604,40 @@ export function useMoveDraft(
   const [destinationLayer, setDestinationLayer] = useState<BoardLayer>('default')
   const onDraftUpdateRef = useRef(onDraftUpdate)
   onDraftUpdateRef.current = onDraftUpdate
+  const draftPublishTimerRef = useRef<number | null>(null)
+
+  const flushDraftPublish = useCallback((next: MoveDraftAction | null) => {
+    if (draftPublishTimerRef.current !== null) {
+      window.clearTimeout(draftPublishTimerRef.current)
+      draftPublishTimerRef.current = null
+    }
+    onDraftUpdateRef.current?.(next)
+  }, [])
 
   /** Local mutation: update state and emit for WS publish. */
   const setLocalAction = useCallback((next: MoveDraftAction | null) => {
     setActionState(next)
-    onDraftUpdateRef.current?.(next)
+    flushDraftPublish(next)
+  }, [flushDraftPublish])
+
+  /** Count tweaks: update UI immediately, coalesce WS publishes while scrolling/clicking. */
+  const setLocalActionDebouncedPublish = useCallback((next: MoveDraftAction | null) => {
+    setActionState(next)
+    if (draftPublishTimerRef.current !== null) {
+      window.clearTimeout(draftPublishTimerRef.current)
+    }
+    draftPublishTimerRef.current = window.setTimeout(() => {
+      draftPublishTimerRef.current = null
+      onDraftUpdateRef.current?.(next)
+    }, 200)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (draftPublishTimerRef.current !== null) {
+        window.clearTimeout(draftPublishTimerRef.current)
+      }
+    }
   }, [])
 
   useEffect(() => {
@@ -1345,6 +1374,54 @@ export function useMoveDraft(
     truncateDraftMovesAt([key], existing.path.length - 1)
   }, [action, slots, truncateDraftMovesAt])
 
+  /** Change how many units from the origin stack are on this draft path (min 1). */
+  const adjustDraftMoveCount = useCallback((key: DraftSlotKey, delta: number) => {
+    if (!state || action === null || delta === 0) return
+    const parsed = parseDraftSlotKey(key)
+    if (!parsed) return
+    const index = slots[key]
+    if (index === undefined) return
+    const existing = layerMoves(action, parsed.destinationLayer)[index]
+    if (!existing) return
+    const stack = stacksAt(state, parsed.origin)[parsed.stackIndex]
+    if (!stack) return
+    const remaining = remainingForStack(
+      state,
+      action,
+      slots,
+      parsed.origin,
+      parsed.stackIndex,
+    )
+    const max = existing.stack.count + remaining
+    const nextCount = Math.max(1, Math.min(max, existing.stack.count + delta))
+    if (nextCount === existing.stack.count) return
+    const move = { ...existing, stack: stackWithCount(stack, nextCount) }
+    const next = upsertDraftMove(action, slots, key, move)
+    setLocalActionDebouncedPublish(next.action)
+    setSlots(next.slots)
+    setSelectedStack((prev) => {
+      if (
+        !prev ||
+        prev.territoryId !== parsed.origin ||
+        prev.layer !== 'default' ||
+        prev.stackIndex !== parsed.stackIndex
+      ) {
+        return prev
+      }
+      const nextRemaining = Math.max(
+        0,
+        stack.count -
+          draftedCountForStack(next.action, next.slots, parsed.origin, parsed.stackIndex),
+      )
+      const nextSelected =
+        nextRemaining < 1
+          ? nextCount
+          : Math.min(Math.max(1, prev.selectedCount), nextRemaining)
+      if (nextSelected === prev.selectedCount) return prev
+      return { ...prev, selectedCount: nextSelected }
+    })
+  }, [state, action, slots, setLocalActionDebouncedPublish])
+
   const removeDraftMoves = useCallback((keys: readonly DraftSlotKey[]) => {
     if (action === null || keys.length === 0) return
     let next = { action, slots }
@@ -1473,14 +1550,45 @@ export function useMoveDraft(
   }, [action, slots])
 
   /**
+   * Path/slot identity for movability probes — ignores stack counts so peel ±1 on a
+   * queue chip does not re-run WASM graded destinations for every board stack.
+   */
+  const draftMovabilityKey = useMemo(() => {
+    if (action === null) return ''
+    return (Object.entries(slots) as [DraftSlotKey, number][])
+      .map(([key, index]) => {
+        const parsed = parseDraftSlotKey(key)
+        const move = parsed
+          ? layerMoves(action, parsed.destinationLayer)[index]
+          : undefined
+        if (!move) return key
+        const pathKey = move.path
+          .map((step) =>
+            step.kind === 'Travel' || step.kind === 'Load' || step.kind === 'Unload'
+              ? `${step.kind}:${step.territory}`
+              : step.kind,
+          )
+          .join('/')
+        return `${key}:${pathKey}:${move.destination_layer ?? 'default'}`
+      })
+      .sort()
+      .join('|')
+  }, [action, slots])
+
+  const draftMovesRef = useRef(draftMoves)
+  draftMovesRef.current = draftMoves
+
+  /**
    * Stacks the active power may still plan moves for. Computed once per state/draft
-   * change — token sync must not re-run WASM legal destinations per chip per paint.
+   * path change — token sync must not re-run WASM legal destinations per chip per paint.
+   * Count-only draft tweaks reuse the prior set (see `draftMovabilityKey`).
    */
   const movableStackKeys = useMemo(() => {
     const keys = new Set<StackDraftKey>()
     if (!state || !isMovePhase(state.phase)) {
       return keys
     }
+    const currentDraftMoves = draftMovesRef.current
     for (const [tidStr, stacks] of Object.entries(state.board.default)) {
       const territoryId = Number(tidStr)
       if (!Number.isFinite(territoryId)) continue
@@ -1492,14 +1600,23 @@ export function useMoveDraft(
           selectedCount: 1,
         }
         const seed = searchUnitMove(territoryId as TerritoryId, stack, [], 'default')
-        const moves = [...draftMoves, seed]
-        if (isMovableStack(queries, gameConfig, state, selected, moves, draftMoves.length)) {
+        const moves = [...currentDraftMoves, seed]
+        if (
+          isMovableStack(
+            queries,
+            gameConfig,
+            state,
+            selected,
+            moves,
+            currentDraftMoves.length,
+          )
+        ) {
           keys.add(stackDraftKey(territoryId as TerritoryId, stackIndex))
         }
       })
     }
     return keys
-  }, [state, draftMoves, queries, gameConfig])
+  }, [state, draftMovabilityKey, queries, gameConfig])
 
   const draftEntries = useMemo(() => {
     if (action === null) {
@@ -1563,8 +1680,9 @@ export function useMoveDraft(
 
   const draftMoveGrades = useMemo(() => {
     if (!state || action === null || !isMovePhase(state.phase)) return []
-    return gradeDraftMoves(queries, state, draftMoves, draftDisengaged)
-  }, [queries, state, action, draftMoves, draftDisengaged])
+    // Path identity (`draftMovabilityKey`) — count-only peels keep prior grades.
+    return gradeDraftMoves(queries, state, draftMovesRef.current, draftDisengaged)
+  }, [queries, state, action, draftMovabilityKey, draftDisengaged])
 
   const allDraftMovesOk = useMemo(
     () => draftMoveGrades.every(({ grade }) => grade.error === null),
@@ -1619,6 +1737,7 @@ export function useMoveDraft(
     selectStack,
     setSelectedStack,
     adjustSelectedCount,
+    adjustDraftMoveCount,
     setDestination,
     queueToDestination,
     confirmCargoLoad,

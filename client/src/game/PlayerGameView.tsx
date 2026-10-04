@@ -294,6 +294,10 @@ export function PlayerGameView({
       if (!canAct) return
       moveDraft.adjustSelectedCount(territoryId, layer, stackIndex, delta)
     },
+    onAdjustDraftMoveCount: (key, delta) => {
+      if (!canAct) return
+      moveDraft.adjustDraftMoveCount(key, delta)
+    },
     onSetDestinationLayer: (layer) => {
       if (!canAct) return
       moveDraft.setDestinationLayer(layer)

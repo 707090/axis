@@ -182,10 +182,6 @@
   background: #e8eef4;
 }
 
-.movement-dock-row-unit .chip-wrap {
-  pointer-events: none;
-}
-
 .movement-dock-row-remove {
   flex-shrink: 0;
   font: inherit;
