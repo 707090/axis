@@ -184,7 +184,7 @@ impl<'a> GameState<'a> {
         let TurnPhase::CommitInterceptors { power: acting_id } = self.phase else {
             return Err(NextPhaseError::WrongPhase { expected: self.phase });
         };
-        combat::strategic_bombing::validate_for_commit_interceptors(self, board, &movement)?;
+        movement::strategic_bombing::validate_for_commit_interceptors(self, board, &movement)?;
         let mut scratch = self.clone();
         let phase = scratch.phase;
         movement::apply_relocation(&mut scratch, board, &movement, phase)?;

@@ -5,7 +5,7 @@
 //! list of [`GradedDestination`]: `error: None` is legal; [`NeedsContinuation`] /
 //! [`NeedsCompanion`] are the highlightable failures (hard validation errors are dropped).
 
-use super::combat::validate_combat_move_order;
+use super::combat::validate_combat_move;
 use super::error::{MovementError, NeedsContinuation};
 use super::load::{legal_load_destinations, legal_unload_destinations};
 use super::noncombat::validate_noncombat_move_order;
@@ -147,7 +147,7 @@ fn validate_one<'a>(
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     match phase {
-        TurnPhase::CombatMove => validate_combat_move_order(state, board, ctx, disengaged, escorts_allowed),
+        TurnPhase::CombatMove => validate_combat_move(state, board, ctx, disengaged, escorts_allowed),
         TurnPhase::NoncombatMove => validate_noncombat_move_order(state, board, ctx),
         TurnPhase::StrandedAircraftLanding { .. } => {
             // Validate against the stranded owner whose turn it is to land, not merely the stack's power.

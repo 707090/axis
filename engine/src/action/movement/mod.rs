@@ -9,6 +9,7 @@ pub mod load;
 mod noncombat;
 mod path;
 mod stranded;
+pub mod strategic_bombing;
 mod travel_search;
 
 use crate::domain::board::BoardTopology;

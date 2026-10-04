@@ -33,7 +33,7 @@ fn search_supported(phase: TurnPhase, stack: &UnitStack<'_>) -> bool {
     }
 }
 
-/// Destination filter matching [`super::combat::validate_strategic_bombing_move_order`].
+/// Destination filter matching [`super::strategic_bombing::validate_strategic_bombing_destination`].
 fn is_valid_strategic_bombing_destination(
     control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
     structures: &PlacedStructures<'_>,
