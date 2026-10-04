@@ -171,6 +171,7 @@ impl<'a> GameState<'a> {
             | TurnPhase::StrategicBombing {
                 step: SbrRaidStep::DefenderCasualties,
             } => self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power),
+            // TODO: This is asking to be a catalog lookup, or power being powerdef
             TurnPhase::CommitInterceptors { power } | TurnPhase::StrandedAircraftLanding { power } => self
                 .control
                 .values()
