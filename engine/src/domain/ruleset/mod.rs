@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use super::board::BoardTopology;
-use super::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
+use super::catalog::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use super::stack::PlacedUnitStacks;
 use super::structure::PlacedStructures;
 use crate::domain::api::openapi_gen;
@@ -15,6 +15,7 @@ pub enum CatalogKind {
     Unit,
     Territory,
     Structure,
+    Tech,
 }
 
 impl fmt::Display for CatalogKind {
@@ -25,6 +26,7 @@ impl fmt::Display for CatalogKind {
             CatalogKind::Unit => "unit",
             CatalogKind::Territory => "territory",
             CatalogKind::Structure => "structure",
+            CatalogKind::Tech => "tech",
         };
         f.write_str(label)
     }
@@ -70,10 +72,21 @@ pub enum ValidateError {
     UnknownPower(PowerId),
     UnknownUnit(UnitId),
     UnknownStructure(StructureId),
+    UnknownTech(TechId),
     DuplicateStructureAbility {
         structure: StructureId,
         ability: &'static str,
     },
+    /// `optional_rules.research_and_development` is on but `ruleset.research` is missing.
+    MissingResearchRules,
+    /// A research chart entry references an unknown tech id.
+    UnknownResearchChartTech {
+        chart: u16,
+        face: u16,
+        tech: TechId,
+    },
+    /// `shipyard_costs` key is not a unit catalog id.
+    UnknownShipyardCostUnit(UnitId),
     StructureSetupUncontrolledTerritory {
         territory: TerritoryId,
     },
@@ -232,9 +245,17 @@ impl fmt::Display for ValidateError {
             ValidateError::UnknownPower(id) => write!(f, "unknown power `{id}`"),
             ValidateError::UnknownUnit(id) => write!(f, "unknown unit type `{id}`"),
             ValidateError::UnknownStructure(id) => write!(f, "unknown structure `{id}`"),
+            ValidateError::UnknownTech(id) => write!(f, "unknown tech `{id}`"),
             ValidateError::DuplicateStructureAbility { structure, ability } => {
                 write!(f, "structure `{structure}` has duplicate `{ability}` ability")
             }
+            ValidateError::MissingResearchRules => {
+                write!(f, "research_and_development is enabled but ruleset.research is missing")
+            }
+            ValidateError::UnknownResearchChartTech { chart, face, tech } => {
+                write!(f, "research chart {chart} face {face} references unknown tech `{tech}`")
+            }
+            ValidateError::UnknownShipyardCostUnit(id) => write!(f, "shipyard_costs references unknown unit `{id}`"),
             ValidateError::StructureSetupUncontrolledTerritory { territory } => {
                 write!(f, "structure setup in `{territory}` has no starting controller")
             }
@@ -357,6 +378,16 @@ impl fmt::Display for ValidateError {
 
 impl std::error::Error for ValidateError {}
 
+/// Resolved research tables from [`openapi_gen::ResearchRules`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResearchRules {
+    pub dice_cost: u16,
+    pub success_face: u16,
+    /// Each chart is six tech ids for die faces 1–6.
+    pub charts: Vec<[TechId; 6]>,
+    pub shipyard_costs: BTreeMap<UnitId, u16>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ruleset<'a> {
     pub name: String,
@@ -364,6 +395,7 @@ pub struct Ruleset<'a> {
     pub unit_setup: PlacedUnitStacks<'a>,
     pub structure_setup: PlacedStructures<'a>,
     pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
+    pub research: Option<ResearchRules>,
 }
 
 #[cfg(test)]

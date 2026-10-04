@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::Path;
 
-const UINT16_ALIASES: &[&str] = &["TerritoryId", "PowerId", "UnitId", "AllianceId", "StructureId"];
+const UINT16_ALIASES: &[&str] = &["TerritoryId", "PowerId", "UnitId", "AllianceId", "StructureId", "TechId"];
 
 /// Inline / container fields that are `format: uint16` in the OpenAPI spec.
 const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
@@ -37,6 +37,10 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub arriving: i64,", "pub arriving: u16,"),
     ("pub selected: i64,", "pub selected: u16,"),
     ("pub cap: i64,", "pub cap: u16,"),
+    ("pub dice_count: i64,", "pub dice_count: u16,"),
+    ("pub dice_cost: i64,", "pub dice_cost: u16,"),
+    ("pub success_face: i64,", "pub success_face: u16,"),
+    ("pub chart: i64,", "pub chart: u16,"),
     ("std::collections::BTreeMap<String, i64>", "std::collections::BTreeMap<String, u16>"),
 ];
 
@@ -108,6 +112,7 @@ pub type PowerId = i64;
 pub type UnitId = i64;
 pub type AllianceId = i64;
 pub type StructureId = i64;
+pub type TechId = i64;
     pub count: i64,
     pub fuel: i64,
     pub history_len: i64,
@@ -125,12 +130,17 @@ pub ipc: Vec<i64>,
     pub total: i64,
     pub min: i64,
     pub max: i64,
+    pub dice_count: i64,
+    pub dice_cost: i64,
+    pub success_face: i64,
+    pub chart: i64,
     pub additional_properties: std::collections::BTreeMap<String, i64>,
 "#;
         let out = apply_patch(input);
         assert!(out.contains("pub type TerritoryId = u16;"));
         assert!(out.contains("pub type AllianceId = u16;"));
         assert!(out.contains("pub type StructureId = u16;"));
+        assert!(out.contains("pub type TechId = u16;"));
         assert!(out.contains("pub count: u16,"));
         assert!(out.contains("pub fuel: u16,"));
         assert!(out.contains("pub starting_ipc: u16,"));
@@ -143,6 +153,10 @@ pub ipc: Vec<i64>,
         assert!(out.contains("pub total: u16,"));
         assert!(out.contains("pub min: u16,"));
         assert!(out.contains("pub max: u16,"));
+        assert!(out.contains("pub dice_count: u16,"));
+        assert!(out.contains("pub dice_cost: u16,"));
+        assert!(out.contains("pub success_face: u16,"));
+        assert!(out.contains("pub chart: u16,"));
         assert!(out.contains("pub history_len: i64,"));
         assert!(out.contains("pub ipc: Vec<u16>,"));
         assert!(out.contains("BTreeMap<String, u16>"));
@@ -156,6 +170,7 @@ pub type PowerId = u16;
 pub type UnitId = u16;
 pub type AllianceId = u16;
 pub type StructureId = u16;
+pub type TechId = u16;
     pub count: u16,
 "#;
         let path = temp_types_path("native");
@@ -177,6 +192,7 @@ pub type PowerId = i64;
 pub type UnitId = i64;
 pub type AllianceId = i64;
 pub type StructureId = i64;
+pub type TechId = i64;
     pub count: i64,
 "#;
         let path = temp_types_path("applied");

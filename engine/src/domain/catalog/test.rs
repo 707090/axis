@@ -271,6 +271,10 @@ impl CatalogStrings {
     pub fn insert_structure(&mut self, id: u16, name: impl Into<String>) {
         self.catalogs.structures.additional_properties.insert(id.to_string(), NamedEntry::named(name));
     }
+
+    pub fn insert_tech(&mut self, id: u16, name: impl Into<String>) {
+        self.catalogs.techs.additional_properties.insert(id.to_string(), NamedEntry::named(name));
+    }
 }
 
 #[cfg(test)]
@@ -287,7 +291,7 @@ mod tests {
         let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
         let territories = BTreeMap::from([(TerritoryId::new(0), Territory::land(1, RED))]);
         let structures = BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new();
-        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures).expect("catalogs");
+        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("catalogs");
         let mut strings = CatalogStrings::default();
         strings.insert_alliance(0, "Axis");
         strings.insert_alliance(1, "Allies");
@@ -306,7 +310,7 @@ mod tests {
         let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
         let territories = BTreeMap::from([(TerritoryId::new(0), Territory::land(1, RED))]);
         let structures = BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new();
-        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures).expect("catalogs");
+        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("catalogs");
         let mut strings = CatalogStrings::default();
         strings.insert_alliance(0, "Axis");
         strings.insert_alliance(1, "Allies");

@@ -1,0 +1,16 @@
+type: object
+required: [kind, dice_count]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [ResearchBuy]
+  dice_count:
+    type: integer
+    format: uint16
+    description: >
+      Number of research dice to buy at ruleset.research.dice_cost each.
+      Zero skips research and advances to Purchase.
+description: >
+  Purchase research dice (or skip). Wire:
+  {"kind":"ResearchBuy","dice_count":2}.

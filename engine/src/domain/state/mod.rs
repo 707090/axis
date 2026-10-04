@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::active_battle::ActiveBattle;
 use super::board::BoardTopology;
-use super::catalog::{AllianceId, Catalogs, PowerDef, TerritoryDef, TerritoryId};
+use super::catalog::{AllianceId, Catalogs, PowerDef, PowerId, TechId, TerritoryDef, TerritoryId};
 use super::ruleset::Ruleset;
 use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitStack, UnitStackSlice, empty_board_placements};
 use super::structure::{PlacedStructures, StructurePlacement};
@@ -24,6 +24,8 @@ pub struct GameState<'a> {
     pub(crate) current_power: PowerDef<'a>,
     pub phase: TurnPhase,
     pub pending_purchases: Purchases<'a>,
+    /// Technologies owned by each power (keyed by power catalog id).
+    pub techs: BTreeMap<PowerId, BTreeSet<TechId>>,
     pub active_battle: Option<ActiveBattle<'a>>,
     pub turn_history: TurnHistory<'a>,
 }
@@ -59,6 +61,7 @@ impl<'a> GameState<'a> {
             current_power,
             phase: TurnPhase::Purchase,
             pending_purchases: Purchases::new(),
+            techs: BTreeMap::new(),
             active_battle: None,
             turn_history,
         }
@@ -73,6 +76,7 @@ impl<'a> GameState<'a> {
         current_power: PowerDef<'a>,
         phase: TurnPhase,
         pending_purchases: Purchases<'a>,
+        techs: BTreeMap<PowerId, BTreeSet<TechId>>,
         active_battle: Option<ActiveBattle<'a>>,
         turn_history: TurnHistory<'a>,
     ) -> Self {
@@ -84,6 +88,7 @@ impl<'a> GameState<'a> {
             current_power,
             phase,
             pending_purchases,
+            techs,
             active_battle,
             turn_history,
         }

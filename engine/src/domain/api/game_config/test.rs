@@ -53,6 +53,7 @@ pub(crate) fn assemble_game_config(
             victory_cities_to_win: openapi_gen::RulesetOverlayVictoryCitiesToWin {
                 additional_properties: victory_cities_to_win.iter().map(|(alliance, threshold)| (alliance.get().to_string(), *threshold)).collect(),
             },
+            research: None,
         },
         geometry: None,
         optional_rules: None,
@@ -150,7 +151,8 @@ impl GameConfig {
         .map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
         .collect();
 
-        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures).expect("example catalogs must be valid");
+        let catalogs =
+            Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("example catalogs must be valid");
 
         let stacks = [
             (EASTLAND, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),

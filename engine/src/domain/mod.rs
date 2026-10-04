@@ -18,14 +18,14 @@ pub use crate::action::combat::casualties::eligible_casualties;
 pub use active_battle::ActiveBattle;
 pub use board::{BoardTopology, Canal, CanalSpec};
 pub use catalog::{
-    AllianceDef, AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef,
-    TerritoryId, UnitDef, UnitId,
+    AllianceDef, AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, PowerDef, PowerId, StructureDef, StructureId, TechDef, TechId,
+    TerritoryDef, TerritoryId, UnitDef, UnitId,
 };
 pub use combat::{CombatHits, eligible_submerge_stacks};
 pub use game::Game;
 pub use pending_battle::{PendingBattle, validate_battle_order};
 pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
-pub use ruleset::{CatalogKind, Ruleset, ValidateError};
+pub use ruleset::{CatalogKind, ResearchRules, Ruleset, ValidateError};
 pub use stack::{
     AbilityState, LayeredUnitStacks, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoveInBatch, UnitMoves, UnitStack, UnitStacks, UnloadsWithLocation,
 };

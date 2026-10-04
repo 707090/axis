@@ -32,8 +32,21 @@ pub enum CombatStep {
     AttackerDecision,
 }
 
+/// Step within an active Research nest (wire / `TurnPhase` context).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
+pub enum ResearchStep {
+    /// Active power buys research dice (or skips with zero dice).
+    BuyDice,
+    /// Active power chooses a breakthrough chart after a successful research roll.
+    SelectChart,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TurnPhase {
+    /// Research & Development before Purchase when the optional rule is enabled.
+    Research {
+        step: ResearchStep,
+    },
     Purchase,
     CombatMove,
     /// Defender `power` commits fighters as SBR interceptors after Combat Move (optional escorts rule).

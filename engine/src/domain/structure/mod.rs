@@ -291,7 +291,7 @@ mod tests {
         let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
         let territories = BTreeMap::from([(TerritoryId::new(0), Territory::land(3, 0u16))]);
         let structures = BTreeMap::from([(StructureId::new(0), industrial_complex())]);
-        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures).expect("cap-test catalogs");
+        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("cap-test catalogs");
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         let mut placement = StructurePlacement { structure: ic, damage: 0 };
         let cap = bombing_damage_cap(placement, 3);

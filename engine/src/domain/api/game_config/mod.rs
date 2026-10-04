@@ -4,8 +4,8 @@ use std::fmt;
 pub use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::api::openapi_gen::{self};
 use crate::domain::board::{BoardTopology, CanalSpec};
-use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, TerritoryId};
-use crate::domain::ruleset::{Ruleset, ValidateError};
+use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, TechId, TerritoryId, UnitId};
+use crate::domain::ruleset::{ResearchRules, Ruleset, ValidateError};
 use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::structure::PlacedStructures;
 
@@ -80,8 +80,15 @@ impl GameConfig {
             self.try_ruleset()?;
             self.try_catalogs()?
         };
+        let mut errors = Vec::new();
+        if self.optional_rules.as_ref().and_then(|r| r.research_and_development).unwrap_or(false) && self.ruleset.research.is_none() {
+            errors.push(ValidateError::MissingResearchRules);
+        }
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-        Self::validate_strings(&catalogs, self.strings.as_ref(), "en")
+        if let Err(mut string_errors) = Self::validate_strings(&catalogs, self.strings.as_ref(), "en") {
+            errors.append(&mut string_errors);
+        }
+        if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
     /// Ensure `required_locale` is present and every pack is complete against `catalogs`.
@@ -159,13 +166,69 @@ fn try_ruleset_with_catalogs<'a>(game_config: &'a GameConfig, catalogs: Catalogs
     let mut board = BoardTopology::new(&catalogs, edges.iter().copied());
     board.set_canals(canals.iter().map(|canal| canal.resolve(&catalogs)).collect());
 
+    let research = match parse_research_rules(&catalogs, game_config.ruleset.research.as_ref()) {
+        Ok(research) => research,
+        Err(errors) => return Err(errors),
+    };
+
     Ok(Ruleset {
         name: game_config.ruleset.name.clone(),
         board,
         unit_setup,
         structure_setup,
         victory_cities_to_win: parse_victory_cities_to_win(&game_config.ruleset.victory_cities_to_win),
+        research,
     })
+}
+
+fn parse_research_rules(catalogs: &Catalogs<'_>, wire: Option<&openapi_gen::ResearchRules>) -> Result<Option<ResearchRules>, Vec<ValidateError>> {
+    let Some(wire) = wire else {
+        return Ok(None);
+    };
+    let mut errors = Vec::new();
+    let mut charts = Vec::with_capacity(wire.charts.len());
+    for (chart_idx, chart) in wire.charts.iter().enumerate() {
+        let chart_idx = u16::try_from(chart_idx).unwrap_or(u16::MAX);
+        let mut faces = [TechId::new(0); 6];
+        for (face_idx, &tech_raw) in chart.iter().enumerate() {
+            let face = u16::try_from(face_idx + 1).unwrap_or(u16::MAX);
+            let tech = TechId::new(tech_raw);
+            if catalogs.techs.get(&tech).is_none() {
+                errors.push(ValidateError::UnknownResearchChartTech { chart: chart_idx, face, tech });
+            }
+            if face_idx < 6 {
+                faces[face_idx] = tech;
+            }
+        }
+        charts.push(faces);
+    }
+    let mut shipyard_costs = BTreeMap::new();
+    if let Some(costs) = wire.shipyard_costs.as_ref() {
+        for (key, &cost) in &costs.additional_properties {
+            let Ok(raw) = key.parse::<u16>() else {
+                errors.push(ValidateError::InvalidCatalogKey {
+                    kind: crate::domain::ruleset::CatalogKind::Unit,
+                    key: key.clone(),
+                });
+                continue;
+            };
+            let unit = UnitId::new(raw);
+            if catalogs.units.get(&unit).is_none() {
+                errors.push(ValidateError::UnknownShipyardCostUnit(unit));
+                continue;
+            }
+            shipyard_costs.insert(unit, cost);
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    Ok(Some(ResearchRules {
+        dice_cost: wire.dice_cost,
+        success_face: wire.success_face,
+        charts,
+        shipyard_costs,
+    }))
 }
 
 fn pairs_from_openapi_edges(edges: &[Vec<openapi_gen::TerritoryId>]) -> Vec<(TerritoryId, TerritoryId)> {

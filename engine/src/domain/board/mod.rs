@@ -220,7 +220,15 @@ mod tests {
         }
 
         fn catalogs(&self) -> Catalogs<'_> {
-            Catalogs::from_maps(&self.alliances, &self.powers, &self.units, &self.territories, &self.structures).expect("catalogs")
+            Catalogs::from_maps(
+                &self.alliances,
+                &self.powers,
+                &self.units,
+                &self.territories,
+                &self.structures,
+                Catalogs::empty_techs(),
+            )
+            .expect("catalogs")
         }
     }
 

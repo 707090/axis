@@ -272,6 +272,14 @@ components:
       $ref: './schemas/game_config/catalogs/StructureId.yaml'
     StructurePlacement:
       $ref: './schemas/game_config/catalogs/StructurePlacement.yaml'
+    Tech:
+      $ref: './schemas/game_config/catalogs/Tech.yaml'
+    TechId:
+      $ref: './schemas/game_config/catalogs/TechId.yaml'
+    ResearchRules:
+      $ref: './schemas/game_config/catalogs/ResearchRules.yaml'
+    ResearchStep:
+      $ref: './schemas/domain/ResearchStep.yaml'
     PlacedUnitStacks:
       $ref: './schemas/domain/PlacedUnitStacks.yaml'
     BoardLayer:

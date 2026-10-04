@@ -312,7 +312,8 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
     .enumerate()
     .map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
     .collect();
-    let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures).expect("edition catalogs must be valid");
+    let catalogs =
+        Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("edition catalogs must be valid");
 
     let stacks = [
         (EASTLAND, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),

@@ -211,6 +211,9 @@ fn merge_ruleset_json(ruleset: &mut Map<String, Value>, patch: &Value, catalogs:
                 let target = ruleset.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
                 deep_merge_setup(target, value)?;
             }
+            "name" | "research" => {
+                ruleset.insert(key.clone(), value.clone());
+            }
             _ => {
                 if value.is_object() {
                     let entry = ruleset.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
@@ -387,6 +390,7 @@ mod tests {
                     optional_rules: Some(crate::domain::api::openapi_gen::GameConfigOptionalRules {
                         dice_mode: Some(DiceMode::LowLuck),
                         sbr_escorts_interceptors: None,
+                        research_and_development: None,
                     }),
                     ..GameConfigLayer::default()
                 }),

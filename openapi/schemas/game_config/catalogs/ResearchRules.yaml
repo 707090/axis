@@ -1,0 +1,44 @@
+type: object
+required: [dice_cost, success_face, charts]
+additionalProperties: false
+properties:
+  dice_cost:
+    type: integer
+    format: uint16
+    description: IPC cost per research die purchased in the Research phase.
+  success_face:
+    type: integer
+    format: uint16
+    minimum: 1
+    maximum: 6
+    description: >
+      A research success die hits when its face is less than or equal to this
+      value (G40 uses 6).
+  charts:
+    type: array
+    minItems: 1
+    items:
+      type: array
+      minItems: 6
+      maxItems: 6
+      items:
+        $ref: './TechId.yaml'
+    description: >
+      Breakthrough charts. Each chart is exactly six tech ids (die faces 1–6).
+      When only one chart is present, chart selection is skipped after a
+      successful research roll.
+  shipyard_costs:
+    type: object
+    additionalProperties:
+      type: integer
+      format: uint16
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+    description: >
+      Optional Improved Shipyards cost table keyed by unit catalog id. When a
+      power owns that tech, purchase cost uses these values for matching units.
+description: >
+  Research & Development tables for an edition pack. Present on the ruleset when
+  the optional research_and_development flag is enabled (may also appear unused
+  in fixtures).

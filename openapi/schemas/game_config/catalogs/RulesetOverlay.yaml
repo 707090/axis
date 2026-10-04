@@ -32,9 +32,11 @@ properties:
       power), each alliance’s VictoryCity count is compared to its own threshold
       (keyed by alliance catalog id). Component layers deep-merge by
       alliance id (a later layer that sets only `"0"` leaves `"1"` alone).
+  research:
+    $ref: './ResearchRules.yaml'
 description: >
   Partial Ruleset (`Partial<Ruleset>`): every Ruleset field, all optional.
   Property definitions live here; [`Ruleset`](./Ruleset.yaml) is this schema
   plus required fields. Merge rules are defined by the engine (deep-merge for
   unit_setup/structure_setup/canals and victory_cities_to_win by alliance id;
-  replace for scalars and board.edges).
+  replace for scalars, board.edges, and research).
