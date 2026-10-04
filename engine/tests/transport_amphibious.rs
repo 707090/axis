@@ -1,5 +1,4 @@
 use axis_engine::action::{MovementError, NeedsContinuation, NextPhaseError};
-use axis_engine::domain::api::convert::ConvertError;
 use axis_engine::domain::api::convert::test::{combat_move, noncombat_move, resolve_combat_kind, retreat, select_defender_casualties};
 use axis_engine::domain::api::convert::test::{
     unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
@@ -672,10 +671,7 @@ fn rejects_unload_when_not_last_path_step() {
             &mut rng,
         )
         .unwrap_err();
-    assert!(matches!(
-        err,
-        NextPhaseError::Convert(ConvertError::InvalidWire(msg)) if msg.contains("unload must be the last step")
-    ));
+    assert_eq!(err, NextPhaseError::MovementError(MovementError::UnloadNotLast));
 }
 
 #[test]
@@ -700,8 +696,5 @@ fn rejects_multiple_unload_steps() {
             &mut rng,
         )
         .unwrap_err();
-    assert!(matches!(
-        err,
-        NextPhaseError::Convert(ConvertError::InvalidWire(msg)) if msg.contains("more than one unload step")
-    ));
+    assert_eq!(err, NextPhaseError::MovementError(MovementError::MultipleUnloadSteps));
 }

@@ -374,7 +374,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::NoncombatMove;
         let stack =
             UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).expect("carrier with cargo");
         let seed = UnitMove::for_search(board.territory(TerritoryId::new(1)), vec![], stack, BoardLayer::Default).unwrap();
@@ -398,7 +399,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::NoncombatMove;
         let empty = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, Vec::new())).expect("empty carrier");
         let cargo = UnitStack::from_wire(&catalogs, &wire_stack_new(RED, 0u16, 1)).expect("infantry");
         let seed = UnitMove::for_search(

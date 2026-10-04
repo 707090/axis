@@ -3,9 +3,9 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BoardLayer, BoardPlacements, MoveAction, UnitMove, UnitStack, UnitStackSlice, cargo_matches};
+use crate::domain::stack::{BoardLayer, BoardPlacements, MoveAction, UnitMove, UnitStack, UnitStackSlice, carrier_can_accept_cargoes};
 use crate::domain::state::GameState;
-use crate::domain::territory_status;
+use crate::domain::{UnitStacks, territory_status};
 use std::collections::BTreeMap;
 
 /// Ally guest Load XOR Unload on a same-alliance carrier (1942 2e p.19 / p.30).
@@ -33,12 +33,29 @@ pub fn validate_carrier_control<'a>(current: PowerDef<'a>, unit_move: &UnitMove<
     Ok(())
 }
 
-pub fn validate_unloading_to_hostile_land<'a>(
+pub fn is_amphbious_hostile_unload_move<'a>(
+    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    placements: &BoardPlacements<'a>,
+    current: PowerDef<'a>,
+    unit_move: &UnitMove<'a>,
+) -> bool {
+    unit_move
+        .path()
+        .iter()
+        .any(|step| matches!(step, MoveAction::Unload(territory) if territory_status::is_territory_hostile(control, placements, *territory, current)))
+}
+
+/// During combat move, load/unload steps are only valid on an amphibious assault path
+/// (one that includes an unload to hostile land).
+pub fn validate_in_combat_any_loads_or_unloads_must_result_in_attack<'a>(
     control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
     placements: &BoardPlacements<'a>,
     current: PowerDef<'a>,
     path: &[MoveAction<'a>],
 ) -> Result<(), MovementError> {
+    if !path.iter().any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_))) {
+        return Ok(());
+    }
     path.iter()
         .filter_map(|step| match step {
             MoveAction::Unload(territory) => Some(*territory),
@@ -47,76 +64,6 @@ pub fn validate_unloading_to_hostile_land<'a>(
         .any(|territory| territory_status::is_territory_hostile(control, placements, territory, current))
         .then_some(())
         .ok_or(MovementError::NeedsContinuation(NeedsContinuation::HostileUnload))
-}
-
-/// During combat move, load/unload steps are only valid on an amphibious assault path
-/// (one that includes an unload to hostile land).
-pub fn validate_combat_transport_path<'a>(
-    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
-    placements: &BoardPlacements<'a>,
-    current: PowerDef<'a>,
-    path: &[MoveAction<'a>],
-) -> Result<(), MovementError> {
-    let has_transport_steps = path.iter().any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_)));
-    if !has_transport_steps {
-        return Ok(());
-    }
-    validate_unloading_to_hostile_land(control, placements, current, path)
-}
-
-pub fn validate_load_step<'a>(
-    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
-    placements: &BoardPlacements<'a>,
-    current: PowerDef<'a>,
-    topology: &BoardTopology<'_>,
-    at: TerritoryDef<'a>,
-    carrier: &UnitStack<'a>,
-    land_from: TerritoryDef<'a>,
-    cargo: &UnitStack<'a>,
-    phase: TurnPhase,
-) -> Result<(), MovementError> {
-    if !carrier.unit.has_ability(UnitAbilityTag::MoveLoading) {
-        return Err(MovementError::NoMoveLoading { unit: carrier.unit.id });
-    }
-    if carrier.unit.cargo_profile().is_none() {
-        return Err(MovementError::NonCarrierUnit { unit: carrier.unit.id });
-    }
-    if land_from.kind != TerritoryKind::Land {
-        return Err(MovementError::NotLandTerritory { territory: land_from.id });
-    }
-    if !topology.is_adjacent(at.id, land_from.id) {
-        return Err(MovementError::LandNotAdjacent { at: at.id, land: land_from.id });
-    }
-    if !territory_status::is_territory_friendly(control, placements, at, current) {
-        return Err(MovementError::LoadInNonFriendlySea { territory: at.id });
-    }
-    if carrier.power.alliance != current.alliance {
-        return Err(MovementError::ForeignCarrier);
-    }
-    if cargo.power.id != current.id {
-        return Err(MovementError::ForeignCargo);
-    }
-    if cargo.moved {
-        return Err(MovementError::UnitAlreadyMoved { unit: cargo.unit.id });
-    }
-    // Units with NoCombatMovement may ride only if loaded on a prior turn — no Combat Move load.
-    if phase == TurnPhase::CombatMove && cargo.unit.has_ability(UnitAbilityTag::NoCombatMovement) {
-        return Err(MovementError::NoCombatMovement { unit: cargo.unit.id });
-    }
-    let land_stacks = placements.stacks_in(land_from.id);
-    if !land_stacks.iter().any(|existing| existing.same_identity(cargo)) {
-        return Err(MovementError::CargoNotPresent {
-            territory: land_from.id,
-            unit: cargo.unit.id,
-        });
-    }
-    let profile = carrier.unit.cargo_profile().ok_or(MovementError::NonCarrierUnit { unit: carrier.unit.id })?;
-    let mut merged = carrier.abilities.cargo.as_ref().ok_or(MovementError::NonCarrierUnit { unit: carrier.unit.id })?.clone();
-    merged.merge(cargo.clone());
-    if !cargo_matches(profile, &merged) {
-        return Err(MovementError::InvalidCargoComposition);
-    }
-    Ok(())
 }
 
 pub fn apply_load_step<'a>(
@@ -129,52 +76,6 @@ pub fn apply_load_step<'a>(
     let hold = carrier.abilities.cargo.as_mut().ok_or(MovementError::NonCarrierUnit { unit: carrier.unit.id })?;
     hold.merge(cargo.clone());
     Ok(())
-}
-
-pub fn validate_unload_step<'a>(
-    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
-    placements: &BoardPlacements<'a>,
-    current: PowerDef<'a>,
-    topology: &BoardTopology<'_>,
-    at: TerritoryDef<'a>,
-    carrier: &UnitStack<'a>,
-    land_to: TerritoryDef<'a>,
-    phase: TurnPhase,
-) -> Result<(), MovementError> {
-    if !carrier.unit.has_ability(UnitAbilityTag::MoveLoading) {
-        return Err(MovementError::NoMoveLoading { unit: carrier.unit.id });
-    }
-    if carrier.unit.cargo_profile().is_none() {
-        return Err(MovementError::NonCarrierUnit { unit: carrier.unit.id });
-    }
-    if land_to.kind != TerritoryKind::Land {
-        return Err(MovementError::NotLandTerritory { territory: land_to.id });
-    }
-    if !topology.is_adjacent(at.id, land_to.id) {
-        return Err(MovementError::LandNotAdjacent { at: at.id, land: land_to.id });
-    }
-    if carrier.power.alliance != current.alliance {
-        return Err(MovementError::ForeignCarrier);
-    }
-    let cargo = carrier.abilities.cargo.as_ref().ok_or(MovementError::EmptyCargo)?;
-    if !cargo.filter_units(current).has_any() {
-        return Err(MovementError::ForeignCargo);
-    }
-    // Full unload only: NoCombatMovement cargo blocks Combat Move unload (prior-turn carry).
-    if phase == TurnPhase::CombatMove
-        && let Some(blocked) = cargo.iter().find(|stack| stack.power.id == current.id && stack.unit.has_ability(UnitAbilityTag::NoCombatMovement))
-    {
-        return Err(MovementError::NoCombatMovement { unit: blocked.unit.id });
-    }
-    match phase {
-        TurnPhase::CombatMove => territory_status::is_territory_hostile(control, placements, land_to, current)
-            .then_some(())
-            .ok_or(MovementError::UnloadToNonHostileInCombat { territory: land_to.id }),
-        TurnPhase::NoncombatMove => territory_status::is_territory_friendly(control, placements, land_to, current)
-            .then_some(())
-            .ok_or(MovementError::UnloadToNonFriendlyInNoncombat { territory: land_to.id }),
-        _ => Err(MovementError::InvalidLoadPhase),
-    }
 }
 
 pub fn apply_unload_step<'a>(
@@ -325,19 +226,182 @@ pub fn legal_load_cargo<'a>(
     out
 }
 
-/// Whether `carrier`'s hold plus `additions` still matches its cargo profile.
-pub fn carrier_can_accept_cargoes<'a>(carrier: &UnitStack<'a>, additions: &[UnitStack<'a>]) -> bool {
-    let Some(profile) = carrier.unit.cargo_profile() else {
-        return false;
-    };
-    let Some(hold) = carrier.abilities.cargo.as_ref() else {
-        return false;
-    };
-    let mut merged = hold.clone();
-    for add in additions {
-        merged.merge(add.clone());
+pub fn validate_only_one_unload_per_path(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+    let unload_count = unit_move.path().iter().filter(|step| matches!(step, MoveAction::Unload(_))).count();
+    if unload_count > 1 {
+        return Err(MovementError::MultipleUnloadSteps);
     }
-    cargo_matches(profile, &merged)
+    Ok(())
+}
+
+pub fn validate_unloads_only_as_final_step(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+    let mut unload_index = None;
+    for (i, step) in unit_move.path().iter().enumerate() {
+        if matches!(step, MoveAction::Unload(_)) {
+            if unload_index.is_some() {
+                return Err(MovementError::MultipleUnloadSteps);
+            }
+            unload_index = Some(i);
+        }
+    }
+    if let Some(i) = unload_index {
+        if i + 1 != unit_move.path().len() {
+            return Err(MovementError::UnloadNotLast);
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_load_step<'a>(
+    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    placements: &BoardPlacements<'a>,
+    current: PowerDef<'a>,
+    topology: &BoardTopology<'_>,
+    at: TerritoryDef<'a>,
+    carrier: &UnitStack<'a>,
+    land_from: TerritoryDef<'a>,
+    cargo: &UnitStack<'a>,
+    phase: TurnPhase,
+) -> Result<(), MovementError> {
+    if !carrier.unit.has_ability(UnitAbilityTag::MoveLoading) {
+        return Err(MovementError::NoMoveLoading { unit: carrier.unit.id });
+    }
+    if carrier.unit.cargo_profile().is_none() {
+        return Err(MovementError::NonCarrierUnit { unit: carrier.unit.id });
+    }
+    if land_from.kind != TerritoryKind::Land {
+        return Err(MovementError::NotLandTerritory { territory: land_from.id });
+    }
+    if !topology.is_adjacent(at.id, land_from.id) {
+        return Err(MovementError::LandNotAdjacent { at: at.id, land: land_from.id });
+    }
+    if !territory_status::is_territory_friendly(control, placements, at, current) {
+        return Err(MovementError::LoadInNonFriendlySea { territory: at.id });
+    }
+    if carrier.power.alliance != current.alliance {
+        return Err(MovementError::ForeignCarrier);
+    }
+    if cargo.power.id != current.id {
+        return Err(MovementError::ForeignCargo);
+    }
+    if cargo.moved {
+        return Err(MovementError::UnitAlreadyMoved { unit: cargo.unit.id });
+    }
+    // Units with NoCombatMovement may ride only if loaded on a prior turn — no Combat Move load.
+    if phase == TurnPhase::CombatMove && cargo.unit.has_ability(UnitAbilityTag::NoCombatMovement) {
+        return Err(MovementError::NoCombatMovement { unit: cargo.unit.id });
+    }
+    let mut cargo_origin_stacks = UnitStacks::from_vec(placements.stacks_in(land_from.id).into_iter().cloned().collect());
+    if cargo_origin_stacks.take(cargo).is_err() {
+        return Err(MovementError::CargoNotPresent {
+            territory: land_from.id,
+            unit: cargo.unit.id,
+        });
+    }
+    if !carrier_can_accept_cargoes(carrier, &[cargo.clone()]) {
+        return Err(MovementError::InvalidCargoComposition);
+    }
+    Ok(())
+}
+
+pub fn validate_unload_step<'a>(
+    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    placements: &BoardPlacements<'a>,
+    current: PowerDef<'a>,
+    topology: &BoardTopology<'_>,
+    at: TerritoryDef<'a>,
+    carrier: &UnitStack<'a>,
+    land_to: TerritoryDef<'a>,
+    phase: TurnPhase,
+) -> Result<(), MovementError> {
+    if !carrier.unit.has_ability(UnitAbilityTag::MoveLoading) {
+        return Err(MovementError::NoMoveLoading { unit: carrier.unit.id });
+    }
+    if carrier.unit.cargo_profile().is_none() {
+        return Err(MovementError::NonCarrierUnit { unit: carrier.unit.id });
+    }
+    if land_to.kind != TerritoryKind::Land {
+        return Err(MovementError::NotLandTerritory { territory: land_to.id });
+    }
+    if !topology.is_adjacent(at.id, land_to.id) {
+        return Err(MovementError::LandNotAdjacent { at: at.id, land: land_to.id });
+    }
+    if carrier.power.alliance != current.alliance {
+        return Err(MovementError::ForeignCarrier);
+    }
+    let cargo = carrier.abilities.cargo.as_ref().ok_or(MovementError::EmptyCargo)?;
+    if !cargo.filter_units(current).has_any() {
+        return Err(MovementError::ForeignCargo);
+    }
+    // Full unload only: NoCombatMovement cargo blocks Combat Move unload (prior-turn carry).
+    if phase == TurnPhase::CombatMove
+        && let Some(blocked) = cargo.iter().find(|stack| stack.power.id == current.id && stack.unit.has_ability(UnitAbilityTag::NoCombatMovement))
+    {
+        return Err(MovementError::NoCombatMovement { unit: blocked.unit.id });
+    }
+    match phase {
+        TurnPhase::CombatMove => territory_status::is_territory_hostile(control, placements, land_to, current)
+            .then_some(())
+            .ok_or(MovementError::UnloadToNonHostileInCombat { territory: land_to.id }),
+        TurnPhase::NoncombatMove => territory_status::is_territory_friendly(control, placements, land_to, current)
+            .then_some(())
+            .ok_or(MovementError::UnloadToNonFriendlyInNoncombat { territory: land_to.id }),
+        _ => Err(MovementError::InvalidLoadPhase),
+    }
+}
+
+/// Validate a unit move path cargo load/unload segments. Travel segments are validated separately, and travel destination is validated separately.
+pub(super) fn validate_unit_move_cargo_path(state: &GameState<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+    validate_only_one_unload_per_path(unit_move)?;
+    validate_unloads_only_as_final_step(unit_move)?;
+    if state.phase == TurnPhase::CombatMove {
+        validate_in_combat_any_loads_or_unloads_must_result_in_attack(&state.control, &state.board, state.current_power(), unit_move.path())?;
+    }
+    let mut cargo_though_trip = unit_move.stack.abilities.cargo.as_ref().map_or_else(UnitStacks::new, |cargo| cargo.clone());
+    let mut carrier_through_trip = unit_move.stack.clone();
+    let mut current_territory = unit_move.origin;
+    for move_action in unit_move.path() {
+        match move_action {
+            MoveAction::Travel(territory) => {
+                current_territory = *territory;
+            }
+            MoveAction::Load { territory, cargo } => {
+                validate_load_step(
+                    &state.control,
+                    &state.board,
+                    state.current_power(),
+                    board,
+                    current_territory,
+                    &carrier_through_trip,
+                    *territory,
+                    cargo,
+                    state.phase,
+                )?;
+                cargo_though_trip.merge(cargo.clone());
+                carrier_through_trip.abilities.cargo = Some(cargo_though_trip.clone());
+            }
+            MoveAction::Unload(territory) => {
+                validate_unload_step(
+                    &state.control,
+                    &state.board,
+                    state.current_power(),
+                    board,
+                    current_territory,
+                    &carrier_through_trip,
+                    *territory,
+                    state.phase,
+                )?;
+                let hold = carrier_through_trip.abilities.cargo.as_mut().ok_or(MovementError::NonCarrierUnit { unit: unit_move.stack.unit.id })?;
+                let unloading_stacks = hold.filter_units(state.current_power()).collect_stacks();
+                if unloading_stacks.is_empty() {
+                    return Err(MovementError::ForeignCargo);
+                }
+                cargo_though_trip = hold.filter_units(!state.current_power()).collect_stacks();
+                carrier_through_trip.abilities.cargo = Some(cargo_though_trip.clone());
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -409,6 +473,67 @@ mod tests {
             .edges([(SHORE, SEA), (SEA, BEACH)])
             .stacks(stacks)
             .expect_build("aaa-cargo-amph")
+    }
+
+    #[test]
+    fn rejects_unload_when_not_last_path_step() {
+        let mut rng = TestCombatRng::new();
+        let game_config = amph_config([
+            (SHORE, wire_stack_new(RED, INF, 2)),
+            (SEA, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+            (BEACH, wire_stack_new(BLUE, INF, 1)),
+        ]);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move(vec![wire_move_with_actions(
+                    SEA,
+                    [
+                        wire_load(SHORE, wire_stack_new(RED, INF, 1)),
+                        wire_unload(BEACH),
+                        wire_load(SHORE, wire_stack_new(RED, INF, 1)),
+                    ],
+                    wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+                )]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::UnloadNotLast));
+    }
+
+    #[test]
+    fn rejects_multiple_unload_steps() {
+        let mut rng = TestCombatRng::new();
+        let game_config = amph_config([
+            (SEA, wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, INF, 1)))),
+            (BEACH, wire_stack_new(BLUE, INF, 1)),
+        ]);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move(vec![wire_move_with_actions(
+                    SEA,
+                    [wire_unload(SHORE), wire_unload(BEACH)],
+                    wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, INF, 1))),
+                )]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::MultipleUnloadSteps));
     }
 
     #[test]

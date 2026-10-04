@@ -1,11 +1,9 @@
 use super::air_landing::validate_air_combat_landing_reachable;
 use super::combat_move::CombatMoveOrders;
 use super::error::{MovementError, NeedsCompanion};
-use super::load::validate_combat_transport_path;
-use super::load::validate_unloading_to_hostile_land;
-use super::path::{
-    is_valid_travel_destination, path_has_blitz_intermediate, validate_destination_passable, validate_path_intermediates_passable, validate_unit_move_travel_path,
-};
+use super::load::validate_unit_move_cargo_path;
+use super::path::{is_valid_travel_destination, path_has_blitz_intermediate, validate_destination_passable, validate_unit_move_travel_path};
+use crate::action::movement::load::is_amphbious_hostile_unload_move;
 use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
@@ -17,15 +15,18 @@ use crate::domain::structure::has_bombing_target;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Determines whether a territory is contested by enemy units. Expects disengaged array to be valid (cannot disengage a territory with non-passive enemy units).
+fn is_territory_contested(placements: &BoardPlacements<'_>, disengaged: &BTreeSet<TerritoryDef<'_>>, territory: TerritoryDef<'_>, power: PowerDef<'_>) -> bool {
+    placements.stacks_in(territory.id).filter_units(BattleSide::defending(power)).has_any() && !disengaged.contains(&territory)
+}
+
 fn validate_combat_move(ctx: UnitMoveInBatch<'_, '_>, state: &GameState<'_>, board: &BoardTopology<'_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     if unit_move.stack.unit.has_ability(UnitAbilityTag::NoCombatMovement) {
         return Err(MovementError::NoCombatMovement { unit: unit_move.stack.unit.id });
     }
-    validate_unit_move_travel_path(state, board, unit_move)?;
-    validate_combat_transport_path(&state.control, &state.board, state.acting_power(), unit_move.path())?;
-    
-    validate_path_intermediates_passable(state, unit_move, true)?;
+    validate_unit_move_travel_path(state, board, unit_move, true)?;
+    validate_unit_move_cargo_path(state, board, unit_move)?;
     validate_destination_passable(unit_move)?;
     if unit_move.stack.spends_fuel() {
         validate_air_combat_landing_reachable(state, board, ctx.batch(), unit_move)?;
@@ -40,11 +41,9 @@ fn validate_combat_move(ctx: UnitMoveInBatch<'_, '_>, state: &GameState<'_>, boa
 /// `legal_travel_destinations` is left unchanged — the client would otherwise highlight every
 /// clear sea with no unload cap.
 fn is_uncontested_bombard_travel(board: &BoardPlacements<'_>, unit_move: &UnitMove<'_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> bool {
-    let dest = unit_move.destination();
-    let stacks = board.stacks_in(dest.id);
-    let uncontested = !stacks.filter_units(BattleSide::defending(unit_move.stack.power)).has_any()
-        || (!stacks.filter_units(BattleSide::defending(unit_move.stack.power) & !UnitAbilityTag::Passive).has_any() && disengaged.contains(&dest));
-    unit_move.traveled() && unit_move.stack.unit.bombard_attack().is_some() && dest.kind == TerritoryKind::Sea && uncontested
+    unit_move.traveled()
+        && unit_move.stack.unit.bombard_attack().is_some()
+        && !is_territory_contested(board, disengaged, unit_move.destination(), unit_move.stack.power)
 }
 
 /// Combat Move exception: a transport may Travel into an uncontested sea when the path includes an
@@ -59,16 +58,11 @@ fn is_uncontested_amphibious_transport_travel(
     unit_move: &UnitMove<'_>,
     disengaged: &BTreeSet<TerritoryDef<'_>>,
 ) -> bool {
-    let dest = unit_move.destination();
-    let stacks = board.stacks_in(dest.id);
-    let uncontested = !stacks.filter_units(BattleSide::defending(unit_move.stack.power)).has_any()
-        || (!stacks.filter_units(BattleSide::defending(unit_move.stack.power) & !UnitAbilityTag::Passive).has_any() && disengaged.contains(&dest));
     unit_move.traveled()
         && unit_move.stack.unit.has_ability(UnitAbilityTag::MoveLoading)
         && unit_move.stack.unit.cargo_profile().is_some()
-        && dest.kind == TerritoryKind::Sea
-        && uncontested
-        && validate_unloading_to_hostile_land(control, board, current, unit_move.path()).is_ok()
+        && !is_territory_contested(board, disengaged, unit_move.destination(), unit_move.stack.power)
+        && is_amphbious_hostile_unload_move(control, board, current, unit_move)
 }
 
 fn unload_counts_by_sea_and_land(movement: &UnitMoves<'_>) -> BTreeMap<TerritoryId, BTreeMap<TerritoryId, u16>> {
@@ -114,7 +108,7 @@ fn validate_bombarding_ships_arriving_above_unloaded_land_units(
 /// or unmoved warships still present on the live board.
 fn validate_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_, '_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
-    if validate_unloading_to_hostile_land(&state.control, &state.board, state.current_power(), unit_move.path()).is_err() {
+    if !is_amphbious_hostile_unload_move(&state.control, &state.board, state.acting_power(), unit_move) {
         return Ok(());
     }
     let attacker = state.current_power();
@@ -188,8 +182,7 @@ fn validate_assault_move_order(
 ) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     validate_combat_move(ctx, state, board)?;
-    let amphibious_assault_from_sea =
-        !unit_move.traveled() && validate_unloading_to_hostile_land(&state.control, &state.board, state.current_power(), unit_move.path()).is_ok();
+    let amphibious_assault_from_sea = !unit_move.traveled() && is_amphbious_hostile_unload_move(&state.control, &state.board, state.current_power(), unit_move);
     let via_blitz = path_has_blitz_intermediate(state, unit_move);
     let valid_movement = amphibious_assault_from_sea
         || is_valid_travel_destination(
@@ -312,7 +305,7 @@ fn validate_amphibious_ignored_sub_warship(
             continue;
         }
         // Same combat-amphibious path gate as assault validation / uncontested transport Travel.
-        if validate_unloading_to_hostile_land(&state.control, &state.board, state.current_power(), unit_move.path()).is_err() {
+        if !is_amphbious_hostile_unload_move(&state.control, &state.board, state.current_power(), unit_move) {
             continue;
         }
         for (sea, _) in unit_move.unloads_with_location() {

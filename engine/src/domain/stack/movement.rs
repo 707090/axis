@@ -4,6 +4,7 @@ use std::slice;
 use super::board_placements::BoardLayer;
 use super::unit_stack::UnitStack;
 use crate::action::MovementError;
+use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::catalog::TerritoryDef;
 
 pub(crate) const MAX_UNIT_MOVE_PATH_LEN: usize = u16::MAX as usize + 1;
@@ -36,23 +37,23 @@ impl<'a> UnitMove<'a> {
         Ok(())
     }
 
-    fn validate_path_carrier_actions(path: &[MoveAction<'a>], stack: &UnitStack<'a>) -> Result<(), MovementError> {
+    fn validate_carrier_actions_only_on_carrier_units(path: &[MoveAction<'a>], stack: &UnitStack<'a>) -> Result<(), MovementError> {
         let has_load_unload = path.iter().any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_)));
         if has_load_unload && stack.unit.cargo_profile().is_none() {
             return Err(MovementError::NonCarrierUnit { unit: stack.unit.id });
         }
-        let mut unload_index = None;
-        for (i, step) in path.iter().enumerate() {
-            if matches!(step, MoveAction::Unload(_)) {
-                if unload_index.is_some() {
-                    return Err(MovementError::MultipleUnloadSteps);
+        Ok(())
+    }
+
+    fn validate_carrier_loads_and_unloads_only_with_land(path: &[MoveAction<'a>]) -> Result<(), MovementError> {
+        for step in path {
+            match step {
+                MoveAction::Load { territory, .. } | MoveAction::Unload(territory) => {
+                    if territory.kind != TerritoryKind::Land {
+                        return Err(MovementError::InvalidPath);
+                    }
                 }
-                unload_index = Some(i);
-            }
-        }
-        if let Some(i) = unload_index {
-            if i + 1 != path.len() {
-                return Err(MovementError::UnloadNotLast);
+                _ => {}
             }
         }
         Ok(())
@@ -60,7 +61,8 @@ impl<'a> UnitMove<'a> {
 
     pub(crate) fn new(origin: TerritoryDef<'a>, path: Vec<MoveAction<'a>>, stack: UnitStack<'a>, destination_layer: BoardLayer) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len(), destination_layer)?;
-        Self::validate_path_carrier_actions(&path, &stack)?;
+        Self::validate_carrier_actions_only_on_carrier_units(&path, &stack)?;
+        Self::validate_carrier_loads_and_unloads_only_with_land(&path)?;
         Ok(Self {
             origin,
             path,
@@ -82,7 +84,7 @@ impl<'a> UnitMove<'a> {
         if path.len() > MAX_UNIT_MOVE_PATH_LEN {
             return Err(MovementError::InvalidPath);
         }
-        Self::validate_path_carrier_actions(&path, &stack)?;
+        Self::validate_carrier_actions_only_on_carrier_units(&path, &stack)?;
         Ok(Self {
             origin,
             path,
@@ -127,6 +129,13 @@ impl<'a> UnitMove<'a> {
     pub fn unloads_with_location(&self) -> UnloadsWithLocation<'a, '_> {
         UnloadsWithLocation::new(std::slice::from_ref(self))
     }
+
+    /// Load steps with the location of the carrier at that moment.
+    ///
+    /// Travels update the location without being yielded. Loads are skipped.
+    pub fn loads_with_location(&self) -> LoadsWithLocation<'a, '_> {
+        LoadsWithLocation::new(std::slice::from_ref(self))
+    }
 }
 
 /// Walks [`UnitMove`] paths, yielding `(current, unload)` for each [`MoveAction::Unload`].
@@ -157,11 +166,11 @@ impl<'a, 'm> Iterator for UnloadsWithLocation<'a, 'm> {
             if let Some(steps) = self.steps.as_mut() {
                 match steps.next() {
                     Some(MoveAction::Travel(dest)) => self.current = Some(*dest),
+                    Some(MoveAction::Load { .. }) => {}
                     Some(MoveAction::Unload(land)) => {
                         let at = self.current.expect("unload location starts at the move origin");
                         return Some((at, *land));
                     }
-                    Some(MoveAction::Load { .. }) => {}
                     None => self.steps = None,
                 }
             } else {
@@ -174,6 +183,52 @@ impl<'a, 'm> Iterator for UnloadsWithLocation<'a, 'm> {
 }
 
 impl FusedIterator for UnloadsWithLocation<'_, '_> {}
+
+/// Walks [`UnitMove`] paths, yielding `(current, load)` for each [`MoveAction::Load`].
+///
+/// `current` starts at each move's origin and follows every [`MoveAction::Travel`].
+#[derive(Clone, Debug)]
+pub struct LoadsWithLocation<'a, 'm> {
+    rest: slice::Iter<'m, UnitMove<'a>>,
+    current: Option<TerritoryDef<'a>>,
+    steps: Option<slice::Iter<'m, MoveAction<'a>>>,
+}
+
+impl<'a, 'm> LoadsWithLocation<'a, 'm> {
+    fn new(moves: &'m [UnitMove<'a>]) -> Self {
+        Self {
+            rest: moves.iter(),
+            current: None,
+            steps: None,
+        }
+    }
+}
+
+impl<'a, 'm> Iterator for LoadsWithLocation<'a, 'm> {
+    type Item = (TerritoryDef<'a>, TerritoryDef<'a>, UnitStack<'a>);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            if let Some(steps) = self.steps.as_mut() {
+                match steps.next() {
+                    Some(MoveAction::Travel(dest)) => self.current = Some(*dest),
+                    Some(MoveAction::Load { territory, cargo }) => {
+                        let at = self.current.expect("unload location starts at the move origin");
+                        return Some((at, *territory, cargo.clone()));
+                    }
+                    Some(MoveAction::Unload(_)) => {}
+                    None => self.steps = None,
+                }
+            } else {
+                let unit_move = self.rest.next()?;
+                self.current = Some(unit_move.origin);
+                self.steps = Some(unit_move.path().iter());
+            }
+        }
+    }
+}
+
+impl FusedIterator for LoadsWithLocation<'_, '_> {}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UnitMoves<'a> {
@@ -248,40 +303,6 @@ mod tests {
         let mv = wire_move_with_actions(2u16, [wire_unload(0u16)], wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&game_config.try_catalogs().expect("validated"), &mv).unwrap_err();
         assert_eq!(err, ConvertError::NonCarrierLoadUnload { unit: UnitId::new(0) });
-    }
-
-    #[test]
-    fn resolve_rejects_unload_when_not_last_path_step() {
-        let game_config = GameConfig::example_tiny();
-        let mv = wire_move_with_actions(
-            NARROW_SEA,
-            [
-                wire_load(EASTLAND, wire_stack_new(RED, 0u16, 1)),
-                wire_unload(WESTLAND),
-                wire_load(EASTLAND, wire_stack_new(RED, 0u16, 1)),
-            ],
-            wire_stack_carrier(BLUE, TRANSPORT, Vec::new()),
-        );
-        let err = convert::unit_move_from_openapi(&game_config.try_catalogs().expect("validated"), &mv).unwrap_err();
-        assert_eq!(
-            err,
-            ConvertError::InvalidWire("invalid unit move: unload must be the last step in the movement path".to_string())
-        );
-    }
-
-    #[test]
-    fn resolve_rejects_multiple_unload_steps() {
-        let game_config = GameConfig::example_tiny();
-        let mv = wire_move_with_actions(
-            NARROW_SEA,
-            [wire_unload(EASTLAND), wire_unload(WESTLAND)],
-            wire_stack_carrier(BLUE, TRANSPORT, Vec::new()),
-        );
-        let err = convert::unit_move_from_openapi(&game_config.try_catalogs().expect("validated"), &mv).unwrap_err();
-        assert_eq!(
-            err,
-            ConvertError::InvalidWire("invalid unit move: movement path has more than one unload step".to_string())
-        );
     }
 
     #[test]

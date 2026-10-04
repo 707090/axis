@@ -2,7 +2,7 @@
 
 use super::air_carrier;
 use super::error::{MovementError, NeedsContinuation};
-use super::path::{validate_destination_passable, validate_path_intermediates_passable, validate_unit_move_travel_path};
+use super::path::{validate_destination_passable, validate_unit_move_travel_path};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, UnitDef};
@@ -127,9 +127,7 @@ pub(super) fn validate_stranded_move_order<'a>(
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
     }
-    validate_unit_move_travel_path(state, board, unit_move)?;
-    // Air may pass hostile spaces; only intermediates need domain/impassable checks.
-    validate_path_intermediates_passable(state, unit_move, false)?;
+    validate_unit_move_travel_path(state, board, unit_move, false)?;
     validate_destination_passable(unit_move)?;
     let dest = unit_move.destination();
     let unit = unit_move.stack.unit;

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::UnitStacks;
+use super::{UnitStack, UnitStacks};
 use crate::domain::api::openapi_gen::{
     CargoLayout, CargoSlot, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude, UnitStacks as WireUnitStacks,
 };
@@ -38,6 +38,21 @@ pub fn cargo_matches(profile: &UnitAbilityCargo, cargo: &UnitStacks<'_>) -> bool
         return true;
     }
     profile.layouts.iter().any(|layout| layout_matches(layout, &counts))
+}
+
+/// Whether `carrier`'s hold plus `additions` still matches its cargo profile.
+pub fn carrier_can_accept_cargoes<'a>(carrier: &UnitStack<'a>, additions: &[UnitStack<'a>]) -> bool {
+    let Some(profile) = carrier.unit.cargo_profile() else {
+        return false;
+    };
+    let Some(hold) = carrier.abilities.cargo.as_ref() else {
+        return false;
+    };
+    let mut merged = hold.clone();
+    for add in additions {
+        merged.merge(add.clone());
+    }
+    cargo_matches(profile, &merged)
 }
 
 pub fn wire_cargo_matches(profile: &UnitAbilityCargo, cargo: &WireUnitStacks) -> bool {

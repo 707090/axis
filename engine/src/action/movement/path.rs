@@ -181,6 +181,15 @@ pub(super) fn validate_territory_passable(
     }
 }
 
+/// Validate passability along intermediate travel steps, excluding the final destination.
+pub(super) fn validate_path_intermediates_passable(state: &GameState<'_>, unit_move: &UnitMove<'_>, allow_blitz: bool) -> Result<(), MovementError> {
+    let mut travels = unit_move.travel_steps().peekable();
+    while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
+        validate_territory_passable(state, territory, unit_move.stack.power, unit_move.stack.unit, allow_blitz)?;
+    }
+    Ok(())
+}
+
 /// Phase destination filter for Travel-only assault / noncombat moves (no unload / SBR).
 ///
 /// `via_blitz` is true when the path includes a blitzable intermediate; Combat Move then allows
@@ -239,15 +248,6 @@ pub(super) fn is_valid_travel_destination(
     }
 }
 
-/// Validate passability along intermediate travel steps, excluding the final destination.
-pub(super) fn validate_path_intermediates_passable(state: &GameState<'_>, unit_move: &UnitMove<'_>, allow_blitz: bool) -> Result<(), MovementError> {
-    let mut travels = unit_move.travel_steps().peekable();
-    while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
-        validate_territory_passable(state, territory, unit_move.stack.power, unit_move.stack.unit, allow_blitz)?;
-    }
-    Ok(())
-}
-
 /// Reject moves whose destination is impassable.
 pub(super) fn validate_destination_passable(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let dest = unit_move.destination();
@@ -267,16 +267,24 @@ pub(super) fn validate_stack_ownership(current: PowerDef<'_>, unit_move: &UnitMo
     }
 }
 
-/// Validate a unit move path travel segments. Load and unload are validated separately, and destination is validated separately. 
+/// Validate a unit move path travel segments. Load and unload are validated separately, and destination is validated separately.
 pub(super) fn validate_unit_move_travel_path(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
-    unit_move: &UnitMove<'_>
+    unit_move: &UnitMove<'_>,
+    allow_blitz: bool,
 ) -> Result<(), MovementError> {
+    if unit_move.stack.moved {
+        return Err(MovementError::AlreadyMoved {
+            territory: unit_move.origin.id,
+            unit: unit_move.stack.unit.id,
+        });
+    }
     validate_stack_ownership(state.acting_power(), unit_move)?;
     validate_unit_domain_on_path(unit_move)?;
     validate_path_adjacency(board, unit_move)?;
     validate_canal_passages(&state.turn_history, board, unit_move)?;
+    validate_path_intermediates_passable(state, unit_move, allow_blitz)?;
     validate_movement_limit(unit_move)?;
     Ok(())
 }

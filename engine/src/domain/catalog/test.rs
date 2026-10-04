@@ -276,8 +276,8 @@ impl CatalogStrings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::catalog::{Catalogs, StructureId, UnitId};
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::{Catalogs, StructureId, UnitId};
     use crate::domain::ruleset::ValidateError;
     use std::collections::BTreeMap;
 
