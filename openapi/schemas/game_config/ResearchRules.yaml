@@ -1,18 +1,18 @@
 type: object
-required: [dice_cost, success_face, charts]
+required: [dice_cost, success_threshold, charts]
 additionalProperties: false
 properties:
   dice_cost:
     type: integer
     format: uint16
     description: IPC cost per research die purchased in the Research phase.
-  success_face:
+  success_threshold:
     type: integer
     format: uint16
     minimum: 1
     maximum: 6
     description: >
-      A research success die hits when its face is less than or equal to this
+      A research success die hits when its face is greater than or equal to this
       value (G40 uses 6).
   charts:
     type: array
@@ -27,7 +27,7 @@ properties:
       Breakthrough charts. Each chart is exactly six tech ids (die faces 1–6).
       When only one chart is present, chart selection is skipped after a
       successful research roll.
-  shipyard_costs:
+  shipyard_discounts:
     type: object
     additionalProperties:
       type: integer
@@ -36,8 +36,9 @@ properties:
       type: string
       pattern: '^[0-9]+$'
     description: >
-      Optional Improved Shipyards cost table keyed by unit catalog id. When a
-      power owns that tech, purchase cost uses these values for matching units.
+      Optional Improved Shipyards IPC discount keyed by unit catalog id. When a
+      power owns that tech, purchase cost for matching units is reduced by this
+      amount (floored at 0).
 description: >
   Research & Development tables. Presence on
   [`GameConfigOptionalRules.research`](./GameConfigOptionalRules.yaml) enables

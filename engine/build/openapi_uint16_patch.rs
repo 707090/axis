@@ -39,7 +39,7 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub cap: i64,", "pub cap: u16,"),
     ("pub dice_count: i64,", "pub dice_count: u16,"),
     ("pub dice_cost: i64,", "pub dice_cost: u16,"),
-    ("pub success_face: i64,", "pub success_face: u16,"),
+    ("pub success_threshold: i64,", "pub success_threshold: u16,"),
     ("pub chart: i64,", "pub chart: u16,"),
     ("std::collections::BTreeMap<String, i64>", "std::collections::BTreeMap<String, u16>"),
 ];
@@ -132,7 +132,7 @@ pub ipc: Vec<i64>,
     pub max: i64,
     pub dice_count: i64,
     pub dice_cost: i64,
-    pub success_face: i64,
+    pub success_threshold: i64,
     pub chart: i64,
     pub additional_properties: std::collections::BTreeMap<String, i64>,
 "#;
@@ -155,7 +155,7 @@ pub ipc: Vec<i64>,
         assert!(out.contains("pub max: u16,"));
         assert!(out.contains("pub dice_count: u16,"));
         assert!(out.contains("pub dice_cost: u16,"));
-        assert!(out.contains("pub success_face: u16,"));
+        assert!(out.contains("pub success_threshold: u16,"));
         assert!(out.contains("pub chart: u16,"));
         assert!(out.contains("pub history_len: i64,"));
         assert!(out.contains("pub ipc: Vec<u16>,"));
