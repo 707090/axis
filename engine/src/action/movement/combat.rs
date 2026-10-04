@@ -102,15 +102,15 @@ fn is_uncontested_amphibious_transport_travel(
         && is_amphbious_hostile_unload_move(control, board, current, unit_move)
 }
 
-fn unload_counts_by_sea_and_land(movement: &UnitMoves<'_>) -> BTreeMap<TerritoryId, BTreeMap<TerritoryId, u16>> {
-    let mut counts: BTreeMap<TerritoryId, BTreeMap<TerritoryId, u16>> = BTreeMap::new();
-    for unit_move in &movement.moves {
-        for (sea, land) in unit_move.unloads_with_location() {
-            let count = counts.entry(sea.id).or_default().entry(land.id).or_insert(0u16);
-            *count = count.saturating_add(unit_move.stack.count);
-        }
-    }
-    counts
+fn unload_counts_by_sea_and_land(movement: &UnitMoves<'_>) -> BTreeMap<(TerritoryId, TerritoryId), u16> {
+    movement.moves.iter().flat_map(|unit_move| unit_move.unloads_with_location().map(move |(sea, land)| ((sea.id, land.id), unit_move.stack.count))).fold(
+        BTreeMap::new(),
+        |mut counts, (key, n)| {
+            let count = counts.entry(key).or_insert(0u16);
+            *count = count.saturating_add(n);
+            counts
+        },
+    )
 }
 
 /// If `unit_move` is an uncontested bombard arrival, fail when batch arrivals exceed unload cap.
@@ -125,7 +125,7 @@ fn validate_bombarding_ships_arriving_above_unloaded_land_units(
     }
     let sea = unit_move.destination().id;
     let unload_counts = unload_counts_by_sea_and_land(ctx.batch());
-    let cap = unload_counts.get(&sea).into_iter().flat_map(|by_land| by_land.values()).copied().fold(0u16, u16::saturating_add);
+    let cap = unload_counts.iter().filter(|((s, _), _)| *s == sea).map(|(_, count)| *count).fold(0u16, u16::saturating_add);
     let arriving = ctx
         .batch()
         .moves
