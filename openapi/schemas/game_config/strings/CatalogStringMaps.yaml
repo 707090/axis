@@ -5,6 +5,7 @@ required:
   - units
   - territories
   - structures
+  - techs
 properties:
   alliances:
     type: object
@@ -41,7 +42,15 @@ properties:
     propertyNames:
       type: string
       pattern: '^[0-9]+$'
+  techs:
+    type: object
+    additionalProperties:
+      $ref: './NamedEntry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
 description: >
   Display-string maps for each catalog collection, keyed by the same decimal
   string ids as [`Catalogs`](../catalogs/Catalogs.yaml). Each entry has a
-  required `name` and may include an `abbrev` (units and structures).
+  required `name` and may include an `abbrev` (units and structures). `techs`
+  may be empty `{}` when the catalog has no technologies.

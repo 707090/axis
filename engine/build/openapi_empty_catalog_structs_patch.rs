@@ -15,6 +15,10 @@ const EMPTY_STRUCT_ALIASES: &[(&str, &str)] = &[
         "///Sea territory catalog entry (display name lives in the strings pack).\npub type SeaTerritory = serde_json::Value;",
         "///Sea territory catalog entry (display name lives in the strings pack).\n#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, Default)]\npub struct SeaTerritory {}",
     ),
+    (
+        "///Technology catalog entry (display name lives in the strings pack).\npub type Tech = serde_json::Value;",
+        "///Technology catalog entry (display name lives in the strings pack).\n#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, Default)]\npub struct Tech {}",
+    ),
 ];
 
 pub fn patch_empty_catalog_structs(types_path: &Path) {
@@ -39,5 +43,11 @@ pub fn patch_empty_catalog_structs(types_path: &Path) {
 }
 
 fn struct_name(from: &str) -> &str {
-    if from.contains("Alliance") { "Alliance" } else { "SeaTerritory" }
+    if from.contains("Alliance") {
+        "Alliance"
+    } else if from.contains("Tech") {
+        "Tech"
+    } else {
+        "SeaTerritory"
+    }
 }

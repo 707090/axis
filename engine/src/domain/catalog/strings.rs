@@ -7,9 +7,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::Catalogs;
-use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
+use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use crate::domain::api::openapi_gen::{
-    CatalogStringMapsAlliances, CatalogStringMapsPowers, CatalogStringMapsStructures, CatalogStringMapsTerritories, CatalogStringMapsUnits,
+    CatalogStringMapsAlliances, CatalogStringMapsPowers, CatalogStringMapsStructures, CatalogStringMapsTechs, CatalogStringMapsTerritories,
+    CatalogStringMapsUnits,
 };
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
@@ -38,6 +39,7 @@ impl Default for CatalogStringMaps {
             structures: CatalogStringMapsStructures::default(),
             territories: CatalogStringMapsTerritories::default(),
             units: CatalogStringMapsUnits::default(),
+            techs: CatalogStringMapsTechs::default(),
         }
     }
 }
@@ -57,6 +59,7 @@ impl PartialEq for CatalogStringMaps {
             && self.units.additional_properties == other.units.additional_properties
             && self.territories.additional_properties == other.territories.additional_properties
             && self.structures.additional_properties == other.structures.additional_properties
+            && self.techs.additional_properties == other.techs.additional_properties
     }
 }
 
@@ -108,6 +111,10 @@ impl CatalogStrings {
         self.lookup(&self.catalogs.structures.additional_properties, id.get(), "structure")
     }
 
+    pub fn tech_name(&self, id: TechId) -> String {
+        self.lookup(&self.catalogs.techs.additional_properties, id.get(), "tech")
+    }
+
     fn lookup(&self, map: &BTreeMap<String, NamedEntry>, id: u16, kind: &str) -> String {
         map.get(&id.to_string()).map(|entry| entry.name.clone()).unwrap_or_else(|| format!("{kind} {id}"))
     }
@@ -137,6 +144,10 @@ impl CatalogStrings {
         retain(
             &mut self.catalogs.structures.additional_properties,
             catalogs.structures.keys().map(|id| id.get().to_string()).collect(),
+        );
+        retain(
+            &mut self.catalogs.techs.additional_properties,
+            catalogs.techs.keys().map(|id| id.get().to_string()).collect(),
         );
     }
 
@@ -171,6 +182,12 @@ impl CatalogStrings {
             CatalogKind::Structure,
             catalogs.structures.keys().map(|id| id.get()),
             &self.catalogs.structures.additional_properties,
+            &mut errors,
+        );
+        validate_kind(
+            CatalogKind::Tech,
+            catalogs.techs.keys().map(|id| id.get()),
+            &self.catalogs.techs.additional_properties,
             &mut errors,
         );
         if errors.is_empty() { Ok(()) } else { Err(errors) }

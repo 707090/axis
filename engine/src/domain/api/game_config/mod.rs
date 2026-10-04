@@ -5,6 +5,7 @@ pub use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::api::openapi_gen::{self};
 use crate::domain::board::{BoardTopology, CanalSpec};
 use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, TerritoryId};
+use crate::domain::research::ResearchRules;
 use crate::domain::ruleset::{Ruleset, ValidateError};
 use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::structure::PlacedStructures;
@@ -80,8 +81,17 @@ impl GameConfig {
             self.try_ruleset()?;
             self.try_catalogs()?
         };
+        let mut errors = Vec::new();
+        if let Some(research) = self.optional_rules.as_ref().and_then(|r| r.research.as_ref()) {
+            if let Err(err) = ResearchRules::from_wire(&catalogs, research) {
+                errors.push(err);
+            }
+        }
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-        Self::validate_strings(&catalogs, self.strings.as_ref(), "en")
+        if let Err(mut string_errors) = Self::validate_strings(&catalogs, self.strings.as_ref(), "en") {
+            errors.append(&mut string_errors);
+        }
+        if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
     /// Ensure `required_locale` is present and every pack is complete against `catalogs`.

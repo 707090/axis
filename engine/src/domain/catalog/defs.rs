@@ -3,11 +3,11 @@ use std::borrow::Borrow;
 use educe::Educe;
 
 use super::Catalogs;
-use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
+use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use super::resolved::CatalogResolved;
 use crate::domain::api::openapi_gen::{
-    CombatStats, HitConstraint, Structure, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag,
-    UnitDomain,
+    CombatStats, HitConstraint, Structure, Tech, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityCargo,
+    UnitAbilityTag, UnitDomain,
 };
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::unit_matches_filter;
@@ -211,6 +211,40 @@ impl<'a> CatalogResolved<'a> for StructureDef<'a> {
     }
 
     fn to_wire(_catalogs: &Catalogs<'_>, output: &StructureDef<'a>) -> StructureId {
+        output.id
+    }
+}
+
+#[derive(Clone, Copy, Debug, Educe)]
+#[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TechDef<'a> {
+    pub id: TechId,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
+    wire: &'a Tech,
+}
+
+impl<'a> TechDef<'a> {
+    pub fn wire(self) -> &'a Tech {
+        self.wire
+    }
+}
+
+impl<'a> Borrow<TechId> for TechDef<'a> {
+    fn borrow(&self) -> &TechId {
+        &self.id
+    }
+}
+
+impl<'a> CatalogResolved<'a> for TechDef<'a> {
+    type Input = TechId;
+    type Output = TechDef<'a>;
+
+    fn from_wire(catalogs: &Catalogs<'a>, input: &TechId) -> Result<TechDef<'a>, ValidateError> {
+        let tech = *catalogs.techs.get(input).ok_or(ValidateError::UnknownTech(*input))?;
+        Ok(TechDef { id: *input, wire: tech })
+    }
+
+    fn to_wire(_catalogs: &Catalogs<'_>, output: &TechDef<'a>) -> TechId {
         output.id
     }
 }

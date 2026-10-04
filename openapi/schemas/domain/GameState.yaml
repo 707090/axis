@@ -7,6 +7,7 @@ required:
   - current_power
   - phase
   - pending_purchases
+  - techs
   - turn_history
 properties:
   control:
@@ -36,6 +37,18 @@ properties:
     $ref: './TurnPhase.yaml'
   pending_purchases:
     $ref: './Purchases.yaml'
+  techs:
+    type: object
+    additionalProperties:
+      type: array
+      items:
+        $ref: '../game_config/catalogs/TechId.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+    description: >
+      Technologies owned by each power (keyed by power catalog id). Powers with
+      no techs may omit their key; an empty object means no power owns tech.
   active_battle:
     oneOf:
       - type: 'null'

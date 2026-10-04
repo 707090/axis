@@ -5,6 +5,7 @@ required:
   - units
   - territories
   - structures
+  - techs
 properties:
   alliances:
     type: object
@@ -41,7 +42,18 @@ properties:
     propertyNames:
       type: string
       pattern: '^[0-9]+$'
+  techs:
+    type: object
+    additionalProperties:
+      $ref: './Tech.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+    description: >
+      Technology identities for Research & Development. May be empty `{}` when
+      the edition does not use tech breakthroughs.
 description: >
-  Static catalog data: alliances, powers, unit types, territories, and structures.
-  Each collection is a map keyed by a stable decimal string id ("0", "1", …).
-  The key is the catalog id; entries need not embed an id field. Ids may be sparse.
+  Static catalog data: alliances, powers, unit types, territories, structures,
+  and techs. Each collection is a map keyed by a stable decimal string id
+  ("0", "1", …). The key is the catalog id; entries need not embed an id field.
+  Ids may be sparse.

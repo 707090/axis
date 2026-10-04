@@ -45,7 +45,7 @@ impl GameConfigBuilder {
         let structures: BTreeMap<_, _> =
             self.structures.into_iter().enumerate().map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v)).collect();
 
-        let catalogs = Catalogs::from_maps(&self.alliances, &self.powers, &units, &territories, &structures)?;
+        let catalogs = Catalogs::from_maps(&self.alliances, &self.powers, &units, &territories, &structures, Catalogs::empty_techs())?;
         let edges: Vec<(TerritoryId, TerritoryId)> = self.edges.into_iter().map(|(a, b)| (TerritoryId::new(a), TerritoryId::new(b))).collect();
 
         let mut unit_setup: BTreeMap<TerritoryId, crate::domain::api::openapi_gen::UnitStacks> = BTreeMap::new();
@@ -77,6 +77,9 @@ impl GameConfigBuilder {
         }
         for id in catalogs.structures.keys() {
             stub.insert_structure(id.get(), format!("structure-{}", id.get()));
+        }
+        for id in catalogs.techs.keys() {
+            stub.insert_tech(id.get(), format!("tech-{}", id.get()));
         }
         game_config.strings = Some(crate::domain::api::openapi_gen::GameConfigStrings {
             additional_properties: std::collections::BTreeMap::from([("en".to_string(), stub)]),

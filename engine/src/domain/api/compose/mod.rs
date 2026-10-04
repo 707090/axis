@@ -152,7 +152,7 @@ pub fn merge_component_json(doc: &mut Value, component: &Value) -> Result<(), Ve
 
     if let Some(optional_rules) = component_obj.get("optional_rules") {
         let target = root.entry("optional_rules".to_string()).or_insert_with(|| Value::Object(Map::new()));
-        deep_merge_objects(target, optional_rules)?;
+        merge_optional_rules_json(target, optional_rules)?;
     }
 
     if let Some(strings) = component_obj.get("strings") {
@@ -210,6 +210,9 @@ fn merge_ruleset_json(ruleset: &mut Map<String, Value>, patch: &Value, catalogs:
             "unit_setup" | "structure_setup" => {
                 let target = ruleset.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
                 deep_merge_setup(target, value)?;
+            }
+            "name" => {
+                ruleset.insert(key.clone(), value.clone());
             }
             _ => {
                 if value.is_object() {
@@ -334,6 +337,36 @@ fn deep_merge_objects(target: &mut Value, patch: &Value) -> Result<(), Vec<Valid
     Ok(())
 }
 
+/// Merge `optional_rules`: scalars replace by key; `research` is replaced wholesale.
+fn merge_optional_rules_json(target: &mut Value, patch: &Value) -> Result<(), Vec<ValidateError>> {
+    let Some(patch_obj) = patch.as_object() else {
+        return Err(vec![ValidateError::InvalidOptionalRulesJson("optional_rules must be an object".into())]);
+    };
+    let target_obj = match target {
+        Value::Object(map) => map,
+        _ => {
+            *target = Value::Object(Map::new());
+            target.as_object_mut().expect("object")
+        }
+    };
+    for (key, value) in patch_obj {
+        match key.as_str() {
+            "research" => {
+                target_obj.insert(key.clone(), value.clone());
+            }
+            _ => {
+                if value.is_object() {
+                    let entry = target_obj.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
+                    deep_merge_objects(entry, value)?;
+                } else {
+                    target_obj.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -387,6 +420,7 @@ mod tests {
                     optional_rules: Some(crate::domain::api::openapi_gen::GameConfigOptionalRules {
                         dice_mode: Some(DiceMode::LowLuck),
                         sbr_escorts_interceptors: false,
+                        research: None,
                     }),
                     ..GameConfigLayer::default()
                 }),
@@ -513,6 +547,37 @@ mod tests {
         assert!(doc["geometry"]["territories"].get("1").is_some());
         assert_eq!(doc["optional_rules"]["dice_mode"], "LowLuck");
         assert_eq!(doc["optional_rules"]["sbr_escorts_interceptors"], true);
+    }
+
+    #[test]
+    fn optional_rules_research_replaces_wholesale() {
+        let mut doc = json!({
+            "optional_rules": {
+                "research": {
+                    "dice_cost": 5,
+                    "success_threshold": 6,
+                    "charts": [[0, 1, 2]]
+                }
+            }
+        });
+        merge_component_json(
+            &mut doc,
+            &json!({
+                "optional_rules": {
+                    "dice_mode": "LowLuck",
+                    "research": {
+                        "dice_cost": 4,
+                        "success_threshold": 5,
+                        "charts": [[5, 4]]
+                    }
+                }
+            }),
+        )
+        .expect("merge");
+        assert_eq!(doc["optional_rules"]["dice_mode"], "LowLuck");
+        assert_eq!(doc["optional_rules"]["research"]["dice_cost"], 4);
+        assert_eq!(doc["optional_rules"]["research"]["success_threshold"], 5);
+        assert_eq!(doc["optional_rules"]["research"]["charts"], json!([[5, 4]]));
     }
 
     #[test]

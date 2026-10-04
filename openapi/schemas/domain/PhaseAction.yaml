@@ -1,4 +1,6 @@
 oneOf:
+  - $ref: './PhaseActionResearchBuy.yaml'
+  - $ref: './PhaseActionResearchSelectChart.yaml'
   - $ref: './PhaseActionPurchase.yaml'
   - $ref: './PhaseActionCombatMove.yaml'
   - $ref: './PhaseActionResolveCombat.yaml'
@@ -10,6 +12,8 @@ oneOf:
 discriminator:
   propertyName: kind
   mapping:
+    ResearchBuy: './PhaseActionResearchBuy.yaml'
+    ResearchSelectChart: './PhaseActionResearchSelectChart.yaml'
     Purchase: './PhaseActionPurchase.yaml'
     CombatMove: './PhaseActionCombatMove.yaml'
     ResolveCombat: './PhaseActionResolveCombat.yaml'
@@ -20,6 +24,7 @@ discriminator:
     Mobilization: './PhaseActionMobilization.yaml'
 description: >
   Internally tagged union keyed by `kind` (e.g. {"kind":"Purchase","orders":[...]}).
+  ResearchBuy / ResearchSelectChart apply during TurnPhase Research.
   Stack-shaped combat pauses (casualties, bombard/AAA, SBR) use SelectStacks.
   Noncombat Move, Stranded Aircraft Landing, Submerge, and Commit Interceptors
   use Move — TurnPhase carries which relocation rules apply. Combat Move stays

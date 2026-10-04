@@ -1,0 +1,14 @@
+type: object
+required: [kind, chart]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [ResearchSelectChart]
+  chart:
+    type: integer
+    format: uint16
+    description: Zero-based index into optional_rules.research.charts.
+description: >
+  Choose a breakthrough chart after a successful research roll. Wire:
+  {"kind":"ResearchSelectChart","chart":0}.

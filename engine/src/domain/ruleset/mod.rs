@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use super::board::BoardTopology;
-use super::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
+use super::catalog::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use super::stack::PlacedUnitStacks;
 use super::structure::PlacedStructures;
 use crate::domain::api::openapi_gen;
@@ -15,6 +15,7 @@ pub enum CatalogKind {
     Unit,
     Territory,
     Structure,
+    Tech,
 }
 
 impl fmt::Display for CatalogKind {
@@ -25,6 +26,7 @@ impl fmt::Display for CatalogKind {
             CatalogKind::Unit => "unit",
             CatalogKind::Territory => "territory",
             CatalogKind::Structure => "structure",
+            CatalogKind::Tech => "tech",
         };
         f.write_str(label)
     }
@@ -70,10 +72,19 @@ pub enum ValidateError {
     UnknownPower(PowerId),
     UnknownUnit(UnitId),
     UnknownStructure(StructureId),
+    UnknownTech(TechId),
     DuplicateStructureAbility {
         structure: StructureId,
         ability: &'static str,
     },
+    /// A research chart entry references an unknown tech id.
+    UnknownResearchChartTech {
+        chart: u16,
+        index: u16,
+        tech: TechId,
+    },
+    /// `shipyard_discounts` key is not a unit catalog id.
+    UnknownShipyardDiscountUnit(UnitId),
     StructureSetupUncontrolledTerritory {
         territory: TerritoryId,
     },
@@ -232,9 +243,14 @@ impl fmt::Display for ValidateError {
             ValidateError::UnknownPower(id) => write!(f, "unknown power `{id}`"),
             ValidateError::UnknownUnit(id) => write!(f, "unknown unit type `{id}`"),
             ValidateError::UnknownStructure(id) => write!(f, "unknown structure `{id}`"),
+            ValidateError::UnknownTech(id) => write!(f, "unknown tech `{id}`"),
             ValidateError::DuplicateStructureAbility { structure, ability } => {
                 write!(f, "structure `{structure}` has duplicate `{ability}` ability")
             }
+            ValidateError::UnknownResearchChartTech { chart, index, tech } => {
+                write!(f, "research chart {chart} entry {index} references unknown tech `{tech}`")
+            }
+            ValidateError::UnknownShipyardDiscountUnit(id) => write!(f, "shipyard_discounts references unknown unit `{id}`"),
             ValidateError::StructureSetupUncontrolledTerritory { territory } => {
                 write!(f, "structure setup in `{territory}` has no starting controller")
             }

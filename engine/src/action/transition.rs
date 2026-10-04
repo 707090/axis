@@ -40,6 +40,10 @@ impl<'a> GameState<'a> {
         let dice_mode = optional_rules.dice_mode.as_ref().unwrap_or(&DiceMode::Normal);
 
         self.phase = match action {
+            // Research handlers land in the research-phase todo; schema/plumbing only for now.
+            PhaseAction::ResearchBuy { .. } | PhaseAction::ResearchSelectChart { .. } => {
+                return Err(NextPhaseError::WrongPhase { expected: self.phase });
+            }
             PhaseAction::Purchase(action) => self.attempt_purchase(board, action)?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(board, movement, escorts_allowed)?,
             PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(board, territory, kind, dice_mode, escorts_allowed, rng)?,

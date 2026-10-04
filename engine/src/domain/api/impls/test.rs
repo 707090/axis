@@ -10,6 +10,12 @@ impl Alliance {
     }
 }
 
+impl crate::domain::api::openapi_gen::Tech {
+    pub fn new() -> Self {
+        Self {}
+    }
+}
+
 impl Power {
     pub fn new(alliance: impl Into<crate::domain::api::openapi_gen::AllianceId>, starting_ipc: u16) -> Self {
         Self {

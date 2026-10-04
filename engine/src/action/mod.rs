@@ -21,6 +21,12 @@ pub use purchase::PurchaseError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PhaseAction<'a> {
+    ResearchBuy {
+        dice_count: u16,
+    },
+    ResearchSelectChart {
+        chart: u16,
+    },
     Purchase(PurchaseAction<'a>),
     CombatMove(CombatMoveOrders<'a>),
     ResolveCombat {
@@ -44,8 +50,16 @@ impl<'a> PhaseAction<'a> {
     /// Whether this action is legal for the current turn phase (ignores contextual payloads such as
     /// [`TurnPhase::CommitInterceptors`]` power`).
     pub fn valid_for(&self, phase: TurnPhase) -> bool {
+        use crate::domain::phase::ResearchStep;
         match (self, phase) {
-            (Self::Purchase(_), TurnPhase::Purchase)
+            (Self::ResearchBuy { .. }, TurnPhase::Research { step: ResearchStep::BuyDice })
+            | (
+                Self::ResearchSelectChart { .. },
+                TurnPhase::Research {
+                    step: ResearchStep::SelectChart,
+                },
+            )
+            | (Self::Purchase(_), TurnPhase::Purchase)
             | (Self::CombatMove(_), TurnPhase::CombatMove)
             | (Self::ResolveCombat { .. }, TurnPhase::CombatSelectBattle)
             | (

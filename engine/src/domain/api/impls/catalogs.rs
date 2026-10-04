@@ -231,6 +231,7 @@ mod tests {
             units: units_owned.iter().map(|(id, unit)| (*id, unit)).collect(),
             territories: BTreeMap::new(),
             structures: BTreeMap::new(),
+            techs: BTreeMap::new(),
         };
         let bad: Vec<_> = unknown_unit_ids(&[0, 4, 2, 5], &catalogs).collect();
         assert_eq!(bad, vec![UnitId::new(4), UnitId::new(5)]);
@@ -253,6 +254,7 @@ mod tests {
             units: units_owned.iter().map(|(id, unit)| (*id, unit)).collect(),
             territories: BTreeMap::new(),
             structures: BTreeMap::new(),
+            techs: BTreeMap::new(),
         };
         let profile = UnitAbilityCargo {
             ability: UnitAbilityCargoAbility::Cargo,
@@ -307,6 +309,7 @@ mod tests {
             units: BTreeMap::new(),
             territories: BTreeMap::new(),
             structures: BTreeMap::from([(StructureId::from_index(0), &structure)]),
+            techs: BTreeMap::new(),
         };
         let errors = structure_ability_errors(&catalogs);
         assert_eq!(errors.len(), 1);

@@ -35,6 +35,9 @@ pub use error::{ConvertError, TerritoryKeyContext};
 
 fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
     match phase {
+        TurnPhase::Research { step } => openapi_gen::TurnPhase::TurnPhaseResearch(openapi_gen::TurnPhaseResearch {
+            step: research_step_to_openapi(step),
+        }),
         TurnPhase::Purchase => openapi_gen::TurnPhase::TurnPhasePurchase(openapi_gen::TurnPhasePurchase::default()),
         TurnPhase::CombatMove => openapi_gen::TurnPhase::TurnPhaseCombatMove(openapi_gen::TurnPhaseCombatMove::default()),
         TurnPhase::CommitInterceptors { power } => {
@@ -58,6 +61,9 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
 
 pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhase {
     match phase {
+        openapi_gen::TurnPhase::TurnPhaseResearch(research) => TurnPhase::Research {
+            step: research_step_from_openapi(research.step),
+        },
         openapi_gen::TurnPhase::TurnPhasePurchase(_) => TurnPhase::Purchase,
         openapi_gen::TurnPhase::TurnPhaseCombatMove(_) => TurnPhase::CombatMove,
         openapi_gen::TurnPhase::TurnPhaseCommitInterceptors(commit) => TurnPhase::CommitInterceptors {
@@ -78,6 +84,20 @@ pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhas
         openapi_gen::TurnPhase::TurnPhaseGameOver(over) => TurnPhase::GameOver {
             victor: AllianceId::new(over.victor),
         },
+    }
+}
+
+fn research_step_to_openapi(step: crate::domain::phase::ResearchStep) -> openapi_gen::ResearchStep {
+    match step {
+        crate::domain::phase::ResearchStep::BuyDice => openapi_gen::ResearchStep::BuyDice,
+        crate::domain::phase::ResearchStep::SelectChart => openapi_gen::ResearchStep::SelectChart,
+    }
+}
+
+fn research_step_from_openapi(step: openapi_gen::ResearchStep) -> crate::domain::phase::ResearchStep {
+    match step {
+        openapi_gen::ResearchStep::BuyDice => crate::domain::phase::ResearchStep::BuyDice,
+        openapi_gen::ResearchStep::SelectChart => crate::domain::phase::ResearchStep::SelectChart,
     }
 }
 
@@ -348,9 +368,43 @@ pub fn game_state_to_openapi(catalogs: &Catalogs<'_>, state: &GameState<'_>) -> 
         current_power: state.current_power().id.get(),
         phase: turn_phase_to_openapi(state.phase),
         pending_purchases: Purchases::to_wire(&catalogs, &state.pending_purchases),
+        techs: techs_to_openapi(&state.techs),
         active_battle: state.active_battle.as_ref().map(|battle| active_battle_to_openapi(catalogs, battle)),
         turn_history: turn_history_to_openapi(&state.turn_history),
     })
+}
+
+fn techs_to_openapi(techs: &BTreeMap<PowerId, BTreeSet<crate::domain::catalog::TechId>>) -> openapi_gen::GameStateTechs {
+    let mut additional_properties = BTreeMap::new();
+    for (power, owned) in techs {
+        if owned.is_empty() {
+            continue;
+        }
+        additional_properties.insert(power.get().to_string(), owned.iter().map(|tech| tech.get()).collect());
+    }
+    openapi_gen::GameStateTechs { additional_properties }
+}
+
+fn techs_from_openapi(
+    catalogs: &Catalogs<'_>,
+    wire: &openapi_gen::GameStateTechs,
+) -> Result<BTreeMap<PowerId, BTreeSet<crate::domain::catalog::TechId>>, ConvertError> {
+    use crate::domain::catalog::TechId;
+    let mut out = BTreeMap::new();
+    for (key, tech_ids) in &wire.additional_properties {
+        let power_id = key.parse::<u16>().map(PowerId::new).map_err(|_| ConvertError::InvalidWire(format!("invalid game state techs power id `{key}`")))?;
+        PowerDef::from_wire(catalogs, &power_id).map_err(ConvertError::from_validate)?;
+        let mut owned = BTreeSet::new();
+        for &raw in tech_ids {
+            let tech_id = TechId::new(raw);
+            crate::domain::catalog::TechDef::from_wire(catalogs, &tech_id).map_err(ConvertError::from_validate)?;
+            owned.insert(tech_id);
+        }
+        if !owned.is_empty() {
+            out.insert(power_id, owned);
+        }
+    }
+    Ok(out)
 }
 
 fn control_from_openapi<'a>(
@@ -456,6 +510,7 @@ pub fn game_state_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen::
     let structures = structures_from_openapi(catalogs, &wire.structures)?;
     let current_power = PowerDef::from_wire(&catalogs, &(PowerId::new(wire.current_power))).map_err(ConvertError::from_validate)?;
     let pending_purchases = Purchases::from_wire(&catalogs, &wire.pending_purchases).map_err(ConvertError::from_validate)?;
+    let techs = techs_from_openapi(catalogs, &wire.techs)?;
     let active_battle = wire.active_battle.as_ref().map(|battle| active_battle_from_openapi(catalogs, battle)).transpose()?;
     let turn_history = turn_history_from_openapi(&catalogs, &wire.turn_history)?;
 
@@ -467,6 +522,7 @@ pub fn game_state_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen::
         current_power,
         turn_phase_from_openapi(wire.phase.clone()),
         pending_purchases,
+        techs,
         active_battle,
         turn_history,
     );
@@ -836,6 +892,8 @@ pub fn phase_action_from_openapi<'a>(
             let structure_placements = parse_mobilization_structure_placements(&action.structure_placements)?;
             PhaseAction::Mobilization(mobilization_action_from_openapi(catalogs, &placements, &structure_placements)?)
         }
+        openapi_gen::PhaseAction::PhaseActionResearchBuy(action) => PhaseAction::ResearchBuy { dice_count: action.dice_count },
+        openapi_gen::PhaseAction::PhaseActionResearchSelectChart(action) => PhaseAction::ResearchSelectChart { chart: action.chart },
     })
 }
 

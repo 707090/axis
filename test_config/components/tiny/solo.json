@@ -138,7 +138,8 @@
           }
         ]
       }
-    }
+    },
+    "techs": {}
   },
   "ruleset": {
     "name": "tiny",
@@ -235,7 +236,8 @@
             "name": "Industrial Complex",
             "abbrev": "IC"
           }
-        }
+        },
+        "techs": {}
       }
     }
   }

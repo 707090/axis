@@ -1300,7 +1300,8 @@
           }
         ]
       }
-    }
+    },
+    "techs": {}
   },
   "ruleset": {
     "name": "Axis & Allies 1942 Second Edition",
@@ -4734,7 +4735,8 @@
             "name": "Industrial Complex",
             "abbrev": "IC"
           }
-        }
+        },
+        "techs": {}
       }
     }
   }

@@ -1,4 +1,5 @@
 oneOf:
+  - $ref: './TurnPhaseResearch.yaml'
   - $ref: './TurnPhasePurchase.yaml'
   - $ref: './TurnPhaseCombatMove.yaml'
   - $ref: './TurnPhaseCommitInterceptors.yaml'
@@ -12,6 +13,7 @@ oneOf:
 discriminator:
   propertyName: kind
   mapping:
+    Research: './TurnPhaseResearch.yaml'
     Purchase: './TurnPhasePurchase.yaml'
     CombatMove: './TurnPhaseCombatMove.yaml'
     CommitInterceptors: './TurnPhaseCommitInterceptors.yaml'
@@ -25,6 +27,7 @@ discriminator:
 description: >
   Internally tagged union keyed by `kind`. Plain phases are kind-only
   objects (e.g. {"kind":"Purchase"}); contextual phases carry additional
-  fields (e.g. {"kind":"Combat","step":...},
+  fields (e.g. {"kind":"Research","step":"BuyDice"},
+  {"kind":"Combat","step":...},
   {"kind":"StrandedAircraftLanding","power":...},
   {"kind":"GameOver","victor":...}).
