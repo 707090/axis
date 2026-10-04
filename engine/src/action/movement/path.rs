@@ -3,7 +3,7 @@ use super::load;
 use crate::domain::BattleSide;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardPlacements, MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
@@ -99,7 +99,7 @@ fn validate_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError
     if let Some(fuel) = unit_move.stack.abilities.fuel
         && hops > fuel
     {
-        return Err(MovementError::InsufficientFuel {
+        return Err(MovementError::ExceedsFuel {
             unit: unit_move.stack.unit.id,
             need: hops,
             have: fuel,
@@ -267,15 +267,13 @@ pub(super) fn validate_stack_ownership(current: PowerDef<'_>, unit_move: &UnitMo
     }
 }
 
-pub(super) fn validate_unit_move_path(
+/// Validate a unit move path travel segments. Load and unload are validated separately, and destination is validated separately. 
+pub(super) fn validate_unit_move_travel_path(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
-    unit_move: &UnitMove<'_>,
-    phase: TurnPhase,
+    unit_move: &UnitMove<'_>
 ) -> Result<(), MovementError> {
-    let mover = state.acting_power();
-    validate_stack_ownership(mover, unit_move)?;
-    load::validate_combat_transport_path(&state.control, &state.board, mover, unit_move.path(), phase)?;
+    validate_stack_ownership(state.acting_power(), unit_move)?;
     validate_unit_domain_on_path(unit_move)?;
     validate_path_adjacency(board, unit_move)?;
     validate_canal_passages(&state.turn_history, board, unit_move)?;

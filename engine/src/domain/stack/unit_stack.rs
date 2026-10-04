@@ -86,7 +86,7 @@ impl<'a> UnitStack<'a> {
             return Err(MovementError::MissingFuelAbility(self.unit.id));
         };
         if hops > fuel {
-            return Err(MovementError::InsufficientFuel {
+            return Err(MovementError::ExceedsFuel {
                 unit: self.unit.id,
                 need: hops,
                 have: fuel,

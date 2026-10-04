@@ -1,9 +1,10 @@
 use super::air_landing::validate_air_combat_landing_reachable;
 use super::combat_move::CombatMoveOrders;
 use super::error::{MovementError, NeedsCompanion};
+use super::load::validate_combat_transport_path;
 use super::load::validate_unloading_to_hostile_land;
 use super::path::{
-    is_valid_travel_destination, path_has_blitz_intermediate, validate_destination_passable, validate_path_intermediates_passable, validate_unit_move_path,
+    is_valid_travel_destination, path_has_blitz_intermediate, validate_destination_passable, validate_path_intermediates_passable, validate_unit_move_travel_path,
 };
 use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
@@ -21,7 +22,9 @@ fn validate_combat_move(ctx: UnitMoveInBatch<'_, '_>, state: &GameState<'_>, boa
     if unit_move.stack.unit.has_ability(UnitAbilityTag::NoCombatMovement) {
         return Err(MovementError::NoCombatMovement { unit: unit_move.stack.unit.id });
     }
-    validate_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
+    validate_unit_move_travel_path(state, board, unit_move)?;
+    validate_combat_transport_path(&state.control, &state.board, state.acting_power(), unit_move.path())?;
+    
     validate_path_intermediates_passable(state, unit_move, true)?;
     validate_destination_passable(unit_move)?;
     if unit_move.stack.spends_fuel() {
@@ -547,7 +550,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::InsufficientFuel {
+            NextPhaseError::MovementError(MovementError::ExceedsFuel {
                 unit: UnitId::new(FIGHTER),
                 need: 2,
                 have: 1,

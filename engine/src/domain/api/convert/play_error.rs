@@ -176,7 +176,7 @@ pub(crate) fn movement_error_to_openapi(err: MovementError) -> openapi_gen::Move
                 movement_limit: movement_limit,
             })
         }
-        MovementError::InsufficientFuel { unit, need, have } => {
+        MovementError::ExceedsFuel { unit, need, have } => {
             openapi_gen::MovementError::MovementErrorInsufficientFuel(openapi_gen::MovementErrorInsufficientFuel {
                 unit: unit.get(),
                 need: need,
@@ -339,7 +339,7 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
             hops: inner.hops,
             movement_limit: inner.movement_limit,
         },
-        openapi_gen::MovementError::MovementErrorInsufficientFuel(inner) => MovementError::InsufficientFuel {
+        openapi_gen::MovementError::MovementErrorInsufficientFuel(inner) => MovementError::ExceedsFuel {
             unit: UnitId::from(inner.unit),
             need: inner.need,
             have: inner.have,

@@ -56,11 +56,7 @@ pub fn validate_combat_transport_path<'a>(
     placements: &BoardPlacements<'a>,
     current: PowerDef<'a>,
     path: &[MoveAction<'a>],
-    phase: TurnPhase,
 ) -> Result<(), MovementError> {
-    if phase != TurnPhase::CombatMove {
-        return Ok(());
-    }
     let has_transport_steps = path.iter().any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_)));
     if !has_transport_steps {
         return Ok(());

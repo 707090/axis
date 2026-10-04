@@ -53,7 +53,7 @@ pub enum MovementError {
         hops: u16,
         movement_limit: u16,
     },
-    InsufficientFuel {
+    ExceedsFuel {
         unit: UnitId,
         need: u16,
         have: u16,
@@ -188,7 +188,7 @@ impl MovementError {
                 "unit `{}` path has {hops} hops but movement limit is {movement_limit}",
                 strings.unit_name(*unit)
             ),
-            Self::InsufficientFuel { unit, need, have } => format!("unit `{}` path requires {need} fuel but only {have} remaining", strings.unit_name(*unit)),
+            Self::ExceedsFuel { unit, need, have } => format!("unit `{}` path requires {need} fuel but only {have} remaining", strings.unit_name(*unit)),
             Self::MissingFuelAbility(unit) => format!("unit `{}` does not have a fuel ability", strings.unit_name(*unit)),
             Self::NonGenericStack => "only generic stacks can move in this phase".to_string(),
             Self::AlreadyMoved { territory, unit } => format!(
@@ -318,7 +318,7 @@ impl fmt::Display for MovementError {
             Self::InvalidMovementDestination(territory) => write!(f, "territory `{territory}` is not a valid movement destination"),
             Self::InvalidDestinationLayer { layer } => write!(f, "board layer `{layer}` is not a valid movement destination layer"),
             Self::ExceedsMovement { unit, hops, movement_limit } => write!(f, "unit `{unit}` path has {hops} hops but movement limit is {movement_limit}"),
-            Self::InsufficientFuel { unit, need, have } => write!(f, "unit `{unit}` path requires {need} fuel but only {have} remaining"),
+            Self::ExceedsFuel { unit, need, have } => write!(f, "unit `{unit}` path requires {need} fuel but only {have} remaining"),
             Self::MissingFuelAbility(unit) => {
                 write!(f, "unit `{unit}` does not have a fuel ability")
             }
