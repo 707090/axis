@@ -5,6 +5,7 @@ properties:
     $ref: '../domain/DiceMode.yaml'
   sbr_escorts_interceptors:
     type: boolean
+    default: false
     description: When true, fighter escorts and interceptors participate in SBR.
 description: >
   Behavioral flags on a GameConfig document (or a component that contributes

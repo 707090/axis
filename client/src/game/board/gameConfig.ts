@@ -101,7 +101,7 @@ export class GameConfig {
 
   /** When true, fighter escorts and interceptors participate in SBR. */
   get sbrEscortsInterceptors(): boolean {
-    return Boolean(this.file.optional_rules?.sbr_escorts_interceptors)
+    return this.file.optional_rules?.sbr_escorts_interceptors ?? false
   }
 
   /** Wire GameConfig document (for per-game WASM construction). */

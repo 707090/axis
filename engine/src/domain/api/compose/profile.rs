@@ -81,7 +81,7 @@ mod tests {
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert!(file.geometry.is_some());
         assert!(file.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()).is_none_or(|m| m == DiceMode::Normal));
-        assert!(!file.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors).unwrap_or(false));
+        assert!(!file.optional_rules.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
 
         assert_eq!(file.ruleset.name, "Edition Fixture");
         let ruleset = file.ruleset();
@@ -148,7 +148,7 @@ mod tests {
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(file.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
-        assert_eq!(file.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors), Some(true));
+        assert!(file.optional_rules.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
         assert_eq!(file.ruleset().victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
     }
 

@@ -36,7 +36,7 @@ impl<'a> GameState<'a> {
         }
 
         let board = &ruleset.board;
-        let escorts_allowed = optional_rules.sbr_escorts_interceptors.unwrap_or(false);
+        let escorts_allowed = optional_rules.sbr_escorts_interceptors;
         let dice_mode = optional_rules.dice_mode.as_ref().unwrap_or(&DiceMode::Normal);
 
         self.phase = match action {

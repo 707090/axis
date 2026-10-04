@@ -200,10 +200,10 @@ mod tests {
         let mut game_config = tiny();
         game_config.optional_rules = Some(openapi_gen::GameConfigOptionalRules {
             dice_mode: None,
-            sbr_escorts_interceptors: Some(true),
+            sbr_escorts_interceptors: true,
         });
         let game = Game::from_game_config(&game_config);
-        assert_eq!(game.optional_rules.sbr_escorts_interceptors, Some(true));
+        assert!(game.optional_rules.sbr_escorts_interceptors);
     }
 
     fn live_red_turn(game_config: &GameConfig) -> Game<'_> {
