@@ -203,7 +203,7 @@ pub(super) fn is_valid_travel_destination(
     }
     match phase {
         TurnPhase::CombatMove => {
-            if stack.unit.has_ability(UnitAbilityTag::AntiAircraft) {
+            if stack.unit.has_ability(UnitAbilityTag::NoCombatMovement) {
                 return false;
             }
             let valid_combat_destination = match stack.unit.domain {

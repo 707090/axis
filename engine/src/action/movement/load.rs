@@ -103,9 +103,9 @@ pub fn validate_load_step<'a>(
     if cargo.moved {
         return Err(MovementError::UnitAlreadyMoved { unit: cargo.unit.id });
     }
-    // 1942 Limited Move: AAA may ride only if loaded on a prior turn — no Combat Move load.
-    if phase == TurnPhase::CombatMove && cargo.unit.has_ability(UnitAbilityTag::AntiAircraft) {
-        return Err(MovementError::AntiAircraftCombatMove { unit: cargo.unit.id });
+    // Units with NoCombatMovement may ride only if loaded on a prior turn — no Combat Move load.
+    if phase == TurnPhase::CombatMove && cargo.unit.has_ability(UnitAbilityTag::NoCombatMovement) {
+        return Err(MovementError::NoCombatMovement { unit: cargo.unit.id });
     }
     let land_stacks = placements.stacks_in(land_from.id);
     if !land_stacks.iter().any(|existing| existing.same_identity(cargo)) {
@@ -165,11 +165,11 @@ pub fn validate_unload_step<'a>(
     if !has_own {
         return Err(MovementError::ForeignCargo);
     }
-    // Full unload only: AAA aboard blocks Combat Move unload (Limited Move / prior-turn carry).
+    // Full unload only: NoCombatMovement cargo blocks Combat Move unload (prior-turn carry).
     if phase == TurnPhase::CombatMove
-        && let Some(aaa) = cargo.iter().find(|stack| stack.power.id == current.id && stack.unit.has_ability(UnitAbilityTag::AntiAircraft))
+        && let Some(blocked) = cargo.iter().find(|stack| stack.power.id == current.id && stack.unit.has_ability(UnitAbilityTag::NoCombatMovement))
     {
-        return Err(MovementError::AntiAircraftCombatMove { unit: aaa.unit.id });
+        return Err(MovementError::NoCombatMovement { unit: blocked.unit.id });
     }
     match phase {
         TurnPhase::CombatMove => territory_status::is_territory_hostile(control, placements, land_to, current)
@@ -442,10 +442,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::AntiAircraftCombatMove { unit: UnitId::new(AAA) })
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::NoCombatMovement { unit: UnitId::new(AAA) }));
     }
 
     #[test]
@@ -473,10 +470,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::AntiAircraftCombatMove { unit: UnitId::new(AAA) })
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::NoCombatMovement { unit: UnitId::new(AAA) }));
     }
 
     #[test]
@@ -502,10 +496,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::AntiAircraftCombatMove { unit: UnitId::new(AAA) })
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::NoCombatMovement { unit: UnitId::new(AAA) }));
     }
 
     #[test]
