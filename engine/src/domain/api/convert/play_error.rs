@@ -4,6 +4,7 @@ use crate::action::error::NextPhaseError;
 use crate::action::mobilization::MobilizationError;
 use crate::action::movement::{MovementError, NeedsCompanion, NeedsContinuation};
 use crate::action::purchase::PurchaseError;
+use crate::action::research::ResearchError;
 use crate::domain::api::convert::error::{ConvertError, TerritoryKeyContext};
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
@@ -582,6 +583,32 @@ fn purchase_error_from_openapi(err: openapi_gen::PurchaseError) -> PurchaseError
     }
 }
 
+fn research_error_to_openapi(err: ResearchError) -> openapi_gen::ResearchError {
+    match err {
+        ResearchError::CostOverflow => openapi_gen::ResearchError::ResearchErrorCostOverflow(openapi_gen::ResearchErrorCostOverflow {}),
+        ResearchError::InsufficientIpc { need, have } => {
+            openapi_gen::ResearchError::ResearchErrorInsufficientIpc(openapi_gen::ResearchErrorInsufficientIpc { need, have })
+        }
+        ResearchError::InvalidChart { chart, n_charts } => {
+            openapi_gen::ResearchError::ResearchErrorInvalidChart(openapi_gen::ResearchErrorInvalidChart { chart, n_charts })
+        }
+    }
+}
+
+fn research_error_from_openapi(err: openapi_gen::ResearchError) -> ResearchError {
+    match err {
+        openapi_gen::ResearchError::ResearchErrorCostOverflow(_) => ResearchError::CostOverflow,
+        openapi_gen::ResearchError::ResearchErrorInsufficientIpc(inner) => ResearchError::InsufficientIpc {
+            need: inner.need,
+            have: inner.have,
+        },
+        openapi_gen::ResearchError::ResearchErrorInvalidChart(inner) => ResearchError::InvalidChart {
+            chart: inner.chart,
+            n_charts: inner.n_charts,
+        },
+    }
+}
+
 fn mobilization_error_to_openapi(err: MobilizationError) -> openapi_gen::MobilizationError {
     match err {
         MobilizationError::NoMobilizeStructure(territory) => {
@@ -738,6 +765,9 @@ pub fn next_phase_error_to_openapi(err: NextPhaseError) -> openapi_gen::NextPhas
         NextPhaseError::Purchase(err) => openapi_gen::NextPhaseError::NextPhaseErrorPurchase(openapi_gen::NextPhaseErrorPurchase {
             error: purchase_error_to_openapi(err),
         }),
+        NextPhaseError::Research(err) => openapi_gen::NextPhaseError::NextPhaseErrorResearch(openapi_gen::NextPhaseErrorResearch {
+            error: research_error_to_openapi(err),
+        }),
         NextPhaseError::Combat(err) => openapi_gen::NextPhaseError::NextPhaseErrorCombat(openapi_gen::NextPhaseErrorCombat {
             error: combat_error_to_openapi(err),
         }),
@@ -759,6 +789,7 @@ pub fn next_phase_error_from_openapi(err: openapi_gen::NextPhaseError) -> NextPh
         openapi_gen::NextPhaseError::NextPhaseErrorMovement(inner) => NextPhaseError::MovementError(movement_error_from_openapi(inner.error)),
         openapi_gen::NextPhaseError::NextPhaseErrorMobilization(inner) => NextPhaseError::Mobilization(mobilization_error_from_openapi(inner.error)),
         openapi_gen::NextPhaseError::NextPhaseErrorPurchase(inner) => NextPhaseError::Purchase(purchase_error_from_openapi(inner.error)),
+        openapi_gen::NextPhaseError::NextPhaseErrorResearch(inner) => NextPhaseError::Research(research_error_from_openapi(inner.error)),
         openapi_gen::NextPhaseError::NextPhaseErrorCombat(inner) => NextPhaseError::Combat(combat_error_from_openapi(inner.error)),
         openapi_gen::NextPhaseError::NextPhaseErrorConvert(inner) => NextPhaseError::Convert(convert_error_from_openapi(inner.error)),
         openapi_gen::NextPhaseError::NextPhaseErrorInvalidWire(inner) => NextPhaseError::InvalidWire(inner.message),

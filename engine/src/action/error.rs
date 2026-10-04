@@ -6,6 +6,7 @@ use crate::domain::catalog::AllianceId;
 use super::mobilization::MobilizationError;
 use super::movement::MovementError;
 use super::purchase::PurchaseError;
+use super::research::ResearchError;
 use crate::domain::combat::CombatError;
 use crate::domain::phase::TurnPhase;
 
@@ -17,6 +18,7 @@ pub enum NextPhaseError {
     MovementError(MovementError),
     Mobilization(MobilizationError),
     Purchase(PurchaseError),
+    Research(ResearchError),
     Combat(CombatError),
     Convert(ConvertError),
     /// Malformed or invalid wire payload at runtime (e.g. SBR target validation).
@@ -44,6 +46,12 @@ impl From<PurchaseError> for NextPhaseError {
     }
 }
 
+impl From<ResearchError> for NextPhaseError {
+    fn from(err: ResearchError) -> Self {
+        Self::Research(err)
+    }
+}
+
 impl From<CombatError> for NextPhaseError {
     fn from(err: CombatError) -> Self {
         Self::Combat(err)
@@ -66,6 +74,7 @@ impl NextPhaseError {
             Self::MovementError(err) => err.format_with_strings(pack),
             Self::Mobilization(err) => err.format_with_strings(pack),
             Self::Purchase(err) => err.format_with_strings(pack),
+            Self::Research(err) => err.format_with_strings(pack),
             Self::Combat(err) => err.format_with_strings(pack),
             Self::Convert(err) => err.format_with_strings(pack),
             Self::InvalidWire(message) => format!("invalid wire action: {message}"),
@@ -86,6 +95,7 @@ impl fmt::Display for NextPhaseError {
             Self::MovementError(err) => err.fmt(f),
             Self::Mobilization(err) => err.fmt(f),
             Self::Purchase(err) => err.fmt(f),
+            Self::Research(err) => err.fmt(f),
             Self::Combat(err) => err.fmt(f),
             Self::Convert(err) => err.fmt(f),
             Self::InvalidWire(message) => write!(f, "invalid wire action: {message}"),

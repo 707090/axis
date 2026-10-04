@@ -1,6 +1,6 @@
 use crate::action::combat::ValidatedCasualties;
 use crate::action::movement::{CombatMoveOrders, MovementError, air_carrier, air_landing};
-use crate::action::{AttackOrder, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, combat, mobilization, movement, purchase};
+use crate::action::{AttackOrder, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, combat, mobilization, movement, purchase, research};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen::{self, DiceMode, GameConfigOptionalRules, TerritoryKind, UnitDomain};
@@ -9,7 +9,7 @@ use crate::domain::catalog::{Catalogs, TerritoryDef};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{with_active_first_strike, with_active_submersible};
-use crate::domain::phase::{CombatStep, SbrRaidStep, TurnPhase};
+use crate::domain::phase::{CombatStep, ResearchStep, SbrRaidStep, TurnPhase};
 use crate::domain::ruleset::Ruleset;
 use crate::domain::stack::{BattleSide, LayeredUnitStacks, UnitMoves, UnitStackSlice};
 use crate::domain::state::GameState;
@@ -38,12 +38,11 @@ impl<'a> GameState<'a> {
         let board = &ruleset.board;
         let escorts_allowed = optional_rules.sbr_escorts_interceptors;
         let dice_mode = optional_rules.dice_mode.as_ref().unwrap_or(&DiceMode::Normal);
+        let research_enabled = optional_rules.research.is_some();
 
         self.phase = match action {
-            // Research handlers land in the research-phase todo; schema/plumbing only for now.
-            PhaseAction::ResearchBuy { .. } | PhaseAction::ResearchSelectChart { .. } => {
-                return Err(NextPhaseError::WrongPhase { expected: self.phase });
-            }
+            PhaseAction::ResearchBuy { dice_count } => research::apply_buy(self, catalogs, optional_rules, dice_count, dice_mode, rng)?,
+            PhaseAction::ResearchSelectChart { chart } => research::apply_select_chart(self, catalogs, optional_rules, chart, rng)?,
             PhaseAction::Purchase(action) => self.attempt_purchase(board, action)?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(board, movement, escorts_allowed)?,
             PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(board, territory, kind, dice_mode, escorts_allowed, rng)?,
@@ -78,14 +77,14 @@ impl<'a> GameState<'a> {
             PhaseAction::AttackerCombatDecision { order } => self.attempt_attacker_combat_decision(board, order, dice_mode, escorts_allowed, rng)?,
             PhaseAction::Move(movement) => match self.phase {
                 TurnPhase::StrandedAircraftLanding { .. } => self.attempt_stranded_aircraft_landing(board, movement)?,
-                TurnPhase::NoncombatMove => self.attempt_noncombat_move(board, movement, &catalogs, ruleset)?,
+                TurnPhase::NoncombatMove => self.attempt_noncombat_move(board, movement, catalogs, ruleset, research_enabled)?,
                 TurnPhase::CommitInterceptors { .. } => self.attempt_commit_interceptors(board, movement)?,
                 TurnPhase::Combat {
                     step: CombatStep::Submerge { battleside },
                 } => self.attempt_submerge(board, &movement, battleside, dice_mode, escorts_allowed, rng)?,
                 _ => return Err(NextPhaseError::WrongPhase { expected: self.phase }),
             },
-            PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, &catalogs, ruleset)?,
+            PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, catalogs, ruleset, research_enabled)?,
         };
         Ok(())
     }
@@ -108,13 +107,18 @@ impl<'a> GameState<'a> {
         )
     }
 
-    /// Start the active power's turn: refresh air fuel, snapshot turn history, and enter Purchase
-    /// or skip straight to Combat Move when the capital is enemy-held (1942 2e p.19).
-    pub(crate) fn begin_turn_state(&mut self, catalogs: &Catalogs<'a>) -> TurnPhase {
+    /// Start the active power's turn: refresh air fuel, snapshot turn history, and enter Research
+    /// (when enabled) or Purchase — or skip straight to Combat Move when the capital is enemy-held
+    /// (1942 2e p.19).
+    pub(crate) fn begin_turn_state(&mut self, catalogs: &Catalogs<'a>, research_enabled: bool) -> TurnPhase {
         self.board.refresh_air_fuel_for_power(self.current_power);
         self.turn_history = TurnHistory::begin_turn(&self.control, &self.board, self.current_power, catalogs.iter_territories());
         if self.capital_controlled_by_original_owner(self.current_power) {
-            TurnPhase::Purchase
+            if research_enabled {
+                TurnPhase::Research { step: ResearchStep::BuyDice }
+            } else {
+                TurnPhase::Purchase
+            }
         } else {
             self.begin_combat_move()
         }
@@ -128,7 +132,7 @@ impl<'a> GameState<'a> {
     }
 
     /// Collect income (when allowed), advance to the next power, then [`begin_turn_state`].
-    fn end_turn(&mut self, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>) -> TurnPhase {
+    fn end_turn(&mut self, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>, research_enabled: bool) -> TurnPhase {
         // Capital held: no Collect Income phase (1942 2e p.21); turn routing already skipped Purchase.
         if self.capital_controlled_by_original_owner(self.current_power) {
             self.collect_income();
@@ -141,15 +145,15 @@ impl<'a> GameState<'a> {
             }
         }
         self.current_power = next;
-        self.begin_turn_state(catalogs)
+        self.begin_turn_state(catalogs, research_enabled)
     }
 
     /// After Noncombat Move: Mobilization, or end the turn when Purchase was skipped (capital held).
-    fn after_noncombat(&mut self, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>) -> TurnPhase {
+    fn after_noncombat(&mut self, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>, research_enabled: bool) -> TurnPhase {
         if self.capital_controlled_by_original_owner(self.current_power) {
             TurnPhase::Mobilization
         } else {
-            self.end_turn(catalogs, ruleset)
+            self.end_turn(catalogs, ruleset, research_enabled)
         }
     }
 
@@ -203,6 +207,7 @@ impl<'a> GameState<'a> {
         movement: UnitMoves<'a>,
         catalogs: &Catalogs<'a>,
         ruleset: &Ruleset<'a>,
+        research_enabled: bool,
     ) -> Result<TurnPhase, NextPhaseError> {
         // Scratch flatten + relocate + stow + landing check so an unlanded-aircraft rejection
         // cannot leave partial noncombat relocation on the live board.
@@ -215,7 +220,7 @@ impl<'a> GameState<'a> {
         // Land/sea cannot move again this turn; collapse moved vs unmoved splits now
         // instead of waiting after mobilization.
         scratch.board.merge_up_moved(scratch.current_power);
-        let next = scratch.after_noncombat(catalogs, ruleset);
+        let next = scratch.after_noncombat(catalogs, ruleset, research_enabled);
         *self = scratch;
         Ok(next)
     }
@@ -226,9 +231,10 @@ impl<'a> GameState<'a> {
         action: MobilizationAction<'a>,
         catalogs: &Catalogs<'a>,
         ruleset: &Ruleset<'a>,
+        research_enabled: bool,
     ) -> Result<TurnPhase, NextPhaseError> {
         mobilization::apply(self, board, action)?;
-        Ok(self.end_turn(catalogs, ruleset))
+        Ok(self.end_turn(catalogs, ruleset, research_enabled))
     }
 
     fn attempt_stranded_aircraft_landing(&mut self, board: &BoardTopology<'a>, movement: UnitMoves<'a>) -> Result<TurnPhase, NextPhaseError> {

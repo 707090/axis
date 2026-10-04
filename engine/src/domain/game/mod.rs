@@ -53,7 +53,12 @@ impl<'a> Game<'a> {
         let catalogs = game_config.try_catalogs().expect("GameConfig must be validated before Game::with_rng");
         let ruleset = game_config.ruleset();
         let optional_rules = game_config.optional_rules.clone().unwrap_or_default();
-        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        if optional_rules.research.is_some() && state.capital_controlled_by_original_owner(state.current_power()) {
+            state.phase = crate::domain::phase::TurnPhase::Research {
+                step: crate::domain::phase::ResearchStep::BuyDice,
+            };
+        }
         Self {
             catalogs,
             ruleset,

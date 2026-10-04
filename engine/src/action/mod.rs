@@ -3,6 +3,7 @@ pub mod error;
 pub mod mobilization;
 pub mod movement;
 pub mod purchase;
+pub mod research;
 mod transition;
 
 use crate::domain::catalog::TerritoryDef;
@@ -18,6 +19,7 @@ pub use mobilization::{MobilizationAction, MobilizationError, MobilizationPlacem
 pub use movement::{MovementError, NeedsCompanion, NeedsContinuation};
 pub use purchase::PurchaseAction;
 pub use purchase::PurchaseError;
+pub use research::ResearchError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PhaseAction<'a> {

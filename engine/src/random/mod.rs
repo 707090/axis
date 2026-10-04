@@ -49,6 +49,40 @@ pub trait CombatRng {
     fn roll_d6(&mut self) -> u8;
 }
 
+/// Uniform index in `0..limit` drawn from the current batch (`limit >= 1`).
+///
+/// Uses rejection sampling over d6 faces (and base-6 digits when `limit > 6`) so forced test dice
+/// remain usable without expanding [`CombatRng`].
+pub fn roll_uniform(rng: &mut dyn CombatRng, limit: u16) -> u16 {
+    assert!(limit >= 1, "roll_uniform limit must be >= 1");
+    if limit == 1 {
+        return 0;
+    }
+    if limit <= 6 {
+        loop {
+            let face = u16::from(rng.roll_d6());
+            if face <= limit {
+                return face - 1;
+            }
+        }
+    }
+    let mut span = 1u32;
+    let mut digits = 0u32;
+    while span < u32::from(limit) {
+        span = span.saturating_mul(6);
+        digits += 1;
+    }
+    loop {
+        let mut value = 0u32;
+        for _ in 0..digits {
+            value = value * 6 + u32::from(rng.roll_d6().saturating_sub(1));
+        }
+        if value < u32::from(limit) {
+            return value as u16;
+        }
+    }
+}
+
 /// Roll `dice` d6 in the current batch and count results `<= threshold`.
 ///
 /// [`DiceMode::LowLuck`] resolves `floor(dice * threshold / 6)` automatic hits plus one remainder
