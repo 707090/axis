@@ -50,11 +50,11 @@ mod tests {
     use crate::domain::stack::BoardLayer;
     use crate::domain::stack::{UnitMove, UnitMoves, UnitStack};
     use crate::domain::state::GameState;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
 
     #[test]
     fn rejects_submerge_move_to_non_retreated_layer() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const SUB: u16 = 0;
         const SEA: u16 = 0;
         const SHORE: u16 = 1;
@@ -117,7 +117,7 @@ mod tests {
 
     #[test]
     fn submerge_moves_units_to_retreated_layer_and_restores_them() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const SUB: u16 = 0;
         const SEA: u16 = 0;
         const SHORE: u16 = 1;

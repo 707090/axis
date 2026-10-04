@@ -305,11 +305,11 @@ mod tests {
     use crate::domain::stack::test::red_fighter_fuel;
     use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
     use crate::domain::state::GameState;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
 
     #[test]
     fn combat_aircraft_move_spends_fuel() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn rejects_aircraft_move_when_fuel_less_than_hops() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -362,7 +362,7 @@ mod tests {
 
     #[test]
     fn aircraft_fuel_refreshed_on_turn_start() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = air_fuel_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();

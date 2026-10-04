@@ -225,11 +225,11 @@ mod tests {
     use crate::domain::ruleset::test::red_land_sea;
     use crate::domain::state::GameState;
     use crate::domain::structure::test::industrial_complex;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
 
     #[test]
     fn mobilization_rejects_stacks_not_in_pending() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -265,7 +265,7 @@ mod tests {
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -309,7 +309,7 @@ mod tests {
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -350,7 +350,7 @@ mod tests {
 
     #[test]
     fn mobilizes_sea_unit_into_adjacent_sea_zone() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -392,7 +392,7 @@ mod tests {
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -448,7 +448,7 @@ mod tests {
 
     #[test]
     fn mobilizes_fighter_onto_existing_carrier() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = sea_mobilize_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -485,7 +485,7 @@ mod tests {
 
     #[test]
     fn rejects_fighter_mobilized_without_carrier_space() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = red_land_sea()
             .name("sea-mobilize-no-carrier")
             .structure(industrial_complex())
@@ -524,7 +524,7 @@ mod tests {
 
     #[test]
     fn mobilizes_fighter_onto_newly_placed_carrier() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = red_land_sea()
             .name("sea-mobilize-new-carrier")
             .structure(industrial_complex())
@@ -587,7 +587,7 @@ mod tests {
 
     #[test]
     fn rejects_fighter_mobilized_onto_ally_carrier_only() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = sea_mobilize_ally_setup("sea-mobilize-ally-only", None);
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -627,7 +627,7 @@ mod tests {
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         // Empty own + ally carriers: combat takeoff would otherwise clear cargo set in setup.
         let game_config = sea_mobilize_ally_setup("sea-mobilize-own-full-ally-free", Some(Vec::new()));
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -675,7 +675,7 @@ mod tests {
 
     #[test]
     fn mobilizes_fighter_onto_own_carrier_not_ally() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = sea_mobilize_ally_setup("sea-mobilize-own-over-ally", Some(Vec::new()));
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -716,7 +716,7 @@ mod tests {
 
     #[test]
     fn rejects_land_placement_away_from_producing_ic() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -756,7 +756,7 @@ mod tests {
 
     #[test]
     fn rejects_sea_placement_not_adjacent_to_producing_ic() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = red_land_sea()
             .name("far-sea-mobilize")
             .structure(industrial_complex())

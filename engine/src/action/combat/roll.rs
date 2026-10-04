@@ -4,10 +4,10 @@ use crate::domain::api::openapi_gen::{DiceMode, UnitAbilityTag};
 use crate::domain::catalog::PowerDef;
 use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
 use crate::domain::stack::{UnitStack, UnitStackSlice};
-use crate::random::{CombatRng, roll_hits};
+use crate::random::{GameRng, roll_hits};
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
-pub fn roll_aaa(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], attacker: PowerDef<'_>, rng: &mut dyn CombatRng, mode: &DiceMode) -> bool {
+pub fn roll_aaa(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], attacker: PowerDef<'_>, rng: &mut dyn GameRng, mode: &DiceMode) -> bool {
     let seed = rng.begin_batch();
     let hits = combat_roll_aaa(battle_stacks, rng, attacker, mode);
     let has_hits = !hits.is_empty();
@@ -18,7 +18,7 @@ pub fn roll_aaa(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], 
 
 /// Roll shore-bombardment opening fire for the attacker's `SelectBombardment` assignment.
 /// Returns `true` when the defender must select casualties.
-pub fn roll_bombard(battle: &mut ActiveBattle<'_>, selections: &[BombardSelection<'_>], rng: &mut dyn CombatRng, mode: &DiceMode) -> bool {
+pub fn roll_bombard(battle: &mut ActiveBattle<'_>, selections: &[BombardSelection<'_>], rng: &mut dyn GameRng, mode: &DiceMode) -> bool {
     let ships: Vec<(UnitStack<'_>, u16)> =
         selections.iter().filter_map(|selection| selection.stack.unit.bombard_attack().map(|attack| (selection.stack.clone(), attack))).collect();
     if ships.is_empty() {
@@ -42,7 +42,7 @@ pub fn roll_and_store_hits(
     battle: &mut ActiveBattle<'_>,
     battle_stacks: &[UnitStack<'_>],
     current_power: PowerDef<'_>,
-    rng: &mut dyn CombatRng,
+    rng: &mut dyn GameRng,
     mode: &DiceMode,
 ) {
     let seed = rng.begin_batch();
@@ -59,13 +59,13 @@ fn raiding_bomber_count(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> u16
 
 /// Industrial-complex AA during a strategic bombing raid: one die per raiding strategic bomber.
 /// Ground-stack AAA does not participate.
-pub(crate) fn roll_facility_aaa(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>, mode: &DiceMode) -> u16 {
+pub(crate) fn roll_facility_aaa(stacks: &[UnitStack<'_>], rng: &mut dyn GameRng, attacker: PowerDef<'_>, mode: &DiceMode) -> u16 {
     let bombers = raiding_bomber_count(stacks, attacker);
     roll_hits(rng, bombers, 1, mode)
 }
 
 /// One d6 of industrial damage per surviving raiding strategic bomber.
-pub(crate) fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>) -> u16 {
+pub(crate) fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn GameRng, attacker: PowerDef<'_>) -> u16 {
     let mut hits = 0u16;
     for stack in stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber) {
         for _ in 0..stack.count {
@@ -88,7 +88,7 @@ mod tests {
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
     use crate::domain::stack::{AbilityState, UnitStack};
     use crate::domain::structure::test::industrial_complex;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
 
     const RED: u16 = 0;
     const BLUE: u16 = 1;
@@ -124,7 +124,7 @@ mod tests {
         let game_config = sbr_config();
         let stacks = vec![bomber_stack(&game_config, 5)];
         let attacker = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(RED)));
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         rng.begin_batch();
 
         rng.constant(HIT);
@@ -138,7 +138,7 @@ mod tests {
         let game_config = sbr_config();
         let stacks = vec![bomber_stack(&game_config, 3)];
         let attacker = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(RED)));
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         rng.begin_batch();
 
         rng.constant(MISS);

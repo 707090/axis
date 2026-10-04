@@ -4,7 +4,7 @@ use super::state::GameState;
 use crate::action::{NextPhaseError, PhaseAction};
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
-use crate::random::{CombatRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterRng};
+use crate::random::{GameRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterRng};
 
 /// Live match bound to an OpenAPI [`GameConfig`](openapi_gen::GameConfig) via borrowed catalogs.
 ///
@@ -28,7 +28,7 @@ pub struct Game<'a> {
     /// whole game without the master seed.
     pub roll_log: Vec<RollSeed>,
     /// Secret in production. Never serialized — publishing it would let clients predict future dice.
-    pub rng: CombatRngBox,
+    pub rng: GameRngBox,
     /// Per-game behavioral flags from [`GameConfig::optional_rules`](openapi_gen::GameConfig).
     pub optional_rules: openapi_gen::GameConfigOptionalRules,
 }
@@ -49,11 +49,16 @@ pub enum ReplayError {
 }
 
 impl<'a> Game<'a> {
-    pub fn with_rng(game_config: &'a openapi_gen::GameConfig, rng: CombatRngBox) -> Self {
+    pub fn with_rng(game_config: &'a openapi_gen::GameConfig, rng: GameRngBox) -> Self {
         let catalogs = game_config.try_catalogs().expect("GameConfig must be validated before Game::with_rng");
         let ruleset = game_config.ruleset();
         let optional_rules = game_config.optional_rules.clone().unwrap_or_default();
-        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        if optional_rules.research.is_some() && state.capital_controlled_by_original_owner(state.current_power()) {
+            state.phase = crate::domain::phase::TurnPhase::Research {
+                step: crate::domain::phase::ResearchStep::BuyDice,
+            };
+        }
         Self {
             catalogs,
             ruleset,
@@ -67,7 +72,7 @@ impl<'a> Game<'a> {
 
     /// Live game whose dice come from a secret master seed (callers supply CSPRNG bytes).
     pub fn secure(game_config: &'a openapi_gen::GameConfig, master: [u8; 32]) -> Self {
-        Self::with_rng(game_config, CombatRngBox::Secure(SecureMasterRng::from_master(master)))
+        Self::with_rng(game_config, GameRngBox::Secure(SecureMasterRng::from_master(master)))
     }
 
     /// Apply a resolved phase action, recording any minted batch seeds. Does not append to history.
@@ -110,7 +115,7 @@ impl<'a> Game<'a> {
 
         // `play` records whatever the ReplayRng hands back, so a faithful replay rebuilds the log it
         // was given; a shortfall or overrun means the replay diverged from the live game.
-        let CombatRngBox::Replay(rng) = &game.rng else {
+        let GameRngBox::Replay(rng) = &game.rng else {
             unreachable!("replay_from_log installs a ReplayRng");
         };
         if rng.missing() > 0 {

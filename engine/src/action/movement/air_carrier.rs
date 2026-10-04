@@ -229,11 +229,11 @@ mod tests {
     use crate::domain::ruleset::test::carrier_sea_setup_with_fighter_in_cargo;
     use crate::domain::stack::test::{air_fuel_in_carrier_cargo, air_fuel_on_map};
     use crate::domain::state::GameState;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
 
     #[test]
     fn active_power_aircraft_take_off_at_combat_move_start() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = carrier_sea_setup_with_fighter_in_cargo(4);
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn defender_aircraft_take_off_at_combat_start_with_one_fuel() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const CHANNEL: u16 = 0;
         const SUB: u16 = 0;
         const AIR_FIGHTER: u16 = 1;
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn stows_aircraft_on_carriers_after_noncombat_move() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = carrier_sea_setup_with_fighter_in_cargo(4);
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();

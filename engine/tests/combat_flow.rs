@@ -19,13 +19,13 @@ use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::ruleset::test::contested_land_config;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 use axis_engine::random::{RecordingRng, RollSeed};
 use std::collections::BTreeMap;
 
 #[test]
 fn empty_combat_move_skips_to_noncombat_when_uncontested() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfig::example_tiny();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -38,7 +38,7 @@ fn empty_combat_move_skips_to_noncombat_when_uncontested() {
 
 #[test]
 fn combat_move_enters_select_battle_when_contested() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = contested_land_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -53,7 +53,7 @@ fn combat_move_enters_select_battle_when_contested() {
 
 #[test]
 fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(MISS);
     let game_config = contested_land_config();
     let catalogs = game_config.try_catalogs().expect("validated");
@@ -84,7 +84,7 @@ fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
 
 #[test]
 fn resolve_combat_marks_attacking_stacks_moved() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(MISS);
     let game_config = contested_land_config();
     let catalogs = game_config.try_catalogs().expect("validated");
@@ -113,7 +113,7 @@ fn resolve_combat_marks_attacking_stacks_moved() {
 
 #[test]
 fn resolve_combat_does_not_mark_aircraft_moved() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(MISS);
     let game_config = GameConfigBuilder::new("resolve-combat-air-unmoved")
         .alliances(alliances_axis_allies())
@@ -151,7 +151,7 @@ fn resolve_combat_does_not_mark_aircraft_moved() {
 
 #[test]
 fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(HIT);
     const AAA: u16 = 0;
     const FIGHTER: u16 = 1;
@@ -237,7 +237,7 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
 
 #[test]
 fn aaa_skipped_on_later_rounds() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(MISS);
     const AAA: u16 = 0;
     const FIGHTER: u16 = 1;
@@ -360,7 +360,7 @@ fn aaa_skipped_on_later_rounds() {
 
 #[test]
 fn attacker_win_captures_territory_and_capital_wallet() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, MISS]);
     let game_config = GameConfigBuilder::new("cap")
         .alliances(alliances_axis_allies())
@@ -468,7 +468,7 @@ fn attacker_win_captures_territory_and_capital_wallet() {
 
 #[test]
 fn air_only_win_does_not_capture_territory() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, MISS]);
     const FIGHTER: u16 = 0;
     const INFANTRY: u16 = 1;
@@ -503,7 +503,7 @@ fn air_only_win_does_not_capture_territory() {
 
 #[test]
 fn retreat_moves_attackers_to_adjacent_territory() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(MISS);
     let game_config = GameConfigBuilder::new("retreat-combat-flow")
         .alliances(alliances_axis_allies())
@@ -560,7 +560,7 @@ fn retreat_moves_attackers_to_adjacent_territory() {
 
 #[test]
 fn retreat_leaves_air_in_battle_territory() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(MISS);
     const FIGHTER: u16 = 1;
     let game_config = GameConfigBuilder::new("retreat-leaves-air")
@@ -654,7 +654,7 @@ fn retreat_leaves_air_in_battle_territory() {
 
 #[test]
 fn air_only_retreat_in_place_without_destination() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(MISS);
     const FIGHTER: u16 = 1;
     let game_config = GameConfigBuilder::new("air-only-retreat")
@@ -722,7 +722,7 @@ fn air_only_retreat_in_place_without_destination() {
 
 #[test]
 fn land_retreat_rejects_omitted_destination() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(MISS);
     let game_config = GameConfigBuilder::new("land-retreat-needs-dest")
         .alliances(alliances_axis_allies())
@@ -767,7 +767,7 @@ fn land_retreat_rejects_omitted_destination() {
 
 #[test]
 fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(HIT);
     let game_config = GameConfigBuilder::new("no-retreat-when-won")
         .alliances(alliances_axis_allies())
@@ -863,7 +863,7 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
 #[test]
 fn same_master_seed_replays_the_same_combat() {
     fn run_combat<'a>(catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>, master: [u8; 32]) -> (GameState<'a>, Vec<RollSeed>) {
-        let mut source = TestCombatRng::from_master(master);
+        let mut source = TestGameRng::from_master(master);
         let mut roll_log = Vec::new();
         let mut rng = RecordingRng {
             inner: &mut source,

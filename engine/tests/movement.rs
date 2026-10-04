@@ -16,11 +16,11 @@ use axis_engine::domain::ruleset::test::{air_fuel_red_vs_blue_config, two_land_c
 use axis_engine::domain::stack::test::red_fighter_fuel;
 use axis_engine::domain::stack::{UnitStack, UnitStacks};
 use axis_engine::domain::state::GameState;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 
 #[test]
 fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, MISS]);
     let game_config = air_fuel_red_vs_blue_config();
     let catalogs = game_config.try_catalogs().expect("validated");
@@ -74,7 +74,7 @@ fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
 
 #[test]
 fn noncombat_allows_unmoved_half_after_partial_combat_move() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("partial-combat-then-noncombat")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -120,7 +120,7 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
 
 #[test]
 fn retreated_attackers_stay_split_from_unmoved_until_noncombat_merge_up() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = two_land_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -170,7 +170,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_noncombat_merge_up() {
 
 #[test]
 fn combat_move_merges_infantry_from_different_origins() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("combat-two-origin-merge")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -209,7 +209,7 @@ fn combat_move_merges_infantry_from_different_origins() {
 
 #[test]
 fn noncombat_move_merges_infantry_from_different_origins() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("ncm-two-origin-merge")
         .alliances(alliances_axis())
         .powers(powers_red())
@@ -248,7 +248,7 @@ fn noncombat_move_merges_infantry_from_different_origins() {
 
 #[test]
 fn allows_contested_sea_escape() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const SUBMARINE_UNIT: u16 = 0;
     const DESTROYER_UNIT: u16 = 1;
     let game_config = GameConfigBuilder::new("contested-sea-escape")
@@ -289,7 +289,7 @@ fn allows_contested_sea_escape() {
 
 #[test]
 fn allows_destroyer_contested_sea_escape() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const DESTROYER_UNIT: u16 = 0;
     let game_config = GameConfigBuilder::new("destroyer-sea-escape")
         .alliances(alliances_axis_allies())
@@ -321,7 +321,7 @@ fn allows_destroyer_contested_sea_escape() {
 
 #[test]
 fn allows_contested_sea_escape_from_destroyer() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const TRANSPORT_UNIT: u16 = 0;
     const DESTROYER_UNIT: u16 = 1;
     let game_config = GameConfigBuilder::new("transport-sea-escape")
@@ -354,7 +354,7 @@ fn allows_contested_sea_escape_from_destroyer() {
 
 #[test]
 fn allows_hostile_sea_leave_and_return_to_fight() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const DESTROYER_UNIT: u16 = 0;
     let game_config = GameConfigBuilder::new("hostile-sea-leave-return")
         .alliances(alliances_axis_allies())
@@ -389,7 +389,7 @@ fn allows_hostile_sea_leave_and_return_to_fight() {
 
 #[test]
 fn allows_combat_load_unload_in_friendly_passive_only_sea() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const INFANTRY: u16 = 0;
     const TRANSPORT: u16 = 1;
     const SUBMARINE: u16 = 2;
@@ -433,7 +433,7 @@ fn allows_combat_load_unload_in_friendly_passive_only_sea() {
 
 #[test]
 fn rejects_combat_load_in_hostile_sea() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const INFANTRY: u16 = 0;
     const TRANSPORT: u16 = 1;
     const DESTROYER: u16 = 2;
@@ -478,7 +478,7 @@ fn rejects_combat_load_in_hostile_sea() {
 
 #[test]
 fn rejects_surface_combat_escape_through_hostile_intermediate() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const DESTROYER: u16 = 0;
     const CRUISER: u16 = 1;
     let game_config = GameConfigBuilder::new("escape-hostile-intermediate")
@@ -512,7 +512,7 @@ fn rejects_surface_combat_escape_through_hostile_intermediate() {
 
 #[test]
 fn rejects_passive_only_sea_escape_to_empty_friendly() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const DESTROYER: u16 = 0;
     const SUBMARINE: u16 = 1;
     let game_config = GameConfigBuilder::new("passive-only-no-escape")

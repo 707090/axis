@@ -12,8 +12,9 @@ properties:
     minimum: 1
     maximum: 6
     description: >
-      A research success die hits when its face is greater than or equal to this
-      value (G40 uses 6).
+      Combat-style hit threshold: a research success die hits when its face is
+      less than or equal to this value (G40 uses 1 — succeed on a 1, same 1/6
+      odds as the classic "roll a 6").
   charts:
     type: array
     minItems: 1
