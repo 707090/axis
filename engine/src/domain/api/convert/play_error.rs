@@ -585,7 +585,6 @@ fn purchase_error_from_openapi(err: openapi_gen::PurchaseError) -> PurchaseError
 
 fn research_error_to_openapi(err: ResearchError) -> openapi_gen::ResearchError {
     match err {
-        ResearchError::CostOverflow => openapi_gen::ResearchError::ResearchErrorCostOverflow(openapi_gen::ResearchErrorCostOverflow {}),
         ResearchError::InsufficientIpc { need, have } => {
             openapi_gen::ResearchError::ResearchErrorInsufficientIpc(openapi_gen::ResearchErrorInsufficientIpc { need, have })
         }
@@ -597,7 +596,6 @@ fn research_error_to_openapi(err: ResearchError) -> openapi_gen::ResearchError {
 
 fn research_error_from_openapi(err: openapi_gen::ResearchError) -> ResearchError {
     match err {
-        openapi_gen::ResearchError::ResearchErrorCostOverflow(_) => ResearchError::CostOverflow,
         openapi_gen::ResearchError::ResearchErrorInsufficientIpc(inner) => ResearchError::InsufficientIpc {
             need: inner.need,
             have: inner.have,

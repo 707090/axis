@@ -13,7 +13,7 @@ use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::state::test::begin_as_power;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 use std::collections::BTreeMap;
 
 const GERMANY: u16 = 0;
@@ -65,7 +65,7 @@ fn liberation_board(units: Vec<(u16, axis_engine::domain::api::openapi_gen::Unit
 }
 
 fn uk_takes_ukraine_trivial<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>) {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     begin_as_power(state, &catalogs, UK);
     state.phase = TurnPhase::CombatMove;
     state
@@ -173,7 +173,7 @@ fn enemy_non_capital_conquest_assigns_current_power() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     begin_as_power(&mut state, &catalogs, UK);
     state.phase = TurnPhase::CombatMove;
     state
@@ -209,7 +209,7 @@ fn blitz_intermediate_liberates_ally_original_when_capital_free() {
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     set_control(&mut state, &catalogs, UKRAINE, GERMANY);
 
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     begin_as_power(&mut state, &catalogs, UK);
     state.phase = TurnPhase::CombatMove;
     state
@@ -246,7 +246,7 @@ fn blitz_intermediate_captures_ally_original_when_capital_held() {
     set_control(&mut state, &catalogs, MOSCOW, GERMANY);
     set_control(&mut state, &catalogs, UKRAINE, GERMANY);
 
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     begin_as_power(&mut state, &catalogs, UK);
     state.phase = TurnPhase::CombatMove;
     state
@@ -264,7 +264,7 @@ fn blitz_intermediate_captures_ally_original_when_capital_held() {
 
 #[test]
 fn capital_held_skips_purchase_mobilization_and_income() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("capital-held-skip")
         .alliances(alliances_axis_allies())
         .powers(BTreeMap::from([(PowerId::new(0), power_red(20)), (PowerId::new(1), power_blue(20))]))

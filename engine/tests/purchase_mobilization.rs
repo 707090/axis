@@ -12,11 +12,11 @@ use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders}
 use axis_engine::domain::stack::UnitStacks;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::{PlacedStructures, StructurePlacement};
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 
 #[test]
 fn full_turn_purchase_skip_moves_mobilize() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfig::example_tiny();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();

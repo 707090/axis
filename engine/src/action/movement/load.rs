@@ -425,7 +425,7 @@ mod tests {
     use crate::domain::ruleset::test::GameConfigBuilder;
     use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
 
     const SHORE: u16 = 0;
     const SEA: u16 = 1;
@@ -477,7 +477,7 @@ mod tests {
 
     #[test]
     fn rejects_unload_when_not_last_path_step() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = amph_config([
             (SHORE, wire_stack_new(RED, INF, 2)),
             (SEA, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
@@ -510,7 +510,7 @@ mod tests {
 
     #[test]
     fn rejects_multiple_unload_steps() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = amph_config([
             (SEA, wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, INF, 1)))),
             (BEACH, wire_stack_new(BLUE, INF, 1)),
@@ -538,7 +538,7 @@ mod tests {
 
     #[test]
     fn rejects_combat_move_load_of_aaa() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = amph_config([
             (SHORE, wire_stack_new(RED, AAA, 1)),
             (SEA, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
@@ -567,7 +567,7 @@ mod tests {
 
     #[test]
     fn rejects_combat_move_unload_with_aaa_only_cargo() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = amph_config([
             (SEA, wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, AAA, 1)))),
             (BEACH, wire_stack_new(BLUE, INF, 1)),
@@ -595,7 +595,7 @@ mod tests {
 
     #[test]
     fn rejects_combat_move_unload_with_aaa_and_infantry_cargo() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let cargo = unit_stacks_from_wire([wire_stack_new(RED, INF, 1), wire_stack_new(RED, AAA, 1)]);
         let game_config = amph_config([(SEA, wire_stack_carrier(RED, TRANSPORT, cargo.clone())), (BEACH, wire_stack_new(BLUE, INF, 1))]);
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -621,7 +621,7 @@ mod tests {
 
     #[test]
     fn allows_combat_travel_with_prior_loaded_aaa_into_contested_sea() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfigBuilder::new("aaa-cargo-contested-sea")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -664,7 +664,7 @@ mod tests {
 
     #[test]
     fn allows_noncombat_load_and_unload_of_aaa() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfigBuilder::new("aaa-ncm-load-unload")
             .alliances(alliances_axis())
             .powers(powers_red())

@@ -17,7 +17,7 @@ use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::ruleset::test::{contested_land_config, sbr_config, split_bomber_config};
 use axis_engine::domain::state::GameState;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 
 fn assert_pending_battles_parity(catalogs: &Catalogs<'_>, ruleset: &Ruleset<'_>, state: &GameState<'_>) {
     let live = state.pending_battles(&ruleset.board);
@@ -37,7 +37,7 @@ fn assert_pending_battles_parity(catalogs: &Catalogs<'_>, ruleset: &Ruleset<'_>,
 
 #[test]
 fn regular_contested_pending_survives_wire_round_trip() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = contested_land_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -51,7 +51,7 @@ fn regular_contested_pending_survives_wire_round_trip() {
 
 #[test]
 fn amphibious_pending_survives_wire_round_trip() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("amphibious-parity")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -97,7 +97,7 @@ fn amphibious_pending_survives_wire_round_trip() {
 
 #[test]
 fn sbr_pending_survives_wire_round_trip() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = sbr_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -122,7 +122,7 @@ fn sbr_pending_survives_wire_round_trip() {
 
 #[test]
 fn split_sbr_and_regular_pending_survives_wire_round_trip() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = split_bomber_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -161,7 +161,7 @@ fn split_sbr_and_regular_pending_survives_wire_round_trip() {
 /// it merely neighbors Channel, which is separately, genuinely amphibious against Green Isle.
 #[test]
 fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const RED_SHORE: u16 = 0;
     const CHANNEL: u16 = 1;
     const GREEN_ISLE: u16 = 2;
@@ -243,7 +243,7 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
 
 #[test]
 fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const RED_SHORE: u16 = 0;
     const BLUE_BEACH: u16 = 1;
     const CHANNEL: u16 = 2;

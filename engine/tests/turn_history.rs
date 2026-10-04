@@ -16,11 +16,11 @@ use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::StructurePlacement;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 
 #[test]
 fn mobilization_rejects_ic_not_controlled_since_turn_start() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfig::example_tiny();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -57,7 +57,7 @@ fn mobilization_rejects_ic_not_controlled_since_turn_start() {
 
 #[test]
 fn air_landing_rejects_ally_territory_lost_since_turn_start() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const RED_HOME: u16 = 0;
     const BLUE_HOME: u16 = 1;
     const FIGHTER: u16 = 0;
@@ -101,7 +101,7 @@ fn air_landing_rejects_ally_territory_lost_since_turn_start() {
 
 #[test]
 fn land_combat_without_combat_unload_is_not_amphibious_sea_battle() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const RED_SHORE: u16 = 0;
     const BLUE_BEACH: u16 = 1;
     const CHANNEL: u16 = 2;
@@ -141,7 +141,7 @@ fn land_combat_without_combat_unload_is_not_amphibious_sea_battle() {
 
 #[test]
 fn retreat_rejects_destination_not_used_as_attack_source() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(MISS);
     const LAND_A: u16 = 0;
     const LAND_B: u16 = 1;
@@ -197,7 +197,7 @@ fn retreat_rejects_destination_not_used_as_attack_source() {
 
 #[test]
 fn retreat_allows_destination_matching_combat_move_origin() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(MISS);
     let game_config = GameConfigBuilder::new("retreat-turn-history")
         .alliances(alliances_axis_allies())
@@ -255,7 +255,7 @@ fn retreat_allows_destination_matching_combat_move_origin() {
 
 #[test]
 fn retreat_rejects_air_only_attack_source() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(MISS);
     const LAND_A: u16 = 0;
     const LAND_B: u16 = 1;
@@ -324,13 +324,7 @@ fn retreat_rejects_air_only_attack_source() {
 }
 
 /// Play one regular combat round of all-misses through to press/retreat (no first-strike units).
-fn resolve_sea_to_attacker_decision<'a>(
-    state: &mut GameState<'a>,
-    catalogs: &Catalogs<'a>,
-    ruleset: &Ruleset<'a>,
-    battle: TerritoryId,
-    rng: &mut TestCombatRng,
-) {
+fn resolve_sea_to_attacker_decision<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>, battle: TerritoryId, rng: &mut TestGameRng) {
     rng.constant(MISS);
     state.play_wire(&catalogs, ruleset, &GameConfigOptionalRules::default(), &resolve_combat(battle), rng).unwrap();
     assert_eq!(
@@ -343,7 +337,7 @@ fn resolve_sea_to_attacker_decision<'a>(
 
 #[test]
 fn sea_retreat_rejects_origin_that_was_hostile_at_turn_start() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const SEA_A: u16 = 0;
     const SEA_B: u16 = 1;
     const DESTROYER: u16 = 0;
@@ -397,7 +391,7 @@ fn sea_retreat_rejects_origin_that_was_hostile_at_turn_start() {
 
 #[test]
 fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const SEA_A: u16 = 0;
     const SEA_B: u16 = 1;
     const SEA_C: u16 = 2;
@@ -509,7 +503,7 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
 
 #[test]
 fn sea_retreat_allows_empty_friendly_route_established_from_hostile_start() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const SEA_HOSTILE: u16 = 0;
     const SEA_ROUTE: u16 = 1;
     const DESTROYER: u16 = 0;
@@ -561,7 +555,7 @@ fn sea_retreat_allows_empty_friendly_route_established_from_hostile_start() {
 
 #[test]
 fn sea_retreat_allows_origin_with_only_enemy_passive_at_turn_start() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const SEA_A: u16 = 0;
     const SEA_B: u16 = 1;
     const DESTROYER: u16 = 0;

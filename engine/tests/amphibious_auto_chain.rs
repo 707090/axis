@@ -28,7 +28,7 @@ use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 
 const INFANTRY: u16 = 0;
 const TRANSPORT: u16 = 1;
@@ -57,7 +57,7 @@ fn build(name: &str, territories: Vec<Territory>, edges: Vec<(u16, u16)>, stacks
 /// sea-to-land transition reaches `CombatDefenderCasualties` again immediately, within the very
 /// call that answers the previous one. The next fight's dice are rolled inside that same call,
 /// so re-force rolls *before* answering when the chained battle's die count differs.
-fn answer_defender_casualties<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>, rng: &mut TestCombatRng) {
+fn answer_defender_casualties<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>, rng: &mut TestGameRng) {
     assert_eq!(
         state.phase,
         TurnPhase::Combat {
@@ -105,7 +105,7 @@ fn single_channel_config() -> GameConfig {
 
 #[test]
 fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     // Channel: transport (atk 0, no dice) + destroyer (atk 2) vs destroyer (def 2).
     // Zero-attack units do not consume forced rolls (`roll_hits` short-circuits on threshold 0).
     rng.force_rolls_cycling([HIT, MISS]);
@@ -195,7 +195,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
 
 #[test]
 fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     // Each contested sea: transport (atk 0) + destroyer vs destroyer — one attack die + one defense.
     rng.force_rolls_cycling([HIT, MISS]);
     let game_config = build(
@@ -287,7 +287,7 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
 
 #[test]
 fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     // Two transports (atk 0) + destroyer vs destroyer — only the destroyer rolls.
     rng.force_rolls_cycling([HIT, MISS]);
     let mut two_transports = wire_stack_carrier(RED, TRANSPORT, Vec::new());
@@ -404,7 +404,7 @@ fn bombard_via_chain_config() -> GameConfig {
 
 #[test]
 fn bombard_fires_after_the_auto_chained_sea_battle() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     // Channel: transport (atk 0) + destroyer vs destroyer.
     rng.force_rolls_cycling([HIT, MISS]);
     let game_config = bombard_via_chain_config();
@@ -491,7 +491,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
 
 #[test]
 fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(HIT);
     let game_config = build(
         "amphibious-auto-chain-bombard-no-sea-combat",

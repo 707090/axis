@@ -5,7 +5,7 @@
 //! `TurnHistory.combat_unloads` rather than replaying a full combat-move phase, mirroring
 //! `combat_flow.rs`'s `aaa_fires_immediately_on_resolve_and_requires_air_casualties` — this
 //! sidesteps unrelated fuel/landing-reachability setup and keeps the bombard-specific behavior
-//! under direct, deterministic control (`TestCombatRng::constant` / `force_rolls_cycling`).
+//! under direct, deterministic control (`TestGameRng::constant` / `force_rolls_cycling`).
 
 use axis_engine::domain::api::convert::test::{
     bombard_selection, press, resolve_combat_kind, select_aaa_casualty, select_attacker_casualties_on, select_bombard_casualty, select_bombardment,
@@ -24,7 +24,7 @@ use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::stack::UnitStack;
 use axis_engine::domain::state::GameState;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 
 const CHANNEL: u16 = 0;
 const BLUE_BEACH: u16 = 1;
@@ -89,7 +89,7 @@ fn battleship_selection(
 fn play_select_battleships<'a>(
     game_config: &'a GameConfig,
     state: &mut GameState<'a>,
-    rng: &mut TestCombatRng,
+    rng: &mut TestGameRng,
     selections: Vec<(TerritoryDef<'a>, TerritoryDef<'a>, u16)>,
 ) {
     assert_eq!(
@@ -106,7 +106,7 @@ fn play_select_battleships<'a>(
 
 #[test]
 fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(HIT);
     let game_config = bombard_config();
     let catalogs = game_config.try_catalogs().expect("validated");
@@ -194,7 +194,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
 /// on the board, then drives the battle to completion to confirm it's gone afterward.
 #[test]
 fn bombard_casualty_stays_on_board_until_round_one_resolves() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = bombard_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -363,7 +363,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
 
 #[test]
 fn bombard_then_aaa_still_fires() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(HIT);
     let game_config = bombard_config();
     let catalogs = game_config.try_catalogs().expect("validated");
@@ -431,7 +431,7 @@ fn bombard_then_aaa_still_fires() {
 
 #[test]
 fn no_bombard_capable_ship_skips_bombard_phase() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = bombard_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -474,7 +474,7 @@ fn no_bombard_capable_ship_skips_bombard_phase() {
 
 #[test]
 fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(HIT);
     let game_config = bombard_config();
     let catalogs = game_config.try_catalogs().expect("validated");
@@ -522,7 +522,7 @@ fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
 /// ships bombard using another zone's unload count).
 #[test]
 fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(HIT);
     let game_config = bombard_config();
     let catalogs = game_config.try_catalogs().expect("validated");

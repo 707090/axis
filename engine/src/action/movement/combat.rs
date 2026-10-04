@@ -306,11 +306,11 @@ mod tests {
     use crate::domain::ruleset::test::{air_assault_linear_config, air_fuel_empty_enemy_b_config, air_sea_landing_config, two_land_config};
     use crate::domain::stack::test::red_fighter_fuel;
     use crate::domain::state::GameState;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
 
     #[test]
     fn rejects_aaa_combat_move() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const AAA: u16 = 0;
         let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("aaa-combat-move")
             .alliances(alliances_axis_allies())
@@ -340,7 +340,7 @@ mod tests {
 
     #[test]
     fn combat_move_blocked_by_no_combat_movement_not_antiaircraft() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const MOVER: u16 = 0;
         const BLOCKED: u16 = 1;
         let aaa_only = Unit::new(
@@ -401,7 +401,7 @@ mod tests {
 
     #[test]
     fn allows_aaa_noncombat_move() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const AAA: u16 = 0;
         let game_config = GameConfigBuilder::new("aaa-noncombat-move")
             .alliances(alliances_axis())
@@ -433,7 +433,7 @@ mod tests {
 
     #[test]
     fn rejects_combat_move_between_friendly_territories() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = two_land_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -458,7 +458,7 @@ mod tests {
     /// Friendly A–B–C with hostile C: tank ending on B still has a hop to C → Incomplete.
     #[test]
     fn combat_move_friendly_midpath_with_further_hostile_is_needs_continuation() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfigBuilder::new("tank-friendly-mid-hostile-end")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -492,7 +492,7 @@ mod tests {
     /// Friendly A–B–C only: tank ending on B has remaining hops but no legal combat end → Invalid.
     #[test]
     fn combat_move_friendly_midpath_without_further_hostile_stays_invalid() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfigBuilder::new("tank-friendly-mid-no-hostile")
             .alliances(alliances_axis())
             .powers(powers_red())
@@ -525,7 +525,7 @@ mod tests {
 
     #[test]
     fn rejects_combat_air_move_to_empty_enemy_land() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = air_fuel_empty_enemy_b_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -550,7 +550,7 @@ mod tests {
 
     #[test]
     fn rejects_aircraft_move_when_fuel_less_than_hops() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -578,7 +578,7 @@ mod tests {
 
     #[test]
     fn rejects_overcommitted_aircraft_combat_moves() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -610,7 +610,7 @@ mod tests {
 
     #[test]
     fn rejects_combat_air_move_with_no_landing_reserve() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const AIR_FIGHTER: u16 = 0;
         let game_config = air_assault_linear_config(2);
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -639,7 +639,7 @@ mod tests {
 
     #[test]
     fn rejects_combat_air_move_when_landing_beyond_remaining_fuel() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const AIR_FIGHTER: u16 = 0;
         let game_config = air_assault_linear_config(3);
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -668,7 +668,7 @@ mod tests {
 
     #[test]
     fn allows_combat_air_move_with_potential_acc_in_hostile_sea() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const AIR_FIGHTER: u16 = 0;
         let game_config = air_sea_landing_config();
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -691,7 +691,7 @@ mod tests {
 
     #[test]
     fn rejects_path_exceeding_movement() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfigBuilder::new("long")
             .alliances(alliances_axis())
             .powers(powers_red())
@@ -724,7 +724,7 @@ mod tests {
 
     #[test]
     fn allows_combat_move_into_sea_zone_with_hostile_surface_warships() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const TRANSPORT_UNIT: u16 = 0;
         const DESTROYER_UNIT: u16 = 1;
         let game_config = GameConfigBuilder::new("combat-into-contested-sea")
@@ -759,7 +759,7 @@ mod tests {
 
     #[test]
     fn combat_move_into_contested_destination_is_battle_not_escape() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const DESTROYER_UNIT: u16 = 0;
         let game_config = GameConfigBuilder::new("escape-to-contested-is-battle")
             .alliances(alliances_axis_allies())
@@ -798,7 +798,7 @@ mod tests {
 
     #[test]
     fn combat_move_into_hostile_only_sea_is_battle_not_escape() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const DESTROYER_UNIT: u16 = 0;
         let game_config = GameConfigBuilder::new("escape-to-hostile-is-battle")
             .alliances(alliances_axis_allies())
@@ -867,7 +867,7 @@ mod tests {
 
     #[test]
     fn allows_transport_combat_move_into_uncontested_assault_sea() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (RED_SEA, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
@@ -914,7 +914,7 @@ mod tests {
 
     #[test]
     fn allows_preloaded_transport_combat_move_into_uncontested_assault_sea() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_arrival_config(vec![
             (
                 RED_SEA,
@@ -948,7 +948,7 @@ mod tests {
 
     #[test]
     fn rejects_transport_combat_move_into_uncontested_sea_without_unload() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_arrival_config(vec![(
             RED_SEA,
             wire_stack_carrier(RED, ARRIVAL_TRANSPORT, unit_stacks_single(wire_stack_new(RED, ARRIVAL_INFANTRY, 1))),
@@ -978,7 +978,7 @@ mod tests {
 
     #[test]
     fn allows_bombard_ship_combat_move_into_uncontested_assault_sea() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
@@ -1010,7 +1010,7 @@ mod tests {
 
     #[test]
     fn allows_arriving_up_to_full_unload_cap_despite_staying_ships() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 2)),
             (CHANNEL, {
@@ -1058,7 +1058,7 @@ mod tests {
 
     #[test]
     fn rejects_arriving_over_unload_cap() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
@@ -1096,7 +1096,7 @@ mod tests {
     /// amphibious unload — valid transport-hunt, must not require unload cap.
     #[test]
     fn allows_bombard_ship_into_passive_only_sea_without_unload() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_arrival_config(vec![
             (CHANNEL, wire_stack_carrier(BLUE, ARRIVAL_TRANSPORT, Vec::new())),
             (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
@@ -1124,7 +1124,7 @@ mod tests {
     /// Passive-only + disengaged: bombard staging is uncontested, so arrival is gated by unload cap.
     #[test]
     fn allows_bombard_arrival_into_passive_only_disengaged_sea() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
@@ -1159,7 +1159,7 @@ mod tests {
 
     #[test]
     fn rejects_bombard_arrival_over_cap_into_passive_only_disengaged_sea() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
@@ -1199,7 +1199,7 @@ mod tests {
     /// Passive-only + disengaged: same exception while ignoring enemy transports.
     #[test]
     fn allows_transport_into_passive_only_disengaged_sea_with_unload() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(BLUE, ARRIVAL_TRANSPORT, Vec::new())),
@@ -1246,7 +1246,7 @@ mod tests {
 
     #[test]
     fn rejects_destroyer_combat_move_into_uncontested_assault_sea() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
@@ -1277,7 +1277,7 @@ mod tests {
 
     #[test]
     fn rejects_carrier_combat_move_into_uncontested_assault_sea() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
@@ -1308,7 +1308,7 @@ mod tests {
 
     #[test]
     fn arrived_bombard_ships_cannot_noncombat_move() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
@@ -1356,7 +1356,7 @@ mod tests {
     /// Multi-move combat orders that fail supply must not leave earlier takes applied.
     #[test]
     fn errored_combat_orders_leave_board_unchanged() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();

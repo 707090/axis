@@ -17,12 +17,12 @@ use axis_engine::domain::ruleset::test::transport_config;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::stack::{BoardLayer, UnitStack};
 use axis_engine::domain::state::GameState;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 use std::collections::BTreeMap;
 
 #[test]
 fn transport_load_and_unload_noncombat() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = transport_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -87,7 +87,7 @@ fn noncombat_unload_control_config() -> GameConfig {
 
 #[test]
 fn noncombat_unload_onto_ally_land_succeeds() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = noncombat_unload_control_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -116,7 +116,7 @@ fn noncombat_unload_onto_ally_land_succeeds() {
 
 #[test]
 fn noncombat_unload_onto_land_captured_this_turn_succeeds() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = noncombat_unload_control_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -144,7 +144,7 @@ fn noncombat_unload_onto_land_captured_this_turn_succeeds() {
 
 #[test]
 fn noncombat_unload_onto_neutral_land_fails() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = noncombat_unload_control_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -172,7 +172,7 @@ fn noncombat_unload_onto_neutral_land_fails() {
 
 #[test]
 fn noncombat_unload_onto_enemy_land_fails() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = noncombat_unload_control_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -200,7 +200,7 @@ fn noncombat_unload_onto_enemy_land_fails() {
 
 #[test]
 fn combat_unload_onto_friendly_land_fails() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = transport_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -251,7 +251,7 @@ fn combat_unload_onto_friendly_land_fails() {
 
 #[test]
 fn combat_unload_onto_neutral_land_fails() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("combat-unload-neutral")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -307,7 +307,7 @@ fn combat_unload_onto_neutral_land_fails() {
 
 #[test]
 fn combat_unload_places_cargo_on_beaches() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("amphibious-beaches")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -347,7 +347,7 @@ fn combat_unload_places_cargo_on_beaches() {
 
 #[test]
 fn combat_amphibious_unload_classifies_contested_sea_battle() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("amphibious")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -385,7 +385,7 @@ fn combat_amphibious_unload_classifies_contested_sea_battle() {
 
 #[test]
 fn rejects_combat_transport_without_hostile_unload() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = transport_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -434,13 +434,7 @@ fn beach_assault_config(with_overland_neighbor: bool) -> GameConfig {
         .expect_build("beach assault ruleset")
 }
 
-fn play_to_attacker_decision_on_land<'a>(
-    state: &mut GameState<'a>,
-    catalogs: &Catalogs<'a>,
-    ruleset: &Ruleset<'a>,
-    land: TerritoryId,
-    rng: &mut TestCombatRng,
-) {
+fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>, land: TerritoryId, rng: &mut TestGameRng) {
     rng.constant(MISS);
     state
         .play_wire(
@@ -545,7 +539,7 @@ fn play_to_attacker_decision_on_land<'a>(
 
 #[test]
 fn pure_beach_retreat_is_rejected() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = beach_assault_config(false);
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -583,7 +577,7 @@ fn pure_beach_retreat_is_rejected() {
 
 #[test]
 fn mixed_retreat_leaves_beaches_and_continues_battle() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = beach_assault_config(true);
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -647,7 +641,7 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
 
 #[test]
 fn rejects_unload_when_not_last_path_step() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = transport_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -676,7 +670,7 @@ fn rejects_unload_when_not_last_path_step() {
 
 #[test]
 fn rejects_multiple_unload_steps() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = transport_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();

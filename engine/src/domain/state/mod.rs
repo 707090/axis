@@ -377,7 +377,7 @@ mod tests {
     use crate::domain::catalog::CatalogResolved;
     use crate::domain::catalog::test::*;
     use crate::domain::phase::TurnPhase;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
 
     #[test]
     fn from_example_tiny() {
@@ -514,7 +514,7 @@ mod tests {
 
     #[test]
     fn wrong_phase_action_is_rejected() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();

@@ -18,7 +18,7 @@ use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 use std::collections::BTreeMap;
 
 const INFANTRY: u16 = 0;
@@ -54,7 +54,7 @@ fn passive_sea_shared() -> GameConfig {
 
 #[test]
 fn default_engage_opens_regular_pending_for_passive_only_sea() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = passive_sea_shared();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -72,7 +72,7 @@ fn default_engage_opens_regular_pending_for_passive_only_sea() {
 
 #[test]
 fn disengage_suppresses_passive_only_sea_battle() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = passive_sea_shared();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -96,7 +96,7 @@ fn disengage_suppresses_passive_only_sea_battle() {
 
 #[test]
 fn mixed_stop_and_pass_engages_destination_and_stop_sea() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = passive_sea_shared();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -132,7 +132,7 @@ fn mixed_stop_and_pass_engages_destination_and_stop_sea() {
 
 #[test]
 fn rejects_disengage_of_hostile_sea() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const DD: u16 = 0;
     let game_config = GameConfigBuilder::new("disengage-hostile-sea")
         .alliances(alliances_axis_allies())
@@ -166,7 +166,7 @@ fn rejects_disengage_of_hostile_sea() {
 
 #[test]
 fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const INF: u16 = 0;
     const TRANS: u16 = 1;
     const SUB: u16 = 2;
@@ -233,7 +233,7 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
 
 #[test]
 fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const INF: u16 = 0;
     const TRANS: u16 = 1;
     const SUB: u16 = 2;
@@ -298,7 +298,7 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
 
 #[test]
 fn rejects_disengage_with_no_attackers_present() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const SUB: u16 = 0;
     const DD: u16 = 1;
     let game_config = GameConfigBuilder::new("disengage-no-attackers")
@@ -333,7 +333,7 @@ fn rejects_disengage_with_no_attackers_present() {
 
 #[test]
 fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const INF: u16 = 0;
     const TRANS: u16 = 1;
     const SUB: u16 = 2;
@@ -381,7 +381,7 @@ fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
 
 #[test]
 fn amphibious_disengage_with_ignored_subs_allows_own_sub_as_warship() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const INF: u16 = 0;
     const TRANS: u16 = 1;
     const SUB: u16 = 2;
@@ -430,7 +430,7 @@ fn amphibious_disengage_with_ignored_subs_allows_own_sub_as_warship() {
 
 #[test]
 fn amphibious_disengage_transports_only_allows_without_warship() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const INF: u16 = 0;
     const TRANS: u16 = 1;
     let game_config = GameConfigBuilder::new("amphib-disengage-transports-only")
@@ -477,7 +477,7 @@ fn amphibious_disengage_transports_only_allows_without_warship() {
 
 #[test]
 fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const INF: u16 = 0;
     const TRANS: u16 = 1;
     const SUB: u16 = 2;

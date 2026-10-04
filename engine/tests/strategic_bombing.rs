@@ -16,14 +16,14 @@ use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::test::industrial_complex;
 use axis_engine::domain::validate_battle_order;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 
 const SBR_BOMBER: u16 = 1;
 const SBR_FIGHTER: u16 = 2;
 
 #[test]
 fn sbr_combat_move_places_bomber_in_structure_airspace() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = sbr_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -47,7 +47,7 @@ fn sbr_combat_move_places_bomber_in_structure_airspace() {
 
 #[test]
 fn sbr_pending_after_combat_move() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = sbr_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -72,7 +72,7 @@ fn sbr_pending_after_combat_move() {
 
 #[test]
 fn split_bombers_identical_path_create_regular_and_sbr_pending() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = split_bomber_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -125,7 +125,7 @@ fn sbr_must_resolve_before_regular_battle() {
 fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
     // Every die shows a 2: the facility AA die (threshold 1) misses, and the lone bomber's damage
     // die is worth 2 points of damage.
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(2);
     let game_config = sbr_config();
     let catalogs = game_config.try_catalogs().expect("validated");
@@ -165,7 +165,7 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
 
 #[test]
 fn sbr_uses_facility_aa_not_ground_aaa() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(HIT);
     const SBR_BOMBER: u16 = 0;
     const SBR_AAA: u16 = 1;
@@ -217,7 +217,7 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
 }
 #[test]
 fn escort_sbr_move_rejected_when_flag_off() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = sbr_escorts_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -247,7 +247,7 @@ fn escort_alone_needs_bomber_when_flag_on() {
     use axis_engine::action::error::NextPhaseError;
     use axis_engine::action::{MovementError, NeedsCompanion};
 
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = sbr_escorts_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -277,7 +277,7 @@ fn escort_alone_needs_bomber_when_flag_on() {
 
 #[test]
 fn escort_sbr_move_and_commit_when_flag_on() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     // AA miss then damage 2; air-duel rolls unused when interceptor commits after move.
     rng.constant(2);
     let game_config = sbr_escorts_config();
@@ -329,7 +329,7 @@ fn escort_sbr_move_and_commit_when_flag_on() {
 #[test]
 fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
     // Attacker fire @1: one hit (escort+bomber roll); interceptor return @2 hits; AA miss; damage 2.
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, MISS, HIT, 3, 2]);
     let game_config = sbr_escorts_config();
     let catalogs = game_config.try_catalogs().expect("validated");
@@ -421,7 +421,7 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
 
 #[test]
 fn flag_on_no_interceptors_still_withdraws_escorts_before_aa() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(2); // AA miss, damage 2
     let game_config = sbr_escorts_config();
     let catalogs = game_config.try_catalogs().expect("validated");

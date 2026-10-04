@@ -14,7 +14,7 @@ use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::state::test::begin_as_power;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 use std::collections::BTreeMap;
 
 const GREEN: u16 = 2;
@@ -52,7 +52,7 @@ fn allied_transport_config() -> GameConfig {
 
 #[test]
 fn cargo_owner_loads_onto_ally_transport_without_moving_it() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = allied_transport_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -87,7 +87,7 @@ fn cargo_owner_loads_onto_ally_transport_without_moving_it() {
 
 #[test]
 fn transport_owner_travels_with_guest_cargo() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = allied_transport_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -134,7 +134,7 @@ fn transport_owner_travels_with_guest_cargo() {
 
 #[test]
 fn cargo_owner_noncombat_unloads_only_own_cargo() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = allied_transport_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -196,7 +196,7 @@ fn cargo_owner_noncombat_unloads_only_own_cargo() {
 
 #[test]
 fn transport_owner_amphibious_unloads_only_own_units() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("allied-amphibious-partial")
         .alliances(alliances_axis_allies())
         .powers(BTreeMap::from([
@@ -256,7 +256,7 @@ fn transport_owner_amphibious_unloads_only_own_units() {
 
 #[test]
 fn transport_owner_cannot_noncombat_unload_guest_cargo() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("owner-cannot-unload-guest")
         .alliances(alliances_axis_allies())
         .powers(BTreeMap::from([
@@ -293,7 +293,7 @@ fn transport_owner_cannot_noncombat_unload_guest_cargo() {
 
 #[test]
 fn cannot_load_enemy_infantry_onto_own_or_ally_transport() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("enemy-cargo-load")
         .alliances(alliances_axis_allies())
         .powers(BTreeMap::from([
@@ -349,7 +349,7 @@ fn cannot_load_enemy_infantry_onto_own_or_ally_transport() {
 
 #[test]
 fn cargo_owner_cannot_travel_ally_transport() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = allied_transport_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -378,7 +378,7 @@ fn cargo_owner_cannot_travel_ally_transport() {
 
 #[test]
 fn cannot_travel_foreign_land_stack() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = allied_transport_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -404,7 +404,7 @@ fn cannot_travel_foreign_land_stack() {
 
 #[test]
 fn cargo_owner_cannot_load_and_travel_ally_transport() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = allied_transport_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -430,7 +430,7 @@ fn cargo_owner_cannot_load_and_travel_ally_transport() {
 
 #[test]
 fn cargo_owner_cannot_load_and_unload_ally_transport_same_turn() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = allied_transport_config();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();

@@ -1,10 +1,8 @@
 oneOf:
-  - $ref: './ResearchErrorCostOverflow.yaml'
   - $ref: './ResearchErrorInsufficientIpc.yaml'
   - $ref: './ResearchErrorInvalidChart.yaml'
 discriminator:
   propertyName: kind
   mapping:
-    CostOverflow: './ResearchErrorCostOverflow.yaml'
     InsufficientIpc: './ResearchErrorInsufficientIpc.yaml'
     InvalidChart: './ResearchErrorInvalidChart.yaml'

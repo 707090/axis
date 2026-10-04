@@ -9,7 +9,7 @@ use crate::domain::api::openapi_gen;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResearchRules<'a> {
     pub dice_cost: u16,
-    /// Success when the die face is greater than or equal to this value.
+    /// Combat-style hit threshold: success when face <= this value.
     pub success_threshold: u16,
     /// Breakthrough charts; breakthrough picks uniformly among unowned entries.
     pub charts: Vec<Vec<TechDef<'a>>>,

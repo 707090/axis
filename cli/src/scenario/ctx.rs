@@ -1,4 +1,4 @@
-//! Scenario authoring context: a live [`Game`] driven by resume-safe [`TestCombatRng`].
+//! Scenario authoring context: a live [`Game`] driven by resume-safe [`TestGameRng`].
 
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::Game;
@@ -6,10 +6,10 @@ use axis_engine::domain::api::convert::test::{empty_combat_move, empty_mobilizat
 use axis_engine::domain::api::game_config::GameConfig;
 use axis_engine::domain::api::openapi_gen::PhaseAction;
 use axis_engine::domain::phase::TurnPhase;
-use axis_engine::random::CombatRngBox;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::GameRngBox;
+use axis_engine::random::test::TestGameRng;
 
-/// Wraps a [`Game`] built with [`TestCombatRng::from_master`] so scenarios can script wire actions
+/// Wraps a [`Game`] built with [`TestGameRng::from_master`] so scenarios can script wire actions
 /// and arm resume-safe HIT/MISS dice before combat resolve.
 pub struct ScenarioCtx<'a> {
     pub game: Game<'a>,
@@ -17,7 +17,7 @@ pub struct ScenarioCtx<'a> {
 
 impl<'a> ScenarioCtx<'a> {
     pub fn new(game_config: &'a GameConfig, master: [u8; 32]) -> Self {
-        let rng = TestCombatRng::from_master(master);
+        let rng = TestGameRng::from_master(master);
         Self {
             game: Game::with_rng(game_config, rng.into()),
         }
@@ -53,12 +53,12 @@ impl<'a> ScenarioCtx<'a> {
         }
     }
 
-    /// Arm resume-safe HIT/MISS dice on the underlying [`TestCombatRng`].
+    /// Arm resume-safe HIT/MISS dice on the underlying [`TestGameRng`].
     #[allow(dead_code)] // scenario author API
     pub fn force_hit_miss(&mut self, pattern: &[bool]) -> Result<(), String> {
         match &mut self.game.rng {
-            CombatRngBox::Test(rng) => rng.force_hit_miss(pattern),
-            _ => Err("ScenarioCtx rng is not TestCombatRng".to_string()),
+            GameRngBox::Test(rng) => rng.force_hit_miss(pattern),
+            _ => Err("ScenarioCtx rng is not TestGameRng".to_string()),
         }
     }
 }

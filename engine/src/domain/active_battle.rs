@@ -142,7 +142,7 @@ mod tests {
     use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::ruleset::test::contested_land_config;
     use crate::domain::stack::UnitStack;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
 
     fn sea_battle_config() -> GameConfig {
         GameConfigBuilder::new("sea")
@@ -155,7 +155,7 @@ mod tests {
 
     #[test]
     fn resolve_combat_rejects_non_pending_territory() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = contested_land_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn resolve_combat_rejects_wrong_phase_while_in_battle() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = contested_land_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();

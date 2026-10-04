@@ -307,7 +307,7 @@ mod tests {
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
 
     fn impassable_neutral() -> Territory {
         Territory::land_neutral(0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral)
@@ -329,7 +329,7 @@ mod tests {
 
     #[test]
     fn rejects_air_over_impassable_intermediate() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = three_land_with_neutral_middle();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -350,7 +350,7 @@ mod tests {
 
     #[test]
     fn rejects_land_through_impassable_intermediate() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = three_land_with_neutral_middle();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn rejects_land_noncombat_into_impassable() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = three_land_with_neutral_middle();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn allows_path_around_impassable() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = three_land_with_neutral_middle();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn rejects_combat_air_over_impassable_intermediate() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const AIR_FIGHTER: u16 = 0;
         let game_config = GameConfigBuilder::new("impassable-air-combat")
             .alliances(alliances_axis_allies())
@@ -482,7 +482,7 @@ mod tests {
 
     #[test]
     fn allows_tank_blitz_through_empty_enemy_intermediate() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const TANK: u16 = 0;
         let game_config = three_land_enemy_middle();
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -512,7 +512,7 @@ mod tests {
 
     #[test]
     fn allows_tank_blitz_ending_in_friendly_territory() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const TANK: u16 = 0;
         let game_config = three_land_friendly_end();
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -542,7 +542,7 @@ mod tests {
 
     #[test]
     fn allows_tank_blitz_ending_back_at_origin() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const TANK: u16 = 0;
         let game_config = three_land_friendly_end();
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -569,7 +569,7 @@ mod tests {
 
     #[test]
     fn rejects_infantry_blitz_path_to_friendly_in_combat_move() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const INFANTRY: u16 = 1;
         let game_config = GameConfigBuilder::new("infantry-no-blitz-friendly")
             .alliances(alliances_axis_allies())
@@ -601,7 +601,7 @@ mod tests {
 
     #[test]
     fn rejects_tank_blitz_during_noncombat_move() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const TANK: u16 = 0;
         let game_config = three_land_enemy_middle();
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -625,7 +625,7 @@ mod tests {
 
     #[test]
     fn rejects_tank_blitz_to_friendly_during_noncombat_move() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const TANK: u16 = 0;
         let game_config = three_land_friendly_end();
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -649,7 +649,7 @@ mod tests {
 
     #[test]
     fn rejects_infantry_through_empty_enemy_intermediate() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const INFANTRY: u16 = 1;
         let game_config = three_land_enemy_middle();
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -673,7 +673,7 @@ mod tests {
 
     #[test]
     fn rejects_tank_blitz_through_enemy_with_units() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const TANK: u16 = 0;
         const INFANTRY: u16 = 1;
         let game_config = GameConfigBuilder::new("blitz-enemy-occupied")
@@ -706,7 +706,7 @@ mod tests {
 
     #[test]
     fn allows_tank_blitz_through_two_empty_enemy_intermediates() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const TANK: u16 = 0;
         let game_config = GameConfigBuilder::new("double-blitz")
             .alliances(alliances_axis_allies())
@@ -765,7 +765,7 @@ mod tests {
 
     #[test]
     fn allows_sub_combat_through_hostile_sea_without_destroyer() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const SUB: u16 = 0;
         const CRUISER: u16 = 1;
         let game_config = three_sea_subnautical(CRUISER, Some(CRUISER));
@@ -792,7 +792,7 @@ mod tests {
 
     #[test]
     fn rejects_sub_combat_through_hostile_sea_with_destroyer() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const SUB: u16 = 0;
         const CRUISER: u16 = 1;
         const DESTROYER: u16 = 2;
@@ -816,7 +816,7 @@ mod tests {
 
     #[test]
     fn allows_sub_noncombat_through_hostile_without_destroyer() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const SUB: u16 = 0;
         const CRUISER: u16 = 1;
         let game_config = three_sea_subnautical(CRUISER, None);
@@ -843,7 +843,7 @@ mod tests {
 
     #[test]
     fn allows_sub_noncombat_into_hostile_without_destroyer() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const SUB: u16 = 0;
         const CRUISER: u16 = 1;
         let game_config = three_sea_subnautical(CRUISER, None);
@@ -869,7 +869,7 @@ mod tests {
 
     #[test]
     fn allows_sub_noncombat_into_hostile_with_destroyer() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const SUB: u16 = 0;
         const DESTROYER: u16 = 2;
         let game_config = three_sea_subnautical(DESTROYER, None);
@@ -895,7 +895,7 @@ mod tests {
 
     #[test]
     fn rejects_sub_noncombat_through_hostile_with_destroyer() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const SUB: u16 = 0;
         const DESTROYER: u16 = 2;
         let game_config = three_sea_subnautical(DESTROYER, None);
@@ -920,7 +920,7 @@ mod tests {
 
     #[test]
     fn rejects_destroyer_noncombat_through_hostile_cruiser() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         const CRUISER: u16 = 1;
         let game_config = GameConfigBuilder::new("surface-no-subnautical")
             .alliances(alliances_axis_allies())
@@ -965,7 +965,7 @@ mod tests {
 
     #[test]
     fn allows_sea_through_friendly_canal() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = two_sea_canal(Some(RED));
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -989,7 +989,7 @@ mod tests {
 
     #[test]
     fn rejects_sea_through_enemy_canal() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = two_sea_canal(Some(BLUE));
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -1020,7 +1020,7 @@ mod tests {
 
     #[test]
     fn rejects_sea_through_unowned_canal() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = two_sea_canal(None);
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -1043,7 +1043,7 @@ mod tests {
 
     #[test]
     fn rejects_sea_when_one_of_two_controllers_is_hostile() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("suez")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -1077,7 +1077,7 @@ mod tests {
 
     #[test]
     fn allows_air_over_closed_canal() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("air-canal")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -1112,7 +1112,7 @@ mod tests {
 
     #[test]
     fn sea_canal_uses_turn_start_control_not_current() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         use crate::domain::catalog::PowerId;
 
         let game_config = two_sea_canal(Some(BLUE));
@@ -1161,7 +1161,7 @@ mod tests {
             .expect_build("neutral-canal");
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();

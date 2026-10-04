@@ -16,7 +16,7 @@ use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 use std::collections::BTreeMap;
 
 const DESTROYER: u16 = 0;
@@ -58,7 +58,7 @@ fn resolve_sink_carrier_fighter_survives<'a>(
     catalogs: &'a axis_engine::domain::catalog::Catalogs,
     ruleset: &axis_engine::domain::ruleset::Ruleset<'a>,
 ) {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, HIT]);
     state.phase = TurnPhase::CombatMove;
     state.play_wire(&catalogs, ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
@@ -148,7 +148,7 @@ fn sunk_carrier_leaves_launched_fighter_for_stranded_landing_then_noncombat() {
     assert_eq!(state.acting_power().id, PowerId::new(BLUE));
     assert_eq!(state.current_power().id, PowerId::new(RED));
 
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     state
         .play_wire(
             &catalogs,
@@ -268,7 +268,7 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
 
 #[test]
 fn stranded_action_errors_when_no_stranded_aircraft() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfig::example_tiny();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -312,7 +312,7 @@ fn stranded_fighter_destroyed_when_no_legal_landing() {
     assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(BLUE) });
     assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit.id == UnitId::new(AIR_FIGHTER)));
 
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     state
         .play_wire(
             &catalogs,
@@ -329,7 +329,7 @@ fn stranded_fighter_destroyed_when_no_legal_landing() {
 
 #[test]
 fn no_stranded_fighters_skips_directly_to_noncombat() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfig::example_tiny();
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
@@ -368,7 +368,7 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, HIT, HIT, HIT]);
 
     state.phase = TurnPhase::CombatMove;

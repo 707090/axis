@@ -200,7 +200,7 @@ mod tests {
     use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::stack::BattleSide;
     use crate::domain::stack::BoardLayer;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
     use std::collections::BTreeSet;
 
     const CHANNEL: u16 = 0;
@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn land_battle_pauses_for_select_when_unfought_sea_has_ships() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_select_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn empty_select_is_legal_for_staying_only_ships() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_select_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -337,7 +337,7 @@ mod tests {
 
     #[test]
     fn selecting_a_stayer_sets_moved_and_bombarded() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         rng.constant(HIT);
         let game_config = bombard_select_config();
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -380,7 +380,7 @@ mod tests {
 
     #[test]
     fn omitting_an_arrived_ship_is_rejected() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_select_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn over_cap_selection_is_rejected() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_select_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -462,7 +462,7 @@ mod tests {
 
     #[test]
     fn fought_sea_skips_select_even_with_ships_present() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_select_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -498,7 +498,7 @@ mod tests {
 
     #[test]
     fn ending_an_amphibious_sea_battle_records_the_concluded_sea() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         rng.constant(HIT);
         let game_config = bombard_select_config();
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -591,7 +591,7 @@ mod tests {
 
     #[test]
     fn select_bombardment_rejects_wrong_phase() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = bombard_select_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -616,7 +616,7 @@ mod tests {
 
     #[test]
     fn partial_staying_selection_under_cap_is_legal() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         rng.constant(HIT);
         let game_config = bombard_select_config();
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn two_lands_share_arrived_ships_and_fired_ships_are_ineligible() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         rng.constant(HIT);
         let game_config = bombard_select_config();
         let catalogs = game_config.try_catalogs().expect("validated");

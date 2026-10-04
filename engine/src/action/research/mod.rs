@@ -1,11 +1,11 @@
 mod error;
 
-use crate::domain::api::openapi_gen::{DiceMode, GameConfigOptionalRules};
-use crate::domain::catalog::{CatalogResolved, Catalogs, TechDef, TechId};
+use crate::domain::api::openapi_gen::DiceMode;
+use crate::domain::catalog::{TechDef, TechId};
 use crate::domain::phase::{ResearchStep, TurnPhase};
 use crate::domain::research::ResearchRules;
 use crate::domain::state::GameState;
-use crate::random::{CombatRng, roll_hits, roll_uniform};
+use crate::random::{GameRng, roll_hits};
 
 pub use error::ResearchError;
 
@@ -18,29 +18,29 @@ pub use error::ResearchError;
 /// (no grant when every entry is already owned).
 pub fn apply_buy<'a>(
     state: &mut GameState<'a>,
-    catalogs: &Catalogs<'a>,
-    optional_rules: &GameConfigOptionalRules,
+    research: &ResearchRules<'a>,
     dice_count: u16,
     dice_mode: &DiceMode,
-    rng: &mut dyn CombatRng,
+    rng: &mut dyn GameRng,
 ) -> Result<TurnPhase, ResearchError> {
-    let research = resolved_research(catalogs, optional_rules);
-    if dice_count > 0 {
-        let need = dice_count.checked_mul(research.dice_cost).ok_or(ResearchError::CostOverflow)?;
-        let have = state.ipc_of(state.current_power());
-        if need > have {
-            return Err(ResearchError::InsufficientIpc { need, have });
-        }
-        *state.ipc_mut_of(state.current_power()) -= need;
+    if dice_count == 0 {
+        return Ok(TurnPhase::Purchase);
     }
 
-    let successes = if dice_count == 0 {
-        0
-    } else {
-        let _ = rng.begin_batch();
-        roll_research_successes(rng, dice_count, research.success_threshold, dice_mode)
+    let have = state.ipc_of(state.current_power());
+    let need = match dice_count.checked_mul(research.dice_cost) {
+        Some(need) => need,
+        None => {
+            return Err(ResearchError::InsufficientIpc { need: u16::MAX, have });
+        }
     };
-    if successes == 0 {
+    if need > have {
+        return Err(ResearchError::InsufficientIpc { need, have });
+    }
+    *state.ipc_mut_of(state.current_power()) -= need;
+
+    let _ = rng.begin_batch();
+    if !roll_research_success(rng, dice_count, research.success_threshold, dice_mode) {
         return Ok(TurnPhase::Purchase);
     }
     if research.charts.len() == 1 {
@@ -53,14 +53,7 @@ pub fn apply_buy<'a>(
 }
 
 /// Choose a breakthrough chart after a successful research roll and grant one unowned tech.
-pub fn apply_select_chart<'a>(
-    state: &mut GameState<'a>,
-    catalogs: &Catalogs<'a>,
-    optional_rules: &GameConfigOptionalRules,
-    chart: u16,
-    rng: &mut dyn CombatRng,
-) -> Result<TurnPhase, ResearchError> {
-    let research = resolved_research(catalogs, optional_rules);
+pub fn apply_select_chart<'a>(state: &mut GameState<'a>, research: &ResearchRules<'a>, chart: u16, rng: &mut dyn GameRng) -> Result<TurnPhase, ResearchError> {
     let n_charts = u16::try_from(research.charts.len()).unwrap_or(u16::MAX);
     let Some(techs) = research.charts.get(chart as usize) else {
         return Err(ResearchError::InvalidChart { chart, n_charts });
@@ -69,38 +62,12 @@ pub fn apply_select_chart<'a>(
     Ok(TurnPhase::Purchase)
 }
 
-fn resolved_research<'a>(catalogs: &Catalogs<'a>, optional_rules: &GameConfigOptionalRules) -> ResearchRules<'a> {
-    let wire = optional_rules.research.as_ref().expect("Research phase requires optional_rules.research");
-    ResearchRules::expect_from_wire(catalogs, wire)
+/// Whether any research die succeeded (`roll_hits` > 0), using combat-style `face <= threshold`.
+fn roll_research_success(rng: &mut dyn GameRng, dice: u16, threshold: u16, mode: &DiceMode) -> bool {
+    roll_hits(rng, dice, threshold, mode) > 0
 }
 
-/// Count research successes: die face `>= success_threshold`.
-///
-/// Low Luck uses the same expected-hit math as combat with `7 - threshold` hit faces
-/// (G40 threshold 6 ⇒ one hit face ⇒ combat threshold 1).
-fn roll_research_successes(rng: &mut dyn CombatRng, dice: u16, threshold: u16, mode: &DiceMode) -> u16 {
-    if dice == 0 || threshold == 0 || threshold > 6 {
-        return 0;
-    }
-    match mode {
-        DiceMode::Normal => {
-            let threshold = u8::try_from(threshold).unwrap_or(u8::MAX);
-            let mut hits = 0u16;
-            for _ in 0..dice {
-                if rng.roll_d6() >= threshold {
-                    hits += 1;
-                }
-            }
-            hits
-        }
-        DiceMode::LowLuck => {
-            let hit_faces = 7u16.saturating_sub(threshold);
-            roll_hits(rng, dice, hit_faces, mode)
-        }
-    }
-}
-
-fn grant_unowned_from_chart<'a>(state: &mut GameState<'a>, chart: &[TechDef<'a>], rng: &mut dyn CombatRng) {
+fn grant_unowned_from_chart<'a>(state: &mut GameState<'a>, chart: &[TechDef<'a>], rng: &mut dyn GameRng) {
     let power = state.current_power().id;
     let owned = state.techs.get(&power).cloned().unwrap_or_default();
     let candidates: Vec<TechId> = chart.iter().map(|tech| tech.id).filter(|id| !owned.contains(id)).collect();
@@ -108,7 +75,7 @@ fn grant_unowned_from_chart<'a>(state: &mut GameState<'a>, chart: &[TechDef<'a>]
         return;
     }
     let _ = rng.begin_batch();
-    let pick = roll_uniform(rng, u16::try_from(candidates.len()).expect("candidate count fits u16"));
+    let pick = rng.roll_uniform(u16::try_from(candidates.len()).expect("candidate count fits u16"));
     let tech = candidates[pick as usize];
     state.techs.entry(power).or_default().insert(tech);
 }
@@ -123,7 +90,7 @@ mod tests {
     use crate::domain::phase::{ResearchStep, TurnPhase};
     use crate::domain::ruleset::test::GameConfigBuilder;
     use crate::domain::state::GameState;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
     use std::collections::BTreeMap;
 
     fn research_config() -> openapi_gen::GameConfig {
@@ -153,7 +120,7 @@ mod tests {
         game_config.optional_rules = Some(GameConfigOptionalRules {
             research: Some(WireResearchRules {
                 dice_cost: 5,
-                success_threshold: 6,
+                success_threshold: 1,
                 charts: vec![vec![0, 1], vec![2]],
                 shipyard_discounts: None,
             }),
@@ -171,7 +138,7 @@ mod tests {
         let optional = game_config.optional_rules.clone().unwrap();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchBuy { dice_count: 0 }, &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert_eq!(state.ipc_of(state.current_power()), 40);
@@ -186,8 +153,8 @@ mod tests {
         let optional = game_config.optional_rules.clone().unwrap();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
-        let mut rng = TestCombatRng::new();
-        rng.constant(1);
+        let mut rng = TestGameRng::new();
+        rng.constant(6);
         state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchBuy { dice_count: 2 }, &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert_eq!(state.ipc_of(state.current_power()), 30);
@@ -202,8 +169,8 @@ mod tests {
         let optional = game_config.optional_rules.clone().unwrap();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
-        let mut rng = TestCombatRng::new();
-        rng.constant(6);
+        let mut rng = TestGameRng::new();
+        rng.constant(1);
         state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchBuy { dice_count: 1 }, &mut rng).unwrap();
         assert_eq!(
             state.phase,
@@ -224,8 +191,8 @@ mod tests {
         state.phase = TurnPhase::Research {
             step: ResearchStep::SelectChart,
         };
-        let mut rng = TestCombatRng::new();
-        // roll_uniform(2): rejection samples d6 until face <= 2; force face 1 ⇒ index 0 ⇒ tech 0.
+        let mut rng = TestGameRng::new();
+        // Forced d6 face 1 → roll_uniform(2) = 0 → tech 0.
         rng.constant(1);
         state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchSelectChart { chart: 0 }, &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::Purchase);
@@ -242,7 +209,7 @@ mod tests {
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
         *state.ipc_mut_of(state.current_power()) = 4;
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let err = state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchBuy { dice_count: 1 }, &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Research(ResearchError::InsufficientIpc { need: 5, have: 4 }));
     }
@@ -258,9 +225,9 @@ mod tests {
         let optional = game_config.optional_rules.clone().unwrap();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
-        let mut rng = TestCombatRng::new();
-        // First batch: success die 6. Second batch: uniform pick face 2 ⇒ tech index 1.
-        rng.force_rolls_cycling([6, 2]);
+        let mut rng = TestGameRng::new();
+        // First batch: hit (face 1). Second batch: uniform pick face 2 → index 1 → tech 1.
+        rng.force_rolls_cycling([1, 2]);
         state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchBuy { dice_count: 1 }, &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::Purchase);
         let owned = state.techs.get(&state.current_power().id).expect("tech granted");

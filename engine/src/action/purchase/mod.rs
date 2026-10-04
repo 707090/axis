@@ -147,11 +147,11 @@ mod tests {
     use crate::domain::purchases::{Purchases, StructureRepairs};
     use crate::domain::stack::{UnitStack, UnitStacks};
     use crate::domain::state::GameState;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
 
     #[test]
     fn purchase_spends_ipc_and_sets_pending() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn purchase_rejects_foreign_power_stacks() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn purchase_rejects_carrier_with_cargo() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -264,7 +264,7 @@ mod tests {
 
     #[test]
     fn purchase_rejects_exceeding_deploy_capacity() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn purchase_allows_full_deploy_capacity() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -306,7 +306,7 @@ mod tests {
         use crate::domain::ruleset::test::GameConfigBuilder;
         use crate::domain::structure::test::industrial_complex;
 
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         // Inland (id 0, IPC 3) landlocked + Coast (id 1, IPC 2) adjacent to sea → total 5, sea 2.
         let game_config = GameConfigBuilder::new("purchase-sea-cap")
             .alliances(alliances_axis())
@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn purchase_allows_full_sea_deploy_capacity() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
@@ -353,7 +353,7 @@ mod tests {
     fn purchase_rejects_damage_reduced_capacity_without_repair() {
         use crate::domain::catalog::StructureId;
 
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();

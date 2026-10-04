@@ -4,8 +4,6 @@ use crate::domain::catalog::CatalogStrings;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ResearchError {
-    /// `dice_count * dice_cost` overflowed `u16`.
-    CostOverflow,
     InsufficientIpc {
         need: u16,
         have: u16,
@@ -26,7 +24,6 @@ impl ResearchError {
 impl fmt::Display for ResearchError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::CostOverflow => write!(f, "research cost overflow"),
             Self::InsufficientIpc { need, have } => write!(f, "insufficient IPC for research: need {need}, have {have}"),
             Self::InvalidChart { chart, n_charts } => write!(f, "invalid research chart {chart} (configured charts: {n_charts})"),
         }
