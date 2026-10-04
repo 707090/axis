@@ -1,9 +1,10 @@
 use super::air_landing::validate_air_combat_landing_reachable;
 use super::combat_move::CombatMoveOrders;
-use super::error::{MovementError, NeedsCompanion};
+use super::error::{MovementError, NeedsCompanion, NeedsContinuation};
 use super::load::validate_unit_move_cargo_path;
-use super::path::{is_valid_travel_destination, path_has_blitz_intermediate, validate_destination_passable, validate_unit_move_travel_path};
+use super::path::{is_valid_travel_destination, path_has_blitz_intermediate, travel_budget, validate_destination_passable, validate_unit_move_travel_path};
 use super::strategic_bombing::{validate_no_lone_escorts_without_bomber, validate_strategic_bombing_destination};
+use super::travel_search::legal_travel_destinations_with_budget;
 use crate::action::movement::load::is_amphbious_hostile_unload_move;
 use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
@@ -42,6 +43,8 @@ pub(super) fn validate_combat_move(
     }
     match unit_move.destination_layer {
         BoardLayer::Default => {
+            validate_bombarding_ships_arriving_above_unloaded_land_units(&state.board, ctx, disengaged)?;
+            validate_escort_for_move(state, ctx, disengaged)?;
             let amphibious_assault_from_sea =
                 !unit_move.traveled() && is_amphbious_hostile_unload_move(&state.control, &state.board, state.current_power(), unit_move);
             let via_blitz = path_has_blitz_intermediate(state, unit_move);
@@ -57,10 +60,8 @@ pub(super) fn validate_combat_move(
                 || is_uncontested_bombard_travel(&state.board, unit_move, disengaged)
                 || is_uncontested_amphibious_transport_travel(&state.control, &state.board, state.current_power(), unit_move, disengaged);
             if !valid_movement {
-                return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
+                return invalid_or_incomplete_combat_destination(state, board, ctx);
             }
-            validate_bombarding_ships_arriving_above_unloaded_land_units(&state.board, ctx, disengaged)?;
-            validate_escort_for_move(state, ctx, disengaged)?;
         }
         BoardLayer::StructureAirspace => {
             validate_strategic_bombing_destination(state, unit_move, escorts_allowed)?;
@@ -69,6 +70,23 @@ pub(super) fn validate_combat_move(
         layer => return Err(MovementError::InvalidDestinationLayer { layer }),
     }
     Ok(())
+}
+
+/// When the tip is not a legal combat-move end: Incomplete if a legal end is still reachable with
+/// remaining hops, else [`MovementError::InvalidMovementDestination`].
+fn invalid_or_incomplete_combat_destination(state: &GameState<'_>, board: &BoardTopology<'_>, ctx: UnitMoveInBatch<'_, '_>) -> Result<(), MovementError> {
+    let unit_move = ctx.selected();
+    let tip = unit_move.destination().id;
+    let remaining = travel_budget(&unit_move.stack).saturating_sub(unit_move.hops());
+    let mut search_stack = unit_move.stack.clone();
+    if search_stack.spends_fuel() {
+        search_stack.abilities.fuel = Some(remaining);
+    }
+    let other = UnitMoves::new(ctx.others().cloned().collect());
+    if !legal_travel_destinations_with_budget(state, board, tip, &search_stack, TurnPhase::CombatMove, &other, remaining).is_empty() {
+        return Err(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(tip)));
+    }
+    Err(MovementError::InvalidMovementDestination(tip))
 }
 
 /// Combat Move exception: bombard-capable ships may Travel into an uncontested sea so they can
@@ -272,7 +290,7 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
-    use crate::action::{MovementError, NeedsCompanion, NextPhaseError};
+    use crate::action::{MovementError, NeedsCompanion, NeedsContinuation, NextPhaseError};
     use crate::domain::PendingBattle;
     use crate::domain::api::convert::test::{combat_move, combat_move_disengaged, empty_combat_move, noncombat_move};
     use crate::domain::api::convert::test::{
@@ -428,6 +446,74 @@ mod tests {
                 &ruleset,
                 &GameConfigOptionalRules::default(),
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(HOME_B)))
+        );
+    }
+
+    /// Friendly A–B–C with hostile C: tank ending on B still has a hop to C → Incomplete.
+    #[test]
+    fn combat_move_friendly_midpath_with_further_hostile_is_needs_continuation() {
+        let mut rng = TestCombatRng::new();
+        let game_config = GameConfigBuilder::new("tank-friendly-mid-hostile-end")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .unit(&UNIT_TANK)
+            .land(2, RED)
+            .land(2, RED)
+            .land(2, BLUE)
+            .edges([(HOME_A, HOME_B), (HOME_B, HOME_C)])
+            .stacks([(HOME_A, wire_stack_new(RED, 0u16, 1)), (HOME_C, wire_stack_new(BLUE, 0u16, 1))])
+            .expect_build("tank-friendly-mid-hostile-end");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, 0u16, 1))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(TerritoryId::new(HOME_B))))
+        );
+    }
+
+    /// Friendly A–B–C only: tank ending on B has remaining hops but no legal combat end → Invalid.
+    #[test]
+    fn combat_move_friendly_midpath_without_further_hostile_stays_invalid() {
+        let mut rng = TestCombatRng::new();
+        let game_config = GameConfigBuilder::new("tank-friendly-mid-no-hostile")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .unit(&UNIT_TANK)
+            .land(2, RED)
+            .land(2, RED)
+            .land(2, RED)
+            .edges([(HOME_A, HOME_B), (HOME_B, HOME_C)])
+            .stack(HOME_A, wire_stack_new(RED, 0u16, 1))
+            .expect_build("tank-friendly-mid-no-hostile");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
             )
             .unwrap_err();

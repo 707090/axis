@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 
 /// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
 pub(super) fn travel_budget(stack: &UnitStack<'_>) -> u16 {
-    if stack.spends_fuel() {
-        stack.abilities.fuel.unwrap_or(0)
+    if let Some(fuel) = stack.abilities.fuel {
+        fuel
     } else {
         stack.unit.stats.movement
     }
