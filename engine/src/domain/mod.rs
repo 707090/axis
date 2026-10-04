@@ -26,7 +26,9 @@ pub use game::Game;
 pub use pending_battle::{PendingBattle, check_battle_order};
 pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};
-pub use stack::{AbilityState, LayeredUnitStacks, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack, UnitStacks, UnloadsWithLocation};
+pub use stack::{
+    AbilityState, LayeredUnitStacks, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoveInBatch, UnitMoves, UnitStack, UnitStacks, UnloadsWithLocation,
+};
 pub use stack::{BattleSide, BattleSidePred};
 pub use state::GameState;
 pub use structure::{
