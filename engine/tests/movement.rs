@@ -1,4 +1,4 @@
-use axis_engine::action::{MovementError, NextPhaseError};
+use axis_engine::action::{MovementError, NextPhaseError, NeedsContinuation};
 use axis_engine::domain::PendingBattle;
 use axis_engine::domain::api::convert::test::{combat_move, empty_mobilization, noncombat_move};
 use axis_engine::domain::api::convert::test::{
@@ -542,6 +542,6 @@ fn rejects_passive_only_sea_escape_to_empty_friendly() {
         .unwrap_err();
     assert_eq!(
         err,
-        NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(1)))
+        NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(TerritoryId::new(1))))
     );
 }
