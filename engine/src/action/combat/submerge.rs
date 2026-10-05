@@ -22,7 +22,7 @@ pub fn validate_for_submerge<'a>(state: &GameState<'a>, movement: &UnitMoves<'a>
         if unit_move.destination_layer != BoardLayer::Retreated {
             return Err(CombatError::InvalidSubmerge);
         }
-        if !unit_move.path().is_empty() {
+        if !unit_move.empty_path() {
             return Err(CombatError::InvalidSubmerge);
         }
         if unit_move.origin.id != territory.id {

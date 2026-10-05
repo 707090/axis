@@ -26,7 +26,7 @@ pub fn validate_for_commit_interceptors<'a>(state: &GameState<'a>, board: &Board
         if unit_move.destination_layer != BoardLayer::StructureAirspace {
             return Err(CombatError::InvalidUnitMovement);
         }
-        if !unit_move.path().is_empty() {
+        if !unit_move.empty_path() {
             return Err(CombatError::InvalidUnitMovement);
         }
         if !pending_sbr.contains(&unit_move.origin.id) {

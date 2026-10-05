@@ -182,7 +182,7 @@ pub fn validate_air_combat_landing_reachable(
     unit_move: &UnitMove<'_>,
 ) -> Result<(), MovementError> {
     let fuel = unit_move.stack.abilities.fuel.expect("air combat landing check requires fuel");
-    let hops = unit_move.hops();
+    let hops = unit_move.distance_travelled();
     let remaining = fuel - hops;
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
@@ -239,7 +239,7 @@ pub fn validate_air_noncombat_destination(
         return Err(MovementError::InvalidPath);
     }
     let fuel = unit_move.stack.abilities.fuel.expect("air noncombat landing check requires fuel");
-    let hops = unit_move.hops();
+    let hops = unit_move.distance_travelled();
     let remaining = fuel - hops;
     let dest = unit_move.destination();
     let power = unit_move.stack.power;

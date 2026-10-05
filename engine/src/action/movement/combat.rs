@@ -77,7 +77,7 @@ pub(super) fn validate_combat_move(
 fn invalid_or_incomplete_combat_destination(state: &GameState<'_>, board: &BoardTopology<'_>, ctx: UnitMoveInBatch<'_, '_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     let tip = unit_move.destination().id;
-    let remaining = travel_budget(&unit_move.stack).saturating_sub(unit_move.hops());
+    let remaining = travel_budget(&unit_move.stack).saturating_sub(unit_move.distance_travelled());
     let mut search_stack = unit_move.stack.clone();
     if search_stack.spends_fuel() {
         search_stack.abilities.fuel = Some(remaining);

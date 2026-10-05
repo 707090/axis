@@ -94,7 +94,7 @@ fn validate_canal_passages(turn_history: &TurnHistory<'_>, board: &BoardTopology
 }
 
 fn validate_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
-    let hops = unit_move.hops();
+    let hops = unit_move.distance_travelled();
     let movement_limit = unit_move.stack.unit.stats.movement;
     if let Some(fuel) = unit_move.stack.abilities.fuel
         && hops > fuel

@@ -13,7 +13,7 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, un
     }
     // Same-territory layer transfer (submerge → retreated, interceptors → airspace, …).
     // Uses combat-style take (ignores `moved`) so battle participants can still relocate layers.
-    if unit_move.path().is_empty() {
+    if unit_move.empty_path() {
         return state.board.transfer_stack_board_layer(unit_move.origin, BoardLayer::Default, unit_move.destination_layer, unit_move.stack.clone());
     }
     let origin = unit_move.origin;
@@ -58,7 +58,7 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, un
     }
 
     let placed = if moving.spends_fuel() {
-        moving.spend_fuel(unit_move.hops())?
+        moving.spend_fuel(unit_move.distance_travelled())?
     } else if unit_move.traveled() {
         moving.with_moved(true)
     } else {

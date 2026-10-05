@@ -16,6 +16,12 @@ pub enum MoveAction<'a> {
     Unload(TerritoryDef<'a>),
 }
 
+impl<'a> From<TerritoryDef<'a>> for MoveAction<'a> {
+    fn from(territory: TerritoryDef<'a>) -> Self {
+        MoveAction::Travel(territory)
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnitMove<'a> {
     pub origin: TerritoryDef<'a>,
@@ -85,6 +91,7 @@ impl<'a> UnitMove<'a> {
             return Err(MovementError::InvalidPath);
         }
         Self::validate_carrier_actions_only_on_carrier_units(&path, &stack)?;
+        Self::validate_carrier_loads_and_unloads_only_with_land(&path)?;
         Ok(Self {
             origin,
             path,
@@ -97,6 +104,10 @@ impl<'a> UnitMove<'a> {
         &self.path
     }
 
+    pub fn empty_path(&self) -> bool {
+        self.path.is_empty()
+    }
+
     pub fn travel_steps(&self) -> impl DoubleEndedIterator<Item = TerritoryDef<'a>> + '_ {
         self.path.iter().filter_map(|step| match step {
             MoveAction::Travel(territory) => Some(*territory),
@@ -104,23 +115,16 @@ impl<'a> UnitMove<'a> {
         })
     }
 
-    pub fn hops(&self) -> u16 {
+    pub fn traveled(&self) -> bool {
+        self.travel_steps().next().is_some()
+    }
+
+    pub fn distance_travelled(&self) -> u16 {
         self.travel_steps().count() as u16
     }
 
     pub fn destination(&self) -> TerritoryDef<'a> {
-        self.path
-            .iter()
-            .rev()
-            .find_map(|step| match step {
-                MoveAction::Travel(territory) => Some(*territory),
-                _ => None,
-            })
-            .unwrap_or(self.origin)
-    }
-
-    pub fn traveled(&self) -> bool {
-        self.path.iter().any(|step| matches!(step, MoveAction::Travel(_)))
+        self.travel_steps().rev().next().unwrap_or(self.origin)
     }
 
     /// Unload steps with the location of the carrier at that moment.
@@ -312,7 +316,7 @@ mod tests {
         let mut mv = wire_move_with_actions(0u16, [], wire_stack_new(0u16, 0u16, 1));
         mv.destination_layer = Some(crate::domain::api::openapi_gen::BoardLayer::Retreated);
         let resolved = convert::unit_move_from_openapi(&catalogs, &mv).unwrap();
-        assert!(resolved.path().is_empty());
+        assert!(resolved.empty_path());
         assert_eq!(resolved.destination().id, TerritoryId::new(0));
         assert_eq!(resolved.destination_layer, BoardLayer::Retreated);
     }

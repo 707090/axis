@@ -133,7 +133,7 @@ pub(super) fn validate_stranded_move_order<'a>(
     let unit = unit_move.stack.unit;
     let count = unit_move.stack.count;
     let fuel = unit_move.stack.abilities.fuel.expect("stranded air landing check requires fuel");
-    let remaining = fuel.saturating_sub(unit_move.hops());
+    let remaining = fuel.saturating_sub(unit_move.distance_travelled());
     if aircraft_can_safely_land_here(&state.control, &state.board, power, unit, dest, count) {
         return Ok(());
     }

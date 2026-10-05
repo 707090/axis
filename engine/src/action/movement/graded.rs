@@ -60,7 +60,7 @@ fn push_result<'a>(out: &mut Vec<GradedDestination<'a>>, path: Vec<MoveAction<'a
 }
 
 fn remaining_budget(unit_move: &UnitMove<'_>) -> u16 {
-    travel_budget(&unit_move.stack).saturating_sub(unit_move.hops())
+    travel_budget(&unit_move.stack).saturating_sub(unit_move.distance_travelled())
 }
 
 fn allow_blitz(phase: TurnPhase) -> bool {
