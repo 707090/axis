@@ -125,7 +125,7 @@ pub fn mobilization_sites_json(game_config: &openapi_gen::GameConfig, state_json
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
     let ruleset = game_config.ruleset();
-    Ok(crate::domain::structure::mobilization_sites(&live, &ruleset.board)
+    Ok(crate::domain::structure::MobilizationSite::all_mobilization_sites(&live, &ruleset.board)
         .into_iter()
         .map(|site| openapi_gen::MobilizationSite {
             territory: site.territory.id.get(),

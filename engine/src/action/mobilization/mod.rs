@@ -10,7 +10,7 @@ use crate::domain::catalog::TerritoryDef;
 use crate::domain::purchases::{Purchases, StructureTakeError};
 use crate::domain::stack::{BoardPlacements, PlacedUnitStacks, UnitStacks};
 use crate::domain::state::GameState;
-use crate::domain::structure::{PlacedStructures, StructurePlacement, mobilization_site, validate_new_ic_placement};
+use crate::domain::structure::{PlacedStructures, StructureStack, MobilizationSite, validate_new_ic_placement};
 
 pub use error::MobilizationError;
 
@@ -23,11 +23,11 @@ pub type MobilizationPlacements<'a> = BTreeMap<TerritoryDef<'a>, PlacedUnitStack
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MobilizationAction<'a> {
     pub placements: MobilizationPlacements<'a>,
-    pub structure_placements: BTreeMap<TerritoryDef<'a>, StructurePlacement<'a>>,
+    pub structure_placements: BTreeMap<TerritoryDef<'a>, StructureStack<'a>>,
 }
 
 impl<'a> MobilizationAction<'a> {
-    pub fn new(placements: MobilizationPlacements<'a>, structure_placements: BTreeMap<TerritoryDef<'a>, StructurePlacement<'a>>) -> Self {
+    pub fn new(placements: MobilizationPlacements<'a>, structure_placements: BTreeMap<TerritoryDef<'a>, StructureStack<'a>>) -> Self {
         Self {
             placements,
             structure_placements,
@@ -88,7 +88,7 @@ fn plan_unit_placements<'a>(
     let mut remaining = state.pending_purchases.units.clone();
     let mut planned = PlacedUnitStacks::new();
     for (factory, destinations) in &action.placements {
-        let site = mobilization_site(state, *factory, board)?;
+        let site = MobilizationSite::at_location(state, board, *factory)?;
         let mut count = 0u16;
         for (destination, stacks) in destinations.iter() {
             if !valid_mobilize_destination(board, *factory, *destination) {
@@ -142,7 +142,7 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
         }
         planned.insert(
             *territory,
-            StructurePlacement {
+            StructureStack {
                 structure: placement.structure,
                 damage: 0,
             },

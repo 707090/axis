@@ -15,8 +15,13 @@ use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
+<<<<<<< HEAD
 use axis_engine::domain::structure::StructurePlacement;
 use axis_engine::random::test::TestGameRng;
+=======
+use axis_engine::domain::structure::StructureStack;
+use axis_engine::random::test::TestCombatRng;
+>>>>>>> 09f8c6f (Reorganize structure functions and structs)
 
 #[test]
 fn mobilization_rejects_ic_not_controlled_since_turn_start() {
@@ -40,7 +45,7 @@ fn mobilization_rejects_ic_not_controlled_since_turn_start() {
     state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
     state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
 
-    state.structures.insert(westland, StructurePlacement { structure: ic, damage: 0 });
+    state.structures.insert(westland, StructureStack { structure: ic, damage: 0 });
     state.control.insert(westland, state.current_power());
 
     let err = state

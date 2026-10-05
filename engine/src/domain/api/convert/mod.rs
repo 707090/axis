@@ -21,7 +21,7 @@ use crate::domain::stack::{
     UnitStack, UnitStacks, empty_board_placements,
 };
 use crate::domain::state::GameState;
-use crate::domain::structure::{PlacedStructures, StructurePlacement};
+use crate::domain::structure::{PlacedStructures, StructureStack};
 use crate::domain::turn_history::TurnHistory;
 use crate::random::RollSeed;
 
@@ -831,7 +831,7 @@ pub fn mobilization_action_from_openapi<'a>(
     let mut resolved_structures = BTreeMap::new();
     for (territory_id, placement) in structure_placements {
         let territory = TerritoryDef::from_wire(&catalogs, &(*territory_id)).map_err(ConvertError::from_validate)?;
-        let resolved = StructurePlacement::from_wire(&catalogs, placement).map_err(ConvertError::from_validate)?;
+        let resolved = StructureStack::from_wire(&catalogs, placement).map_err(ConvertError::from_validate)?;
         resolved_structures.insert(territory, resolved);
     }
     Ok(MobilizationAction::new(unit_placements, resolved_structures))

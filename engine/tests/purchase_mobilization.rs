@@ -11,7 +11,7 @@ use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders};
 use axis_engine::domain::stack::UnitStacks;
 use axis_engine::domain::state::GameState;
-use axis_engine::domain::structure::{PlacedStructures, StructurePlacement};
+use axis_engine::domain::structure::{PlacedStructures, StructureStack};
 use axis_engine::random::test::TestGameRng;
 
 #[test]
@@ -74,7 +74,7 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
     assert_eq!(state.ipc_of(state.current_power()), 5);
 
     state.phase = TurnPhase::Mobilization;
-    let action = MobilizationAction::new(BTreeMap::new(), BTreeMap::from([(eastland, StructurePlacement { structure: ic, damage: 0 })]));
+    let action = MobilizationAction::new(BTreeMap::new(), BTreeMap::from([(eastland, StructureStack { structure: ic, damage: 0 })]));
     axis_engine::action::mobilization::apply(&mut state, &game_config.ruleset().board, action).unwrap();
     assert!(state.pending_purchases.is_empty());
     let placement = state.structure_at(eastland.id).expect("IC placed");

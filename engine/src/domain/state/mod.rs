@@ -5,7 +5,7 @@ use super::board::BoardTopology;
 use super::catalog::{AllianceId, Catalogs, PowerDef, PowerId, TechId, TerritoryDef, TerritoryId};
 use super::ruleset::Ruleset;
 use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitStack, UnitStackSlice, empty_board_placements};
-use super::structure::{PlacedStructures, StructurePlacement};
+use super::structure::{PlacedStructures, StructureStack};
 use super::territory_status;
 use super::turn_history::TurnHistory;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag};
@@ -233,7 +233,7 @@ impl<'a> GameState<'a> {
         territory.into_iter().flat_map(|territory| self.board.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)))
     }
 
-    pub fn structure_at(&self, territory: TerritoryId) -> Option<StructurePlacement<'a>> {
+    pub fn structure_at(&self, territory: TerritoryId) -> Option<StructureStack<'a>> {
         self.structures.get(&territory).copied()
     }
 

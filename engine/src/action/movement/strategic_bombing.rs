@@ -5,7 +5,6 @@ use crate::domain::combat::{BattleKind, CombatError};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, UnitMove, UnitMoveInBatch, UnitMoves};
 use crate::domain::state::GameState;
-use crate::domain::structure::has_bombing_target;
 use std::collections::BTreeSet;
 
 /// Validate Commit Interceptors `Move` orders: same-territory empty paths into
@@ -63,7 +62,7 @@ pub(super) fn validate_strategic_bombing_destination(state: &GameState<'_>, unit
     let Some(placement) = state.structure_at(dest.id) else {
         return Err(MovementError::NotBombingTarget(dest.id));
     };
-    if !has_bombing_target(placement) {
+    if !placement.is_bombing_target() {
         return Err(MovementError::NotBombingTarget(dest.id));
     }
     Ok(())

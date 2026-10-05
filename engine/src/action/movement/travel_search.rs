@@ -14,7 +14,7 @@ use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves, UnitStack};
 use crate::domain::state::GameState;
-use crate::domain::structure::{PlacedStructures, has_bombing_target};
+use crate::domain::structure::PlacedStructures;
 use crate::domain::territory_status;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -56,7 +56,7 @@ fn is_valid_strategic_bombing_destination(
     let Some(placement) = structures.get(&dest.id).copied() else {
         return false;
     };
-    has_bombing_target(placement)
+    placement.is_bombing_target()
 }
 
 /// BFS over legal Travel edges within an explicit hop `budget`.

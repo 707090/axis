@@ -7,7 +7,7 @@ use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use super::resolved::CatalogResolved;
 use crate::domain::api::openapi_gen::{
     CombatStats, HitConstraint, Structure, Tech, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityCargo,
-    UnitAbilityTag, UnitDomain,
+    UnitAbilityTag, UnitDomain, StructureCap, StructureAbility
 };
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::unit_matches_filter;
@@ -185,6 +185,42 @@ pub struct StructureDef<'a> {
 }
 
 impl<'a> StructureDef<'a> {
+
+    pub fn is_bombing_target(&self) -> bool {
+        self.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityBombingTarget(_)))
+    }
+
+    pub fn bombing_target_max_damage(&self, territory_ipc: u16) -> Option<u16> {
+        self.abilities.iter().find_map(|ability| {
+            if let StructureAbility::StructureAbilityBombingTarget(target) = ability {
+                match target.max_damage {
+                    StructureCap::TerritoryIpc => Some(territory_ipc),
+                    StructureCap::DoubleTerritoryIpc => Some(territory_ipc.saturating_mul(2)),
+                }
+            } else {
+                None
+            }
+        })
+    }
+
+    pub fn has_mobilize_ability(&self) -> bool {
+        self.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityMobilize(_)))
+    }
+
+    pub fn mobilize_max_capacity(&self, territory_ipc: u16) -> Option<u16> {
+        // Max units mobilizable at this IC: territory IPC minus bombing damage (0 if damage exceeds IPC).
+        self
+            .abilities
+            .iter()
+            .find_map(|ability| match ability {
+                StructureAbility::StructureAbilityMobilize(mobilize) => Some(match mobilize.cap {
+                    StructureCap::TerritoryIpc => territory_ipc,
+                    StructureCap::DoubleTerritoryIpc => territory_ipc.saturating_mul(2),
+                }),
+                _ => None,
+            })
+    }
+
     pub fn wire(self) -> &'a Structure {
         self.wire
     }

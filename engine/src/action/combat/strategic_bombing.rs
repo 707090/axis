@@ -4,7 +4,6 @@ use crate::domain::combat::CombatHits;
 use crate::domain::phase::SbrRaidStep;
 use crate::domain::stack::{BattleSide, BoardLayer, UnitStackSlice};
 use crate::domain::state::GameState;
-use crate::domain::structure::{apply_bombing_damage, bombing_damage_cap, has_bombing_target};
 use crate::random::{GameRng, roll_hits};
 
 use super::roll::{roll_bombing_damage, roll_facility_aaa};
@@ -134,16 +133,15 @@ pub fn apply_structure_damage(state: &mut GameState<'_>, rng: &mut dyn GameRng) 
     let Some(mut placement) = state.structure_at(territory.id) else {
         return Err(CombatError::InvalidBombingTarget(territory.id));
     };
-    if !has_bombing_target(placement) {
+    let Some(cap) = placement.bombing_damage_cap(territory.ipc_value) else {
         return Err(CombatError::InvalidBombingTarget(territory.id));
-    }
+    };
 
     let current_power = state.current_power();
     let seed = rng.begin_batch();
     let hits = roll_bombing_damage(&battle_stacks, rng, current_power);
     state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?.roll_seed = Some(seed);
-    let cap = bombing_damage_cap(placement, territory.ipc_value);
-    apply_bombing_damage(&mut placement, hits, cap);
+    placement.apply_bombing_damage(hits, cap);
     state.structures.insert(territory, placement);
     let bombers: Vec<_> = state.board.stacks_in_airspace(territory.id).filter_units(current_power & UnitAbilityTag::StrategicBomber).cloned().collect();
     state
