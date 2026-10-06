@@ -364,7 +364,14 @@ pub fn game_state_to_openapi(catalogs: &Catalogs<'_>, state: &GameState<'_>) -> 
             }
             openapi_gen::GameStateStructures { additional_properties }
         },
-        ipc: state.ipc.clone(),
+        ipc: {
+            // Convert internal map keyed by PowerId into a dense Vec<u16> ordered by power index.
+            let mut v = vec![0u16; catalogs.power_index_span()];
+            for (power_id, &wallet) in &state.ipc {
+                v[power_id.as_usize()] = wallet;
+            }
+            v
+        },
         current_power: state.current_power().id.get(),
         phase: turn_phase_to_openapi(state.phase),
         pending_purchases: Purchases::to_wire(&catalogs, &state.pending_purchases),
@@ -514,11 +521,13 @@ pub fn game_state_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen::
     let active_battle = wire.active_battle.as_ref().map(|battle| active_battle_from_openapi(catalogs, battle)).transpose()?;
     let turn_history = turn_history_from_openapi(&catalogs, &wire.turn_history)?;
 
+    let ipc_map: BTreeMap<PowerId, u16> = wire.ipc.iter().enumerate().map(|(i, &v)| (PowerId::new(i as u16), v)).collect();
+
     let state = GameState::from_parts(
         control,
         board,
         structures,
-        wire.ipc.clone(),
+        ipc_map,
         current_power,
         turn_phase_from_openapi(wire.phase.clone()),
         pending_purchases,

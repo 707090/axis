@@ -20,7 +20,7 @@ pub struct GameState<'a> {
     /// Unit placements by [`BoardLayer`]. Overlay layers flatten into Default on combat phase exit only.
     pub board: BoardPlacements<'a>,
     pub structures: PlacedStructures<'a>,
-    pub ipc: Vec<u16>,
+    pub ipc: BTreeMap<PowerId, u16>,
     pub(crate) current_power: PowerDef<'a>,
     pub phase: TurnPhase,
     pub pending_purchases: Purchases<'a>,
@@ -38,10 +38,10 @@ impl<'a> GameState<'a> {
                 control.insert(territory, owner);
             }
         }
-        let ipc: Vec<u16> = {
-            let mut ipc = vec![0u16; catalogs.power_index_span()];
+        let ipc: BTreeMap<PowerId, u16> = {
+            let mut ipc = BTreeMap::new();
             for power in catalogs.iter_powers() {
-                ipc[power.id.as_usize()] = power.starting_ipc;
+                ipc.insert(power.id, power.starting_ipc);
             }
             ipc
         };
@@ -72,7 +72,7 @@ impl<'a> GameState<'a> {
         control: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
         board: BoardPlacements<'a>,
         structures: PlacedStructures<'a>,
-        ipc: Vec<u16>,
+        ipc: BTreeMap<PowerId, u16>,
         current_power: PowerDef<'a>,
         phase: TurnPhase,
         pending_purchases: Purchases<'a>,
@@ -238,11 +238,11 @@ impl<'a> GameState<'a> {
     }
 
     pub fn ipc_of(&self, power: PowerDef<'a>) -> u16 {
-        *self.ipc.get(power.id.as_usize()).expect("valid power has IPC wallet")
+        *self.ipc.get(&power.id).expect("valid power has IPC wallet")
     }
 
     pub(crate) fn ipc_mut_of(&mut self, power: PowerDef<'a>) -> &mut u16 {
-        self.ipc.get_mut(power.id.as_usize()).expect("valid power has IPC wallet")
+        self.ipc.get_mut(&power.id).expect("valid power has IPC wallet")
     }
 
     /// Sea zone where the active power has transports that unloaded into hostile adjacent land

@@ -166,7 +166,7 @@ pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: Option<Terr
 /// other originals held by friendly powers. Enemy capitals transfer unspent IPCs to the conqueror.
 pub fn capture_territory<'a>(
     control: &mut BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
-    ipc: &mut [u16],
+    ipc: &mut BTreeMap<crate::domain::catalog::PowerId, u16>,
     current: PowerDef<'a>,
     territory: TerritoryDef<'a>,
 ) -> Result<(), CombatError> {
@@ -197,9 +197,9 @@ pub fn capture_territory<'a>(
     } else {
         // Enemy original (including enemy capital): conquer.
         if is_capital {
-            let stolen = *ipc.get(original.id.as_usize()).expect("valid power has IPC wallet");
-            *ipc.get_mut(original.id.as_usize()).expect("valid power has IPC wallet") = 0;
-            let wallet = ipc.get_mut(current.id.as_usize()).expect("valid power has IPC wallet");
+            let stolen = *ipc.get(&original.id).expect("valid power has IPC wallet");
+            *ipc.get_mut(&original.id).expect("valid power has IPC wallet") = 0;
+            let wallet = ipc.get_mut(&current.id).expect("valid power has IPC wallet");
             *wallet = wallet.saturating_add(stolen);
         }
         control.insert(territory, current);

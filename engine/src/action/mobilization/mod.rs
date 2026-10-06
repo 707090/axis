@@ -535,7 +535,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.ipc[0] = 40;
+        state.ipc.insert(crate::domain::catalog::PowerId::new(0), 40);
         state
             .play_wire(
                 &catalogs,
