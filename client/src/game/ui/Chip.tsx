@@ -52,7 +52,7 @@ type ChipProps = {
   /** When false, chip is dimmed/dashed and ignores input. Defaults to true. */
   enabled?: boolean
   busy?: boolean
-  /** Desktop type-5 gestures vs mobile type-4 focus. */
+  /** Desktop gestures vs mobile focus. */
   mode: 'desktop' | 'mobile'
   focused?: boolean
   /** Overrides the default tooltip (enabled gesture hint / ineligible deploy copy). */

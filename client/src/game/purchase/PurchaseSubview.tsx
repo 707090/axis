@@ -3,7 +3,7 @@ import type { GameState, Purchases } from '../api/types'
 import { catalogEntryIds } from '../board/gameConfig'
 import { mobilizationSites } from '../engine'
 import { useGame } from '../GameContext'
-import { DockBreakout } from '../ui/DockBreakout'
+import { ChipStepper } from '../ui/ChipStepper'
 import {
   Chip,
   chipFromStructure,
@@ -469,7 +469,7 @@ export function PurchaseSubview({
         ))}
       </div>
       {compact ? (
-        <DockBreakout
+        <ChipStepper
           item={focusChip?.item ?? null}
           qty={focusChip?.qty ?? 0}
           canAdd={focusChip?.canAdd ?? false}

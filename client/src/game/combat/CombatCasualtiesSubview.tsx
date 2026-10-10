@@ -4,7 +4,7 @@ import type { GameConfig } from '../board/gameConfig'
 import { casualtySelection, legalRetreatDestinations } from '../engine'
 import { useGame } from '../GameContext'
 import { isCombatAttackerDecisionPhase } from '../turnPhase'
-import { DockBreakout } from '../ui/DockBreakout'
+import { ChipStepper } from '../ui/ChipStepper'
 import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
@@ -528,7 +528,7 @@ export function CombatCasualtiesSubview({
             ))}
           </div>
           {compact ? (
-            <DockBreakout
+            <ChipStepper
               item={focusChip?.item ?? null}
               title={
                 focusChip

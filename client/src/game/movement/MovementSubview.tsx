@@ -3,7 +3,7 @@ import type { BoardLayer, GameState, PhaseAction, TerritoryId, UnitMove } from '
 import type { GradeUnitMoveResult } from '../engine'
 import { useGame } from '../GameContext'
 import { formatTurnPhase, isStrandedAircraftLandingPhase } from '../turnPhase'
-import { DockBreakout } from '../ui/DockBreakout'
+import { ChipStepper } from '../ui/ChipStepper'
 import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { MoveRemainingBadge } from './MoveRemainingBadge'
@@ -465,7 +465,7 @@ export function MovementSubview({
                             }
                           />
                           {compact && focusedQueuedKey === key ? (
-                            <DockBreakout
+                            <ChipStepper
                               item={chipItem}
                               qty={move.stack.count}
                               canAdd={canAdd}
@@ -668,7 +668,7 @@ export function MovementSubview({
                 </div>
               )}
               {compact ? (
-                <DockBreakout
+                <ChipStepper
                   item={focusCargo?.item ?? null}
                   qty={focusCargo ? (cargoCounts[focusCargo.item.id] ?? 0) : 0}
                   canAdd={
@@ -722,7 +722,7 @@ export function MovementSubview({
                       />
                     </div>
                     {compact ? (
-                      <DockBreakout
+                      <ChipStepper
                         item={peelItem}
                         qty={peelQty}
                         canAdd={peelCanAdd}

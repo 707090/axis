@@ -1,4 +1,4 @@
-.dock-breakout {
+.chip-stepper {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -12,11 +12,11 @@
   margin-bottom: 0.5rem;
 }
 
-.dock-breakout.is-empty {
+.chip-stepper.is-empty {
   justify-content: flex-start;
 }
 
-.dock-breakout-meta {
+.chip-stepper-meta {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -25,25 +25,25 @@
   flex: 1 1 auto;
 }
 
-.dock-breakout-text {
+.chip-stepper-text {
   display: flex;
   flex-direction: column;
   gap: 0.05rem;
   min-width: 0;
 }
 
-.dock-breakout-text strong {
+.chip-stepper-text strong {
   font-size: 0.85rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.dock-breakout-text .muted {
+.chip-stepper-text .muted {
   font-size: 0.75rem;
 }
 
-.dock-breakout-stepper {
+.chip-stepper-stepper {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -52,14 +52,14 @@
   margin-left: auto;
 }
 
-.dock-breakout-stepper button {
+.chip-stepper-stepper button {
   font: inherit;
   min-width: 1.85rem;
   padding: 0.2rem 0.35rem;
   line-height: 1;
 }
 
-.dock-breakout-qty {
+.chip-stepper-qty {
   min-width: 1.5rem;
   text-align: center;
   font-variant-numeric: tabular-nums;

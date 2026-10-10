@@ -4,7 +4,7 @@ import type { GameConfig } from '../board/gameConfig'
 import { abilityIsActive, enemyHasAbility, submergeSelection } from '../engine'
 import { useGame } from '../GameContext'
 import { stacksAt } from '../movement/moveQueue'
-import { DockBreakout } from '../ui/DockBreakout'
+import { ChipStepper } from '../ui/ChipStepper'
 import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { BattleReadoutView } from './BattleReadoutView'
@@ -237,7 +237,7 @@ export function CombatSubmergeSubview({
             ))}
           </div>
           {compact ? (
-            <DockBreakout
+            <ChipStepper
               item={focusChip && !focusChip.blocked ? focusChip.item : null}
               title={
                 focusChip && !focusChip.blocked

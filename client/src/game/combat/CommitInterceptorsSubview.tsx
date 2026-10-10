@@ -3,7 +3,7 @@ import type { GameState, PhaseAction, TerritoryId, UnitMove, UnitStack } from '.
 import { actingPower, pendingBattles } from '../engine'
 import { useGame } from '../GameContext'
 import { formatTurnPhase } from '../turnPhase'
-import { DockBreakout } from '../ui/DockBreakout'
+import { ChipStepper } from '../ui/ChipStepper'
 import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import './CommitInterceptorsSubview.css'
@@ -193,7 +193,7 @@ export function CommitInterceptorsSubview({
             ))}
           </div>
           {compact ? (
-            <DockBreakout
+            <ChipStepper
               item={focusChip?.item ?? null}
               title={focusChip?.item.name}
               qty={focusChip?.qty ?? 0}

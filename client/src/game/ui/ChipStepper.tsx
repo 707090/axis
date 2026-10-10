@@ -1,9 +1,9 @@
 import type { ChipItem } from './Chip'
 import { ChipIcon } from './ChipIcon'
 import './Chip.css'
-import './DockBreakout.css'
+import './ChipStepper.css'
 
-type DockBreakoutProps = {
+type ChipStepperProps = {
   item: ChipItem | null
   qty: number
   canAdd: boolean
@@ -15,54 +15,51 @@ type DockBreakoutProps = {
   onAdjust: (delta: number) => void
 }
 
-/** Mobile type-4 quantity editor: name + − / qty / + (stepper slides right). */
-export function DockBreakout({
+/** Mobile quantity editor: name + − / qty / + (stepper slides right). */
+export function ChipStepper({
   item,
   qty,
   canAdd,
-  canRemove,
-  title,
+  canRemove = qty > 0,
+  title = item?.name,
   busy = false,
   onAdjust,
-}: DockBreakoutProps) {
+}: ChipStepperProps) {
   if (!item) {
     return (
-      <div className="dock-breakout is-empty">
+      <div className="chip-stepper is-empty">
         <span className="muted">Tap a unit to adjust quantity</span>
       </div>
     )
   }
 
-  const removable = canRemove ?? qty > 0
-  const heading = title ?? item.name
-
   return (
-    <div className="dock-breakout">
-      <div className="dock-breakout-meta">
+    <div className="chip-stepper">
+      <div className="chip-stepper-meta">
         <ChipIcon
           unitId={item.unitId}
           structureId={item.structureId}
         />
-        <div className="dock-breakout-text">
-          <strong>{heading}</strong>
+        <div className="chip-stepper-text">
+          <strong>{title}</strong>
           {item.costLabel ? <span className="muted">{item.costLabel} each</span> : null}
         </div>
       </div>
-      <div className="dock-breakout-stepper">
+      <div className="chip-stepper-stepper">
         <button
           type="button"
-          aria-label={`Remove ${heading}`}
-          disabled={busy || !removable}
+          aria-label={`Remove ${title}`}
+          disabled={busy || !canRemove}
           onClick={() => onAdjust(-1)}
         >
           −
         </button>
-        <strong className="dock-breakout-qty" aria-label={`${heading} count`}>
+        <strong className="chip-stepper-qty" aria-label={`${title} count`}>
           {qty}
         </strong>
         <button
           type="button"
-          aria-label={`Add ${heading}`}
+          aria-label={`Add ${title}`}
           disabled={busy || !canAdd}
           onClick={() => onAdjust(1)}
         >

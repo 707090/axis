@@ -3,7 +3,7 @@ import type { GameState, PhaseAction, UnitId } from '../api/types'
 import type { GameConfig } from '../board/gameConfig'
 import { bombardSelection } from '../engine'
 import { useGame } from '../GameContext'
-import { DockBreakout } from '../ui/DockBreakout'
+import { ChipStepper } from '../ui/ChipStepper'
 import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
@@ -364,7 +364,7 @@ function BombardSeaBlock({
       </div>
 
       {showTicker ? (
-        <DockBreakout
+        <ChipStepper
           item={focusItem}
           title={
             focusRow

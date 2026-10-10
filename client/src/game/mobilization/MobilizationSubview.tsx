@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { GameState, MobilizationAction, TerritoryId, UnitStack } from '../api/types'
 import { MOVE_HIGHLIGHT, paintsForIds, type Highlight } from '../board/boardHighlights'
 import type { GameConfig } from '../board/gameConfig'
-import { DockBreakout } from '../ui/DockBreakout'
+import { ChipStepper } from '../ui/ChipStepper'
 import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
@@ -562,7 +562,7 @@ export function MobilizationSubview({
           </div>
 
           {compact ? (
-            <DockBreakout
+            <ChipStepper
               item={
                 focusStack
                   ? chipFromUnit(gameConfig, focusStack.unit, {
