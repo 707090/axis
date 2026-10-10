@@ -1,0 +1,29 @@
+.chip-icon {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+}
+
+.chip-icon-wide {
+  width: 2rem;
+}
+
+.chip-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.chip-icon path {
+  fill: currentColor;
+}
+
+.chip-fallback {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}

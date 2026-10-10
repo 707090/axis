@@ -23,17 +23,18 @@
   },
   "dependencies": {
     "@noble/ed25519": "^2.3.0",
+    "clsx": "^2.1.1",
     "pixi.js": "^8.20.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@hey-api/openapi-ts": "0.73.0",
+    "@hey-api/openapi-ts": "^0.97.0",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "~5.8.2",
-    "vite": "^5.4.11"
+    "vite": "^8.3.4"
   }
 }

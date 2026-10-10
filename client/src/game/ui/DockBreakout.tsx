@@ -42,7 +42,6 @@ export function DockBreakout({
         <ChipIcon
           unitId={item.unitId}
           structureId={item.structureId}
-          showFallback={false}
         />
         <div className="dock-breakout-text">
           <strong>{heading}</strong>

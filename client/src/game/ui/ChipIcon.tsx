@@ -1,25 +1,20 @@
 import type { StructureId, UnitId } from '../api/types'
 import { useGame } from '../GameContext'
+import './ChipIcon.css'
+import clsx from 'clsx'
 
 export type ChipIconProps = {
   unitId?: UnitId | null
   structureId?: StructureId
-  /**
-   * Fallback text when there is no silhouette.
-   * Ignored when `showFallback` is false (e.g. DockBreakout meta).
-   */
+  /** Fallback text when there is no silhouette. */
   fallback?: string
-  /** When false, render nothing if there is no silhouette. Defaults to true. */
-  showFallback?: boolean
 }
 
 /**
- * Shared chip icon body: unit/structure silhouette, or short fallback text.
- * Used by Chip, DockBreakout, battle readout, and territory popover chips.
+ * SVG unit or structure icon, with an optional text fallback if the icon is not available.
  */
-export function ChipIcon({ unitId, structureId, fallback, showFallback = true }: ChipIconProps) {
-  const { config: gameConfig } = useGame()
-  const { geometry } = gameConfig
+export function ChipIcon({ unitId, structureId, fallback }: ChipIconProps) {
+  const { config: { geometry } } = useGame()
   const silhouette =
     structureId !== undefined
       ? geometry.structureSilhouette(structureId)
@@ -30,18 +25,18 @@ export function ChipIcon({ unitId, structureId, fallback, showFallback = true }:
   if (silhouette) {
     return (
       <span
-        className={silhouette.aspect === 2 ? 'chip-icon chip-icon-wide' : 'chip-icon'}
+        className={clsx('chip-icon', { 'chip-icon-wide': silhouette.aspect === 2 })}
         aria-hidden="true"
         dangerouslySetInnerHTML={{ __html: silhouette.svg }}
       />
     )
+  } else if (!!fallback){
+    return (
+      <span className="chip-fallback" aria-hidden="true">
+        {fallback}
+      </span>
+    )
+  } else {
+    return null
   }
-
-  if (!showFallback || !fallback) return null
-
-  return (
-    <span className="chip-fallback" aria-hidden="true">
-      {fallback}
-    </span>
-  )
 }
