@@ -8,7 +8,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, StructureDef, StructureId, TerritoryId};
+use axis_engine::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId};
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::Ruleset;
@@ -26,7 +26,7 @@ fn mobilization_rejects_ic_not_controlled_since_turn_start() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     let westland = catalogs.expect_territory(TerritoryId::new(WESTLAND)).clone();
-    let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
+    let ic = catalogs.expect_structure(StructureId::new(0)).clone();
 
     state
         .play_wire(
@@ -324,7 +324,7 @@ fn retreat_rejects_air_only_attack_source() {
 }
 
 /// Play one regular combat round of all-misses through to press/retreat (no first-strike units).
-fn resolve_sea_to_attacker_decision<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>, battle: TerritoryId, rng: &mut TestGameRng) {
+fn resolve_sea_to_attacker_decision<'a>(state: &mut GameState, catalogs: &Catalogs, ruleset: &Ruleset, battle: TerritoryId, rng: &mut TestGameRng) {
     rng.constant(MISS);
     state.play_wire(&catalogs, ruleset, &GameConfigOptionalRules::default(), &resolve_combat(battle), rng).unwrap();
     assert_eq!(

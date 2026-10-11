@@ -38,13 +38,13 @@ fn powers_germany_uk_soviet() -> BTreeMap<PowerId, ApiPower> {
     ])
 }
 
-fn set_control<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, territory: u16, power: u16) {
+fn set_control<'a>(state: &mut GameState, catalogs: &Catalogs, territory: u16, power: u16) {
     let t = catalogs.expect_territory(TerritoryId::new(territory)).clone();
     let p = *catalogs.expect_power(PowerId::new(power));
     state.control.insert(t, p);
 }
 
-fn ipc(state: &GameState<'_>, catalogs: &Catalogs<'_>, power: u16) -> u16 {
+fn ipc(state: &GameState, catalogs: &Catalogs, power: u16) -> u16 {
     state.ipc_of(*catalogs.expect_power(PowerId::new(power)))
 }
 
@@ -64,7 +64,7 @@ fn liberation_board(units: Vec<(u16, axis_engine::domain::api::openapi_gen::Unit
         .expect_build("liberation ruleset")
 }
 
-fn uk_takes_ukraine_trivial<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>) {
+fn uk_takes_ukraine_trivial<'a>(state: &mut GameState, catalogs: &Catalogs, ruleset: &Ruleset) {
     let mut rng = TestGameRng::new();
     begin_as_power(state, &catalogs, UK);
     state.phase = TurnPhase::CombatMove;

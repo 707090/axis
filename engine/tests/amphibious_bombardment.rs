@@ -64,18 +64,18 @@ fn territory<'a>(game_config: &'a GameConfig, id: u16) -> Territory {
     game_config.try_catalogs().expect("validated").expect_territory(TerritoryId::new(id)).clone()
 }
 
-fn place<'a>(state: &mut GameState<'a>, layer: BoardLayer, territory: Territory, power: Power, unit: Unit, count: u16) {
+fn place<'a>(state: &mut GameState, layer: BoardLayer, territory: Territory, power: Power, unit: Unit, count: u16) {
     state.board.layer_mut(layer).merge(territory, UnitStack::new(power, unit.clone(), count)).unwrap();
 }
 
 /// Inject a Channel -> Blue Beach combat-unload edge recording `unload_count` land units.
-fn set_amphibious_turn_history<'a>(state: &mut GameState<'a>, unload_count: u16) {
+fn set_amphibious_turn_history<'a>(state: &mut GameState, unload_count: u16) {
     state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BLUE_BEACH), unload_count)];
 }
 
 fn battleship_selection(
     game_config: &GameConfig,
-    state: &GameState<'_>,
+    state: &GameState,
     sea: Territory,
     land: Territory,
     count: u16,
@@ -86,7 +86,7 @@ fn battleship_selection(
     bombard_selection(sea.id, land.id, wire)
 }
 
-fn play_select_battleships<'a>(game_config: &'a GameConfig, state: &mut GameState<'a>, rng: &mut TestGameRng, selections: Vec<(Territory, Territory, u16)>) {
+fn play_select_battleships<'a>(game_config: &'a GameConfig, state: &mut GameState, rng: &mut TestGameRng, selections: Vec<(Territory, Territory, u16)>) {
     assert_eq!(
         state.phase,
         TurnPhase::Combat {

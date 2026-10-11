@@ -121,7 +121,7 @@ impl CatalogStrings {
 
     /// Drop string entries whose ids are not present in `catalogs` (shared packs may cover a
     /// larger catalog than a given composition).
-    pub fn retain_for_catalogs(&mut self, catalogs: &Catalogs<'_>) {
+    pub fn retain_for_catalogs(&mut self, catalogs: &Catalogs) {
         let retain = |map: &mut BTreeMap<String, NamedEntry>, keys: std::collections::BTreeSet<String>| {
             map.retain(|k, _| keys.contains(k));
         };
@@ -152,7 +152,7 @@ impl CatalogStrings {
     }
 
     /// Ensure every catalog id has a unique non-empty name entry (and no orphan string ids).
-    pub fn validate_against(&self, catalogs: &Catalogs<'_>) -> Result<(), Vec<ValidateError>> {
+    pub fn validate_against(&self, catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
         validate_kind(
             CatalogKind::Alliance,

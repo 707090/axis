@@ -93,7 +93,7 @@ pub fn format_next_phase_error_json(game_config: &GameConfig, error_json: &str, 
     Ok(err.format_with_strings(strings, locale))
 }
 
-fn decode_live_state<'a>(catalogs: &Catalogs<'a>, state_json: &str) -> Result<crate::domain::state::GameState<'a>, QueryError> {
+fn decode_live_state<'a>(catalogs: &Catalogs, state_json: &str) -> Result<crate::domain::state::GameState, QueryError> {
     let wire: openapi_gen::GameState = serde_json::from_str(state_json)?;
     Ok(game_state_from_openapi(&catalogs, &wire)?)
 }
@@ -141,7 +141,7 @@ fn territory_relation(
     state_json: &str,
     territory: u16,
     power: u16,
-    predicate: impl FnOnce(&crate::domain::state::GameState<'_>, crate::domain::catalog::Territory, crate::domain::catalog::Power) -> bool,
+    predicate: impl FnOnce(&crate::domain::state::GameState, crate::domain::catalog::Territory, crate::domain::catalog::Power) -> bool,
 ) -> Result<bool, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
@@ -391,7 +391,7 @@ fn decode_travel_search_inputs<'a>(
     origin: u16,
     stack_json: &str,
     phase_json: &str,
-) -> Result<(crate::domain::state::GameState<'a>, TerritoryId, crate::domain::stack::UnitStack, TurnPhase), QueryError> {
+) -> Result<(crate::domain::state::GameState, TerritoryId, crate::domain::stack::UnitStack, TurnPhase), QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
     let _ = catalogs.try_territory(TerritoryId::new(origin)).map(|t| t.clone())?;
@@ -414,7 +414,7 @@ pub struct GradedDestinationWire {
     pub error: Option<openapi_gen::MovementError>,
 }
 
-fn graded_to_wire(catalogs: &Catalogs<'_>, graded: Vec<GradedDestination>) -> Vec<GradedDestinationWire> {
+fn graded_to_wire(catalogs: &Catalogs, graded: Vec<GradedDestination>) -> Vec<GradedDestinationWire> {
     graded
         .into_iter()
         .map(|entry| GradedDestinationWire {
@@ -631,7 +631,7 @@ fn decode_sbr_search_inputs<'a>(
     state_json: &str,
     origin: u16,
     stack_json: &str,
-) -> Result<(crate::domain::state::GameState<'a>, TerritoryId, UnitStack), QueryError> {
+) -> Result<(crate::domain::state::GameState, TerritoryId, UnitStack), QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
     let _ = catalogs.try_territory(TerritoryId::new(origin)).map(|t| t.clone())?;
@@ -667,7 +667,7 @@ fn decode_load_search_inputs<'a>(
     at: u16,
     stack_json: &str,
     phase_json: &str,
-) -> Result<(crate::domain::state::GameState<'a>, TerritoryId, UnitStack, TurnPhase), QueryError> {
+) -> Result<(crate::domain::state::GameState, TerritoryId, UnitStack, TurnPhase), QueryError> {
     decode_travel_search_inputs(game_config, state_json, at, stack_json, phase_json)
 }
 
@@ -712,7 +712,7 @@ pub fn legal_load_cargo_json(
 }
 
 /// Whether `carrier` plus wire `additions` still match the cargo profile.
-pub fn carrier_can_accept_cargoes_json(catalogs: &Catalogs<'_>, carrier_json: &str, additions_json: &str) -> Result<bool, QueryError> {
+pub fn carrier_can_accept_cargoes_json(catalogs: &Catalogs, carrier_json: &str, additions_json: &str) -> Result<bool, QueryError> {
     let wire_carrier: openapi_gen::UnitStack = serde_json::from_str(carrier_json)?;
     let carrier = UnitStack::from_wire(&catalogs, &wire_carrier)?;
     let wire_additions: Vec<openapi_gen::UnitStack> = serde_json::from_str(additions_json)?;

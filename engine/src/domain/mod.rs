@@ -19,7 +19,7 @@ pub use crate::action::combat::casualties::eligible_casualties;
 pub use active_battle::ActiveBattle;
 pub use board::{BoardTopology, Canal, CanalSpec};
 pub use catalog::{
-    Alliance, AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, Power, PowerId, Resolve, StructureDef, StructureId, TechDef, TechId,
+    Alliance, AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, Power, PowerId, Resolve, Structure, StructureId, Tech, TechId,
     Territory, TerritoryId, Unit, UnitId,
 };
 pub use combat::{CombatHits, eligible_submerge_stacks};

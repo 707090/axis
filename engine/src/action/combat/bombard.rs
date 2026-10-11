@@ -24,7 +24,7 @@ pub struct BombardSeaOption<'a> {
 /// Per-sea eligible firers, unload caps, and min-arrived for `CombatSelectBombardment`.
 ///
 /// Returns `None` outside that phase or when there is no amphibious land battle open.
-pub fn bombard_selection_options<'a>(state: &'a GameState<'a>, board: &BoardTopology) -> Option<(Territory, Vec<BombardSeaOption<'a>>)> {
+pub fn bombard_selection_options<'a>(state: &'a GameState, board: &BoardTopology) -> Option<(Territory, Vec<BombardSeaOption<'a>>)> {
     if state.phase
         != (TurnPhase::Combat {
             step: CombatStep::SelectBombardment,
@@ -61,7 +61,7 @@ pub fn land_needs_bombardment_select(turn_history: &TurnHistory, placements: &Bo
     })
 }
 
-pub fn apply_selection<'a>(state: &mut GameState<'a>, board: &BoardTopology, selections: &[BombardSelection]) -> Result<(), CombatError> {
+pub fn apply_selection<'a>(state: &mut GameState, board: &BoardTopology, selections: &[BombardSelection]) -> Result<(), CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     if battle.kind != BattleKind::Amphibious || battle.amphibious_target.is_some() {
         return Err(CombatError::InvalidBombardmentSelection);
@@ -71,7 +71,7 @@ pub fn apply_selection<'a>(state: &mut GameState<'a>, board: &BoardTopology, sel
     mark_fired(&mut state.board, selections)
 }
 
-fn validate_selection<'a>(state: &GameState<'a>, board: &BoardTopology, land: Territory, selections: &[BombardSelection]) -> Result<(), CombatError> {
+fn validate_selection<'a>(state: &GameState, board: &BoardTopology, land: Territory, selections: &[BombardSelection]) -> Result<(), CombatError> {
     for selection in selections {
         if selection.land.id != land.id {
             return Err(CombatError::InvalidBombardmentSelection);
@@ -142,14 +142,14 @@ fn mark_fired<'a>(board: &mut BoardPlacements, selections: &[BombardSelection]) 
     Ok(())
 }
 
-pub(crate) fn min_arrived(state: &GameState<'_>, board: &BoardTopology, sea: TerritoryId, land: Territory) -> u16 {
+pub(crate) fn min_arrived(state: &GameState, board: &BoardTopology, sea: TerritoryId, land: Territory) -> u16 {
     let arrived =
         eligible_ships_in_sea(&state.board, state.current_power(), sea).filter(|stack| stack.moved).map(|stack| stack.count).fold(0u16, u16::saturating_add);
     let other_cap = remaining_other_unload_cap(state, board, sea, land.id);
     arrived.saturating_sub(other_cap)
 }
 
-fn remaining_other_unload_cap(state: &GameState<'_>, board: &BoardTopology, sea: TerritoryId, this_land: TerritoryId) -> u16 {
+fn remaining_other_unload_cap(state: &GameState, board: &BoardTopology, sea: TerritoryId, this_land: TerritoryId) -> u16 {
     let mut cap = 0u16;
     for &(from, land, count) in &state.turn_history.combat_unloads {
         if from != sea || land == this_land {
@@ -231,15 +231,15 @@ mod tests {
         game_config.try_catalogs().expect("validated").expect_territory(TerritoryId::new(id)).clone()
     }
 
-    fn place<'a>(state: &mut GameState<'a>, at: Territory, power: Power, unit: Unit, count: u16, moved: bool) {
+    fn place<'a>(state: &mut GameState, at: Territory, power: Power, unit: Unit, count: u16, moved: bool) {
         state.board.layer_mut(BoardLayer::Default).merge(at, UnitStack::new(power, unit, count).with_moved(moved)).unwrap();
     }
 
-    fn set_unload<'a>(state: &mut GameState<'a>, count: u16) {
+    fn set_unload<'a>(state: &mut GameState, count: u16) {
         state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), count)];
     }
 
-    fn beach_assault<'a>(game_config: &'a GameConfig, state: &mut GameState<'a>, unload: u16) {
+    fn beach_assault<'a>(game_config: &'a GameConfig, state: &mut GameState, unload: u16) {
         let beach = territory(game_config, BEACH);
         let red = power(game_config, RED);
         let blue = power(game_config, BLUE);
@@ -249,7 +249,7 @@ mod tests {
         state.phase = TurnPhase::CombatSelectBattle;
     }
 
-    fn wire_from_sea(game_config: &GameConfig, state: &GameState<'_>, sea: Territory) -> crate::domain::api::openapi_gen::UnitStack {
+    fn wire_from_sea(game_config: &GameConfig, state: &GameState, sea: Territory) -> crate::domain::api::openapi_gen::UnitStack {
         let stack = state.board.stacks_in(sea.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP)).expect("battleship in sea");
         UnitStack::to_wire(&game_config.try_catalogs().expect("validated"), stack)
     }

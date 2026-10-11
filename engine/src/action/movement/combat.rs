@@ -25,7 +25,7 @@ fn is_territory_contested(placements: &BoardPlacements, disengaged: &BTreeSet<Te
 ///
 /// Shared travel/cargo checks, then destination rules by [`BoardLayer`] (assault vs SBR).
 pub(super) fn validate_combat_move(
-    state: &GameState<'_>,
+    state: &GameState,
     board: &BoardTopology,
     ctx: UnitMoveInBatch<'_>,
     disengaged: &BTreeSet<Territory>,
@@ -74,7 +74,7 @@ pub(super) fn validate_combat_move(
 
 /// When the tip is not a legal combat-move end: Incomplete if a legal end is still reachable with
 /// remaining hops, else [`MovementError::InvalidMovementDestination`].
-fn invalid_or_incomplete_combat_destination(state: &GameState<'_>, board: &BoardTopology, ctx: UnitMoveInBatch<'_>) -> Result<(), MovementError> {
+fn invalid_or_incomplete_combat_destination(state: &GameState, board: &BoardTopology, ctx: UnitMoveInBatch<'_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     let tip = unit_move.destination().id;
     let remaining = travel_budget(&unit_move.stack).saturating_sub(unit_move.distance_travelled());
@@ -161,7 +161,7 @@ fn validate_bombarding_ships_arriving_above_unloaded_land_units(
 ///
 /// Uses live-board subs/disengage plus warships that end in the sea from `batch` destinations
 /// or unmoved warships still present on the live board.
-fn validate_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_>, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
+fn validate_escort_for_move(state: &GameState, ctx: UnitMoveInBatch<'_>, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     if !is_amphbious_hostile_unload_move(&state.control, &state.board, state.acting_power(), unit_move) {
         return Ok(());
@@ -207,7 +207,7 @@ fn validate_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_>, dis
 }
 
 pub(super) fn validate_combat_move_orders(
-    state: &GameState<'_>,
+    state: &GameState,
     board: &BoardTopology,
     orders: &CombatMoveOrders,
     escorts_allowed: bool,
@@ -250,7 +250,7 @@ fn validate_disengaged_territories(board: &BoardPlacements, attacker: Power, dis
 /// 1942 2e p.13: amphibious unload from a sea with ignored enemy submarines requires a warship of
 /// the attacking power in that sea at end of Combat Move. Transports are not warships; own
 /// submarines are. Trigger is ignored enemy Submersible units — transports-only ignore is exempt.
-fn validate_amphibious_ignored_sub_warship(state: &GameState<'_>, movement: &UnitMoves, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
+fn validate_amphibious_ignored_sub_warship(state: &GameState, movement: &UnitMoves, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
     let attacker = state.current_power();
     let mut checked_seas = BTreeSet::new();
     for unit_move in &movement.moves {

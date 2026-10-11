@@ -2,20 +2,20 @@ use std::collections::BTreeMap;
 
 use educe::Educe;
 
-use super::catalog::{CatalogResolved, Catalogs, StructureDef, StructureId, Territory, TerritoryId};
+use super::catalog::{CatalogResolved, Catalogs, Structure, StructureId, Territory, TerritoryId};
 use super::ruleset::ValidateError;
 use super::stack::UnitStacks;
 use crate::domain::api::openapi_gen;
 
 /// Combined purchase-phase orders: units, new structures, and structure repairs.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Purchases<'a> {
+pub struct Purchases {
     pub units: UnitStacks,
-    pub structures: StructureOrders<'a>,
-    pub repairs: StructureRepairs<'a>,
+    pub structures: StructureOrders,
+    pub repairs: StructureRepairs,
 }
 
-impl<'a> Purchases<'a> {
+impl Purchases {
     pub fn new() -> Self {
         Self::default()
     }
@@ -33,11 +33,11 @@ impl<'a> Purchases<'a> {
     }
 }
 
-impl<'a> CatalogResolved<'a> for Purchases<'a> {
+impl CatalogResolved for Purchases {
     type Input = openapi_gen::Purchases;
-    type Output = Purchases<'a>;
+    type Output = Purchases;
 
-    fn from_wire(catalogs: &Catalogs<'a>, purchases: &openapi_gen::Purchases) -> Result<Purchases<'a>, ValidateError> {
+    fn from_wire(catalogs: &Catalogs, purchases: &openapi_gen::Purchases) -> Result<Purchases, ValidateError> {
         Ok(Purchases {
             units: UnitStacks::from_wire(&catalogs, purchases.units.as_ref())?,
             structures: StructureOrders::from_wire(&catalogs, &purchases.structures)?,
@@ -45,7 +45,7 @@ impl<'a> CatalogResolved<'a> for Purchases<'a> {
         })
     }
 
-    fn to_wire(catalogs: &Catalogs<'_>, purchases: &Purchases<'_>) -> openapi_gen::Purchases {
+    fn to_wire(catalogs: &Catalogs, purchases: &Purchases) -> openapi_gen::Purchases {
         openapi_gen::Purchases {
             units: Box::new(UnitStacks::to_wire(&catalogs, &purchases.units)),
             structures: StructureOrders::to_wire(&catalogs, &purchases.structures),
@@ -54,25 +54,25 @@ impl<'a> CatalogResolved<'a> for Purchases<'a> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct StructureOrder<'a> {
-    pub structure: StructureDef<'a>,
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StructureOrder {
+    pub structure: Structure,
     pub count: u16,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Educe)]
 #[educe(Deref)]
-pub struct StructureOrders<'a> {
+pub struct StructureOrders {
     #[educe(Deref)]
-    inner: Vec<StructureOrder<'a>>,
+    inner: Vec<StructureOrder>,
 }
 
-impl<'a> StructureOrders<'a> {
+impl StructureOrders {
     pub fn new() -> Self {
         Self::default()
     }
 
-    pub fn from_vec(orders: Vec<StructureOrder<'a>>) -> Self {
+    pub fn from_vec(orders: Vec<StructureOrder>) -> Self {
         Self {
             inner: orders.into_iter().filter(|order| order.count > 0).collect(),
         }
@@ -85,14 +85,14 @@ impl<'a> StructureOrders<'a> {
         })
     }
 
-    pub fn take(&mut self, structure: StructureDef<'a>, count: u16) -> Result<(), StructureTakeError> {
+    pub fn take(&mut self, structure: &Structure, count: u16) -> Result<(), StructureTakeError> {
         if count == 0 {
             return Ok(());
         }
         let mut remaining = count;
         let mut idx = 0;
         while idx < self.inner.len() {
-            if self.inner[idx].structure != structure {
+            if self.inner[idx].structure != *structure {
                 idx += 1;
                 continue;
             }
@@ -112,22 +112,22 @@ impl<'a> StructureOrders<'a> {
     }
 }
 
-impl<'a> CatalogResolved<'a> for StructureOrders<'a> {
+impl CatalogResolved for StructureOrders {
     type Input = openapi_gen::StructureOrders;
-    type Output = StructureOrders<'a>;
+    type Output = StructureOrders;
 
-    fn from_wire(catalogs: &Catalogs<'a>, orders: &openapi_gen::StructureOrders) -> Result<StructureOrders<'a>, ValidateError> {
+    fn from_wire(catalogs: &Catalogs, orders: &openapi_gen::StructureOrders) -> Result<StructureOrders, ValidateError> {
         let mut resolved = Vec::with_capacity(orders.len());
         for order in orders {
             resolved.push(StructureOrder {
-                structure: StructureDef::from_wire(&catalogs, &StructureId::new(order.structure))?,
+                structure: catalogs.try_structure(StructureId::new(order.structure))?.clone(),
                 count: order.count,
             });
         }
         Ok(StructureOrders::from_vec(resolved))
     }
 
-    fn to_wire(_catalogs: &Catalogs<'_>, orders: &StructureOrders<'_>) -> openapi_gen::StructureOrders {
+    fn to_wire(_catalogs: &Catalogs, orders: &StructureOrders) -> openapi_gen::StructureOrders {
         orders
             .iter()
             .map(|order| openapi_gen::StructureOrder {
@@ -141,26 +141,26 @@ impl<'a> CatalogResolved<'a> for StructureOrders<'a> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StructureTakeError;
 
-/// Resolved `(Territory, StructureDef)` -> damage points to repair.
+/// Resolved `(Territory, Structure)` -> damage points to repair.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Educe)]
 #[educe(Deref)]
-pub struct StructureRepairs<'a> {
+pub struct StructureRepairs {
     #[educe(Deref)]
-    inner: BTreeMap<(Territory, StructureDef<'a>), u16>,
+    inner: BTreeMap<(Territory, Structure), u16>,
 }
 
-impl<'a> StructureRepairs<'a> {
+impl StructureRepairs {
     pub fn new() -> Self {
         Self::default()
     }
 
-    pub fn from_map(map: BTreeMap<(Territory, StructureDef<'a>), u16>) -> Self {
+    pub fn from_map(map: BTreeMap<(Territory, Structure), u16>) -> Self {
         Self {
             inner: map.into_iter().filter(|(_, repair)| *repair > 0).collect(),
         }
     }
 
-    pub fn single(territory: Territory, structure: StructureDef<'a>, repair: u16) -> Self {
+    pub fn single(territory: Territory, structure: Structure, repair: u16) -> Self {
         Self::from_map(BTreeMap::from([((territory, structure), repair)]))
     }
 
@@ -170,24 +170,24 @@ impl<'a> StructureRepairs<'a> {
     }
 }
 
-impl<'a> CatalogResolved<'a> for StructureRepairs<'a> {
+impl CatalogResolved for StructureRepairs {
     type Input = openapi_gen::StructureRepairs;
-    type Output = StructureRepairs<'a>;
+    type Output = StructureRepairs;
 
-    fn from_wire(catalogs: &Catalogs<'a>, repairs: &openapi_gen::StructureRepairs) -> Result<StructureRepairs<'a>, ValidateError> {
+    fn from_wire(catalogs: &Catalogs, repairs: &openapi_gen::StructureRepairs) -> Result<StructureRepairs, ValidateError> {
         let mut map = BTreeMap::new();
         for (key, repair) in &repairs.additional_properties {
             let (territory_id, structure_id) = parse_structure_repair_key(key)?;
             let territory = catalogs.try_territory(territory_id).map(|t| t.clone())?;
-            let structure = StructureDef::from_wire(&catalogs, &structure_id)?;
+            let structure = catalogs.try_structure(structure_id)?.clone();
             map.insert((territory, structure), *repair);
         }
         Ok(StructureRepairs::from_map(map))
     }
 
-    fn to_wire(_catalogs: &Catalogs<'_>, repairs: &StructureRepairs<'_>) -> openapi_gen::StructureRepairs {
+    fn to_wire(_catalogs: &Catalogs, repairs: &StructureRepairs) -> openapi_gen::StructureRepairs {
         let mut additional_properties = BTreeMap::new();
-        for (&(territory, structure), &repair) in repairs.iter() {
+        for ((territory, structure), &repair) in repairs.iter() {
             additional_properties.insert(format!("{}:{}", territory.id.get(), structure.id.get()), repair);
         }
         openapi_gen::StructureRepairs { additional_properties }
@@ -205,7 +205,7 @@ fn parse_structure_repair_key(key: &str) -> Result<(TerritoryId, StructureId), V
 mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::catalog::{CatalogResolved, PowerId, StructureId, TerritoryId, UnitId};
+    use crate::domain::catalog::{PowerId, StructureId, TerritoryId, UnitId};
     use crate::domain::stack::UnitStack;
 
     #[test]
@@ -227,8 +227,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let a = catalogs.expect_territory(TerritoryId::new(0)).clone();
         let b = catalogs.expect_territory(TerritoryId::new(1)).clone();
-        let ic = StructureDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(StructureId::new(0)));
-        let repairs = StructureRepairs::from_map(BTreeMap::from([((a, ic), u16::MAX), ((b, ic), 1)]));
+        let ic = catalogs.expect_structure(StructureId::new(0)).clone();
+        let repairs = StructureRepairs::from_map(BTreeMap::from([((a, ic.clone()), u16::MAX), ((b, ic), 1)]));
         assert_eq!(repairs.total_cost(), None);
     }
 }

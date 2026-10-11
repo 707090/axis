@@ -9,9 +9,9 @@ use crate::domain::state::GameState;
 use crate::random::GameRng;
 
 pub fn resolve_regular_battle_to_noncombat<'a>(
-    state: &mut GameState<'a>,
-    catalogs: &Catalogs<'a>,
-    ruleset: &Ruleset<'a>,
+    state: &mut GameState,
+    catalogs: &Catalogs,
+    ruleset: &Ruleset,
     territory: TerritoryId,
     red_unit: u16,
     blue_unit: u16,

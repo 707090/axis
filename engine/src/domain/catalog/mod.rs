@@ -6,7 +6,7 @@ mod resolved;
 mod strings;
 
 pub use catalogs::Catalogs;
-pub use defs::{Alliance, Power, StructureDef, TechDef, Territory, Unit};
+pub use defs::{Alliance, Power, Structure, Tech, Territory, Unit};
 pub use ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 pub use resolve::Resolve;
 pub use resolved::CatalogResolved;

@@ -160,11 +160,11 @@ impl UnitStacks {
     }
 }
 
-impl<'a> CatalogResolved<'a> for UnitStacks {
+impl<'a> CatalogResolved for UnitStacks {
     type Input = openapi_gen::UnitStacks;
     type Output = UnitStacks;
 
-    fn from_wire(catalogs: &Catalogs<'a>, stacks: &openapi_gen::UnitStacks) -> Result<UnitStacks, ValidateError> {
+    fn from_wire(catalogs: &Catalogs, stacks: &openapi_gen::UnitStacks) -> Result<UnitStacks, ValidateError> {
         let mut out = UnitStacks::new();
         for stack in stacks.iter() {
             if crate::domain::api::convert::wire_stack_count(stack) > 0 {
@@ -174,7 +174,7 @@ impl<'a> CatalogResolved<'a> for UnitStacks {
         Ok(out)
     }
 
-    fn to_wire(catalogs: &Catalogs<'_>, stacks: &UnitStacks) -> openapi_gen::UnitStacks {
+    fn to_wire(catalogs: &Catalogs, stacks: &UnitStacks) -> openapi_gen::UnitStacks {
         stacks.iter().filter(|stack| stack.count > 0).map(|stack| Box::new(UnitStack::to_wire(&catalogs, stack))).collect()
     }
 }

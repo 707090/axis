@@ -69,7 +69,7 @@ fn allow_blitz(phase: TurnPhase) -> bool {
 
 /// BFS from `tip` with an explicit hop `budget`, collecting every domain-reachable territory.
 fn bfs_candidates_from_tip<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     tip: TerritoryId,
     stack: &UnitStack,
@@ -139,7 +139,7 @@ fn extend_with_suffix<'a>(unit_move: &UnitMove, suffix: &[MoveAction]) -> Result
 }
 
 fn validate_one<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     phase: TurnPhase,
     ctx: UnitMoveInBatch<'_>,
@@ -162,7 +162,7 @@ fn validate_one<'a>(
 /// Layer on the selected move selects assault vs SBR. Returned paths are **suffixes** (Travel
 /// steps from tip) to append onto the selected move's path.
 pub fn graded_travel_destinations<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     ctx: UnitMoveInBatch<'_>,
     phase: TurnPhase,
@@ -213,7 +213,7 @@ pub fn graded_travel_destinations<'a>(
 ///
 /// Returned path suffix is `[Unload(land)]`.
 pub fn graded_unload_destinations<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     ctx: UnitMoveInBatch<'_>,
     phase: TurnPhase,
@@ -244,7 +244,7 @@ pub fn graded_unload_destinations<'a>(
 /// Load requires a follow-up cargo pick, so eligible lands are `NeedsContinuation::Incomplete`
 /// with an empty suffix; the land is carried on that nested error.
 pub fn graded_load_destinations<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     ctx: UnitMoveInBatch<'_>,
     phase: TurnPhase,
@@ -266,7 +266,7 @@ pub fn graded_load_destinations<'a>(
 
 /// Re-grade the selected draft move against its batch (confirm gate / dock refresh).
 pub fn grade_unit_move<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     ctx: UnitMoveInBatch<'_>,
     phase: TurnPhase,

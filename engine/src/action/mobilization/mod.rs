@@ -18,16 +18,16 @@ pub use error::MobilizationError;
 ///
 /// Each value is destination territory → stacks. Land units go on the complex
 /// territory; sea and carrier-based air go in an adjacent sea zone.
-pub type MobilizationPlacements<'a> = BTreeMap<Territory, PlacedUnitStacks>;
+pub type MobilizationPlacements = BTreeMap<Territory, PlacedUnitStacks>;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct MobilizationAction<'a> {
-    pub placements: MobilizationPlacements<'a>,
-    pub structure_placements: BTreeMap<Territory, StructureStack<'a>>,
+pub struct MobilizationAction {
+    pub placements: MobilizationPlacements,
+    pub structure_placements: BTreeMap<Territory, StructureStack>,
 }
 
-impl<'a> MobilizationAction<'a> {
-    pub fn new(placements: MobilizationPlacements<'a>, structure_placements: BTreeMap<Territory, StructureStack<'a>>) -> Self {
+impl<'a> MobilizationAction {
+    pub fn new(placements: MobilizationPlacements, structure_placements: BTreeMap<Territory, StructureStack>) -> Self {
         Self {
             placements,
             structure_placements,
@@ -76,7 +76,7 @@ fn validate_sea_air_landing<'a>(board: &BoardPlacements, territory: Territory, p
     Ok(())
 }
 
-fn plan_unit_placements<'a>(state: &GameState<'a>, board: &BoardTopology, action: &MobilizationAction<'a>) -> Result<PlacedUnitStacks, MobilizationError> {
+fn plan_unit_placements<'a>(state: &GameState, board: &BoardTopology, action: &MobilizationAction) -> Result<PlacedUnitStacks, MobilizationError> {
     if state.pending_purchases.units.is_empty() && action.placements.is_empty() {
         return Ok(PlacedUnitStacks::new());
     }
@@ -120,7 +120,7 @@ fn plan_unit_placements<'a>(state: &GameState<'a>, board: &BoardTopology, action
     Ok(planned)
 }
 
-fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAction<'a>) -> Result<PlacedStructures<'a>, MobilizationError> {
+fn plan_structure_placements<'a>(state: &GameState, action: &MobilizationAction) -> Result<PlacedStructures, MobilizationError> {
     if state.pending_purchases.structures.is_empty() && action.structure_placements.is_empty() {
         return Ok(PlacedStructures::new());
     }
@@ -128,7 +128,7 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
     let mut remaining = state.pending_purchases.structures.clone();
     let mut planned = PlacedStructures::new();
     for (territory, placement) in action.structure_placements.iter() {
-        remaining.take(placement.structure, 1).map_err(|StructureTakeError| MobilizationError::StructurePurchaseMismatch)?;
+        remaining.take(&placement.structure, 1).map_err(|StructureTakeError| MobilizationError::StructurePurchaseMismatch)?;
         validate_new_ic_placement(state, &state.structures, *territory)?;
         if state.structures.get(&territory.id).is_some() || planned.get(&territory.id).is_some() {
             return Err(MobilizationError::InvalidStructurePlacement {
@@ -139,7 +139,7 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
         planned.insert(
             *territory,
             StructureStack {
-                structure: placement.structure,
+                structure: placement.structure.clone(),
                 damage: 0,
             },
         );
@@ -171,7 +171,7 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
 /// - the structure exists in pending structure purchases (exact match, no leftovers)
 /// - the territory is eligible for a new IC (land, IPC, control, no existing IC)
 /// - at most one new structure per territory in this action
-pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, action: MobilizationAction<'a>) -> Result<(), MobilizationError> {
+pub fn apply<'a>(state: &mut GameState, board: &BoardTopology, action: MobilizationAction) -> Result<(), MobilizationError> {
     let unit_placements = plan_unit_placements(state, board, &action)?;
     let structure_placements = plan_structure_placements(state, &action)?;
 
@@ -196,7 +196,7 @@ pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, action: Mobil
         }
     }
     for (territory, placement) in structure_placements.iter() {
-        state.structures.insert(*territory, *placement);
+        state.structures.insert(*territory, placement.clone());
     }
 
     state.pending_purchases = Purchases::new();

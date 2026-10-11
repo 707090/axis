@@ -10,22 +10,22 @@ use crate::domain::structure::{StructureRepairReason, purchase_deploy_caps};
 pub use error::PurchaseError;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct PurchaseAction<'a> {
-    pub orders: Purchases<'a>,
+pub struct PurchaseAction {
+    pub orders: Purchases,
 }
 
-impl<'a> PurchaseAction<'a> {
-    pub fn new(orders: Purchases<'a>) -> Self {
+impl<'a> PurchaseAction {
+    pub fn new(orders: Purchases) -> Self {
         Self { orders }
     }
 }
 
-struct PlannedPurchase<'a> {
+struct PlannedPurchase {
     ipc_cost: u16,
-    pending: Purchases<'a>,
+    pending: Purchases,
 }
 
-fn plan_purchase<'a>(state: &GameState<'a>, board: &BoardTopology, action: &PurchaseAction<'a>) -> Result<PlannedPurchase<'a>, PurchaseError> {
+fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &PurchaseAction) -> Result<PlannedPurchase, PurchaseError> {
     // Unit orders must belong to the active power and carriers must have empty cargo.
     for stack in action.orders.units.iter() {
         if !state.current_power().matches(stack) {
@@ -117,7 +117,7 @@ fn plan_purchase<'a>(state: &GameState<'a>, board: &BoardTopology, action: &Purc
 /// mutation. Planning checks unit ownership, carrier cargo, repair eligibility,
 /// deploy capacity, and total IPC; commit deducts IPC, applies repairs, and records
 /// pending mobilization orders only when planning succeeds.
-pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, action: PurchaseAction<'a>) -> Result<(), PurchaseError> {
+pub fn apply<'a>(state: &mut GameState, board: &BoardTopology, action: PurchaseAction) -> Result<(), PurchaseError> {
     let planned = plan_purchase(state, board, &action)?;
 
     // Deduct IPC and apply immediate structure repairs.
@@ -142,7 +142,7 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerId, StructureDef, TerritoryId, UnitId};
+    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::purchases::{Purchases, StructureRepairs};
     use crate::domain::stack::{UnitStack, UnitStacks};
@@ -186,7 +186,7 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
-        let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
+        let ic = catalogs.expect_structure(StructureId::new(0)).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         let purchase = PurchaseAction::new(Purchases {
@@ -208,7 +208,7 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
-        let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
+        let ic = catalogs.expect_structure(StructureId::new(0)).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 1;
 
         let purchase = PurchaseAction::new(Purchases {
@@ -372,7 +372,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 2, cap: 1 }));
 
-        let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
+        let ic = catalogs.expect_structure(StructureId::new(0)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
         let infantry = catalogs.expect_unit(UnitId::new(INFANTRY)).clone();
         let purchase = PurchaseAction::new(Purchases {
@@ -394,7 +394,7 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
-        let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
+        let ic = catalogs.expect_structure(StructureId::new(0)).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         let purchase = PurchaseAction::new(Purchases {

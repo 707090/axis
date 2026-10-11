@@ -57,7 +57,7 @@ impl CombatHits {
 /// Eligible submerge selection for the current attacker/defender submerge phase (Default layer).
 ///
 /// Empty outside submerge phases or when no active battle / no eligible subs.
-pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState<'a>) -> crate::domain::stack::LayeredUnitStacks {
+pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState) -> crate::domain::stack::LayeredUnitStacks {
     use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::stack::BoardLayer;
     use crate::domain::stack::LayeredUnitStacks;

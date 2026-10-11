@@ -6,11 +6,11 @@ use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
 use crate::random::{GameRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterRng};
 
-/// Live match bound to an OpenAPI [`GameConfig`](openapi_gen::GameConfig) via borrowed catalogs.
+/// Live match built from an OpenAPI [`GameConfig`](openapi_gen::GameConfig), with its own owned
+/// catalogs, ruleset, and state -- nothing here borrows from the originating document.
 ///
 /// Prefer [`Game::with_rng`] / [`Game::secure`]. Catalogs and the ruleset are projected from
-/// the document; [`GameState`](super::state::GameState) and resolved [`PhaseAction`]s must not
-/// outlive that document borrow.
+/// the document once at construction and then stand alone.
 ///
 /// Display strings live on the owning [`GameConfig`](openapi_gen::GameConfig) (`strings`).
 /// Behavioral flags (`dice_mode`, SBR escorts) are copied from
@@ -19,10 +19,10 @@ use crate::random::{GameRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterR
 /// History stores OpenAPI wire actions ([`openapi_gen::PhaseAction`]). Prefer
 /// [`Game::play_wire`] for the typical flow (resolve, play, append wire form).
 #[derive(Clone, Debug)]
-pub struct Game<'a> {
-    pub catalogs: Catalogs<'a>,
-    pub ruleset: Ruleset<'a>,
-    pub state: GameState<'a>,
+pub struct Game {
+    pub catalogs: Catalogs,
+    pub ruleset: Ruleset,
+    pub state: GameState,
     pub history: Vec<openapi_gen::PhaseAction>,
     /// Public per-batch sub-seeds in mint order. Safe to publish: `history` + `roll_log` replay the
     /// whole game without the master seed.
@@ -48,7 +48,7 @@ pub enum ReplayError {
     },
 }
 
-impl<'a> Game<'a> {
+impl<'a> Game {
     pub fn with_rng(game_config: &'a openapi_gen::GameConfig, rng: GameRngBox) -> Self {
         let catalogs = game_config.try_catalogs().expect("GameConfig must be validated before Game::with_rng");
         let ruleset = game_config.ruleset();
@@ -76,7 +76,7 @@ impl<'a> Game<'a> {
     }
 
     /// Apply a resolved phase action, recording any minted batch seeds. Does not append to history.
-    pub fn play(&mut self, action: PhaseAction<'a>) -> Result<(), NextPhaseError> {
+    pub fn play(&mut self, action: PhaseAction) -> Result<(), NextPhaseError> {
         let Self {
             catalogs,
             ruleset,
@@ -212,7 +212,7 @@ mod tests {
         assert!(game.optional_rules.sbr_escorts_interceptors);
     }
 
-    fn live_red_turn(game_config: &GameConfig) -> Game<'_> {
+    fn live_red_turn(game_config: &GameConfig) -> Game {
         let mut game = Game::from_game_config(game_config);
         game.play_wire(purchase_stacks([])).unwrap();
         game.play_wire(empty_combat_move()).unwrap();

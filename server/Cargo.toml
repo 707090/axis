@@ -30,7 +30,6 @@ rand = "0.8"
 webauthn-rs = { version = "0.5", features = ["conditional-ui"] }
 url = "2"
 cookie = "0.18"
-self_cell = "1.2"
 moka = { version = "0.12", features = ["future"] }
 
 [dev-dependencies]

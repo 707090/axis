@@ -24,7 +24,7 @@ impl openapi_gen::Catalogs {
     }
 }
 
-fn nonempty_catalog_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+fn nonempty_catalog_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     for (kind, is_empty) in [
         (CatalogKind::Alliance, catalogs.alliances.is_empty()),
@@ -39,7 +39,7 @@ fn nonempty_catalog_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
     errors
 }
 
-fn reference_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+fn reference_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
 
     for power_id in catalogs.iter_powers() {
@@ -58,7 +58,7 @@ fn reference_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
     errors
 }
 
-fn cargo_profile_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+fn cargo_profile_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     for unit in catalogs.iter_units() {
         if let Some(profile) = unit.cargo_profile() {
@@ -68,7 +68,7 @@ fn cargo_profile_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
     errors
 }
 
-fn validate_cargo_profile(owner: UnitId, profile: &UnitAbilityCargo, catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+fn validate_cargo_profile(owner: UnitId, profile: &UnitAbilityCargo, catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     if profile.layouts.is_empty() {
         errors.push(ValidateError::EmptyCargoLayouts { unit: owner });
@@ -89,7 +89,7 @@ fn validate_cargo_profile(owner: UnitId, profile: &UnitAbilityCargo, catalogs: &
     errors
 }
 
-fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &CargoSlot, catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &CargoSlot, catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     if slot_def.max == 0 || slot_def.min > slot_def.max {
         errors.push(ValidateError::InvalidCargoSlotBounds {
@@ -118,7 +118,7 @@ fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &Car
     errors
 }
 
-fn support_ability_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+fn support_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     for unit in catalogs.iter_units() {
         for entry in &unit.abilities {
@@ -151,7 +151,7 @@ fn support_ability_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
     errors
 }
 
-fn structure_ability_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+fn structure_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     for (structure_id, structure) in &catalogs.structures {
         for ability in duplicate_discriminants(&structure.abilities) {
@@ -171,7 +171,7 @@ fn structure_ability_label(ability: &StructureAbility) -> &'static str {
     }
 }
 
-fn unknown_unit_ids<'a>(ids: &'a [u16], catalogs: &Catalogs<'_>) -> impl Iterator<Item = UnitId> + 'a {
+fn unknown_unit_ids<'a>(ids: &'a [u16], catalogs: &Catalogs) -> impl Iterator<Item = UnitId> + 'a {
     let unknown: Vec<UnitId> = ids
         .iter()
         .copied()
@@ -272,9 +272,10 @@ mod tests {
 
     #[test]
     fn structure_ability_errors_rejects_duplicate_kinds() {
-        let structure = crate::domain::api::openapi_gen::Structure::new(
-            15,
-            [
+        let structure = crate::domain::catalog::Structure {
+            id: StructureId::from_index(0),
+            cost: 15,
+            abilities: vec![
                 StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
                     ability: StructureAbilityMobilizeAbility::Mobilize,
                     cap: StructureCap::TerritoryIpc,
@@ -288,13 +289,13 @@ mod tests {
                     max_damage: StructureCap::DoubleTerritoryIpc,
                 }),
             ],
-        );
+        };
         let catalogs = Catalogs {
             alliances: BTreeMap::new(),
             powers: BTreeMap::new(),
             units: BTreeMap::new(),
             territories: BTreeMap::new(),
-            structures: BTreeMap::from([(StructureId::from_index(0), &structure)]),
+            structures: BTreeMap::from([(StructureId::from_index(0), structure)]),
             techs: BTreeMap::new(),
         };
         let errors = structure_ability_errors(&catalogs);

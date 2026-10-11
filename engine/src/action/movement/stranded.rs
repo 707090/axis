@@ -88,22 +88,14 @@ pub fn restow_non_active_aircraft_onto_carriers(board: &mut BoardPlacements, act
     }
 }
 
-fn stranded_landing_reachable_from(
-    state: &GameState<'_>,
-    board: &BoardTopology,
-    power: Power,
-    unit: &Unit,
-    origin: Territory,
-    remaining: u16,
-    count: u16,
-) -> bool {
+fn stranded_landing_reachable_from(state: &GameState, board: &BoardTopology, power: Power, unit: &Unit, origin: Territory, remaining: u16, count: u16) -> bool {
     board
         .territories_within(origin.id, remaining)
         .any(|(territory, _)| aircraft_can_safely_land_here(&state.control, &state.board, power, unit, territory, count))
 }
 
 /// Validate a single stranded-aircraft landing move (no sibling context needed).
-pub(super) fn validate_stranded_move_order<'a>(state: &GameState<'a>, board: &BoardTopology, power: Power, unit_move: &UnitMove) -> Result<(), MovementError> {
+pub(super) fn validate_stranded_move_order<'a>(state: &GameState, board: &BoardTopology, power: Power, unit_move: &UnitMove) -> Result<(), MovementError> {
     if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
         return Err(MovementError::InvalidDestinationLayer {
             layer: unit_move.destination_layer,
@@ -142,7 +134,7 @@ pub(super) fn validate_stranded_move_order<'a>(state: &GameState<'a>, board: &Bo
     })
 }
 
-fn validate_stranded_moves<'a>(state: &GameState<'a>, board: &BoardTopology, power: Power, movement: &UnitMoves) -> Result<(), MovementError> {
+fn validate_stranded_moves<'a>(state: &GameState, board: &BoardTopology, power: Power, movement: &UnitMoves) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         validate_stranded_move_order(state, board, power, unit_move)?;
     }
@@ -158,7 +150,7 @@ fn validate_stranded_moves<'a>(state: &GameState<'a>, board: &BoardTopology, pow
 ///
 /// Validation runs against live state; relocation, stow, and destroy run on a scratch copy
 /// that replaces live state only when the full sequence succeeds.
-pub fn apply_stranded_aircraft_landing<'a>(state: &mut GameState<'a>, board: &BoardTopology, power: Power, movement: &UnitMoves) -> Result<(), MovementError> {
+pub fn apply_stranded_aircraft_landing<'a>(state: &mut GameState, board: &BoardTopology, power: Power, movement: &UnitMoves) -> Result<(), MovementError> {
     if !stranded_aircraft_owners(&state.control, &state.board, state.current_power()).iter().any(|owner| owner.id == power.id) {
         return Err(MovementError::NoStrandedAircraft);
     }
@@ -172,7 +164,7 @@ pub fn apply_stranded_aircraft_landing<'a>(state: &mut GameState<'a>, board: &Bo
 }
 
 /// Remove free (on-map) aircraft of `power` that still cannot safely land.
-fn destroy_unlanded_stranded_aircraft(state: &mut GameState<'_>, power: Power) {
+fn destroy_unlanded_stranded_aircraft(state: &mut GameState, power: Power) {
     let doomed: Vec<(crate::domain::catalog::TerritoryId, UnitStack)> = state
         .board
         .stacks()

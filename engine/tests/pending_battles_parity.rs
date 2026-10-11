@@ -19,7 +19,7 @@ use axis_engine::domain::ruleset::test::{contested_land_config, sbr_config, spli
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestGameRng;
 
-fn assert_pending_battles_parity(catalogs: &Catalogs<'_>, ruleset: &Ruleset<'_>, state: &GameState<'_>) {
+fn assert_pending_battles_parity(catalogs: &Catalogs, ruleset: &Ruleset, state: &GameState) {
     let live = state.pending_battles(&ruleset.board);
     let wire = game_state_to_openapi(&catalogs, state).expect("encode");
     let restored = game_state_from_openapi(&catalogs, &wire).expect("decode");

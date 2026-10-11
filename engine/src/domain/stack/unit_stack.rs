@@ -155,11 +155,11 @@ impl UnitStack {
     }
 }
 
-impl<'a> CatalogResolved<'a> for UnitStack {
+impl<'a> CatalogResolved for UnitStack {
     type Input = openapi_gen::UnitStack;
     type Output = UnitStack;
 
-    fn from_wire(catalogs: &Catalogs<'a>, stack: &openapi_gen::UnitStack) -> Result<UnitStack, ValidateError> {
+    fn from_wire(catalogs: &Catalogs, stack: &openapi_gen::UnitStack) -> Result<UnitStack, ValidateError> {
         let power = *catalogs.try_power(PowerId::new(stack.power))?;
         let unit = catalogs.try_unit(UnitId::new(stack.unit))?.clone();
         let expected = AbilityState::for_unit(&unit);
@@ -224,7 +224,7 @@ impl<'a> CatalogResolved<'a> for UnitStack {
         })
     }
 
-    fn to_wire(catalogs: &Catalogs<'_>, stack: &UnitStack) -> openapi_gen::UnitStack {
+    fn to_wire(catalogs: &Catalogs, stack: &UnitStack) -> openapi_gen::UnitStack {
         openapi_gen::UnitStack {
             power: stack.power.id.get(),
             unit: stack.unit.id.get(),

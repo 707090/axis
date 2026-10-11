@@ -862,7 +862,7 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
 
 #[test]
 fn same_master_seed_replays_the_same_combat() {
-    fn run_combat<'a>(catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>, master: [u8; 32]) -> (GameState<'a>, Vec<RollSeed>) {
+    fn run_combat<'a>(catalogs: &Catalogs, ruleset: &Ruleset, master: [u8; 32]) -> (GameState, Vec<RollSeed>) {
         let mut source = TestGameRng::from_master(master);
         let mut roll_log = Vec::new();
         let mut rng = RecordingRng {
@@ -881,7 +881,7 @@ fn same_master_seed_replays_the_same_combat() {
             )
             .unwrap();
         // Real dice, so hits vary run to run; each side gives up as many infantry as it has left.
-        let infantry_left = |state: &GameState<'_>, power: u16| -> u16 {
+        let infantry_left = |state: &GameState, power: u16| -> u16 {
             state
                 .board
                 .stacks_in(TerritoryId::new(HOME_A))

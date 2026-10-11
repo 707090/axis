@@ -3,19 +3,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::openapi_gen::{self, TerritoryKind};
-use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, StructureDef, StructureId, TerritoryId};
+use crate::domain::catalog::{AllianceId, Catalogs, StructureId, TerritoryId};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
 impl openapi_gen::BoardTopology {
     /// Validate edges and canals against `catalogs` (unknown ids, shape, adjacency, kinds).
-    pub fn validate(&self, catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+    pub fn validate(&self, catalogs: &Catalogs) -> Vec<ValidateError> {
         let mut errors = Vec::new();
         errors.extend(self.validate_edges(catalogs));
         errors.extend(self.validate_canals(catalogs));
         errors
     }
 
-    fn validate_edges(&self, catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+    fn validate_edges(&self, catalogs: &Catalogs) -> Vec<ValidateError> {
         let mut errors = Vec::new();
         let mut seen = BTreeSet::new();
         for (index, pair) in self.edges.iter().enumerate() {
@@ -43,7 +43,7 @@ impl openapi_gen::BoardTopology {
         errors
     }
 
-    fn validate_canals(&self, catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+    fn validate_canals(&self, catalogs: &Catalogs) -> Vec<ValidateError> {
         let mut errors = Vec::new();
         let mut seen_edges = BTreeSet::new();
         let Some(canals) = self.canals.as_ref() else {
@@ -126,7 +126,7 @@ impl openapi_gen::BoardTopology {
 
 impl openapi_gen::Ruleset {
     /// Validate board, victory thresholds, and unit/structure setup against `catalogs`.
-    pub fn validate(&self, catalogs: &Catalogs<'_>) -> Result<(), Vec<ValidateError>> {
+    pub fn validate(&self, catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
         errors.extend(self.board.validate(catalogs));
         errors.extend(self.validate_victory_cities(catalogs));
@@ -134,7 +134,7 @@ impl openapi_gen::Ruleset {
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
-    fn validate_victory_cities(&self, catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+    fn validate_victory_cities(&self, catalogs: &Catalogs) -> Vec<ValidateError> {
         let mut errors = Vec::new();
         let mut thresholds = BTreeMap::new();
         for (key, &threshold) in &self.victory_cities_to_win.additional_properties {
@@ -165,7 +165,7 @@ impl openapi_gen::Ruleset {
     }
 
     /// Wire-form setup checks (mergible stacks, unknown ids, domain, structure placement).
-    fn validate_setup(&self, catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+    fn validate_setup(&self, catalogs: &Catalogs) -> Vec<ValidateError> {
         let mut errors = Vec::new();
         let mut unit_setup = BTreeMap::new();
         for (key, stacks) in &self.unit_setup.additional_properties {
@@ -227,7 +227,7 @@ impl openapi_gen::Ruleset {
 
         for (territory, placement) in &structure_setup {
             let structure = StructureId::new(placement.structure);
-            if StructureDef::from_wire(catalogs, &(structure)).is_err() {
+            if catalogs.structure(structure).is_none() {
                 errors.push(ValidateError::UnknownStructure(structure));
             }
             let Ok(territory_def) = catalogs.try_territory(*territory).map(|t| t.clone()) else {
@@ -250,7 +250,7 @@ impl openapi_gen::Ruleset {
     }
 }
 
-fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::UnitStacks, catalogs: &Catalogs<'_>, errors: &mut Vec<ValidateError>) {
+fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::UnitStacks, catalogs: &Catalogs, errors: &mut Vec<ValidateError>) {
     for (i, stack) in stacks.iter().enumerate() {
         if let Some(cargo) = crate::domain::api::convert::wire_stack_cargo(stack) {
             collect_mergible_setup_errors(territory, cargo, catalogs, errors);
@@ -275,6 +275,6 @@ fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::U
     }
 }
 
-fn territory_kind(catalogs: &Catalogs<'_>, id: TerritoryId) -> Option<TerritoryKind> {
+fn territory_kind(catalogs: &Catalogs, id: TerritoryId) -> Option<TerritoryKind> {
     Some(catalogs.territories.get(&id)?.kind)
 }

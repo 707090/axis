@@ -55,11 +55,11 @@ impl<'a> PlacedUnitStacks {
     }
 }
 
-impl<'a> CatalogResolved<'a> for PlacedUnitStacks {
+impl<'a> CatalogResolved for PlacedUnitStacks {
     type Input = BTreeMap<TerritoryId, openapi_gen::UnitStacks>;
     type Output = PlacedUnitStacks;
 
-    fn from_wire(catalogs: &Catalogs<'a>, placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> Result<PlacedUnitStacks, ValidateError> {
+    fn from_wire(catalogs: &Catalogs, placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> Result<PlacedUnitStacks, ValidateError> {
         let mut placed = PlacedUnitStacks::new();
         for (territory_id, stacks) in placements {
             let territory = catalogs.expect_territory(*territory_id).clone();
@@ -81,7 +81,7 @@ impl<'a> CatalogResolved<'a> for PlacedUnitStacks {
         Ok(placed)
     }
 
-    fn to_wire(catalogs: &Catalogs<'_>, placed: &PlacedUnitStacks) -> BTreeMap<TerritoryId, openapi_gen::UnitStacks> {
+    fn to_wire(catalogs: &Catalogs, placed: &PlacedUnitStacks) -> BTreeMap<TerritoryId, openapi_gen::UnitStacks> {
         placed.iter().map(|(territory, stacks)| (territory.id, UnitStacks::to_wire(&catalogs, stacks))).collect()
     }
 }

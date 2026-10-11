@@ -9,7 +9,7 @@ use crate::domain::catalog::{AllianceId, CatalogStrings, Catalogs, PowerId, Stru
 ///
 /// `catalogs` is a borrowed view used only to clone values into wire maps.
 pub(crate) fn assemble_game_config(
-    catalogs: &Catalogs<'_>,
+    catalogs: &Catalogs,
     name: impl Into<String>,
     edges: impl IntoIterator<Item = (TerritoryId, TerritoryId)>,
     canals: &[CanalSpec],

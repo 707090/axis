@@ -19,7 +19,7 @@ pub fn get_derivation() -> (GameConfigDerivation, ComponentLibrary) {
     (derivation, library)
 }
 
-pub fn build(ctx: &mut ScenarioCtx<'_>) -> Result<(), Box<dyn std::error::Error>> {
+pub fn build(ctx: &mut ScenarioCtx) -> Result<(), Box<dyn std::error::Error>> {
     // Already USSR's turn at setup; keeps pass_until_power / consts wired in the sample.
     ctx.pass_until_power(power::SOVIET_UNION)?;
 

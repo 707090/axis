@@ -18,7 +18,7 @@ pub enum AttackOrder {
 }
 
 /// Validate press/retreat order (no casualty assignment — that is a prior phase).
-pub fn validate(state: &GameState<'_>, board: &BoardTopology, order: AttackOrder) -> Result<(), CombatError> {
+pub fn validate(state: &GameState, board: &BoardTopology, order: AttackOrder) -> Result<(), CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
 
     if let AttackOrder::Retreat(destination) = order {
@@ -47,7 +47,7 @@ pub fn validate(state: &GameState<'_>, board: &BoardTopology, order: AttackOrder
 }
 
 fn validate_retreat_location<'a>(
-    state: &GameState<'_>,
+    state: &GameState,
     board: &BoardTopology,
     territory: TerritoryId,
     destination: Territory,
@@ -86,7 +86,7 @@ fn validate_retreat_location<'a>(
 /// Each entry is either `Some(territory)` (Default-layer land/sea move to an attack source) or
 /// `None` (air-only in-place retreat onto the Retreated overlay). Empty outside
 /// [`TurnPhase::Combat`] with [`CombatStep::AttackerDecision`], or when no option is legal.
-pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology) -> Vec<Option<TerritoryId>> {
+pub fn legal_retreat_destinations(state: &GameState, board: &BoardTopology) -> Vec<Option<TerritoryId>> {
     if !matches!(
         state.phase,
         TurnPhase::Combat {
@@ -126,7 +126,7 @@ pub fn begin_next_round(battle: &mut ActiveBattle) {
 /// Retreat Default-layer attackers: land/sea to `destination` when `Some`, attacking air onto
 /// [`BoardLayer::Retreated`] in place. Beached attackers on [`BoardLayer::Beaches`] stay put.
 /// `destination == None` is air-only (no land/sea to move).
-pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: Option<Territory>) -> Result<(), CombatError> {
+pub fn retreat_attackers<'a>(state: &mut GameState, destination: Option<Territory>) -> Result<(), CombatError> {
     let battle_territory = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
     let attackers: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
     let nonair_to_retreat = attackers.filter_units(!UnitDomain::Air).collect_stacks();

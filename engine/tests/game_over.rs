@@ -12,7 +12,7 @@ use axis_engine::domain::catalog::{AllianceId, PowerId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 
-fn skip_turn(game: &mut Game<'_>) {
+fn skip_turn(game: &mut Game) {
     game.play_wire(empty_purchase()).unwrap();
     game.play_wire(empty_combat_move()).unwrap();
     game.play_wire(empty_noncombat_move()).unwrap();
@@ -79,7 +79,7 @@ fn asymmetric_1942(axis_vcs: u16, allies_vcs: u16) -> GameConfig {
     builder.expect_build("asymmetric-1942")
 }
 
-fn play_full_round(game: &mut Game<'_>) {
+fn play_full_round(game: &mut Game) {
     skip_turn(game);
     skip_turn(game);
 }

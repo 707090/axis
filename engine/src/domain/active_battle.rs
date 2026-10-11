@@ -57,7 +57,7 @@ impl<'a> ActiveBattle {
     }
 
     /// Validates that `territory` and `kind` match a pending battle and battle order is respected.
-    pub fn validate(state: &GameState<'_>, board: &BoardTopology, territory: Territory, kind: BattleKind) -> Result<PendingBattle, CombatError> {
+    pub fn validate(state: &GameState, board: &BoardTopology, territory: Territory, kind: BattleKind) -> Result<PendingBattle, CombatError> {
         let territory_id = territory.id;
         let pending = state.pending_battles(board);
         let chosen =
@@ -75,7 +75,7 @@ impl<'a> ActiveBattle {
     /// contested). Resolve that here, independent of the caller-supplied `kind` label, and tag the
     /// opened battle with `amphibious_target` whenever it's part of an amphibious assault — set
     /// uniformly whether this step needed a preceding sea battle or not.
-    pub fn create(state: &mut GameState<'a>, board: &BoardTopology, territory: Territory, kind: BattleKind) -> Result<Self, CombatError> {
+    pub fn create(state: &mut GameState, board: &BoardTopology, territory: Territory, kind: BattleKind) -> Result<Self, CombatError> {
         Self::validate(state, board, territory, kind)?;
         if kind == BattleKind::StrategicBombing {
             debug_assert!(

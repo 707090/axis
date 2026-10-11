@@ -2,12 +2,10 @@ use std::borrow::Borrow;
 
 use educe::Educe;
 
-use super::Catalogs;
 use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
-use super::resolved::CatalogResolved;
 use crate::domain::api::openapi_gen::{
-    CombatStats, HitConstraint, Structure, StructureAbility, StructureCap, Tech, Territory as ApiTerritory, TerritoryKind, TerritoryTrait, Unit as ApiUnit,
-    UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
+    CombatStats, HitConstraint, Structure as ApiStructure, StructureAbility, StructureCap, Tech as ApiTech, Territory as ApiTerritory, TerritoryKind,
+    TerritoryTrait, Unit as ApiUnit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
 };
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::unit_matches_filter;
@@ -138,19 +136,33 @@ impl Borrow<UnitId> for Unit {
     }
 }
 
-#[derive(Clone, Copy, Debug, Educe)]
+/// Catalog entry for a [`StructureId`].
+#[derive(Clone, Debug, Educe)]
 #[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct StructureDef<'a> {
+pub struct Structure {
     pub id: StructureId,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub cost: u16,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    pub abilities: &'a [crate::domain::api::openapi_gen::StructureAbility],
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    wire: &'a Structure,
+    pub abilities: Vec<StructureAbility>,
 }
 
-impl<'a> StructureDef<'a> {
+impl Structure {
+    pub(super) fn from_api(id: StructureId, wire: &ApiStructure) -> Self {
+        Self {
+            id,
+            cost: wire.cost,
+            abilities: wire.abilities.clone(),
+        }
+    }
+
+    pub(super) fn to_api(&self) -> ApiStructure {
+        ApiStructure {
+            abilities: self.abilities.clone(),
+            cost: self.cost,
+        }
+    }
+
     pub fn is_bombing_target(&self) -> bool {
         self.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityBombingTarget(_)))
     }
@@ -182,68 +194,33 @@ impl<'a> StructureDef<'a> {
             _ => None,
         })
     }
-
-    pub fn wire(self) -> &'a Structure {
-        self.wire
-    }
 }
 
-impl<'a> Borrow<StructureId> for StructureDef<'a> {
+impl Borrow<StructureId> for Structure {
     fn borrow(&self) -> &StructureId {
         &self.id
     }
 }
 
-impl<'a> CatalogResolved<'a> for StructureDef<'a> {
-    type Input = StructureId;
-    type Output = StructureDef<'a>;
-
-    fn from_wire(catalogs: &Catalogs<'a>, input: &StructureId) -> Result<StructureDef<'a>, ValidateError> {
-        let structure = *catalogs.structures.get(input).ok_or(ValidateError::UnknownStructure(*input))?;
-        Ok(StructureDef {
-            id: *input,
-            cost: structure.cost,
-            abilities: &structure.abilities,
-            wire: structure,
-        })
-    }
-
-    fn to_wire(_catalogs: &Catalogs<'_>, output: &StructureDef<'a>) -> StructureId {
-        output.id
-    }
-}
-
-#[derive(Clone, Copy, Debug, Educe)]
-#[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct TechDef<'a> {
+/// Catalog entry for a [`TechId`]. The wire [`ApiTech`] carries no data today.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct Tech {
     pub id: TechId,
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    wire: &'a Tech,
 }
 
-impl<'a> TechDef<'a> {
-    pub fn wire(self) -> &'a Tech {
-        self.wire
+impl Tech {
+    pub(super) fn from_api(id: TechId, _wire: &ApiTech) -> Self {
+        Self { id }
+    }
+
+    pub(super) fn to_api(&self) -> ApiTech {
+        ApiTech {}
     }
 }
 
-impl<'a> Borrow<TechId> for TechDef<'a> {
+impl Borrow<TechId> for Tech {
     fn borrow(&self) -> &TechId {
         &self.id
-    }
-}
-
-impl<'a> CatalogResolved<'a> for TechDef<'a> {
-    type Input = TechId;
-    type Output = TechDef<'a>;
-
-    fn from_wire(catalogs: &Catalogs<'a>, input: &TechId) -> Result<TechDef<'a>, ValidateError> {
-        let tech = *catalogs.techs.get(input).ok_or(ValidateError::UnknownTech(*input))?;
-        Ok(TechDef { id: *input, wire: tech })
-    }
-
-    fn to_wire(_catalogs: &Catalogs<'_>, output: &TechDef<'a>) -> TechId {
-        output.id
     }
 }
 

@@ -38,7 +38,7 @@ pub struct Canal {
 
 impl Canal {
     pub fn new(
-        catalogs: &Catalogs<'_>,
+        catalogs: &Catalogs,
         id: impl Into<String>,
         name: impl Into<String>,
         a: impl Into<TerritoryId>,
@@ -96,7 +96,7 @@ impl CanalSpec {
         }
     }
 
-    pub fn resolve(&self, catalogs: &Catalogs<'_>) -> Canal {
+    pub fn resolve(&self, catalogs: &Catalogs) -> Canal {
         Canal::new(catalogs, self.id.clone(), self.name.clone(), self.a, self.b, self.controllers.iter().copied())
     }
 }
@@ -112,7 +112,7 @@ pub struct BoardTopology {
 }
 
 impl BoardTopology {
-    pub fn new<E, A, B>(catalogs: &Catalogs<'_>, edges: E) -> Self
+    pub fn new<E, A, B>(catalogs: &Catalogs, edges: E) -> Self
     where
         E: IntoIterator<Item = (A, B)>,
         A: Into<TerritoryId>,
@@ -227,7 +227,7 @@ mod tests {
             }
         }
 
-        fn catalogs(&self) -> Catalogs<'_> {
+        fn catalogs(&self) -> Catalogs {
             Catalogs::from_maps(
                 &self.alliances,
                 &self.powers,

@@ -100,7 +100,7 @@ pub fn apply_unload_step<'a>(
 pub fn validate_load_context() {}
 
 /// Adjacent land territories where `carrier` at `at` can load at least one cargo unit.
-pub fn legal_load_destinations<'a>(state: &GameState<'a>, board: &BoardTopology, at: TerritoryId, carrier: &UnitStack, phase: TurnPhase) -> Vec<TerritoryId> {
+pub fn legal_load_destinations<'a>(state: &GameState, board: &BoardTopology, at: TerritoryId, carrier: &UnitStack, phase: TurnPhase) -> Vec<TerritoryId> {
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();
     }
@@ -129,7 +129,7 @@ pub fn legal_load_destinations<'a>(state: &GameState<'a>, board: &BoardTopology,
 }
 
 /// Adjacent land territories where `carrier` at `at` can unload in `phase`.
-pub fn legal_unload_destinations<'a>(state: &GameState<'a>, board: &BoardTopology, at: TerritoryId, carrier: &UnitStack, phase: TurnPhase) -> Vec<TerritoryId> {
+pub fn legal_unload_destinations<'a>(state: &GameState, board: &BoardTopology, at: TerritoryId, carrier: &UnitStack, phase: TurnPhase) -> Vec<TerritoryId> {
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();
     }
@@ -152,7 +152,7 @@ pub fn legal_unload_destinations<'a>(state: &GameState<'a>, board: &BoardTopolog
 /// Land stacks that can embark onto `carrier` at `at` from `land`, with `count` set to the
 /// maximum loadable amount of that identity alone (given current hold).
 pub fn legal_load_cargo<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     at: TerritoryId,
     land: TerritoryId,
@@ -329,7 +329,7 @@ pub fn validate_unload_step<'a>(
 }
 
 /// Validate a unit move path cargo load/unload segments. Travel segments are validated separately, and travel destination is validated separately.
-pub(super) fn validate_unit_move_cargo_path(state: &GameState<'_>, board: &BoardTopology, unit_move: &UnitMove) -> Result<(), MovementError> {
+pub(super) fn validate_unit_move_cargo_path(state: &GameState, board: &BoardTopology, unit_move: &UnitMove) -> Result<(), MovementError> {
     validate_only_one_unload_per_path(unit_move)?;
     validate_unloads_only_as_final_step(unit_move)?;
     if state.phase == TurnPhase::CombatMove {

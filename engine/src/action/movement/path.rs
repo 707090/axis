@@ -118,7 +118,7 @@ fn validate_movement_limit(unit_move: &UnitMove) -> Result<(), MovementError> {
 pub(super) fn is_blitzable_territory(
     control: &BTreeMap<Territory, Power>,
     board: &BoardPlacements,
-    structures: &PlacedStructures<'_>,
+    structures: &PlacedStructures,
     territory: Territory,
     power: Power,
     unit: &Unit,
@@ -130,7 +130,7 @@ pub(super) fn is_blitzable_territory(
 }
 
 /// Whether `unit_move` Travels through at least one blitzable intermediate (not the final hop).
-pub(super) fn path_has_blitz_intermediate(state: &GameState<'_>, unit_move: &UnitMove) -> bool {
+pub(super) fn path_has_blitz_intermediate(state: &GameState, unit_move: &UnitMove) -> bool {
     let mut travels = unit_move.travel_steps().peekable();
     while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
         if is_blitzable_territory(
@@ -148,13 +148,7 @@ pub(super) fn path_has_blitz_intermediate(state: &GameState<'_>, unit_move: &Uni
 }
 
 /// Whether `territory` may be traversed by a unit of `unit`'s domain.
-pub(super) fn validate_territory_passable(
-    state: &GameState<'_>,
-    territory: Territory,
-    power: Power,
-    unit: &Unit,
-    allow_blitz: bool,
-) -> Result<(), MovementError> {
+pub(super) fn validate_territory_passable(state: &GameState, territory: Territory, power: Power, unit: &Unit, allow_blitz: bool) -> Result<(), MovementError> {
     if territory.has_trait(TerritoryTrait::Impassable) {
         return Err(MovementError::ImpassableTerritory(territory.id));
     }
@@ -182,7 +176,7 @@ pub(super) fn validate_territory_passable(
 }
 
 /// Validate passability along intermediate travel steps, excluding the final destination.
-pub(super) fn validate_path_intermediates_passable(state: &GameState<'_>, unit_move: &UnitMove, allow_blitz: bool) -> Result<(), MovementError> {
+pub(super) fn validate_path_intermediates_passable(state: &GameState, unit_move: &UnitMove, allow_blitz: bool) -> Result<(), MovementError> {
     let mut travels = unit_move.travel_steps().peekable();
     while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
         validate_territory_passable(state, territory, unit_move.stack.power, &unit_move.stack.unit, allow_blitz)?;
@@ -194,14 +188,7 @@ pub(super) fn validate_path_intermediates_passable(state: &GameState<'_>, unit_m
 ///
 /// `via_blitz` is true when the path includes a blitzable intermediate; Combat Move then allows
 /// ending in a friendly territory (including returning to the origin).
-pub(super) fn is_valid_travel_destination(
-    state: &GameState<'_>,
-    origin: Territory,
-    dest: Territory,
-    stack: &UnitStack,
-    phase: TurnPhase,
-    via_blitz: bool,
-) -> bool {
+pub(super) fn is_valid_travel_destination(state: &GameState, origin: Territory, dest: Territory, stack: &UnitStack, phase: TurnPhase, via_blitz: bool) -> bool {
     if dest.has_trait(TerritoryTrait::Impassable) {
         return false;
     }
@@ -268,12 +255,7 @@ pub(super) fn validate_stack_ownership(current: Power, unit_move: &UnitMove) -> 
 }
 
 /// Validate a unit move path travel segments. Load and unload are validated separately, and destination is validated separately.
-pub(super) fn validate_unit_move_travel_path(
-    state: &GameState<'_>,
-    board: &BoardTopology,
-    unit_move: &UnitMove,
-    allow_blitz: bool,
-) -> Result<(), MovementError> {
+pub(super) fn validate_unit_move_travel_path(state: &GameState, board: &BoardTopology, unit_move: &UnitMove, allow_blitz: bool) -> Result<(), MovementError> {
     if unit_move.stack.moved {
         return Err(MovementError::AlreadyMoved {
             territory: unit_move.origin.id,

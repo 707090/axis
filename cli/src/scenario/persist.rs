@@ -23,7 +23,7 @@ pub async fn persist_scenario(
     store: &dyn GameStore,
     store_label: String,
     player_id: Uuid,
-    game: &Game<'_>,
+    game: &Game,
     master: [u8; 32],
     derivation: &GameConfigDerivation,
 ) -> Result<PersistOutcome, String> {

@@ -15,23 +15,23 @@ use crate::domain::phase::TurnPhase;
 use crate::domain::purchases::Purchases;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct GameState<'a> {
+pub struct GameState {
     pub control: BTreeMap<Territory, Power>,
     /// Unit placements by [`BoardLayer`]. Overlay layers flatten into Default on combat phase exit only.
     pub board: BoardPlacements,
-    pub structures: PlacedStructures<'a>,
+    pub structures: PlacedStructures,
     pub ipc: BTreeMap<PowerId, u16>,
     pub(crate) current_power: Power,
     pub phase: TurnPhase,
-    pub pending_purchases: Purchases<'a>,
+    pub pending_purchases: Purchases,
     /// Technologies owned by each power (keyed by power catalog id).
     pub techs: BTreeMap<PowerId, BTreeSet<TechId>>,
     pub active_battle: Option<ActiveBattle>,
     pub turn_history: TurnHistory,
 }
 
-impl<'a> GameState<'a> {
-    pub fn from_game_config(catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>) -> Self {
+impl<'a> GameState {
+    pub fn from_game_config(catalogs: &Catalogs, ruleset: &Ruleset) -> Self {
         let mut control = BTreeMap::new();
         for territory_id in catalogs.iter_territories() {
             let territory = catalogs.expect_territory(territory_id);
@@ -78,11 +78,11 @@ impl<'a> GameState<'a> {
     pub fn from_parts(
         control: BTreeMap<Territory, Power>,
         board: BoardPlacements,
-        structures: PlacedStructures<'a>,
+        structures: PlacedStructures,
         ipc: BTreeMap<PowerId, u16>,
         current_power: Power,
         phase: TurnPhase,
-        pending_purchases: Purchases<'a>,
+        pending_purchases: Purchases,
         techs: BTreeMap<PowerId, BTreeSet<TechId>>,
         active_battle: Option<ActiveBattle>,
         turn_history: TurnHistory,
@@ -240,8 +240,8 @@ impl<'a> GameState<'a> {
         territory.into_iter().flat_map(|territory| self.board.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)))
     }
 
-    pub fn structure_at(&self, territory: TerritoryId) -> Option<StructureStack<'a>> {
-        self.structures.get(&territory).copied()
+    pub fn structure_at(&self, territory: TerritoryId) -> Option<StructureStack> {
+        self.structures.get(&territory).cloned()
     }
 
     pub fn ipc_of(&self, power: Power) -> u16 {

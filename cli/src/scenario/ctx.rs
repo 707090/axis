@@ -11,12 +11,12 @@ use axis_engine::random::test::TestGameRng;
 
 /// Wraps a [`Game`] built with [`TestGameRng::from_master`] so scenarios can script wire actions
 /// and arm resume-safe HIT/MISS dice before combat resolve.
-pub struct ScenarioCtx<'a> {
-    pub game: Game<'a>,
+pub struct ScenarioCtx {
+    pub game: Game,
 }
 
-impl<'a> ScenarioCtx<'a> {
-    pub fn new(game_config: &'a GameConfig, master: [u8; 32]) -> Self {
+impl ScenarioCtx {
+    pub fn new(game_config: &GameConfig, master: [u8; 32]) -> Self {
         let rng = TestGameRng::from_master(master);
         Self {
             game: Game::with_rng(game_config, rng.into()),

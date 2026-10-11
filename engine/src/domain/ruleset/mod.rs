@@ -374,11 +374,11 @@ impl fmt::Display for ValidateError {
 impl std::error::Error for ValidateError {}
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Ruleset<'a> {
+pub struct Ruleset {
     pub name: String,
     pub board: BoardTopology,
     pub unit_setup: PlacedUnitStacks,
-    pub structure_setup: PlacedStructures<'a>,
+    pub structure_setup: PlacedStructures,
     pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
 }
 

@@ -18,7 +18,7 @@ pub fn get_derivation() -> (GameConfigDerivation, ComponentLibrary) {
     (derivation, library)
 }
 
-pub fn build(ctx: &mut ScenarioCtx<'_>) -> Result<(), Box<dyn std::error::Error>> {
+pub fn build(ctx: &mut ScenarioCtx) -> Result<(), Box<dyn std::error::Error>> {
     let _ = ctx;
     Ok(())
 }

@@ -49,7 +49,7 @@ pub fn required_casualty_selection(phase: TurnPhase, battle: &ActiveBattle) -> O
 /// Filters to units that can absorb at least one hit in the required bucket.
 /// AAA casualty phases further restrict to air units (phase-enforced, not firer constraint).
 /// Eligible stacks are keyed under their board layer (SBR → structure_airspace; land → default and beaches).
-pub fn eligible_casualty_stacks<'a>(state: &'a GameState<'a>) -> LayeredUnitStacks {
+pub fn eligible_casualty_stacks<'a>(state: &'a GameState) -> LayeredUnitStacks {
     let Some(battle) = state.active_battle.as_ref() else {
         return LayeredUnitStacks::new();
     };

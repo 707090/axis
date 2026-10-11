@@ -36,7 +36,7 @@ fn search_supported(phase: TurnPhase, stack: &UnitStack) -> bool {
 /// Destination filter matching [`super::strategic_bombing::validate_strategic_bombing_destination`].
 fn is_valid_strategic_bombing_destination(
     control: &BTreeMap<Territory, Power>,
-    structures: &PlacedStructures<'_>,
+    structures: &PlacedStructures,
     dest: Territory,
     stack: &UnitStack,
     escorts_allowed: bool,
@@ -53,7 +53,7 @@ fn is_valid_strategic_bombing_destination(
     if !territory_status::owner(control, dest.id).is_some_and(|owner| owner.alliance != stack.power.alliance) {
         return false;
     }
-    let Some(placement) = structures.get(&dest.id).copied() else {
+    let Some(placement) = structures.get(&dest.id) else {
         return false;
     };
     placement.is_bombing_target()
@@ -65,7 +65,7 @@ fn is_valid_strategic_bombing_destination(
 /// territory on a shortest path from `origin` (origin itself is absent).
 /// `is_destination` decides which reachable territories count as destinations.
 fn bfs_travel<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     origin: TerritoryId,
     stack: &UnitStack,
@@ -141,7 +141,7 @@ fn reconstruct_path(origin: TerritoryId, destination: TerritoryId, parent: &Hash
 }
 
 fn bfs_assault_travel<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     origin: TerritoryId,
     stack: &UnitStack,
@@ -159,7 +159,7 @@ fn bfs_assault_travel<'a>(
 }
 
 fn bfs_strategic_bombing_travel<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     origin: TerritoryId,
     stack: &UnitStack,
@@ -177,7 +177,7 @@ fn bfs_strategic_bombing_travel<'a>(
 
 /// Topology-only reachability parent map (no destination predicate).
 fn bfs_reachability<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     origin: TerritoryId,
     stack: &UnitStack,
@@ -203,14 +203,7 @@ fn needs_air_landing_check(stack: &UnitStack, phase: TurnPhase) -> bool {
     }
 }
 
-fn air_landing_ok<'a>(
-    state: &GameState<'a>,
-    board: &BoardTopology,
-    stack: &UnitStack,
-    phase: TurnPhase,
-    other_moves: &UnitMoves,
-    path: &[TerritoryId],
-) -> bool {
+fn air_landing_ok<'a>(state: &GameState, board: &BoardTopology, stack: &UnitStack, phase: TurnPhase, other_moves: &UnitMoves, path: &[TerritoryId]) -> bool {
     match phase {
         TurnPhase::CombatMove if stack.spends_fuel() => {
             let Some(unit_move) = travel_unit_move(board, path, stack) else {
@@ -233,7 +226,7 @@ fn air_landing_ok<'a>(
 }
 
 fn filter_air_landing_destinations<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     origin: TerritoryId,
     stack: &UnitStack,
@@ -262,7 +255,7 @@ fn filter_air_landing_destinations<'a>(
 /// Aircraft destinations also require a legal landing (combat reserve / noncombat landing /
 /// stranded safe landing), using `other_moves` for ACC capacity across the draft batch.
 pub fn legal_travel_destinations<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     origin: TerritoryId,
     stack: &UnitStack,
@@ -276,7 +269,7 @@ pub fn legal_travel_destinations<'a>(
 /// from a mid-path tip). For fuel stacks, callers should set `stack.abilities.fuel` to that same
 /// remaining budget so air-landing checks stay aligned.
 pub(super) fn legal_travel_destinations_with_budget<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     origin: TerritoryId,
     stack: &UnitStack,
@@ -297,7 +290,7 @@ pub(super) fn legal_travel_destinations_with_budget<'a>(
 ///
 /// Returns `None` when unreachable or `destination == origin`. Client Travel hops are `path[1..]`.
 pub fn shortest_travel_path<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     origin: TerritoryId,
     destination: TerritoryId,
@@ -328,7 +321,7 @@ pub fn shortest_travel_path<'a>(
 /// Empty for non-bombers. Does not include `origin`. Aircraft also require a combat landing
 /// reserve given `other_moves` (SBR sibling batch).
 pub fn legal_strategic_bombing_destinations<'a>(
-    state: &GameState<'a>,
+    state: &GameState,
     board: &BoardTopology,
     origin: TerritoryId,
     stack: &UnitStack,

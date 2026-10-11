@@ -57,18 +57,18 @@ impl From<serde_json::Error> for GameConfigLoadError {
 
 impl GameConfig {
     /// Id-keyed catalog view borrowing this document's catalog maps.
-    pub fn try_catalogs(&self) -> Result<Catalogs<'_>, Vec<ValidateError>> {
+    pub fn try_catalogs(&self) -> Result<Catalogs, Vec<ValidateError>> {
         Catalogs::from_openapi(&self.catalogs)
     }
 
     /// Project a catalog-resolved [`Ruleset`] borrowing this document's catalogs.
-    pub fn try_ruleset(&self) -> Result<Ruleset<'_>, Vec<ValidateError>> {
+    pub fn try_ruleset(&self) -> Result<Ruleset, Vec<ValidateError>> {
         let catalogs = self.try_catalogs()?;
         try_ruleset_with_catalogs(self, catalogs)
     }
 
     /// [`Self::try_ruleset`] for a document that has already been validated.
-    pub fn ruleset(&self) -> Ruleset<'_> {
+    pub fn ruleset(&self) -> Ruleset {
         self.try_ruleset().expect("GameConfig must be validated before calling ruleset()")
     }
 
@@ -95,7 +95,7 @@ impl GameConfig {
     }
 
     /// Ensure `required_locale` is present and every pack is complete against `catalogs`.
-    fn validate_strings(catalogs: &Catalogs<'_>, packs: Option<&GameConfigStrings>, required_locale: &str) -> Result<(), Vec<ValidateError>> {
+    fn validate_strings(catalogs: &Catalogs, packs: Option<&GameConfigStrings>, required_locale: &str) -> Result<(), Vec<ValidateError>> {
         let Some(packs) = packs else {
             return Err(vec![ValidateError::MissingStringsLocale {
                 locale: required_locale.to_string(),
@@ -155,7 +155,7 @@ impl GameConfig {
     }
 }
 
-fn try_ruleset_with_catalogs<'a>(game_config: &'a GameConfig, catalogs: Catalogs<'a>) -> Result<Ruleset<'a>, Vec<ValidateError>> {
+fn try_ruleset_with_catalogs<'a>(game_config: &'a GameConfig, catalogs: Catalogs) -> Result<Ruleset, Vec<ValidateError>> {
     if let Err(errors) = game_config.ruleset.validate(&catalogs) {
         return Err(errors);
     }

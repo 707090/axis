@@ -29,7 +29,7 @@ fn pitched_battle_config() -> GameConfig {
         .expect_build("pitched battle ruleset")
 }
 
-fn infantry_left(state: &GameState<'_>, power: u16) -> u16 {
+fn infantry_left(state: &GameState, power: u16) -> u16 {
     state
         .board
         .stacks_in(TerritoryId::new(HOME_A))
@@ -41,7 +41,7 @@ fn infantry_left(state: &GameState<'_>, power: u16) -> u16 {
 
 /// Fight HOME_A to a finish, each side giving up as many infantry as it has left, and return the
 /// wire actions that were played. Every roll comes from `game`'s own secret master seed.
-fn fight_out_home_a(game: &mut Game<'_>) -> Vec<openapi_gen::PhaseAction> {
+fn fight_out_home_a(game: &mut Game) -> Vec<openapi_gen::PhaseAction> {
     let mut played = vec![purchase_stack(RED, INFANTRY, 0), empty_combat_move(), resolve_combat(TerritoryId::new(HOME_A))];
     for action in &played {
         game.play_wire(action.clone()).unwrap();

@@ -54,9 +54,9 @@ fn carrier_fighter_sea_config() -> GameConfig {
 /// assigning the carrier (not the fighter) as the defender casualty and the destroyer as the
 /// attacker casualty so the fighter remains free on the sea.
 fn resolve_sink_carrier_fighter_survives<'a>(
-    state: &mut GameState<'a>,
+    state: &mut GameState,
     catalogs: &'a axis_engine::domain::catalog::Catalogs,
-    ruleset: &axis_engine::domain::ruleset::Ruleset<'a>,
+    ruleset: &axis_engine::domain::ruleset::Ruleset,
 ) {
     let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, HIT]);

@@ -138,7 +138,7 @@ fn fired_bombard_groups<'a>(
 }
 
 fn dice_slots_for_phase(
-    state: &GameState<'_>,
+    state: &GameState,
     stacks: &[UnitStack],
     attacker: Power,
     groups: &[CombatRollGroup],
@@ -184,7 +184,7 @@ fn dice_slots_for_phase(
 }
 
 /// Support-expanded roll groups, selected bombard firers, and dice slots for the current batch.
-pub fn combat_roll_preview<'a>(state: &'a GameState<'a>, board: &BoardTopology) -> CombatRollPreview {
+pub fn combat_roll_preview<'a>(state: &'a GameState, board: &BoardTopology) -> CombatRollPreview {
     let Ok(stacks) = state.active_battle_stacks_owned() else {
         return empty_preview();
     };

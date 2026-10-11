@@ -56,7 +56,7 @@ fn power_green(starting_ipc: u16) -> Power {
     Power::new(AXIS, starting_ipc)
 }
 
-fn set_control<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, territory: u16, power: u16) {
+fn set_control<'a>(state: &mut GameState, catalogs: &Catalogs, territory: u16, power: u16) {
     let t = catalogs.expect_territory(TerritoryId::new(territory)).clone();
     let p = *catalogs.expect_power(PowerId::new(power));
     state.control.insert(t, p);
@@ -434,7 +434,7 @@ fn beach_assault_config(with_overland_neighbor: bool) -> GameConfig {
         .expect_build("beach assault ruleset")
 }
 
-fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>, land: TerritoryId, rng: &mut TestGameRng) {
+fn play_to_attacker_decision_on_land<'a>(state: &mut GameState, catalogs: &Catalogs, ruleset: &Ruleset, land: TerritoryId, rng: &mut TestGameRng) {
     rng.constant(MISS);
     state
         .play_wire(

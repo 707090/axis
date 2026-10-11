@@ -22,14 +22,14 @@ pub use purchase::PurchaseError;
 pub use research::ResearchError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum PhaseAction<'a> {
+pub enum PhaseAction {
     ResearchBuy {
         dice_count: u16,
     },
     ResearchSelectChart {
         chart: u16,
     },
-    Purchase(PurchaseAction<'a>),
+    Purchase(PurchaseAction),
     CombatMove(CombatMoveOrders),
     ResolveCombat {
         territory: Territory,
@@ -45,10 +45,10 @@ pub enum PhaseAction<'a> {
     /// Relocation for Noncombat Move, Stranded Aircraft Landing, Submerge, or Commit Interceptors.
     /// Semantics come from [`TurnPhase`], not from this action. Combat Move stays [`Self::CombatMove`].
     Move(UnitMoves),
-    Mobilization(MobilizationAction<'a>),
+    Mobilization(MobilizationAction),
 }
 
-impl<'a> PhaseAction<'a> {
+impl<'a> PhaseAction {
     /// Whether this action is legal for the current turn phase (ignores contextual payloads such as
     /// [`TurnPhase::CommitInterceptors`]` power`).
     pub fn valid_for(&self, phase: TurnPhase) -> bool {

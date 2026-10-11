@@ -1,7 +1,7 @@
 mod error;
 
 use crate::domain::api::openapi_gen::DiceMode;
-use crate::domain::catalog::{TechDef, TechId};
+use crate::domain::catalog::{Tech, TechId};
 use crate::domain::phase::{ResearchStep, TurnPhase};
 use crate::domain::research::ResearchRules;
 use crate::domain::state::GameState;
@@ -17,8 +17,8 @@ pub use error::ResearchError;
 /// chart. The tech is drawn uniformly from chart entries the active power does not already own
 /// (no grant when every entry is already owned).
 pub fn apply_buy<'a>(
-    state: &mut GameState<'a>,
-    research: &ResearchRules<'a>,
+    state: &mut GameState,
+    research: &ResearchRules,
     dice_count: u16,
     dice_mode: &DiceMode,
     rng: &mut dyn GameRng,
@@ -53,7 +53,7 @@ pub fn apply_buy<'a>(
 }
 
 /// Choose a breakthrough chart after a successful research roll and grant one unowned tech.
-pub fn apply_select_chart<'a>(state: &mut GameState<'a>, research: &ResearchRules<'a>, chart: u16, rng: &mut dyn GameRng) -> Result<TurnPhase, ResearchError> {
+pub fn apply_select_chart<'a>(state: &mut GameState, research: &ResearchRules, chart: u16, rng: &mut dyn GameRng) -> Result<TurnPhase, ResearchError> {
     let n_charts = u16::try_from(research.charts.len()).unwrap_or(u16::MAX);
     let Some(techs) = research.charts.get(chart as usize) else {
         return Err(ResearchError::InvalidChart { chart, n_charts });
@@ -67,7 +67,7 @@ fn roll_research_success(rng: &mut dyn GameRng, dice: u16, threshold: u16, mode:
     roll_hits(rng, dice, threshold, mode) > 0
 }
 
-fn grant_unowned_from_chart<'a>(state: &mut GameState<'a>, chart: &[TechDef<'a>], rng: &mut dyn GameRng) {
+fn grant_unowned_from_chart(state: &mut GameState, chart: &[Tech], rng: &mut dyn GameRng) {
     let power = state.current_power().id;
     let owned = state.techs.get(&power).cloned().unwrap_or_default();
     let candidates: Vec<TechId> = chart.iter().map(|tech| tech.id).filter(|id| !owned.contains(id)).collect();

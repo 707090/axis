@@ -11,7 +11,7 @@ use crate::domain::combat::CombatError;
 
 /// Begin a strategic bombing raid (air duel when escorts rule is on, then facility AA).
 /// Returns `None` when the raid finished (structure damage applied / bombers retreated).
-pub fn begin_raid(state: &mut GameState<'_>, escorts_allowed: bool, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
+pub fn begin_raid(state: &mut GameState, escorts_allowed: bool, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     if escorts_allowed {
         let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         let battle_stacks = state.board.stacks_in_airspace(battle.territory.id);
@@ -30,7 +30,7 @@ pub fn begin_raid(state: &mut GameState<'_>, escorts_allowed: bool, dice_mode: &
 }
 
 /// After defender intercept casualties: roll interceptor return fire @2, then withdraw/AA.
-pub fn after_defender_intercept_casualties(state: &mut GameState<'_>, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
+pub fn after_defender_intercept_casualties(state: &mut GameState, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     let territory = battle.territory;
     let battle_stacks = state.board.stacks_in_airspace(territory.id);
@@ -66,7 +66,7 @@ pub fn after_defender_intercept_casualties(state: &mut GameState<'_>, dice_mode:
 }
 
 /// After attacker intercept casualties: withdraw escorts and continue to facility AA.
-pub fn after_attacker_intercept_casualties(state: &mut GameState<'_>, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
+pub fn after_attacker_intercept_casualties(state: &mut GameState, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     let territory = battle.territory;
     let attacker = state.current_power();
@@ -78,7 +78,7 @@ pub fn after_attacker_intercept_casualties(state: &mut GameState<'_>, dice_mode:
     facility_aaa_or_complete(state, dice_mode, rng)
 }
 
-fn start_air_duel_attacker_fire(state: &mut GameState<'_>, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
+fn start_air_duel_attacker_fire(state: &mut GameState, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     let battle_stacks = state.board.stacks_in_airspace(battle.territory.id);
     let attacker = state.current_power();
@@ -100,7 +100,7 @@ fn start_air_duel_attacker_fire(state: &mut GameState<'_>, dice_mode: &DiceMode,
     after_defender_intercept_casualties(state, dice_mode, rng)
 }
 
-fn facility_aaa_or_complete(state: &mut GameState<'_>, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
+fn facility_aaa_or_complete(state: &mut GameState, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     let battle_stacks = state.board.stacks_in_airspace(battle.territory.id);
     let current_power = state.current_power();
@@ -124,7 +124,7 @@ fn facility_aaa_or_complete(state: &mut GameState<'_>, dice_mode: &DiceMode, rng
 }
 
 /// Roll industrial damage from surviving bombers, then move them to Retreated.
-pub fn apply_structure_damage(state: &mut GameState<'_>, rng: &mut dyn GameRng) -> Result<(), CombatError> {
+pub fn apply_structure_damage(state: &mut GameState, rng: &mut dyn GameRng) -> Result<(), CombatError> {
     let (territory, battle_stacks) = {
         let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         (battle.territory, state.board.stacks_in_airspace(battle.territory.id).to_vec())
