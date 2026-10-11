@@ -8,7 +8,7 @@ use crate::domain::stack::{UnitMoveInBatch, UnitMoves};
 use crate::domain::state::GameState;
 
 /// Validate a single noncombat move with its batch as sibling context (ACC capacity, etc.).
-pub(super) fn validate_noncombat_move_order(state: &GameState<'_>, board: &BoardTopology<'_>, ctx: UnitMoveInBatch<'_, '_>) -> Result<(), MovementError> {
+pub(super) fn validate_noncombat_move_order(state: &GameState<'_>, board: &BoardTopology, ctx: UnitMoveInBatch<'_, '_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
         return Err(MovementError::InvalidDestinationLayer {
@@ -34,7 +34,7 @@ pub(super) fn validate_noncombat_move_order(state: &GameState<'_>, board: &Board
     Ok(())
 }
 
-pub(super) fn validate_noncombat_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
+pub(super) fn validate_noncombat_moves(state: &GameState<'_>, board: &BoardTopology, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
     for index in 0..movement.moves.len() {
         validate_noncombat_move_order(state, board, movement.select(index))?;
     }

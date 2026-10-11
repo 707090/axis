@@ -9,7 +9,7 @@ use crate::action::movement::load::is_amphbious_hostile_unload_move;
 use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, TerritoryDef, TerritoryId};
+use crate::domain::catalog::{Power, Territory, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitMoveInBatch, UnitMoves, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
@@ -17,7 +17,7 @@ use crate::domain::state::GameState;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Determines whether a territory is contested by enemy units. Expects disengaged array to be valid (cannot disengage a territory with non-passive enemy units).
-fn is_territory_contested(placements: &BoardPlacements<'_>, disengaged: &BTreeSet<TerritoryDef<'_>>, territory: TerritoryDef<'_>, power: Power) -> bool {
+fn is_territory_contested(placements: &BoardPlacements<'_>, disengaged: &BTreeSet<Territory>, territory: Territory, power: Power) -> bool {
     placements.stacks_in(territory.id).filter_units(BattleSide::defending(power)).has_any() && !disengaged.contains(&territory)
 }
 
@@ -26,9 +26,9 @@ fn is_territory_contested(placements: &BoardPlacements<'_>, disengaged: &BTreeSe
 /// Shared travel/cargo checks, then destination rules by [`BoardLayer`] (assault vs SBR).
 pub(super) fn validate_combat_move(
     state: &GameState<'_>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology,
     ctx: UnitMoveInBatch<'_, '_>,
-    disengaged: &BTreeSet<TerritoryDef<'_>>,
+    disengaged: &BTreeSet<Territory>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
@@ -74,7 +74,7 @@ pub(super) fn validate_combat_move(
 
 /// When the tip is not a legal combat-move end: Incomplete if a legal end is still reachable with
 /// remaining hops, else [`MovementError::InvalidMovementDestination`].
-fn invalid_or_incomplete_combat_destination(state: &GameState<'_>, board: &BoardTopology<'_>, ctx: UnitMoveInBatch<'_, '_>) -> Result<(), MovementError> {
+fn invalid_or_incomplete_combat_destination(state: &GameState<'_>, board: &BoardTopology, ctx: UnitMoveInBatch<'_, '_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     let tip = unit_move.destination().id;
     let remaining = travel_budget(&unit_move.stack).saturating_sub(unit_move.distance_travelled());
@@ -95,7 +95,7 @@ fn invalid_or_incomplete_combat_destination(state: &GameState<'_>, board: &Board
 /// combat destinations and must not go through this exception (or its unload-cap arrival gate).
 /// `legal_travel_destinations` is left unchanged — the client would otherwise highlight every
 /// clear sea with no unload cap.
-fn is_uncontested_bombard_travel(board: &BoardPlacements<'_>, unit_move: &UnitMove<'_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> bool {
+fn is_uncontested_bombard_travel(board: &BoardPlacements<'_>, unit_move: &UnitMove<'_>, disengaged: &BTreeSet<Territory>) -> bool {
     unit_move.traveled()
         && unit_move.stack.unit.bombard_attack().is_some()
         && !is_territory_contested(board, disengaged, unit_move.destination(), unit_move.stack.power)
@@ -107,11 +107,11 @@ fn is_uncontested_bombard_travel(board: &BoardPlacements<'_>, unit_move: &UnitMo
 /// seas are ordinary attackable destinations. Mirrors bombard travel; does not open empty seas to
 /// other sea units.
 fn is_uncontested_amphibious_transport_travel(
-    control: &BTreeMap<TerritoryDef<'_>, Power>,
+    control: &BTreeMap<Territory, Power>,
     board: &BoardPlacements<'_>,
     current: Power,
     unit_move: &UnitMove<'_>,
-    disengaged: &BTreeSet<TerritoryDef<'_>>,
+    disengaged: &BTreeSet<Territory>,
 ) -> bool {
     unit_move.traveled()
         && unit_move.stack.unit.has_ability(UnitAbilityTag::MoveLoading)
@@ -135,7 +135,7 @@ fn unload_counts_by_sea_and_land(movement: &UnitMoves<'_>) -> BTreeMap<(Territor
 fn validate_bombarding_ships_arriving_above_unloaded_land_units(
     board: &BoardPlacements<'_>,
     ctx: UnitMoveInBatch<'_, '_>,
-    disengaged: &BTreeSet<TerritoryDef<'_>>,
+    disengaged: &BTreeSet<Territory>,
 ) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     if !is_uncontested_bombard_travel(board, unit_move, disengaged) {
@@ -161,7 +161,7 @@ fn validate_bombarding_ships_arriving_above_unloaded_land_units(
 ///
 /// Uses live-board subs/disengage plus warships that end in the sea from `batch` destinations
 /// or unmoved warships still present on the live board.
-fn validate_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_, '_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> Result<(), MovementError> {
+fn validate_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_, '_>, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     if !is_amphbious_hostile_unload_move(&state.control, &state.board, state.acting_power(), unit_move) {
         return Ok(());
@@ -208,7 +208,7 @@ fn validate_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_, '_>,
 
 pub(super) fn validate_combat_move_orders(
     state: &GameState<'_>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology,
     orders: &CombatMoveOrders<'_>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
@@ -229,7 +229,7 @@ pub(super) fn validate_combat_move_orders(
     Ok(())
 }
 
-fn validate_disengaged_territories(board: &BoardPlacements<'_>, attacker: Power, disengaged: &BTreeSet<TerritoryDef<'_>>) -> Result<(), MovementError> {
+fn validate_disengaged_territories(board: &BoardPlacements<'_>, attacker: Power, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
     for territory in disengaged {
         let stacks = board.stacks_in(territory.id);
         if !stacks.filter_units(BattleSide::defending(attacker)).has_any() {
@@ -250,11 +250,7 @@ fn validate_disengaged_territories(board: &BoardPlacements<'_>, attacker: Power,
 /// 1942 2e p.13: amphibious unload from a sea with ignored enemy submarines requires a warship of
 /// the attacking power in that sea at end of Combat Move. Transports are not warships; own
 /// submarines are. Trigger is ignored enemy Submersible units — transports-only ignore is exempt.
-fn validate_amphibious_ignored_sub_warship(
-    state: &GameState<'_>,
-    movement: &UnitMoves<'_>,
-    disengaged: &BTreeSet<TerritoryDef<'_>>,
-) -> Result<(), MovementError> {
+fn validate_amphibious_ignored_sub_warship(state: &GameState<'_>, movement: &UnitMoves<'_>, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
     let attacker = state.current_power();
     let mut checked_seas = BTreeSet::new();
     for unit_move in &movement.moves {
@@ -297,7 +293,7 @@ mod tests {
         unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
     };
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::api::openapi_gen::Territory as ApiTerritory;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::test::*;
     use crate::domain::catalog::{TerritoryId, UnitId};
@@ -359,7 +355,7 @@ mod tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .units([&aaa_only, &no_combat_only, &UNIT_INFANTRY])
-            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+            .catalog_territories(vec![ApiTerritory::land(2, RED), ApiTerritory::land(2, BLUE)])
             .edges([(HOME_A, HOME_B)])
             .stacks([
                 (HOME_A, wire_stack_new(RED, MOVER, 1)),
@@ -407,7 +403,7 @@ mod tests {
             .alliances(alliances_axis())
             .powers(powers_red())
             .units([&UNIT_AAA])
-            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, RED)])
+            .catalog_territories(vec![ApiTerritory::land(2, RED), ApiTerritory::land(2, RED)])
             .edges([(HOME_A, HOME_B)])
             .stacks([(HOME_A, wire_stack_new(RED, AAA, 1))])
             .expect_build("aaa-noncombat-move ruleset");
@@ -696,7 +692,7 @@ mod tests {
             .alliances(alliances_axis())
             .powers(powers_red())
             .units([&UNIT_INFANTRY])
-            .catalog_territories(vec![Territory::land(1, RED), Territory::land(1, RED), Territory::land(1, RED)])
+            .catalog_territories(vec![ApiTerritory::land(1, RED), ApiTerritory::land(1, RED), ApiTerritory::land(1, RED)])
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, INFANTRY, 1))])
             .expect_build("long path");
@@ -731,7 +727,7 @@ mod tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .units([&UNIT_TRANSPORT, &UNIT_DESTROYER])
-            .catalog_territories(vec![Territory::sea(), Territory::sea()])
+            .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::sea()])
             .edges([(0u16, 1u16)])
             .stacks([(0u16, wire_stack_new(RED, TRANSPORT_UNIT, 1)), (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1))])
             .expect_build("combat-into-contested-sea ruleset");
@@ -765,7 +761,7 @@ mod tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .units([&UNIT_DESTROYER])
-            .catalog_territories(vec![Territory::sea(), Territory::sea()])
+            .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::sea()])
             .edges([(0u16, 1u16)])
             .stacks([
                 (0u16, wire_stack_new(RED, DESTROYER_UNIT, 1)),
@@ -804,7 +800,7 @@ mod tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .units([&UNIT_DESTROYER])
-            .catalog_territories(vec![Territory::sea(), Territory::sea()])
+            .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::sea()])
             .edges([(0u16, 1u16)])
             .stacks([
                 (0u16, wire_stack_new(RED, DESTROYER_UNIT, 1)),
@@ -849,7 +845,12 @@ mod tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_BATTLESHIP, &UNIT_DESTROYER, &UNIT_CARRIER])
-            .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()])
+            .catalog_territories(vec![
+                ApiTerritory::land(1, RED),
+                ApiTerritory::sea(),
+                ApiTerritory::land(1, BLUE),
+                ApiTerritory::sea(),
+            ])
             .edges([(SHORE, CHANNEL), (CHANNEL, BEACH), (CHANNEL, RED_SEA)])
             .stacks(setup)
             .expect_build("bombard-arrival ruleset")

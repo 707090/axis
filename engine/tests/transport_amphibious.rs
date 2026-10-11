@@ -7,7 +7,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryDef, TerritoryId};
+use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
@@ -57,7 +57,7 @@ fn power_green(starting_ipc: u16) -> Power {
 }
 
 fn set_control<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, territory: u16, power: u16) {
-    let t = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(territory)));
+    let t = catalogs.expect_territory(TerritoryId::new(territory)).clone();
     let p = *catalogs.expect_power(PowerId::new(power));
     state.control.insert(t, p);
 }
@@ -228,8 +228,8 @@ fn combat_unload_onto_friendly_land_fails() {
 
     // Step validation itself uses UnloadToNonHostileInCombat (legal_unload_destinations / commit).
     let carrier = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
-    let at = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(1)));
-    let land = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
+    let at = catalogs.expect_territory(TerritoryId::new(1)).clone();
+    let land = catalogs.expect_territory(TerritoryId::new(2)).clone();
     let step_err = axis_engine::action::movement::load::validate_unload_step(
         &state.control,
         &state.board,
@@ -284,8 +284,8 @@ fn combat_unload_onto_neutral_land_fails() {
     ));
 
     let carrier = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
-    let at = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(1)));
-    let land = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
+    let at = catalogs.expect_territory(TerritoryId::new(1)).clone();
+    let land = catalogs.expect_territory(TerritoryId::new(2)).clone();
     let step_err = axis_engine::action::movement::load::validate_unload_step(
         &state.control,
         &state.board,

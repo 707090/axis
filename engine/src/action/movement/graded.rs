@@ -13,7 +13,7 @@ use super::path::{travel_budget, validate_canal_edge, validate_domain_on_territo
 use super::stranded::validate_stranded_move_order;
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::catalog::{Territory, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoveInBatch, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
@@ -70,7 +70,7 @@ fn allow_blitz(phase: TurnPhase) -> bool {
 /// BFS from `tip` with an explicit hop `budget`, collecting every domain-reachable territory.
 fn bfs_candidates_from_tip<'a>(
     state: &GameState<'a>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology,
     tip: TerritoryId,
     stack: &UnitStack<'a>,
     phase: TurnPhase,
@@ -128,7 +128,7 @@ fn reconstruct_path(tip: TerritoryId, destination: TerritoryId, parent: &HashMap
 }
 
 /// Travel suffix from tip→dest (`tip_to_dest` is tip-first including tip).
-fn travel_suffix<'a>(board: &BoardTopology<'a>, tip_to_dest: &[TerritoryId]) -> Vec<MoveAction<'a>> {
+fn travel_suffix<'a>(board: &BoardTopology, tip_to_dest: &[TerritoryId]) -> Vec<MoveAction<'a>> {
     tip_to_dest.iter().skip(1).map(|&id| MoveAction::Travel(board.territory(id))).collect()
 }
 
@@ -140,10 +140,10 @@ fn extend_with_suffix<'a>(unit_move: &UnitMove<'a>, suffix: &[MoveAction<'a>]) -
 
 fn validate_one<'a>(
     state: &GameState<'a>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology,
     phase: TurnPhase,
     ctx: UnitMoveInBatch<'a, '_>,
-    disengaged: &BTreeSet<TerritoryDef<'a>>,
+    disengaged: &BTreeSet<Territory>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     match phase {
@@ -163,10 +163,10 @@ fn validate_one<'a>(
 /// steps from tip) to append onto the selected move's path.
 pub fn graded_travel_destinations<'a>(
     state: &GameState<'a>,
-    board: &BoardTopology<'a>,
+    board: &BoardTopology,
     ctx: UnitMoveInBatch<'a, '_>,
     phase: TurnPhase,
-    disengaged: &BTreeSet<TerritoryDef<'a>>,
+    disengaged: &BTreeSet<Territory>,
     escorts_allowed: bool,
 ) -> Vec<GradedDestination<'a>> {
     let mut out = Vec::new();
@@ -214,10 +214,10 @@ pub fn graded_travel_destinations<'a>(
 /// Returned path suffix is `[Unload(land)]`.
 pub fn graded_unload_destinations<'a>(
     state: &GameState<'a>,
-    board: &BoardTopology<'a>,
+    board: &BoardTopology,
     ctx: UnitMoveInBatch<'a, '_>,
     phase: TurnPhase,
-    disengaged: &BTreeSet<TerritoryDef<'a>>,
+    disengaged: &BTreeSet<Territory>,
     escorts_allowed: bool,
 ) -> Vec<GradedDestination<'a>> {
     let mut out = Vec::new();
@@ -245,10 +245,10 @@ pub fn graded_unload_destinations<'a>(
 /// with an empty suffix; the land is carried on that nested error.
 pub fn graded_load_destinations<'a>(
     state: &GameState<'a>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology,
     ctx: UnitMoveInBatch<'a, '_>,
     phase: TurnPhase,
-    _disengaged: &BTreeSet<TerritoryDef<'a>>,
+    _disengaged: &BTreeSet<Territory>,
     _escorts_allowed: bool,
 ) -> Vec<GradedDestination<'a>> {
     let mut out = Vec::new();
@@ -267,10 +267,10 @@ pub fn graded_load_destinations<'a>(
 /// Re-grade the selected draft move against its batch (confirm gate / dock refresh).
 pub fn grade_unit_move<'a>(
     state: &GameState<'a>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology,
     ctx: UnitMoveInBatch<'a, '_>,
     phase: TurnPhase,
-    disengaged: &BTreeSet<TerritoryDef<'a>>,
+    disengaged: &BTreeSet<Territory>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     validate_one(state, board, phase, ctx, disengaged, escorts_allowed)

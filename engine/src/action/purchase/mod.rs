@@ -25,7 +25,7 @@ struct PlannedPurchase<'a> {
     pending: Purchases<'a>,
 }
 
-fn plan_purchase<'a>(state: &GameState<'a>, board: &BoardTopology<'_>, action: &PurchaseAction<'a>) -> Result<PlannedPurchase<'a>, PurchaseError> {
+fn plan_purchase<'a>(state: &GameState<'a>, board: &BoardTopology, action: &PurchaseAction<'a>) -> Result<PlannedPurchase<'a>, PurchaseError> {
     // Unit orders must belong to the active power and carriers must have empty cargo.
     for stack in action.orders.units.iter() {
         if !state.current_power().matches(stack) {
@@ -117,7 +117,7 @@ fn plan_purchase<'a>(state: &GameState<'a>, board: &BoardTopology<'_>, action: &
 /// mutation. Planning checks unit ownership, carrier cargo, repair eligibility,
 /// deploy capacity, and total IPC; commit deducts IPC, applies repairs, and records
 /// pending mobilization orders only when planning succeeds.
-pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, action: PurchaseAction<'a>) -> Result<(), PurchaseError> {
+pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, action: PurchaseAction<'a>) -> Result<(), PurchaseError> {
     let planned = plan_purchase(state, board, &action)?;
 
     // Deduct IPC and apply immediate structure repairs.
@@ -142,7 +142,7 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, StructureDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::purchases::{Purchases, StructureRepairs};
     use crate::domain::stack::{UnitStack, UnitStacks};
@@ -185,7 +185,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
+        let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
@@ -207,7 +207,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
+        let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 1;
 
@@ -358,7 +358,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
+        let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         let err = state
@@ -393,7 +393,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
+        let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 

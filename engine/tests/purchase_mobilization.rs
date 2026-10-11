@@ -6,7 +6,7 @@ use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{CatalogResolved, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{CatalogResolved, PowerId, StructureDef, StructureId, Territory, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders};
 use axis_engine::domain::stack::UnitStacks;
@@ -62,7 +62,7 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
-    let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
+    let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
     state.structures = PlacedStructures::new();
 
     let purchase = axis_engine::action::PurchaseAction::new(Purchases {

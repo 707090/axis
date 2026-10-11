@@ -1,7 +1,7 @@
 use super::{MovementError, NeedsContinuation};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, TerritoryDef, TerritoryId};
+use crate::domain::catalog::{Power, Territory, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, BoardPlacements, MoveAction, UnitMove, UnitStack, UnitStackSlice, carrier_can_accept_cargoes};
 use crate::domain::state::GameState;
@@ -34,7 +34,7 @@ pub fn validate_carrier_control<'a>(current: Power, unit_move: &UnitMove<'a>) ->
 }
 
 pub fn is_amphbious_hostile_unload_move<'a>(
-    control: &BTreeMap<TerritoryDef<'a>, Power>,
+    control: &BTreeMap<Territory, Power>,
     placements: &BoardPlacements<'a>,
     current: Power,
     unit_move: &UnitMove<'a>,
@@ -48,7 +48,7 @@ pub fn is_amphbious_hostile_unload_move<'a>(
 /// During combat move, load/unload steps are only valid on an amphibious assault path
 /// (one that includes an unload to hostile land).
 pub fn validate_in_combat_any_loads_or_unloads_must_result_in_attack<'a>(
-    control: &BTreeMap<TerritoryDef<'a>, Power>,
+    control: &BTreeMap<Territory, Power>,
     placements: &BoardPlacements<'a>,
     current: Power,
     path: &[MoveAction<'a>],
@@ -69,7 +69,7 @@ pub fn validate_in_combat_any_loads_or_unloads_must_result_in_attack<'a>(
 pub fn apply_load_step<'a>(
     board: &mut BoardPlacements<'a>,
     carrier: &mut UnitStack<'a>,
-    land_from: TerritoryDef<'a>,
+    land_from: Territory,
     cargo: &UnitStack<'a>,
 ) -> Result<(), MovementError> {
     board.take_stack(land_from.id, cargo)?;
@@ -82,7 +82,7 @@ pub fn apply_unload_step<'a>(
     board: &mut BoardPlacements<'a>,
     current: Power,
     carrier: &mut UnitStack<'a>,
-    land_to: TerritoryDef<'a>,
+    land_to: Territory,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
     let hold = carrier.abilities.cargo.as_mut().ok_or(MovementError::EmptyCargo)?;
@@ -112,7 +112,7 @@ pub fn validate_load_context() {}
 /// Adjacent land territories where `carrier` at `at` can load at least one cargo unit.
 pub fn legal_load_destinations<'a>(
     state: &GameState<'a>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology,
     at: TerritoryId,
     carrier: &UnitStack<'a>,
     phase: TurnPhase,
@@ -147,7 +147,7 @@ pub fn legal_load_destinations<'a>(
 /// Adjacent land territories where `carrier` at `at` can unload in `phase`.
 pub fn legal_unload_destinations<'a>(
     state: &GameState<'a>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology,
     at: TerritoryId,
     carrier: &UnitStack<'a>,
     phase: TurnPhase,
@@ -175,7 +175,7 @@ pub fn legal_unload_destinations<'a>(
 /// maximum loadable amount of that identity alone (given current hold).
 pub fn legal_load_cargo<'a>(
     state: &GameState<'a>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology,
     at: TerritoryId,
     land: TerritoryId,
     carrier: &UnitStack<'a>,
@@ -253,13 +253,13 @@ pub fn validate_unloads_only_as_final_step(unit_move: &UnitMove<'_>) -> Result<(
 }
 
 pub fn validate_load_step<'a>(
-    control: &BTreeMap<TerritoryDef<'a>, Power>,
+    control: &BTreeMap<Territory, Power>,
     placements: &BoardPlacements<'a>,
     current: Power,
-    topology: &BoardTopology<'_>,
-    at: TerritoryDef<'a>,
+    topology: &BoardTopology,
+    at: Territory,
     carrier: &UnitStack<'a>,
-    land_from: TerritoryDef<'a>,
+    land_from: Territory,
     cargo: &UnitStack<'a>,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
@@ -305,13 +305,13 @@ pub fn validate_load_step<'a>(
 }
 
 pub fn validate_unload_step<'a>(
-    control: &BTreeMap<TerritoryDef<'a>, Power>,
+    control: &BTreeMap<Territory, Power>,
     placements: &BoardPlacements<'a>,
     current: Power,
-    topology: &BoardTopology<'_>,
-    at: TerritoryDef<'a>,
+    topology: &BoardTopology,
+    at: Territory,
     carrier: &UnitStack<'a>,
-    land_to: TerritoryDef<'a>,
+    land_to: Territory,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
     if !carrier.unit.has_ability(UnitAbilityTag::MoveLoading) {
@@ -351,7 +351,7 @@ pub fn validate_unload_step<'a>(
 }
 
 /// Validate a unit move path cargo load/unload segments. Travel segments are validated separately, and travel destination is validated separately.
-pub(super) fn validate_unit_move_cargo_path(state: &GameState<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+pub(super) fn validate_unit_move_cargo_path(state: &GameState<'_>, board: &BoardTopology, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     validate_only_one_unload_per_path(unit_move)?;
     validate_unloads_only_as_final_step(unit_move)?;
     if state.phase == TurnPhase::CombatMove {
@@ -413,8 +413,8 @@ mod tests {
         wire_stack_carrier, wire_stack_new, wire_unload,
     };
     use crate::domain::api::openapi_gen::{
-        CargoLayout, CargoSlot, CombatStats, GameConfigOptionalRules, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
-        UnitFilterInclude,
+        CargoLayout, CargoSlot, CombatStats, GameConfigOptionalRules, HitConstraint, Territory as ApiTerritory, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
+        UnitFilter, UnitFilterInclude,
     };
     use crate::domain::catalog::CatalogResolved;
     use crate::domain::catalog::test::{
@@ -469,7 +469,7 @@ mod tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .units([&UNIT_INFANTRY, &UNIT_AAA, &transport_1942_inf_aaa(), &UNIT_DESTROYER])
-            .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)])
+            .catalog_territories(vec![ApiTerritory::land(1, RED), ApiTerritory::sea(), ApiTerritory::land(1, BLUE)])
             .edges([(SHORE, SEA), (SEA, BEACH)])
             .stacks(stacks)
             .expect_build("aaa-cargo-amph")
@@ -626,7 +626,7 @@ mod tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .units([&UNIT_INFANTRY, &UNIT_AAA, &transport_1942_inf_aaa(), &UNIT_DESTROYER])
-            .catalog_territories(vec![Territory::sea(), Territory::sea()])
+            .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::sea()])
             .edges([(0u16, 1u16)])
             .stacks([
                 (0u16, wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, AAA, 1)))),
@@ -669,7 +669,7 @@ mod tests {
             .alliances(alliances_axis())
             .powers(powers_red())
             .units([&UNIT_INFANTRY, &UNIT_AAA, &transport_1942_inf_aaa()])
-            .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, RED)])
+            .catalog_territories(vec![ApiTerritory::land(1, RED), ApiTerritory::sea(), ApiTerritory::land(1, RED)])
             .edges([(SHORE, SEA), (SEA, BEACH)])
             .stacks([(SHORE, wire_stack_new(RED, AAA, 1)), (SEA, wire_stack_carrier(RED, TRANSPORT, Vec::new()))])
             .expect_build("aaa-ncm-load-unload");

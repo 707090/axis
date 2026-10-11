@@ -1,17 +1,17 @@
 use std::collections::{BTreeMap, HashSet, VecDeque};
 
-use super::catalog::{CatalogResolved, Catalogs, TerritoryDef, TerritoryId};
+use super::catalog::{Catalogs, Territory, TerritoryId};
 
 /// BFS iterator over territories reachable within a hop limit from an origin.
-pub struct TerritoriesWithinRange<'b, 'a> {
-    board: &'b BoardTopology<'a>,
+pub struct TerritoriesWithinRange<'b> {
+    board: &'b BoardTopology,
     max_distance: u16,
     queue: VecDeque<(TerritoryId, u16)>,
     visited: HashSet<TerritoryId>,
 }
 
-impl<'b, 'a> Iterator for TerritoriesWithinRange<'b, 'a> {
-    type Item = (TerritoryDef<'a>, u16);
+impl Iterator for TerritoriesWithinRange<'_> {
+    type Item = (Territory, u16);
 
     fn next(&mut self) -> Option<Self::Item> {
         let (current, distance) = self.queue.pop_front()?;
@@ -28,37 +28,37 @@ impl<'b, 'a> Iterator for TerritoriesWithinRange<'b, 'a> {
 
 /// Control-gated sea passage overlaying an undirected adjacency edge.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Canal<'a> {
+pub struct Canal {
     pub id: String,
     pub name: String,
-    a: TerritoryDef<'a>,
-    b: TerritoryDef<'a>,
-    pub controllers: Vec<TerritoryDef<'a>>,
+    a: Territory,
+    b: Territory,
+    pub controllers: Vec<Territory>,
 }
 
-impl<'a> Canal<'a> {
+impl Canal {
     pub fn new(
-        catalogs: &Catalogs<'a>,
+        catalogs: &Catalogs<'_>,
         id: impl Into<String>,
         name: impl Into<String>,
         a: impl Into<TerritoryId>,
         b: impl Into<TerritoryId>,
         controllers: impl IntoIterator<Item = impl Into<TerritoryId>>,
     ) -> Self {
-        let a = TerritoryDef::expect_from_wire(&catalogs, &a.into());
-        let b = TerritoryDef::expect_from_wire(&catalogs, &b.into());
+        let a = catalogs.expect_territory(a.into()).clone();
+        let b = catalogs.expect_territory(b.into()).clone();
         let (a, b) = if a.id <= b.id { (a, b) } else { (b, a) };
         Self {
             id: id.into(),
             name: name.into(),
             a,
             b,
-            controllers: controllers.into_iter().map(|id| TerritoryDef::expect_from_wire(&catalogs, &id.into())).collect(),
+            controllers: controllers.into_iter().map(|id| catalogs.expect_territory(id.into()).clone()).collect(),
         }
     }
 
-    pub fn endpoints(&self) -> (TerritoryDef<'a>, TerritoryDef<'a>) {
-        (self.a, self.b)
+    pub fn endpoints(&self) -> (Territory, Territory) {
+        (self.a.clone(), self.b.clone())
     }
 
     pub fn connects(&self, x: TerritoryId, y: TerritoryId) -> bool {
@@ -96,39 +96,40 @@ impl CanalSpec {
         }
     }
 
-    pub fn resolve<'a>(&self, catalogs: &Catalogs<'a>) -> Canal<'a> {
+    pub fn resolve(&self, catalogs: &Catalogs<'_>) -> Canal {
         Canal::new(catalogs, self.id.clone(), self.name.clone(), self.a, self.b, self.controllers.iter().copied())
     }
 }
 
 /// Board topology: undirected adjacency plus optional control-gated sea passages.
 ///
-/// Built from [`Catalogs`] so neighbors and canal endpoints are [`TerritoryDef`]s.
+/// Built from [`Catalogs`] so neighbors and canal endpoints are [`Territory`]s.
 /// Every catalog territory is a map key (with an empty neighbor list when isolated).
 #[derive(Clone, Debug, PartialEq)]
-pub struct BoardTopology<'a> {
-    adjacency: BTreeMap<TerritoryDef<'a>, Vec<TerritoryDef<'a>>>,
-    canals: Vec<Canal<'a>>,
+pub struct BoardTopology {
+    adjacency: BTreeMap<Territory, Vec<Territory>>,
+    canals: Vec<Canal>,
 }
 
-impl<'a> BoardTopology<'a> {
-    pub fn new<E, A, B>(catalogs: &Catalogs<'a>, edges: E) -> Self
+impl BoardTopology {
+    pub fn new<E, A, B>(catalogs: &Catalogs<'_>, edges: E) -> Self
     where
         E: IntoIterator<Item = (A, B)>,
         A: Into<TerritoryId>,
         B: Into<TerritoryId>,
     {
-        let mut adjacency: BTreeMap<TerritoryDef<'a>, Vec<TerritoryDef<'a>>> = catalogs.iter_territories().map(|territory| (territory, Vec::new())).collect();
+        let mut adjacency: BTreeMap<Territory, Vec<Territory>> =
+            catalogs.iter_territories().map(|id| (catalogs.expect_territory(id).clone(), Vec::new())).collect();
         for (a, b) in edges {
             let a = a.into();
             let b = b.into();
             if a == b {
                 continue;
             }
-            let Some(a_def) = adjacency.get_key_value(&a).map(|(territory, _)| *territory) else {
+            let Some(a_def) = adjacency.get_key_value(&a).map(|(territory, _)| territory.clone()) else {
                 continue;
             };
-            let Some(b_def) = adjacency.get_key_value(&b).map(|(territory, _)| *territory) else {
+            let Some(b_def) = adjacency.get_key_value(&b).map(|(territory, _)| territory.clone()) else {
                 continue;
             };
             let neighbors_a = adjacency.get_mut(&a).expect("territory present");
@@ -141,19 +142,19 @@ impl<'a> BoardTopology<'a> {
         Self { adjacency, canals: Vec::new() }
     }
 
-    pub fn territory(&self, id: TerritoryId) -> TerritoryDef<'a> {
-        self.adjacency.get_key_value(&id).map(|(territory, _)| *territory).unwrap_or_else(|| panic!("unknown territory `{id}` after validation"))
+    pub fn territory(&self, id: TerritoryId) -> Territory {
+        self.adjacency.get_key_value(&id).map(|(territory, _)| territory.clone()).unwrap_or_else(|| panic!("unknown territory `{id}` after validation"))
     }
 
-    pub fn canals(&self) -> &[Canal<'a>] {
+    pub fn canals(&self) -> &[Canal] {
         &self.canals
     }
 
-    pub fn set_canals(&mut self, canals: Vec<Canal<'a>>) {
+    pub fn set_canals(&mut self, canals: Vec<Canal>) {
         self.canals = canals;
     }
 
-    pub fn canal_between(&self, a: TerritoryId, b: TerritoryId) -> Option<&Canal<'a>> {
+    pub fn canal_between(&self, a: TerritoryId, b: TerritoryId) -> Option<&Canal> {
         self.canals.iter().find(|canal| canal.connects(a, b))
     }
 
@@ -165,7 +166,7 @@ impl<'a> BoardTopology<'a> {
         self.adjacency.contains_key(&id)
     }
 
-    pub fn neighbors(&self, id: TerritoryId) -> &[TerritoryDef<'a>] {
+    pub fn neighbors(&self, id: TerritoryId) -> &[Territory] {
         self.adjacency.get(&id).map(Vec::as_slice).unwrap_or_else(|| panic!("unknown territory `{id}` after validation"))
     }
 
@@ -176,7 +177,7 @@ impl<'a> BoardTopology<'a> {
     /// Iterate territories within `max_distance` hops of `origin` (inclusive), in BFS order.
     ///
     /// Yields `(territory, distance)` starting with `origin` at distance `0`.
-    pub fn territories_within<'b>(&'b self, origin: TerritoryId, max_distance: u16) -> TerritoriesWithinRange<'b, 'a> {
+    pub fn territories_within(&self, origin: TerritoryId, max_distance: u16) -> TerritoriesWithinRange<'_> {
         let visited = HashSet::from([origin]);
         let queue = VecDeque::from([(origin, 0)]);
         TerritoriesWithinRange {
@@ -191,7 +192,7 @@ impl<'a> BoardTopology<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::api::openapi_gen::Territory as ApiTerritory;
     use crate::domain::catalog::test::{RED, UNIT_INFANTRY, alliances_axis, powers_red};
 
     fn tid(n: u16) -> TerritoryId {
@@ -202,7 +203,7 @@ mod tests {
         alliances: std::collections::BTreeMap<crate::domain::catalog::AllianceId, crate::domain::api::openapi_gen::Alliance>,
         powers: std::collections::BTreeMap<crate::domain::catalog::PowerId, crate::domain::api::openapi_gen::Power>,
         units: std::collections::BTreeMap<crate::domain::catalog::UnitId, crate::domain::api::openapi_gen::Unit>,
-        territories: std::collections::BTreeMap<TerritoryId, Territory>,
+        territories: std::collections::BTreeMap<TerritoryId, ApiTerritory>,
         structures: std::collections::BTreeMap<crate::domain::catalog::StructureId, crate::domain::api::openapi_gen::Structure>,
     }
 
@@ -214,7 +215,14 @@ mod tests {
                 alliances: alliances_axis(),
                 powers: powers_red(),
                 units: BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]),
-                territories: (0..n).map(|i| (TerritoryId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), Territory::land(1, RED))).collect(),
+                territories: (0..n)
+                    .map(|i| {
+                        (
+                            TerritoryId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")),
+                            ApiTerritory::land(1, RED),
+                        )
+                    })
+                    .collect(),
                 structures: BTreeMap::new(),
             }
         }

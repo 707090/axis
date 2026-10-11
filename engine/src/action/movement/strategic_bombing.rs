@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 /// Validate Commit Interceptors `Move` orders: same-territory empty paths into
 /// `structure_airspace`, acting power's BomberInterceptor stacks on pending SBR territories.
-pub fn validate_for_commit_interceptors<'a>(state: &GameState<'a>, board: &BoardTopology<'_>, movement: &UnitMoves<'a>) -> Result<(), CombatError> {
+pub fn validate_for_commit_interceptors<'a>(state: &GameState<'a>, board: &BoardTopology, movement: &UnitMoves<'a>) -> Result<(), CombatError> {
     let TurnPhase::CommitInterceptors { power: acting_id } = state.phase else {
         return Err(CombatError::InvalidUnitMovement);
     };

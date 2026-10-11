@@ -10,7 +10,7 @@ use axis_engine::domain::api::convert::{
 };
 use axis_engine::domain::api::openapi_gen;
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::purchases::Purchases;
 use axis_engine::domain::stack::UnitStacks;
@@ -78,11 +78,11 @@ fn game_state_with_null_control_converts_to_openapi() {
     let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
     state.control = BTreeMap::new();
     state.control.insert(
-        TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0))),
+        catalogs.expect_territory(TerritoryId::new(0)).clone(),
         *catalogs.expect_power(PowerId::from_index(0)),
     );
     state.control.insert(
-        TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2))),
+        catalogs.expect_territory(TerritoryId::new(2)).clone(),
         *catalogs.expect_power(PowerId::from_index(1)),
     );
     state.phase = TurnPhase::Purchase;
@@ -108,9 +108,9 @@ fn game_state_with_null_control_converts_to_openapi() {
 fn turn_history_wire_round_trips() {
     let game_config = GameConfig::example_tiny();
     let catalogs = game_config.try_catalogs().expect("validated");
-    let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
-    let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(1)));
-    let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
+    let east = catalogs.expect_territory(TerritoryId::new(0)).clone();
+    let west = catalogs.expect_territory(TerritoryId::new(1)).clone();
+    let sea = catalogs.expect_territory(TerritoryId::new(2)).clone();
     let red = *catalogs.expect_power(PowerId::from_index(0));
     let blue = *catalogs.expect_power(PowerId::from_index(1));
 

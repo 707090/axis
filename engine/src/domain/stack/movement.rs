@@ -5,26 +5,26 @@ use super::board_placements::BoardLayer;
 use super::unit_stack::UnitStack;
 use crate::action::MovementError;
 use crate::domain::api::openapi_gen::TerritoryKind;
-use crate::domain::catalog::TerritoryDef;
+use crate::domain::catalog::Territory;
 
 pub(crate) const MAX_UNIT_MOVE_PATH_LEN: usize = u16::MAX as usize + 1;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MoveAction<'a> {
-    Travel(TerritoryDef<'a>),
-    Load { territory: TerritoryDef<'a>, cargo: UnitStack<'a> },
-    Unload(TerritoryDef<'a>),
+    Travel(Territory),
+    Load { territory: Territory, cargo: UnitStack<'a> },
+    Unload(Territory),
 }
 
-impl<'a> From<TerritoryDef<'a>> for MoveAction<'a> {
-    fn from(territory: TerritoryDef<'a>) -> Self {
+impl<'a> From<Territory> for MoveAction<'a> {
+    fn from(territory: Territory) -> Self {
         MoveAction::Travel(territory)
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnitMove<'a> {
-    pub origin: TerritoryDef<'a>,
+    pub origin: Territory,
     path: Vec<MoveAction<'a>>,
     pub stack: UnitStack<'a>,
     /// Board layer where the stack is placed after the path completes.
@@ -65,7 +65,7 @@ impl<'a> UnitMove<'a> {
         Ok(())
     }
 
-    pub(crate) fn new(origin: TerritoryDef<'a>, path: Vec<MoveAction<'a>>, stack: UnitStack<'a>, destination_layer: BoardLayer) -> Result<Self, MovementError> {
+    pub(crate) fn new(origin: Territory, path: Vec<MoveAction<'a>>, stack: UnitStack<'a>, destination_layer: BoardLayer) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len(), destination_layer)?;
         Self::validate_carrier_actions_only_on_carrier_units(&path, &stack)?;
         Self::validate_carrier_loads_and_unloads_only_with_land(&path)?;
@@ -81,12 +81,7 @@ impl<'a> UnitMove<'a> {
     ///
     /// Used by graded destination search seeds (tip = origin, not yet committed). Submit still
     /// goes through [`Self::new`] / validators that reject empty default-layer moves.
-    pub(crate) fn for_search(
-        origin: TerritoryDef<'a>,
-        path: Vec<MoveAction<'a>>,
-        stack: UnitStack<'a>,
-        destination_layer: BoardLayer,
-    ) -> Result<Self, MovementError> {
+    pub(crate) fn for_search(origin: Territory, path: Vec<MoveAction<'a>>, stack: UnitStack<'a>, destination_layer: BoardLayer) -> Result<Self, MovementError> {
         if path.len() > MAX_UNIT_MOVE_PATH_LEN {
             return Err(MovementError::InvalidPath);
         }
@@ -108,7 +103,7 @@ impl<'a> UnitMove<'a> {
         self.path.is_empty()
     }
 
-    pub fn travel_steps(&self) -> impl DoubleEndedIterator<Item = TerritoryDef<'a>> + '_ {
+    pub fn travel_steps(&self) -> impl DoubleEndedIterator<Item = Territory> + '_ {
         self.path.iter().filter_map(|step| match step {
             MoveAction::Travel(territory) => Some(*territory),
             _ => None,
@@ -123,7 +118,7 @@ impl<'a> UnitMove<'a> {
         self.travel_steps().count() as u16
     }
 
-    pub fn destination(&self) -> TerritoryDef<'a> {
+    pub fn destination(&self) -> Territory {
         self.travel_steps().rev().next().unwrap_or(self.origin)
     }
 
@@ -148,7 +143,7 @@ impl<'a> UnitMove<'a> {
 #[derive(Clone, Debug)]
 pub struct UnloadsWithLocation<'a, 'm> {
     rest: slice::Iter<'m, UnitMove<'a>>,
-    current: Option<TerritoryDef<'a>>,
+    current: Option<Territory>,
     steps: Option<slice::Iter<'m, MoveAction<'a>>>,
 }
 
@@ -163,7 +158,7 @@ impl<'a, 'm> UnloadsWithLocation<'a, 'm> {
 }
 
 impl<'a, 'm> Iterator for UnloadsWithLocation<'a, 'm> {
-    type Item = (TerritoryDef<'a>, TerritoryDef<'a>);
+    type Item = (Territory, Territory);
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
@@ -194,7 +189,7 @@ impl FusedIterator for UnloadsWithLocation<'_, '_> {}
 #[derive(Clone, Debug)]
 pub struct LoadsWithLocation<'a, 'm> {
     rest: slice::Iter<'m, UnitMove<'a>>,
-    current: Option<TerritoryDef<'a>>,
+    current: Option<Territory>,
     steps: Option<slice::Iter<'m, MoveAction<'a>>>,
 }
 
@@ -209,7 +204,7 @@ impl<'a, 'm> LoadsWithLocation<'a, 'm> {
 }
 
 impl<'a, 'm> Iterator for LoadsWithLocation<'a, 'm> {
-    type Item = (TerritoryDef<'a>, TerritoryDef<'a>, UnitStack<'a>);
+    type Item = (Territory, Territory, UnitStack<'a>);
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {

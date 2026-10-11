@@ -5,7 +5,7 @@ use std::ops::{Index, IndexMut};
 
 use super::{PlacedUnitStacks, StackError, UnitStack, UnitStacks};
 use crate::action::MovementError;
-use crate::domain::catalog::{Power, TerritoryDef, TerritoryId, UnitDef};
+use crate::domain::catalog::{Power, Territory, TerritoryId, UnitDef};
 
 /// Number of [`BoardLayer`] variants; length of [`BoardPlacements`].
 pub const BOARD_LAYER_COUNT: usize = 4;
@@ -189,18 +189,18 @@ impl<'a> BoardPlacements<'a> {
         Ok(())
     }
 
-    pub(crate) fn add_stack(&mut self, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), MovementError> {
+    pub(crate) fn add_stack(&mut self, destination: Territory, stack: UnitStack<'a>) -> Result<(), MovementError> {
         self.add_stack_to_layer(BoardLayer::Default, destination, stack)
     }
 
-    pub(crate) fn add_stack_to_layer(&mut self, layer: BoardLayer, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), MovementError> {
+    pub(crate) fn add_stack_to_layer(&mut self, layer: BoardLayer, destination: Territory, stack: UnitStack<'a>) -> Result<(), MovementError> {
         self.layer_mut(layer).merge(destination, stack)
     }
 
     /// Take `stack` from `from_layer` at `territory` and merge it into `to_layer`.
     pub(crate) fn transfer_stack_board_layer(
         &mut self,
-        territory: TerritoryDef<'a>,
+        territory: Territory,
         from_layer: BoardLayer,
         to_layer: BoardLayer,
         stack: UnitStack<'a>,
@@ -227,7 +227,7 @@ impl<'a> BoardPlacements<'a> {
     /// Transfer each stack from `from_layer` to `to_layer` at `territory`.
     pub(crate) fn transfer_stacks_board_layer(
         &mut self,
-        territory: TerritoryDef<'a>,
+        territory: Territory,
         from_layer: BoardLayer,
         to_layer: BoardLayer,
         stacks: impl IntoIterator<Item = UnitStack<'a>>,

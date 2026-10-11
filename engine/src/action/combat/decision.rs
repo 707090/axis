@@ -1,7 +1,7 @@
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, TerritoryDef, TerritoryId};
+use crate::domain::catalog::{Power, Territory, TerritoryId};
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{BoardLayer, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
@@ -11,14 +11,14 @@ use crate::domain::territory_status;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum AttackOrder<'a> {
+pub enum AttackOrder {
     Press,
     /// `None` = air-only in-place retreat (Retreated overlay). `Some` = land/sea move to that territory.
-    Retreat(Option<TerritoryDef<'a>>),
+    Retreat(Option<Territory>),
 }
 
 /// Validate press/retreat order (no casualty assignment — that is a prior phase).
-pub fn validate(state: &GameState<'_>, board: &BoardTopology<'_>, order: AttackOrder<'_>) -> Result<(), CombatError> {
+pub fn validate(state: &GameState<'_>, board: &BoardTopology, order: AttackOrder) -> Result<(), CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
 
     if let AttackOrder::Retreat(destination) = order {
@@ -48,9 +48,9 @@ pub fn validate(state: &GameState<'_>, board: &BoardTopology<'_>, order: AttackO
 
 fn validate_retreat_location<'a>(
     state: &GameState<'_>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology,
     territory: TerritoryId,
-    destination: TerritoryDef<'_>,
+    destination: Territory,
     attacker_stacks: impl Iterator<Item = &'a UnitStack<'a>>,
 ) -> Result<(), CombatError> {
     if !board.is_adjacent(territory, destination.id) {
@@ -86,7 +86,7 @@ fn validate_retreat_location<'a>(
 /// Each entry is either `Some(territory)` (Default-layer land/sea move to an attack source) or
 /// `None` (air-only in-place retreat onto the Retreated overlay). Empty outside
 /// [`TurnPhase::Combat`] with [`CombatStep::AttackerDecision`], or when no option is legal.
-pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology<'_>) -> Vec<Option<TerritoryId>> {
+pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology) -> Vec<Option<TerritoryId>> {
     if !matches!(
         state.phase,
         TurnPhase::Combat {
@@ -126,7 +126,7 @@ pub fn begin_next_round(battle: &mut ActiveBattle<'_>) {
 /// Retreat Default-layer attackers: land/sea to `destination` when `Some`, attacking air onto
 /// [`BoardLayer::Retreated`] in place. Beached attackers on [`BoardLayer::Beaches`] stay put.
 /// `destination == None` is air-only (no land/sea to move).
-pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: Option<TerritoryDef<'a>>) -> Result<(), CombatError> {
+pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: Option<Territory>) -> Result<(), CombatError> {
     let battle_territory = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
     let attackers: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
     let nonair_to_retreat = attackers.filter_units(!UnitDomain::Air).collect_stacks();
@@ -165,10 +165,10 @@ pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: Option<Terr
 /// the active power captures for itself. Liberating a capital immediately reverts that power's
 /// other originals held by friendly powers. Enemy capitals transfer unspent IPCs to the conqueror.
 pub fn capture_territory<'a>(
-    control: &mut BTreeMap<TerritoryDef<'a>, Power>,
+    control: &mut BTreeMap<Territory, Power>,
     ipc: &mut BTreeMap<crate::domain::catalog::PowerId, u16>,
     current: Power,
-    territory: TerritoryDef<'a>,
+    territory: Territory,
 ) -> Result<(), CombatError> {
     use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait};
 
@@ -207,7 +207,7 @@ pub fn capture_territory<'a>(
     Ok(())
 }
 
-fn capital_controlled_by_original_owner<'a>(control: &BTreeMap<TerritoryDef<'a>, Power>, power: Power) -> bool {
+fn capital_controlled_by_original_owner<'a>(control: &BTreeMap<Territory, Power>, power: Power) -> bool {
     use crate::domain::api::openapi_gen::TerritoryTrait;
     let Some(capital) = control
         .keys()
@@ -220,7 +220,7 @@ fn capital_controlled_by_original_owner<'a>(control: &BTreeMap<TerritoryDef<'a>,
 }
 
 /// When a capital is liberated, originals of that power held by friendly powers revert immediately.
-fn revert_friendly_held_originals<'a>(control: &mut BTreeMap<TerritoryDef<'a>, Power>, power: Power) {
+fn revert_friendly_held_originals<'a>(control: &mut BTreeMap<Territory, Power>, power: Power) {
     for (territory, controller) in control.iter_mut() {
         if territory.original_owner.is_some_and(|owner| owner.id == power.id) && controller.alliance == power.alliance {
             *controller = power;

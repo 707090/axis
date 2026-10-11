@@ -6,8 +6,8 @@ use super::Catalogs;
 use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use super::resolved::CatalogResolved;
 use crate::domain::api::openapi_gen::{
-    CombatStats, HitConstraint, Structure, StructureAbility, StructureCap, Tech, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase,
-    UnitAbilityCargo, UnitAbilityTag, UnitDomain,
+    CombatStats, HitConstraint, Structure, StructureAbility, StructureCap, Tech, Territory as ApiTerritory, TerritoryKind, TerritoryTrait, Unit, UnitAbility,
+    UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
 };
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::unit_matches_filter;
@@ -254,76 +254,114 @@ impl<'a> CatalogResolved<'a> for TechDef<'a> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Educe)]
-#[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct TerritoryDef<'a> {
-    pub id: TerritoryId,
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    pub kind: TerritoryKind,
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    pub original_owner: Option<Power>,
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    pub ipc_value: u16,
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    pub traits: &'a [TerritoryTrait],
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    wire: &'a Territory,
-}
+/// Compact `Copy` set of [`TerritoryTrait`]s (the wire form's `Vec<TerritoryTrait>` isn't `Copy`,
+/// and territories are passed around by value pervasively).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct TerritoryTraits(u8);
 
-impl<'a> TerritoryDef<'a> {
-    pub fn wire(self) -> &'a Territory {
-        self.wire
-    }
-
-    pub fn has_trait(self, trait_: TerritoryTrait) -> bool {
-        self.traits.contains(&trait_)
-    }
-
-    pub(crate) fn from_parts(
-        id: TerritoryId,
-        kind: TerritoryKind,
-        original_owner: Option<Power>,
-        ipc_value: u16,
-        traits: &'a [TerritoryTrait],
-        wire: &'a Territory,
-    ) -> Self {
-        Self {
-            id,
-            kind,
-            original_owner,
-            ipc_value,
-            traits,
-            wire,
+impl TerritoryTraits {
+    fn bit(trait_: TerritoryTrait) -> u8 {
+        match trait_ {
+            TerritoryTrait::VictoryCity => 1 << 0,
+            TerritoryTrait::Capital => 1 << 1,
+            TerritoryTrait::Neutral => 1 << 2,
+            TerritoryTrait::Impassable => 1 << 3,
         }
     }
+
+    pub fn contains(self, trait_: TerritoryTrait) -> bool {
+        self.0 & Self::bit(trait_) != 0
+    }
+
+    pub fn to_vec(self) -> Vec<TerritoryTrait> {
+        [
+            TerritoryTrait::VictoryCity,
+            TerritoryTrait::Capital,
+            TerritoryTrait::Neutral,
+            TerritoryTrait::Impassable,
+        ]
+        .into_iter()
+        .filter(|&trait_| self.contains(trait_))
+        .collect()
+    }
 }
 
-impl<'a> Borrow<TerritoryId> for TerritoryDef<'a> {
+impl FromIterator<TerritoryTrait> for TerritoryTraits {
+    fn from_iter<I: IntoIterator<Item = TerritoryTrait>>(iter: I) -> Self {
+        let mut bits = 0u8;
+        for trait_ in iter {
+            bits |= Self::bit(trait_);
+        }
+        Self(bits)
+    }
+}
+
+/// Catalog entry for a [`TerritoryId`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct Territory {
+    pub id: TerritoryId,
+    pub kind: TerritoryKind,
+    pub original_owner: Option<Power>,
+    pub ipc_value: u16,
+    pub traits: TerritoryTraits,
+}
+
+impl Borrow<TerritoryId> for Territory {
     fn borrow(&self) -> &TerritoryId {
         &self.id
     }
 }
 
-impl<'a> CatalogResolved<'a> for TerritoryDef<'a> {
-    type Input = TerritoryId;
-    type Output = TerritoryDef<'a>;
-
-    fn from_wire(catalogs: &Catalogs<'a>, input: &TerritoryId) -> Result<TerritoryDef<'a>, ValidateError> {
-        let territory = *catalogs.territories.get(input).ok_or(ValidateError::UnknownTerritory(*input))?;
-        Ok(match territory {
-            Territory::TerritoryLand(land) => TerritoryDef::from_parts(
-                *input,
-                TerritoryKind::Land,
-                land.land.original_owner.map(|p| *catalogs.expect_power(PowerId::new(p))),
-                land.land.ipc_value,
-                &land.land.traits,
-                territory,
-            ),
-            Territory::TerritorySea(_) => TerritoryDef::from_parts(*input, TerritoryKind::Sea, None, 0, &[], territory),
-        })
+impl Territory {
+    pub fn has_trait(self, trait_: TerritoryTrait) -> bool {
+        self.traits.contains(trait_)
     }
 
-    fn to_wire(_catalogs: &Catalogs<'_>, output: &TerritoryDef<'a>) -> TerritoryId {
-        output.id
+    /// `powers` must already hold every power this territory's `original_owner` can reference —
+    /// i.e. alliances/powers must be parsed before territories.
+    pub(super) fn from_api(id: TerritoryId, wire: &ApiTerritory, powers: &std::collections::BTreeMap<PowerId, Power>) -> Result<Self, ValidateError> {
+        match wire {
+            ApiTerritory::TerritoryLand(land) => {
+                let original_owner = match land.land.original_owner {
+                    Some(raw) => {
+                        let power_id = PowerId::new(raw);
+                        Some(*powers.get(&power_id).ok_or(ValidateError::UnknownOriginalOwner {
+                            territory: id,
+                            power: power_id,
+                        })?)
+                    }
+                    None => None,
+                };
+                Ok(Territory {
+                    id,
+                    kind: TerritoryKind::Land,
+                    original_owner,
+                    ipc_value: land.land.ipc_value,
+                    traits: land.land.traits.iter().copied().collect(),
+                })
+            }
+            ApiTerritory::TerritorySea(_) => Ok(Territory {
+                id,
+                kind: TerritoryKind::Sea,
+                original_owner: None,
+                ipc_value: 0,
+                traits: TerritoryTraits::default(),
+            }),
+        }
+    }
+
+    pub(super) fn to_api(&self) -> ApiTerritory {
+        match self.kind {
+            TerritoryKind::Land => ApiTerritory::TerritoryLand(crate::domain::api::openapi_gen::TerritoryLand {
+                land: crate::domain::api::openapi_gen::LandTerritory {
+                    ipc_value: self.ipc_value,
+                    original_owner: self.original_owner.map(|power| power.id.get()),
+                    traits: self.traits.to_vec(),
+                },
+            }),
+            TerritoryKind::Sea => ApiTerritory::TerritorySea(crate::domain::api::openapi_gen::TerritorySea {
+                sea: crate::domain::api::openapi_gen::SeaTerritory {},
+            }),
+        }
     }
 }

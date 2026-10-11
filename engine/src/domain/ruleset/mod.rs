@@ -376,7 +376,7 @@ impl std::error::Error for ValidateError {}
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ruleset<'a> {
     pub name: String,
-    pub board: BoardTopology<'a>,
+    pub board: BoardTopology,
     pub unit_setup: PlacedUnitStacks<'a>,
     pub structure_setup: PlacedStructures<'a>,
     pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
@@ -389,8 +389,8 @@ mod tests {
     use crate::domain::api::convert::test::wire_stack_carrier;
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
+    use crate::domain::catalog::CatalogResolved;
     use crate::domain::catalog::test::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
-    use crate::domain::catalog::{CatalogResolved, TerritoryDef};
     use crate::domain::ruleset::test::GameConfigBuilder;
     const RED: u16 = 0;
     const INFANTRY: u16 = 0;
@@ -405,7 +405,7 @@ mod tests {
         game_config.validate().expect("tiny example should validate");
         assert_eq!(game_config.catalogs.territories.additional_properties.len(), 3);
         assert_eq!(game_config.ruleset().board.neighbors(TerritoryId::new(0)).len(), 1);
-        let eastland = TerritoryDef::from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(0))).unwrap();
+        let eastland = game_config.try_catalogs().expect("validated").try_territory(TerritoryId::new(0)).map(|t| t.clone()).unwrap();
         assert!(eastland.has_trait(TerritoryTrait::VictoryCity));
     }
 
@@ -684,7 +684,7 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let state = GameState::from_game_config(&game_config.try_catalogs().expect("validated"), &game_config.ruleset());
         assert_eq!(state.structures.iter().count(), 1);
-        let eastland = TerritoryDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(0)));
+        let eastland = game_config.try_catalogs().expect("validated").expect_territory(TerritoryId::new(0)).clone();
         let placement = state.structure_at(eastland.id).expect("IC on Eastland");
         assert_eq!(GameConfig::example_tiny_strings().structure_name(placement.structure.id), "Industrial Complex");
         assert_eq!(placement.damage, 0);

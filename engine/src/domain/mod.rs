@@ -20,7 +20,7 @@ pub use active_battle::ActiveBattle;
 pub use board::{BoardTopology, Canal, CanalSpec};
 pub use catalog::{
     Alliance, AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, Power, PowerId, Resolve, StructureDef, StructureId, TechDef, TechId,
-    TerritoryDef, TerritoryId, UnitDef, UnitId,
+    Territory, TerritoryId, UnitDef, UnitId,
 };
 pub use combat::{CombatHits, eligible_submerge_stacks};
 pub use game::Game;

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use educe::Educe;
 
-use super::catalog::{CatalogResolved, Catalogs, StructureDef, StructureId, TerritoryDef, TerritoryId};
+use super::catalog::{CatalogResolved, Catalogs, StructureDef, StructureId, Territory, TerritoryId};
 use super::ruleset::ValidateError;
 use super::stack::UnitStacks;
 use crate::domain::api::openapi_gen;
@@ -141,12 +141,12 @@ impl<'a> CatalogResolved<'a> for StructureOrders<'a> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StructureTakeError;
 
-/// Resolved `(TerritoryDef, StructureDef)` -> damage points to repair.
+/// Resolved `(Territory, StructureDef)` -> damage points to repair.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Educe)]
 #[educe(Deref)]
 pub struct StructureRepairs<'a> {
     #[educe(Deref)]
-    inner: BTreeMap<(TerritoryDef<'a>, StructureDef<'a>), u16>,
+    inner: BTreeMap<(Territory, StructureDef<'a>), u16>,
 }
 
 impl<'a> StructureRepairs<'a> {
@@ -154,13 +154,13 @@ impl<'a> StructureRepairs<'a> {
         Self::default()
     }
 
-    pub fn from_map(map: BTreeMap<(TerritoryDef<'a>, StructureDef<'a>), u16>) -> Self {
+    pub fn from_map(map: BTreeMap<(Territory, StructureDef<'a>), u16>) -> Self {
         Self {
             inner: map.into_iter().filter(|(_, repair)| *repair > 0).collect(),
         }
     }
 
-    pub fn single(territory: TerritoryDef<'a>, structure: StructureDef<'a>, repair: u16) -> Self {
+    pub fn single(territory: Territory, structure: StructureDef<'a>, repair: u16) -> Self {
         Self::from_map(BTreeMap::from([((territory, structure), repair)]))
     }
 
@@ -178,7 +178,7 @@ impl<'a> CatalogResolved<'a> for StructureRepairs<'a> {
         let mut map = BTreeMap::new();
         for (key, repair) in &repairs.additional_properties {
             let (territory_id, structure_id) = parse_structure_repair_key(key)?;
-            let territory = TerritoryDef::from_wire(&catalogs, &territory_id)?;
+            let territory = catalogs.try_territory(territory_id).map(|t| t.clone())?;
             let structure = StructureDef::from_wire(&catalogs, &structure_id)?;
             map.insert((territory, structure), *repair);
         }
@@ -224,8 +224,9 @@ mod tests {
     #[test]
     fn total_cost_none_on_repair_sum_overflow() {
         let game_config = GameConfig::example_tiny();
-        let a = TerritoryDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(0)));
-        let b = TerritoryDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(1)));
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let a = catalogs.expect_territory(TerritoryId::new(0)).clone();
+        let b = catalogs.expect_territory(TerritoryId::new(1)).clone();
         let ic = StructureDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(StructureId::new(0)));
         let repairs = StructureRepairs::from_map(BTreeMap::from([((a, ic), u16::MAX), ((b, ic), 1)]));
         assert_eq!(repairs.total_cost(), None);

@@ -30,7 +30,7 @@ pub use travel_search::{legal_strategic_bombing_destinations, legal_travel_desti
 /// succeeds end-to-end (no partial relocation on error).
 pub fn apply_combat_move_orders<'a>(
     state: &mut GameState<'a>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology,
     orders: &CombatMoveOrders<'a>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
@@ -47,7 +47,7 @@ pub fn apply_combat_move_orders<'a>(
 /// Movement is atomic: every path is validated for domain, adjacency, movement
 /// or fuel limits, and passability before any stack is relocated. Commit mutates
 /// a scratch copy only; live state is replaced after the full relocation succeeds.
-pub fn apply_noncombat_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
+pub fn apply_noncombat_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
     noncombat::validate_noncombat_moves(state, board, movement)?;
     let mut scratch = state.clone();
     commit::commit_relocation(&mut scratch, board, movement, TurnPhase::NoncombatMove)?;
@@ -58,12 +58,7 @@ pub fn apply_noncombat_move<'a>(state: &mut GameState<'a>, board: &BoardTopology
 /// Commit already-validated relocation moves (submerge / interceptor commit after phase validators).
 ///
 /// Relocates on a scratch copy and assigns live state only when every move succeeds.
-pub(crate) fn apply_relocation<'a>(
-    state: &mut GameState<'a>,
-    board: &BoardTopology<'_>,
-    movement: &UnitMoves<'a>,
-    phase: TurnPhase,
-) -> Result<(), MovementError> {
+pub(crate) fn apply_relocation<'a>(state: &mut GameState<'a>, board: &BoardTopology, movement: &UnitMoves<'a>, phase: TurnPhase) -> Result<(), MovementError> {
     let mut scratch = state.clone();
     commit::commit_relocation(&mut scratch, board, movement, phase)?;
     *state = scratch;
@@ -73,7 +68,7 @@ pub(crate) fn apply_relocation<'a>(
 /// Relocate `movement` on a scratch copy of the board (planning only; no validation).
 pub(crate) fn apply_relocation_scratch<'a>(
     scratch: &mut GameState<'a>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology,
     movement: &UnitMoves<'a>,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {

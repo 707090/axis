@@ -1,5 +1,5 @@
 use super::board::BoardTopology;
-use super::catalog::{TerritoryDef, TerritoryId};
+use super::catalog::{Territory, TerritoryId};
 use super::state::GameState;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::combat::BattleKind;
@@ -58,7 +58,7 @@ impl<'a> GameState<'a> {
     ///
     /// Includes trivial takeovers/sinks (empty or AAA-only land, transport-only seas)
     /// so Conduct Combat still captures/sinks even when no dice are rolled.
-    pub fn pending_battles(&self, board: &BoardTopology<'a>) -> Vec<PendingBattle> {
+    pub fn pending_battles(&self, board: &BoardTopology) -> Vec<PendingBattle> {
         let mut battles = Vec::new();
         for (territory, stacks) in self.board.layer(BoardLayer::StructureAirspace).iter() {
             if stacks.filter_units(BattleSide::attacking(self.current_power)).has_any() {
@@ -101,7 +101,7 @@ impl<'a> GameState<'a> {
     }
 
     /// Pending battles that may be resolved now (same membership set action validation uses).
-    pub fn resolvable_battles(&self, board: &BoardTopology<'a>) -> Vec<PendingBattle> {
+    pub fn resolvable_battles(&self, board: &BoardTopology) -> Vec<PendingBattle> {
         let pending = self.pending_battles(board);
         let Some(current_kind) = pending.iter().min().map(|battle| battle.kind) else {
             return Vec::new();
@@ -110,12 +110,12 @@ impl<'a> GameState<'a> {
     }
 
     /// Hostile land with attacking land units and no real fight (empty or AAA-only, no air).
-    pub(crate) fn is_trivial_land_takeover(&self, territory: TerritoryDef<'a>) -> bool {
+    pub(crate) fn is_trivial_land_takeover(&self, territory: Territory) -> bool {
         territory.kind == TerritoryKind::Land && self.is_territory_hostile(territory, self.current_power) && self.land_step_is_trivial(territory.id)
     }
 
     /// Regular pending battle with no dice: trivial land takeover, or transport-only sea sink.
-    pub(crate) fn is_trivial_regular(&self, territory: TerritoryDef<'a>) -> bool {
+    pub(crate) fn is_trivial_regular(&self, territory: Territory) -> bool {
         match territory.kind {
             TerritoryKind::Land => self.is_trivial_land_takeover(territory),
             TerritoryKind::Sea => self.is_trivial_transport_only_sea(territory.id),
@@ -123,7 +123,7 @@ impl<'a> GameState<'a> {
     }
 
     /// Amphibious is trivial only when no sea combat remains and the land step is trivial.
-    pub(crate) fn is_trivial_amphibious(&self, land: TerritoryDef<'a>, board: &BoardTopology<'a>) -> bool {
+    pub(crate) fn is_trivial_amphibious(&self, land: Territory, board: &BoardTopology) -> bool {
         self.next_contested_invading_sea(&land, board).is_none() && self.land_step_is_trivial(land.id)
     }
 

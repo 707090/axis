@@ -1,7 +1,7 @@
 use std::debug_assert;
 
 use super::board::BoardTopology;
-use super::catalog::{Power, TerritoryDef};
+use super::catalog::{Power, Territory};
 use super::combat::CombatHits;
 use super::pending_battle::{PendingBattle, validate_battle_order};
 use super::stack::{BattleSide, LayeredUnitStacks, UnitStack, UnitStackSlice};
@@ -14,7 +14,7 @@ use crate::random::RollSeed;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ActiveBattle<'a> {
-    pub territory: TerritoryDef<'a>,
+    pub territory: Territory,
     pub kind: BattleKind,
     pub attacker_hits: CombatHits,
     pub defender_hits: CombatHits,
@@ -39,11 +39,11 @@ pub struct ActiveBattle<'a> {
     /// zero-sea-combat case where the land battle *is* the first and only step) —
     /// the land territory the assault is ultimately for. `attempt_resolve_combat`
     /// (bombard-in-sequence) and `end_battle` (auto-chaining) key off this.
-    pub amphibious_target: Option<TerritoryDef<'a>>,
+    pub amphibious_target: Option<Territory>,
 }
 
 impl<'a> ActiveBattle<'a> {
-    pub fn new(territory: TerritoryDef<'a>, kind: BattleKind, defender_actor: Power, amphibious_target: Option<TerritoryDef<'a>>) -> Self {
+    pub fn new(territory: Territory, kind: BattleKind, defender_actor: Power, amphibious_target: Option<Territory>) -> Self {
         Self {
             territory,
             kind,
@@ -57,7 +57,7 @@ impl<'a> ActiveBattle<'a> {
     }
 
     /// Validates that `territory` and `kind` match a pending battle and battle order is respected.
-    pub fn validate(state: &GameState<'_>, board: &BoardTopology<'_>, territory: TerritoryDef<'_>, kind: BattleKind) -> Result<PendingBattle, CombatError> {
+    pub fn validate(state: &GameState<'_>, board: &BoardTopology, territory: Territory, kind: BattleKind) -> Result<PendingBattle, CombatError> {
         let territory_id = territory.id;
         let pending = state.pending_battles(board);
         let chosen =
@@ -75,7 +75,7 @@ impl<'a> ActiveBattle<'a> {
     /// contested). Resolve that here, independent of the caller-supplied `kind` label, and tag the
     /// opened battle with `amphibious_target` whenever it's part of an amphibious assault — set
     /// uniformly whether this step needed a preceding sea battle or not.
-    pub fn create(state: &mut GameState<'a>, board: &BoardTopology<'a>, territory: TerritoryDef<'a>, kind: BattleKind) -> Result<Self, CombatError> {
+    pub fn create(state: &mut GameState<'a>, board: &BoardTopology, territory: Territory, kind: BattleKind) -> Result<Self, CombatError> {
         Self::validate(state, board, territory, kind)?;
         if kind == BattleKind::StrategicBombing {
             debug_assert!(
@@ -136,7 +136,7 @@ mod tests {
     use crate::action::NextPhaseError;
     use crate::domain::api::convert::test::resolve_combat;
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::api::openapi_gen::Territory as ApiTerritory;
     use crate::domain::catalog::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::{CombatStep, TurnPhase};
@@ -149,7 +149,7 @@ mod tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .units([&UNIT_DESTROYER])
-            .catalog_territories(vec![Territory::sea()])
+            .catalog_territories(vec![ApiTerritory::sea()])
             .expect_build("sea battle ruleset")
     }
 
@@ -186,7 +186,7 @@ mod tests {
         };
         let defender = *catalogs.expect_power(PowerId::new(BLUE));
         state.active_battle = Some(ActiveBattle::new(
-            TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(HOME_A))),
+            catalogs.expect_territory(TerritoryId::new(HOME_A)).clone(),
             BattleKind::Regular,
             defender,
             None,

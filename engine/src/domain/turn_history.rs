@@ -1,14 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::catalog::{Power, TerritoryDef, TerritoryId};
+use super::catalog::{Power, Territory, TerritoryId};
 use super::stack::{BoardPlacements, MoveAction, UnitMove};
 use super::territory_status::is_territory_friendly;
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::api::openapi_gen::UnitDomain;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct TurnHistory<'a> {
-    pub control_at_turn_start: BTreeMap<TerritoryDef<'a>, Power>,
+pub struct TurnHistory {
+    pub control_at_turn_start: BTreeMap<Territory, Power>,
     /// Sea zones friendly to the active power at turn start (no enemy surface warships).
     pub sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
     /// Sea zone → hostile land unload events during combat move, with unit count: amphibious
@@ -25,13 +25,13 @@ pub struct TurnHistory<'a> {
     pub disengaged_territories: BTreeSet<TerritoryId>,
 }
 
-impl<'a> TurnHistory<'a> {
+impl TurnHistory {
     /// Snapshot start-of-turn land control and sea friendliness for `power`, clearing combat logs.
     pub fn begin_turn(
-        control: &BTreeMap<TerritoryDef<'a>, Power>,
-        placements: &BoardPlacements<'a>,
+        control: &BTreeMap<Territory, Power>,
+        placements: &BoardPlacements<'_>,
         power: Power,
-        territories: impl IntoIterator<Item = TerritoryDef<'a>>,
+        territories: impl IntoIterator<Item = Territory>,
     ) -> Self {
         let sea_friendly_at_turn_start = territories
             .into_iter()
@@ -79,7 +79,7 @@ impl<'a> TurnHistory<'a> {
         self.disengaged_territories = territories;
     }
 
-    pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'a>) {
+    pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'_>) {
         // Air origins are not legal retreat destinations — only land/sea attack sources count.
         if unit_move.stack.unit.domain == UnitDomain::Air {
             return;
@@ -117,7 +117,7 @@ impl<'a> TurnHistory<'a> {
         self.control_at_turn_start.get(&territory).is_some_and(|start_owner| start_owner.alliance == power.alliance)
     }
 
-    pub fn alliance_controlled_land_at_turn_start(&self, territory: TerritoryDef<'a>, power: Power) -> bool {
+    pub fn alliance_controlled_land_at_turn_start(&self, territory: Territory, power: Power) -> bool {
         if territory.kind != TerritoryKind::Land {
             return false;
         }
@@ -153,7 +153,12 @@ mod tests {
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.turn_history.record_attack_source(TerritoryId::new(WESTLAND), TerritoryId::new(EASTLAND));
 
-        state.turn_history = TurnHistory::begin_turn(&state.control, &state.board, state.current_power(), catalogs.iter_territories());
+        state.turn_history = TurnHistory::begin_turn(
+            &state.control,
+            &state.board,
+            state.current_power(),
+            catalogs.iter_territories().map(|id| *catalogs.expect_territory(id)),
+        );
 
         assert!(state.turn_history.controlled_at_turn_start(TerritoryId::new(EASTLAND), *catalogs.expect_power(PowerId::new(RED))));
         assert!(state.turn_history.combat_unloads.is_empty());
@@ -174,8 +179,8 @@ mod tests {
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
         let red = *catalogs.expect_power(PowerId::new(RED));
-        let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
-        let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
+        let east = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
+        let west = catalogs.expect_territory(TerritoryId::new(WESTLAND)).clone();
 
         assert!(state.turn_history.controlled_at_turn_start(east.id, red));
         assert!(!state.turn_history.controlled_at_turn_start(west.id, red));
@@ -191,12 +196,17 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
-        let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
+        let east = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
+        let west = catalogs.expect_territory(TerritoryId::new(WESTLAND)).clone();
         let stack = state.board.stacks_in(east.id)[0].clone();
         let unit_move = UnitMove::new(east, vec![MoveAction::Travel(west)], stack, Default::default()).expect("move");
 
-        let mut history = TurnHistory::begin_turn(&state.control, &state.board, state.current_power(), catalogs.iter_territories());
+        let mut history = TurnHistory::begin_turn(
+            &state.control,
+            &state.board,
+            state.current_power(),
+            catalogs.iter_territories().map(|id| *catalogs.expect_territory(id)),
+        );
         history.record_combat_unit_move(&unit_move);
 
         assert!(history.valid_retreat_destination(west.id, east.id));

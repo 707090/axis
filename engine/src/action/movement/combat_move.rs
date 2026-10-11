@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::domain::catalog::TerritoryDef;
+use crate::domain::catalog::Territory;
 use crate::domain::stack::{UnitMoves, UnitStack};
 
 /// Ships selected to bombard `land` from `sea` during amphibious Conduct Combat.
@@ -9,8 +9,8 @@ use crate::domain::stack::{UnitMoves, UnitStack};
 /// [`crate::action::PhaseAction::SelectBombardment`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BombardSelection<'a> {
-    pub sea: TerritoryDef<'a>,
-    pub land: TerritoryDef<'a>,
+    pub sea: Territory,
+    pub land: Territory,
     pub stack: UnitStack<'a>,
 }
 
@@ -19,11 +19,11 @@ pub struct CombatMoveOrders<'a> {
     /// Assault and strategic-bombing paths; distinguished by each move's `destination_layer`.
     pub moves: UnitMoves<'a>,
     /// Territories opted out of Passive-only combat this Combat Move (default engage).
-    pub disengaged_territories: BTreeSet<TerritoryDef<'a>>,
+    pub disengaged_territories: BTreeSet<Territory>,
 }
 
 impl<'a> CombatMoveOrders<'a> {
-    pub fn new(moves: UnitMoves<'a>, disengaged_territories: BTreeSet<TerritoryDef<'a>>) -> Self {
+    pub fn new(moves: UnitMoves<'a>, disengaged_territories: BTreeSet<Territory>) -> Self {
         Self { moves, disengaged_territories }
     }
 }

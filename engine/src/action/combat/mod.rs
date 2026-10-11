@@ -41,7 +41,7 @@ mod tests {
     use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::stack::{BoardLayer, UnitStack};
     use crate::domain::state::GameState;
 
@@ -57,7 +57,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let sea = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(0u16));
+        let sea = catalogs.expect_territory(TerritoryId::new(0u16)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
         let sub = UnitDef::expect_from_wire(&catalogs, &UnitId::new(0u16));
         state.board.add_stack_to_layer(BoardLayer::Retreated, sea, UnitStack::new(red, sub, 1)).unwrap();

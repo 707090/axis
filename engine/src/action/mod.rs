@@ -6,7 +6,7 @@ pub mod purchase;
 pub mod research;
 mod transition;
 
-use crate::domain::catalog::TerritoryDef;
+use crate::domain::catalog::Territory;
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{LayeredUnitStacks, UnitMoves};
@@ -32,7 +32,7 @@ pub enum PhaseAction<'a> {
     Purchase(PurchaseAction<'a>),
     CombatMove(CombatMoveOrders<'a>),
     ResolveCombat {
-        territory: TerritoryDef<'a>,
+        territory: Territory,
         kind: BattleKind,
     },
     SelectBombardment(Vec<BombardSelection<'a>>),
@@ -40,7 +40,7 @@ pub enum PhaseAction<'a> {
     /// Semantics come from [`TurnPhase`], not from this action. Submerge uses [`Self::Move`].
     SelectStacks(LayeredUnitStacks<'a>),
     AttackerCombatDecision {
-        order: AttackOrder<'a>,
+        order: AttackOrder,
     },
     /// Relocation for Noncombat Move, Stranded Aircraft Landing, Submerge, or Commit Interceptors.
     /// Semantics come from [`TurnPhase`], not from this action. Combat Move stays [`Self::CombatMove`].

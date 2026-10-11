@@ -103,9 +103,9 @@ fn flatten_dice(groups: &[CombatRollGroup<'_>], include: impl Fn(&CombatRollGrou
 
 fn fired_bombard_groups<'a>(
     battle: &ActiveBattle<'a>,
-    turn_history: &TurnHistory<'a>,
+    turn_history: &TurnHistory,
     placements: &BoardPlacements<'a>,
-    board: &BoardTopology<'a>,
+    board: &BoardTopology,
     stacks: &[UnitStack<'a>],
     attacker: Power,
 ) -> Vec<CombatRollGroup<'a>> {
@@ -184,7 +184,7 @@ fn dice_slots_for_phase(
 }
 
 /// Support-expanded roll groups, selected bombard firers, and dice slots for the current batch.
-pub fn combat_roll_preview<'a>(state: &'a GameState<'a>, board: &BoardTopology<'a>) -> CombatRollPreview<'a> {
+pub fn combat_roll_preview<'a>(state: &'a GameState<'a>, board: &BoardTopology) -> CombatRollPreview<'a> {
     let Ok(stacks) = state.active_battle_stacks_owned() else {
         return empty_preview();
     };
@@ -227,7 +227,7 @@ mod tests {
     use crate::domain::catalog::test::{
         BLUE, HOME_A, RED, UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue,
     };
-    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
     use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitPred, UnitStack, enemy_has_suppressor};
 
@@ -255,7 +255,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let land = TerritoryDef::expect_from_wire(&catalogs, &(crate::domain::catalog::TerritoryId::new(HOME_A)));
+        let land = catalogs.expect_territory(crate::domain::catalog::TerritoryId::new(HOME_A)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
@@ -306,7 +306,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let sea = TerritoryDef::expect_from_wire(&catalogs, &(crate::domain::catalog::TerritoryId::new(0)));
+        let sea = catalogs.expect_territory(crate::domain::catalog::TerritoryId::new(0)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));

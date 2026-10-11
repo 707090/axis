@@ -6,7 +6,7 @@ use crate::action::MovementError;
 use crate::action::movement::air_carrier;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::TerritoryDef;
+use crate::domain::catalog::Territory;
 use crate::domain::purchases::{Purchases, StructureTakeError};
 use crate::domain::stack::{BoardPlacements, PlacedUnitStacks, UnitStacks};
 use crate::domain::state::GameState;
@@ -18,16 +18,16 @@ pub use error::MobilizationError;
 ///
 /// Each value is destination territory → stacks. Land units go on the complex
 /// territory; sea and carrier-based air go in an adjacent sea zone.
-pub type MobilizationPlacements<'a> = BTreeMap<TerritoryDef<'a>, PlacedUnitStacks<'a>>;
+pub type MobilizationPlacements<'a> = BTreeMap<Territory, PlacedUnitStacks<'a>>;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MobilizationAction<'a> {
     pub placements: MobilizationPlacements<'a>,
-    pub structure_placements: BTreeMap<TerritoryDef<'a>, StructureStack<'a>>,
+    pub structure_placements: BTreeMap<Territory, StructureStack<'a>>,
 }
 
 impl<'a> MobilizationAction<'a> {
-    pub fn new(placements: MobilizationPlacements<'a>, structure_placements: BTreeMap<TerritoryDef<'a>, StructureStack<'a>>) -> Self {
+    pub fn new(placements: MobilizationPlacements<'a>, structure_placements: BTreeMap<Territory, StructureStack<'a>>) -> Self {
         Self {
             placements,
             structure_placements,
@@ -42,11 +42,11 @@ fn map_placement_err(err: MovementError) -> MobilizationError {
     }
 }
 
-fn valid_mobilize_destination(board: &BoardTopology<'_>, factory: TerritoryDef<'_>, destination: TerritoryDef<'_>) -> bool {
+fn valid_mobilize_destination(board: &BoardTopology, factory: Territory, destination: Territory) -> bool {
     destination.id == factory.id || (destination.kind == TerritoryKind::Sea && board.is_adjacent(factory.id, destination.id))
 }
 
-fn validate_sea_air_landing<'a>(board: &BoardPlacements<'a>, territory: TerritoryDef<'a>, planned: &UnitStacks<'a>) -> Result<(), MobilizationError> {
+fn validate_sea_air_landing<'a>(board: &BoardPlacements<'a>, territory: Territory, planned: &UnitStacks<'a>) -> Result<(), MobilizationError> {
     let mut air = Vec::new();
     let mut rest = UnitStacks::new();
     for stack in planned.iter().cloned() {
@@ -76,11 +76,7 @@ fn validate_sea_air_landing<'a>(board: &BoardPlacements<'a>, territory: Territor
     Ok(())
 }
 
-fn plan_unit_placements<'a>(
-    state: &GameState<'a>,
-    board: &BoardTopology<'_>,
-    action: &MobilizationAction<'a>,
-) -> Result<PlacedUnitStacks<'a>, MobilizationError> {
+fn plan_unit_placements<'a>(state: &GameState<'a>, board: &BoardTopology, action: &MobilizationAction<'a>) -> Result<PlacedUnitStacks<'a>, MobilizationError> {
     if state.pending_purchases.units.is_empty() && action.placements.is_empty() {
         return Ok(PlacedUnitStacks::new());
     }
@@ -175,7 +171,7 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
 /// - the structure exists in pending structure purchases (exact match, no leftovers)
 /// - the territory is eligible for a new IC (land, IPC, control, no existing IC)
 /// - at most one new structure per territory in this action
-pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, action: MobilizationAction<'a>) -> Result<(), MobilizationError> {
+pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, action: MobilizationAction<'a>) -> Result<(), MobilizationError> {
     let unit_placements = plan_unit_placements(state, board, &action)?;
     let structure_placements = plan_structure_placements(state, &action)?;
 
@@ -221,7 +217,7 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::UnitDomain;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, TerritoryId, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitId};
     use crate::domain::ruleset::test::red_land_sea;
     use crate::domain::state::GameState;
     use crate::domain::structure::test::industrial_complex;
@@ -314,7 +310,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
+        let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_purchase(), &mut rng).unwrap();

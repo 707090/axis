@@ -3,7 +3,7 @@ use super::load;
 use crate::domain::BattleSide;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, TerritoryDef, TerritoryId, UnitDef};
+use crate::domain::catalog::{Power, Territory, TerritoryId, UnitDef};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardPlacements, MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
@@ -22,7 +22,7 @@ pub(super) fn travel_budget(stack: &UnitStack<'_>) -> u16 {
 }
 
 /// Whether `unit` may occupy `territory` by domain.
-pub(super) fn validate_domain_on_territory(unit: UnitDef<'_>, territory: TerritoryDef<'_>) -> Result<(), MovementError> {
+pub(super) fn validate_domain_on_territory(unit: UnitDef<'_>, territory: Territory) -> Result<(), MovementError> {
     if unit.domain.allowed_on(territory.kind) {
         Ok(())
     } else {
@@ -35,8 +35,8 @@ pub(super) fn validate_domain_on_territory(unit: UnitDef<'_>, territory: Territo
 
 /// Canal gate for a single Travel edge. Air ignores canals; same-territory hops are free.
 pub(super) fn validate_canal_edge(
-    turn_history: &TurnHistory<'_>,
-    board: &BoardTopology<'_>,
+    turn_history: &TurnHistory,
+    board: &BoardTopology,
     from: TerritoryId,
     to: TerritoryId,
     unit: UnitDef<'_>,
@@ -67,7 +67,7 @@ fn validate_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), Movement
     Ok(())
 }
 
-fn validate_path_adjacency(board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+fn validate_path_adjacency(board: &BoardTopology, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let mut current = unit_move.origin;
     for step in unit_move.path() {
         let MoveAction::Travel(dest) = step else {
@@ -81,7 +81,7 @@ fn validate_path_adjacency(board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) 
     Ok(())
 }
 
-fn validate_canal_passages(turn_history: &TurnHistory<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+fn validate_canal_passages(turn_history: &TurnHistory, board: &BoardTopology, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let mut current = unit_move.origin;
     for step in unit_move.path() {
         let MoveAction::Travel(dest) = step else {
@@ -116,10 +116,10 @@ fn validate_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError
 
 /// Empty hostile territory with no structure — legal Blitz hop for a Blitz-capable unit.
 pub(super) fn is_blitzable_territory(
-    control: &BTreeMap<TerritoryDef<'_>, Power>,
+    control: &BTreeMap<Territory, Power>,
     board: &BoardPlacements<'_>,
     structures: &PlacedStructures<'_>,
-    territory: TerritoryDef<'_>,
+    territory: Territory,
     power: Power,
     unit: UnitDef<'_>,
 ) -> bool {
@@ -150,7 +150,7 @@ pub(super) fn path_has_blitz_intermediate(state: &GameState<'_>, unit_move: &Uni
 /// Whether `territory` may be traversed by a unit of `unit`'s domain.
 pub(super) fn validate_territory_passable(
     state: &GameState<'_>,
-    territory: TerritoryDef<'_>,
+    territory: Territory,
     power: Power,
     unit: UnitDef<'_>,
     allow_blitz: bool,
@@ -196,8 +196,8 @@ pub(super) fn validate_path_intermediates_passable(state: &GameState<'_>, unit_m
 /// ending in a friendly territory (including returning to the origin).
 pub(super) fn is_valid_travel_destination(
     state: &GameState<'_>,
-    origin: TerritoryDef<'_>,
-    dest: TerritoryDef<'_>,
+    origin: Territory,
+    dest: Territory,
     stack: &UnitStack<'_>,
     phase: TurnPhase,
     via_blitz: bool,
@@ -270,7 +270,7 @@ pub(super) fn validate_stack_ownership(current: Power, unit_move: &UnitMove<'_>)
 /// Validate a unit move path travel segments. Load and unload are validated separately, and destination is validated separately.
 pub(super) fn validate_unit_move_travel_path(
     state: &GameState<'_>,
-    board: &BoardTopology<'_>,
+    board: &BoardTopology,
     unit_move: &UnitMove<'_>,
     allow_blitz: bool,
 ) -> Result<(), MovementError> {
@@ -298,19 +298,21 @@ mod tests {
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, noncombat_move};
     use crate::domain::api::convert::test::{wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+    use crate::domain::api::openapi_gen::{
+        CombatStats, HitConstraint, Territory as ApiTerritory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
+    };
     use crate::domain::catalog::test::{
         BLUE, FIGHTER, INFANTRY, RED, UNIT_CRUISER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_SUBMARINE, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red,
         powers_red_blue,
     };
-    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
     use crate::random::test::TestGameRng;
 
-    fn impassable_neutral() -> Territory {
-        Territory::land_neutral(0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral)
+    fn impassable_neutral() -> ApiTerritory {
+        ApiTerritory::land_neutral(0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral)
     }
 
     fn three_land_with_neutral_middle() -> GameConfig {
@@ -321,7 +323,7 @@ mod tests {
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
                 UNIT_FIGHTER.clone(),
             ])
-            .catalog_territories(vec![Territory::land(2, RED), impassable_neutral(), Territory::land(2, RED)])
+            .catalog_territories(vec![ApiTerritory::land(2, RED), impassable_neutral(), ApiTerritory::land(2, RED)])
             .edges([(0u16, 1u16), (1u16, 2u16), (0u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, INFANTRY, 1)), (0u16, wire_stack_aircraft(RED, FIGHTER, 1, 4))])
             .expect_build("impassable-neutral-middle ruleset")
@@ -426,7 +428,7 @@ mod tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .units([&UNIT_FIGHTER])
-            .catalog_territories(vec![Territory::land(2, RED), impassable_neutral(), Territory::land(2, BLUE)])
+            .catalog_territories(vec![ApiTerritory::land(2, RED), impassable_neutral(), ApiTerritory::land(2, BLUE)])
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([
                 (0u16, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)),
@@ -459,7 +461,7 @@ mod tests {
                 UNIT_TANK.clone(),
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ])
-            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)])
+            .catalog_territories(vec![ApiTerritory::land(2, RED), ApiTerritory::land(2, BLUE), ApiTerritory::land(2, BLUE)])
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
             .expect_build("blitz-enemy-middle ruleset")
@@ -474,7 +476,7 @@ mod tests {
                 UNIT_TANK.clone(),
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ])
-            .catalog_territories(vec![Territory::land(2, RED), Territory::land(3, BLUE), Territory::land(2, RED)])
+            .catalog_territories(vec![ApiTerritory::land(2, RED), ApiTerritory::land(3, BLUE), ApiTerritory::land(2, RED)])
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
             .expect_build("blitz-friendly-end ruleset")
@@ -501,7 +503,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
-        let middle = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(1));
+        let middle = catalogs.expect_territory(TerritoryId::new(1)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
         assert_eq!(state.owner(middle.id), Some(red), "blitz intermediate is captured on commit");
         assert!(
@@ -518,7 +520,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let middle = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(1));
+        let middle = catalogs.expect_territory(TerritoryId::new(1)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         assert_eq!(state.owner(middle.id), Some(blue));
@@ -548,7 +550,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let middle = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(1));
+        let middle = catalogs.expect_territory(TerritoryId::new(1)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
         state.phase = TurnPhase::CombatMove;
 
@@ -578,7 +580,7 @@ mod tests {
                 UNIT_TANK.clone(),
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ])
-            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, RED)])
+            .catalog_territories(vec![ApiTerritory::land(2, RED), ApiTerritory::land(2, BLUE), ApiTerritory::land(2, RED)])
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, INFANTRY, 1))])
             .expect_build("infantry-no-blitz-friendly ruleset");
@@ -683,7 +685,7 @@ mod tests {
                 UNIT_TANK.clone(),
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ])
-            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)])
+            .catalog_territories(vec![ApiTerritory::land(2, RED), ApiTerritory::land(2, BLUE), ApiTerritory::land(2, BLUE)])
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, TANK, 1)), (1u16, wire_stack_new(BLUE, INFANTRY, 1))])
             .expect_build("blitz-enemy-occupied ruleset");
@@ -718,10 +720,10 @@ mod tests {
                 [UnitAbility::named(UnitAbilityTag::Blitz)],
             )])
             .catalog_territories(vec![
-                Territory::land(2, RED),
-                Territory::land(2, BLUE),
-                Territory::land(2, BLUE),
-                Territory::land(2, BLUE),
+                ApiTerritory::land(2, RED),
+                ApiTerritory::land(2, BLUE),
+                ApiTerritory::land(2, BLUE),
+                ApiTerritory::land(2, BLUE),
             ])
             .edges([(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)])
             .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
@@ -757,7 +759,7 @@ mod tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .units([&UNIT_SUBMARINE, &UNIT_CRUISER, &UNIT_DESTROYER])
-            .catalog_territories(vec![Territory::sea(), Territory::sea(), Territory::sea()])
+            .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::sea(), ApiTerritory::sea()])
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks(stacks)
             .expect_build("subnautical-sea ruleset")
@@ -926,7 +928,7 @@ mod tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .units([&UNIT_DESTROYER, &UNIT_CRUISER])
-            .catalog_territories(vec![Territory::sea(), Territory::sea(), Territory::sea()])
+            .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::sea(), ApiTerritory::sea()])
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_new(BLUE, CRUISER, 1))])
             .expect_build("surface-no-subnautical ruleset");
@@ -1118,7 +1120,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let bank = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
+        let bank = catalogs.expect_territory(TerritoryId::new(2)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
         state.control.insert(bank, red);
 
@@ -1186,7 +1188,7 @@ mod tests {
         );
 
         let destroyer = UnitDef::expect_from_wire(&catalogs, &UnitId::new(0));
-        let east_sea = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(1));
+        let east_sea = catalogs.expect_territory(TerritoryId::new(1)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
         state.board.stacks_mut().merge(east_sea, UnitStack::new(red, destroyer, 1)).unwrap();
 

@@ -5,9 +5,9 @@ use axis_engine::domain::api::convert::test::{combat_move, empty_combat_move, em
 use axis_engine::domain::api::convert::test::{wire_move_new, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
-use axis_engine::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
+use axis_engine::domain::api::openapi_gen::{Power as ApiPower, Territory as ApiTerritory, TerritoryTrait};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryDef, TerritoryId};
+use axis_engine::domain::catalog::{Catalogs, PowerId, TerritoryId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
@@ -26,11 +26,11 @@ const BRITAIN: u16 = 2;
 
 const TANK: u16 = 1;
 
-fn power_soviet(starting_ipc: u16) -> Power {
-    Power::new(ALLIES, starting_ipc)
+fn power_soviet(starting_ipc: u16) -> ApiPower {
+    ApiPower::new(ALLIES, starting_ipc)
 }
 
-fn powers_germany_uk_soviet() -> BTreeMap<PowerId, Power> {
+fn powers_germany_uk_soviet() -> BTreeMap<PowerId, ApiPower> {
     BTreeMap::from([
         (PowerId::new(GERMANY), power_red(20)),
         (PowerId::new(UK), power_blue(20)),
@@ -39,7 +39,7 @@ fn powers_germany_uk_soviet() -> BTreeMap<PowerId, Power> {
 }
 
 fn set_control<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, territory: u16, power: u16) {
-    let t = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(territory));
+    let t = catalogs.expect_territory(TerritoryId::new(territory)).clone();
     let p = *catalogs.expect_power(PowerId::new(power));
     state.control.insert(t, p);
 }
@@ -55,9 +55,9 @@ fn liberation_board(units: Vec<(u16, axis_engine::domain::api::openapi_gen::Unit
         .powers(powers_germany_uk_soviet())
         .units([&UNIT_INFANTRY, &UNIT_TANK])
         .catalog_territories(vec![
-            Territory::land(8, SOVIET).with_trait(TerritoryTrait::Capital),
-            Territory::land(3, SOVIET),
-            Territory::land(8, UK).with_trait(TerritoryTrait::Capital),
+            ApiTerritory::land(8, SOVIET).with_trait(TerritoryTrait::Capital),
+            ApiTerritory::land(3, SOVIET),
+            ApiTerritory::land(8, UK).with_trait(TerritoryTrait::Capital),
         ])
         .edges([(UKRAINE, BRITAIN)])
         .stacks(units)
@@ -125,7 +125,7 @@ fn liberating_capital_reverts_friendly_held_originals_without_ipc_theft() {
     let uk_ipc = ipc(&state, &catalogs, UK);
 
     begin_as_power(&mut state, &catalogs, UK);
-    let moscow = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(MOSCOW));
+    let moscow = catalogs.expect_territory(TerritoryId::new(MOSCOW)).clone();
     let current = state.current_power();
     capture_territory(&mut state.control, &mut state.ipc, current, moscow).unwrap();
 
@@ -145,7 +145,7 @@ fn conquering_enemy_capital_steals_ipc() {
     assert_eq!(ipc(&state, &catalogs, SOVIET), 15);
 
     begin_as_power(&mut state, &catalogs, GERMANY);
-    let moscow = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(MOSCOW));
+    let moscow = catalogs.expect_territory(TerritoryId::new(MOSCOW)).clone();
     let current = state.current_power();
     capture_territory(&mut state.control, &mut state.ipc, current, moscow).unwrap();
 
@@ -162,9 +162,9 @@ fn enemy_non_capital_conquest_assigns_current_power() {
         .powers(powers_germany_uk_soviet())
         .units([&UNIT_INFANTRY])
         .catalog_territories(vec![
-            Territory::land(10, GERMANY).with_trait(TerritoryTrait::Capital),
-            Territory::land(6, GERMANY),
-            Territory::land(8, UK).with_trait(TerritoryTrait::Capital),
+            ApiTerritory::land(10, GERMANY).with_trait(TerritoryTrait::Capital),
+            ApiTerritory::land(6, GERMANY),
+            ApiTerritory::land(8, UK).with_trait(TerritoryTrait::Capital),
         ])
         .edges([(1u16, 2u16)])
         .stacks([(2u16, wire_stack_new(UK, INFANTRY, 1))])
@@ -196,10 +196,10 @@ fn blitz_intermediate_liberates_ally_original_when_capital_free() {
         .powers(powers_germany_uk_soviet())
         .units([&UNIT_INFANTRY, &UNIT_TANK])
         .catalog_territories(vec![
-            Territory::land(8, SOVIET).with_trait(TerritoryTrait::Capital),
-            Territory::land(3, SOVIET),
-            Territory::land(8, UK).with_trait(TerritoryTrait::Capital),
-            Territory::land(2, UK),
+            ApiTerritory::land(8, SOVIET).with_trait(TerritoryTrait::Capital),
+            ApiTerritory::land(3, SOVIET),
+            ApiTerritory::land(8, UK).with_trait(TerritoryTrait::Capital),
+            ApiTerritory::land(2, UK),
         ])
         .edges([(BRITAIN, UKRAINE), (UKRAINE, 3u16)])
         .stacks([(BRITAIN, wire_stack_new(UK, TANK, 1))])
@@ -232,10 +232,10 @@ fn blitz_intermediate_captures_ally_original_when_capital_held() {
         .powers(powers_germany_uk_soviet())
         .units([&UNIT_INFANTRY, &UNIT_TANK])
         .catalog_territories(vec![
-            Territory::land(8, SOVIET).with_trait(TerritoryTrait::Capital),
-            Territory::land(3, SOVIET),
-            Territory::land(8, UK).with_trait(TerritoryTrait::Capital),
-            Territory::land(2, UK),
+            ApiTerritory::land(8, SOVIET).with_trait(TerritoryTrait::Capital),
+            ApiTerritory::land(3, SOVIET),
+            ApiTerritory::land(8, UK).with_trait(TerritoryTrait::Capital),
+            ApiTerritory::land(2, UK),
         ])
         .edges([(BRITAIN, UKRAINE), (UKRAINE, 3u16)])
         .stacks([(BRITAIN, wire_stack_new(UK, TANK, 1))])
@@ -270,9 +270,9 @@ fn capital_held_skips_purchase_mobilization_and_income() {
         .powers(BTreeMap::from([(PowerId::new(0), power_red(20)), (PowerId::new(1), power_blue(20))]))
         .units([&UNIT_INFANTRY])
         .catalog_territories(vec![
-            Territory::land(10, GERMANY).with_trait(TerritoryTrait::Capital),
-            Territory::land(6, GERMANY),
-            Territory::land(8, UK).with_trait(TerritoryTrait::Capital),
+            ApiTerritory::land(10, GERMANY).with_trait(TerritoryTrait::Capital),
+            ApiTerritory::land(6, GERMANY),
+            ApiTerritory::land(8, UK).with_trait(TerritoryTrait::Capital),
         ])
         .stacks([(1u16, wire_stack_new(GERMANY, INFANTRY, 1)), (2u16, wire_stack_new(UK, INFANTRY, 1))])
         .expect_build("capital-held-skip");

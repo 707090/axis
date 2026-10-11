@@ -798,7 +798,7 @@ mod tests {
     #[test]
     fn apply_casualty_damages_then_destroys_battleship() {
         use crate::domain::active_battle::ActiveBattle;
-        use crate::domain::catalog::{TerritoryDef, TerritoryId};
+        use crate::domain::catalog::TerritoryId;
         use crate::domain::combat::BattleKind;
         use crate::domain::stack::BoardLayer;
         use crate::domain::stack::LayeredUnitStacks;
@@ -810,7 +810,7 @@ mod tests {
         let red = *catalogs.expect_power(PowerId::new(RED));
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
-        let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
+        let sea = catalogs.expect_territory(TerritoryId::new(0)).clone();
 
         state.board.add_stack(sea, UnitStack::new(red, battleship, 1)).unwrap();
         state.board.add_stack(sea, UnitStack::new(blue, battleship, 1)).unwrap();

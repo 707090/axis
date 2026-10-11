@@ -31,10 +31,10 @@ pub const HOME_C: u16 = 2;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-use super::{AllianceId, CatalogStrings, NamedEntry, PowerId, TerritoryDef, TerritoryId};
+use super::{AllianceId, CatalogStrings, NamedEntry, PowerId, Territory, TerritoryId};
 use crate::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryKind, Unit, UnitAbility, UnitAbilitySupportStat, UnitAbilityTag,
-    UnitDomain, UnitFilter, UnitFilterInclude,
+    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory as ApiTerritory, TerritoryKind, Unit, UnitAbility, UnitAbilitySupportStat,
+    UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
 };
 
 /// Forced d6 that hits any unit with attack or defense ≥ 1.
@@ -235,9 +235,14 @@ pub fn catalog_unit(id: u16) -> Unit {
 }
 
 /// Static land territory stub for unit tests that have no catalogs (battle-order tables, etc.).
-pub fn stub_land_territory(id: u16) -> TerritoryDef<'static> {
-    let wire = Box::leak(Box::new(Territory::land(0, 0u16)));
-    TerritoryDef::from_parts(TerritoryId::new(id), TerritoryKind::Land, None, 0, &[], wire)
+pub fn stub_land_territory(id: u16) -> Territory {
+    Territory {
+        id: TerritoryId::new(id),
+        kind: TerritoryKind::Land,
+        original_owner: None,
+        ipc_value: 0,
+        traits: Default::default(),
+    }
 }
 
 // --- string helpers ---
@@ -280,7 +285,6 @@ impl CatalogStrings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::{Catalogs, StructureId, UnitId};
     use crate::domain::ruleset::ValidateError;
     use std::collections::BTreeMap;
@@ -290,7 +294,7 @@ mod tests {
         let alliances = alliances_axis_allies();
         let powers = powers_red_blue();
         let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
-        let territories = BTreeMap::from([(TerritoryId::new(0), Territory::land(1, RED))]);
+        let territories = BTreeMap::from([(TerritoryId::new(0), ApiTerritory::land(1, RED))]);
         let structures = BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new();
         let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("catalogs");
         let mut strings = CatalogStrings::default();
@@ -309,7 +313,7 @@ mod tests {
         let alliances = alliances_axis_allies();
         let powers = powers_red_blue();
         let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
-        let territories = BTreeMap::from([(TerritoryId::new(0), Territory::land(1, RED))]);
+        let territories = BTreeMap::from([(TerritoryId::new(0), ApiTerritory::land(1, RED))]);
         let structures = BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new();
         let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("catalogs");
         let mut strings = CatalogStrings::default();

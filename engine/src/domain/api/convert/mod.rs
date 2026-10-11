@@ -10,7 +10,7 @@ use crate::action::movement::{BombardSelection, CombatMoveOrders};
 use crate::action::{AttackOrder, MobilizationAction, PhaseAction, PurchaseAction};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::GameConfig;
-use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, Power, PowerId, TerritoryDef, TerritoryId, UnitId};
+use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, Power, PowerId, Territory, TerritoryId, UnitId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatHits;
 use crate::domain::phase::TurnPhase;
@@ -217,7 +217,7 @@ fn borrowed_unit_stacks_to_openapi(catalogs: &Catalogs<'_>, stacks: &UnitStacks<
     UnitStacks::to_wire(&catalogs, stacks)
 }
 
-fn control_to_openapi(control: &BTreeMap<TerritoryDef<'_>, Power>) -> openapi_gen::GameStateControl {
+fn control_to_openapi(control: &BTreeMap<Territory, Power>) -> openapi_gen::GameStateControl {
     let mut additional_properties = BTreeMap::new();
     for (territory, power) in control {
         additional_properties.insert(territory.id.get().to_string(), power.id.get());
@@ -255,7 +255,7 @@ fn active_battle_to_openapi(catalogs: &Catalogs<'_>, battle: &ActiveBattle<'_>) 
     }
 }
 
-fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistory {
+fn turn_history_to_openapi(history: &TurnHistory) -> openapi_gen::TurnHistory {
     let mut combat_attack_sources = BTreeMap::new();
     for (battle, sources) in &history.combat_attack_sources {
         let mut ids: Vec<u16> = sources.iter().map(|id| id.get()).collect();
@@ -281,11 +281,11 @@ fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistor
 }
 
 /// Rebuild live [`TurnHistory`] from the OpenAPI wire snapshot.
-pub fn turn_history_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen::TurnHistory) -> Result<TurnHistory<'a>, ConvertError> {
+pub fn turn_history_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen::TurnHistory) -> Result<TurnHistory, ConvertError> {
     let mut control_at_turn_start = BTreeMap::new();
     for (key, power_id) in &wire.control_at_turn_start.additional_properties {
         let territory_id = parse_territory_key(key, TerritoryKeyContext::TurnHistoryControl)?;
-        let territory = TerritoryDef::from_wire(&catalogs, &(territory_id)).map_err(ConvertError::from_validate)?;
+        let territory = catalogs.try_territory(territory_id).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
         let power = *catalogs.try_power(PowerId::new(*power_id)).map_err(ConvertError::from_validate)?;
         control_at_turn_start.insert(territory, power);
     }
@@ -293,7 +293,7 @@ pub fn turn_history_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen
     let mut sea_friendly_at_turn_start = BTreeSet::new();
     for &sea in &wire.sea_friendly_at_turn_start {
         let sea_id = TerritoryId::new(sea);
-        let territory = TerritoryDef::from_wire(&catalogs, &(sea_id)).map_err(ConvertError::from_validate)?;
+        let territory = catalogs.try_territory(sea_id).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
         if territory.kind != crate::domain::api::openapi_gen::TerritoryKind::Sea {
             return Err(ConvertError::InvalidWire(format!("sea_friendly_at_turn_start entry `{sea}` is not a sea zone")));
         }
@@ -311,19 +311,19 @@ pub fn turn_history_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen
         let sea = TerritoryId::new(entry[0]);
         let land = TerritoryId::new(entry[1]);
         let count = entry[2];
-        TerritoryDef::from_wire(&catalogs, &(sea)).map_err(ConvertError::from_validate)?;
-        TerritoryDef::from_wire(&catalogs, &(land)).map_err(ConvertError::from_validate)?;
+        catalogs.try_territory(sea).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
+        catalogs.try_territory(land).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
         combat_unloads.push((sea, land, count));
     }
 
     let mut combat_attack_sources = BTreeMap::new();
     for (key, sources) in &wire.combat_attack_sources.additional_properties {
         let battle = parse_territory_key(key, TerritoryKeyContext::TurnHistoryAttackSources)?;
-        TerritoryDef::from_wire(&catalogs, &(battle)).map_err(ConvertError::from_validate)?;
+        catalogs.try_territory(battle).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
         let mut set = BTreeSet::new();
         for &source in sources {
             let source_id = TerritoryId::new(source);
-            TerritoryDef::from_wire(&catalogs, &(source_id)).map_err(ConvertError::from_validate)?;
+            catalogs.try_territory(source_id).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
             set.insert(source_id);
         }
         combat_attack_sources.insert(battle, set);
@@ -332,14 +332,14 @@ pub fn turn_history_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen
     let mut concluded_combats = BTreeSet::new();
     for &territory in &wire.concluded_combats {
         let territory_id = TerritoryId::new(territory);
-        TerritoryDef::from_wire(&catalogs, &(territory_id)).map_err(ConvertError::from_validate)?;
+        catalogs.try_territory(territory_id).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
         concluded_combats.insert(territory_id);
     }
 
     let mut disengaged_territories = BTreeSet::new();
     for &territory in &wire.disengaged_territories {
         let territory_id = TerritoryId::new(territory);
-        TerritoryDef::from_wire(&catalogs, &(territory_id)).map_err(ConvertError::from_validate)?;
+        catalogs.try_territory(territory_id).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
         disengaged_territories.insert(territory_id);
     }
 
@@ -418,11 +418,11 @@ fn control_from_openapi<'a>(
     catalogs: &Catalogs<'a>,
     control: &openapi_gen::GameStateControl,
     context: TerritoryKeyContext,
-) -> Result<BTreeMap<TerritoryDef<'a>, Power>, ConvertError> {
+) -> Result<BTreeMap<Territory, Power>, ConvertError> {
     let mut out = BTreeMap::new();
     for (key, power_id) in &control.additional_properties {
         let territory_id = parse_territory_key(key, context)?;
-        let territory = TerritoryDef::from_wire(&catalogs, &(territory_id)).map_err(ConvertError::from_validate)?;
+        let territory = catalogs.try_territory(territory_id).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
         let power = *catalogs.try_power(PowerId::new(*power_id)).map_err(ConvertError::from_validate)?;
         out.insert(territory, power);
     }
@@ -437,7 +437,7 @@ fn game_state_stacks_from_openapi<'a>(
     let mut placements = BTreeMap::new();
     for (key, unit_stacks) in stacks {
         let territory = parse_territory_key(key, context)?;
-        TerritoryDef::from_wire(&catalogs, &(territory)).map_err(ConvertError::from_validate)?;
+        catalogs.try_territory(territory).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
         if !unit_stacks.is_empty() {
             placements.insert(territory, unit_stacks.as_ref().clone());
         }
@@ -463,7 +463,7 @@ fn structures_from_openapi<'a>(catalogs: &Catalogs<'a>, structures: &openapi_gen
     let mut placements = BTreeMap::new();
     for (key, placement) in &structures.additional_properties {
         let territory = parse_territory_key(key, TerritoryKeyContext::GameStateStructures)?;
-        TerritoryDef::from_wire(&catalogs, &(territory)).map_err(ConvertError::from_validate)?;
+        catalogs.try_territory(territory).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
         placements.insert(territory, placement.clone());
     }
     PlacedStructures::from_wire(&catalogs, &placements).map_err(ConvertError::from_validate)
@@ -483,7 +483,7 @@ fn parse_roll_seed(hex: &str) -> Result<RollSeed, ConvertError> {
 }
 
 fn active_battle_from_openapi<'a>(catalogs: &Catalogs<'a>, battle: &openapi_gen::ActiveBattle) -> Result<ActiveBattle<'a>, ConvertError> {
-    let territory = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(battle.territory))).map_err(ConvertError::from_validate)?;
+    let territory = catalogs.try_territory(TerritoryId::new(battle.territory)).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
     let defender_actor = *catalogs.try_power(PowerId::new(battle.defender_actor)).map_err(ConvertError::from_validate)?;
     Ok(ActiveBattle {
         territory,
@@ -495,7 +495,7 @@ fn active_battle_from_openapi<'a>(catalogs: &Catalogs<'a>, battle: &openapi_gen:
         staged_casualties: layered_unit_stacks_from_openapi(catalogs, &battle.staged_casualties)?,
         amphibious_target: battle
             .amphibious_target
-            .map(|id| TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(id))).map_err(ConvertError::from_validate))
+            .map(|id| catalogs.try_territory(TerritoryId::new(id)).map(|t| t.clone()).map_err(ConvertError::from_validate))
             .transpose()?,
     })
 }
@@ -737,7 +737,7 @@ pub fn mobilization_placements_to_openapi(placements: &WireMobilizationPlacement
 /// Resolve a wire unit move into catalog borrows from `catalogs`.
 pub fn unit_move_from_openapi<'a>(catalogs: &Catalogs<'a>, mv: &openapi_gen::UnitMove) -> Result<UnitMove<'a>, ConvertError> {
     let stack = UnitStack::from_wire(&catalogs, mv.stack.as_ref()).map_err(ConvertError::from_validate)?;
-    let origin = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(mv.origin))).map_err(ConvertError::from_validate)?;
+    let origin = catalogs.try_territory(TerritoryId::new(mv.origin)).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
     let mut path = Vec::with_capacity(mv.path.len());
     for step in &mv.path {
         path.push(move_action_from_openapi(catalogs, step)?);
@@ -749,7 +749,7 @@ pub fn unit_move_from_openapi<'a>(catalogs: &Catalogs<'a>, mv: &openapi_gen::Uni
 /// Like [`unit_move_from_openapi`] but allows empty path + default layer (graded search seeds).
 pub fn unit_move_from_openapi_for_search<'a>(catalogs: &Catalogs<'a>, mv: &openapi_gen::UnitMove) -> Result<UnitMove<'a>, ConvertError> {
     let stack = UnitStack::from_wire(&catalogs, mv.stack.as_ref()).map_err(ConvertError::from_validate)?;
-    let origin = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(mv.origin))).map_err(ConvertError::from_validate)?;
+    let origin = catalogs.try_territory(TerritoryId::new(mv.origin)).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
     let mut path = Vec::with_capacity(mv.path.len());
     for step in &mv.path {
         path.push(move_action_from_openapi(catalogs, step)?);
@@ -760,8 +760,8 @@ pub fn unit_move_from_openapi_for_search<'a>(catalogs: &Catalogs<'a>, mv: &opena
 
 fn bombard_selection_from_openapi<'a>(catalogs: &Catalogs<'a>, selection: &openapi_gen::BombardSelection) -> Result<BombardSelection<'a>, ConvertError> {
     Ok(BombardSelection {
-        sea: TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(selection.sea))).map_err(ConvertError::from_validate)?,
-        land: TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(selection.land))).map_err(ConvertError::from_validate)?,
+        sea: catalogs.try_territory(TerritoryId::new(selection.sea)).map(|t| t.clone()).map_err(ConvertError::from_validate)?,
+        land: catalogs.try_territory(TerritoryId::new(selection.land)).map(|t| t.clone()).map_err(ConvertError::from_validate)?,
         stack: UnitStack::from_wire(&catalogs, selection.stack.as_ref()).map_err(ConvertError::from_validate)?,
     })
 }
@@ -769,14 +769,14 @@ fn bombard_selection_from_openapi<'a>(catalogs: &Catalogs<'a>, selection: &opena
 fn move_action_from_openapi<'a>(catalogs: &Catalogs<'a>, step: &openapi_gen::MoveAction) -> Result<MoveAction<'a>, ConvertError> {
     Ok(match step {
         openapi_gen::MoveAction::MoveActionTravel(travel) => {
-            MoveAction::Travel(TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(travel.territory))).map_err(ConvertError::from_validate)?)
+            MoveAction::Travel(catalogs.try_territory(TerritoryId::new(travel.territory)).map(|t| t.clone()).map_err(ConvertError::from_validate)?)
         }
         openapi_gen::MoveAction::MoveActionLoad(load) => MoveAction::Load {
-            territory: TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(load.territory))).map_err(ConvertError::from_validate)?,
+            territory: catalogs.try_territory(TerritoryId::new(load.territory)).map(|t| t.clone()).map_err(ConvertError::from_validate)?,
             cargo: UnitStack::from_wire(&catalogs, load.cargo.as_ref()).map_err(ConvertError::from_validate)?,
         },
         openapi_gen::MoveAction::MoveActionUnload(unload) => {
-            MoveAction::Unload(TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(unload.territory))).map_err(ConvertError::from_validate)?)
+            MoveAction::Unload(catalogs.try_territory(TerritoryId::new(unload.territory)).map(|t| t.clone()).map_err(ConvertError::from_validate)?)
         }
     })
 }
@@ -813,7 +813,7 @@ pub fn unit_moves_from_openapi_for_search<'a>(catalogs: &Catalogs<'a>, moves: &[
 pub fn combat_move_orders_from_openapi<'a>(catalogs: &Catalogs<'a>, action: &openapi_gen::PhaseActionCombatMove) -> Result<CombatMoveOrders<'a>, ConvertError> {
     let mut disengaged = BTreeSet::new();
     for &id in &action.disengaged_territories {
-        disengaged.insert(TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(id))).map_err(ConvertError::from_validate)?);
+        disengaged.insert(catalogs.try_territory(TerritoryId::new(id)).map(|t| t.clone()).map_err(ConvertError::from_validate)?);
     }
     Ok(CombatMoveOrders::new(unit_moves_from_openapi(catalogs, &action.moves)?, disengaged))
 }
@@ -833,13 +833,13 @@ pub fn mobilization_action_from_openapi<'a>(
 ) -> Result<MobilizationAction<'a>, ConvertError> {
     let mut unit_placements = BTreeMap::new();
     for (factory_id, destinations) in placements {
-        let factory = TerritoryDef::from_wire(&catalogs, &(*factory_id)).map_err(ConvertError::from_validate)?;
+        let factory = catalogs.try_territory(*factory_id).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
         let placed = PlacedUnitStacks::from_wire(&catalogs, destinations).map_err(ConvertError::from_validate)?;
         unit_placements.insert(factory, placed);
     }
     let mut resolved_structures = BTreeMap::new();
     for (territory_id, placement) in structure_placements {
-        let territory = TerritoryDef::from_wire(&catalogs, &(*territory_id)).map_err(ConvertError::from_validate)?;
+        let territory = catalogs.try_territory(*territory_id).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
         let resolved = StructureStack::from_wire(&catalogs, placement).map_err(ConvertError::from_validate)?;
         resolved_structures.insert(territory, resolved);
     }
@@ -847,12 +847,12 @@ pub fn mobilization_action_from_openapi<'a>(
 }
 
 /// Resolve a wire attack order into catalog borrows from `catalogs`.
-pub fn attack_order_from_openapi<'a>(catalogs: &Catalogs<'a>, order: &openapi_gen::AttackOrder) -> Result<AttackOrder<'a>, ConvertError> {
+pub fn attack_order_from_openapi<'a>(catalogs: &Catalogs<'a>, order: &openapi_gen::AttackOrder) -> Result<AttackOrder, ConvertError> {
     match attack_order_wire_from_openapi(order) {
         AttackOrderWire::Press => Ok(AttackOrder::Press),
         AttackOrderWire::Retreat(None) => Ok(AttackOrder::Retreat(None)),
         AttackOrderWire::Retreat(Some(territory)) => Ok(AttackOrder::Retreat(Some(
-            TerritoryDef::from_wire(&catalogs, &(territory)).map_err(ConvertError::from_validate)?,
+            catalogs.try_territory(territory).map(|t| t.clone()).map_err(ConvertError::from_validate)?,
         ))),
     }
 }
@@ -876,7 +876,7 @@ pub fn phase_action_from_openapi<'a>(
             PhaseAction::CombatMove(combat_move_orders_from_openapi(catalogs, action)?)
         }
         openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => PhaseAction::ResolveCombat {
-            territory: TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(action.resolve_combat.territory))).map_err(ConvertError::from_validate)?,
+            territory: catalogs.try_territory(TerritoryId::new(action.resolve_combat.territory)).map(|t| t.clone()).map_err(ConvertError::from_validate)?,
             kind: battle_kind_from_openapi(action.resolve_combat.kind.clone()),
         },
         openapi_gen::PhaseAction::PhaseActionSelectBombardment(action) => {
@@ -971,11 +971,11 @@ mod tests {
         let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
         state.control = BTreeMap::new();
         state.control.insert(
-            TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0))),
+            catalogs.expect_territory(TerritoryId::new(0)).clone(),
             *catalogs.expect_power(PowerId::from_index(0)),
         );
         state.control.insert(
-            TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2))),
+            catalogs.expect_territory(TerritoryId::new(2)).clone(),
             *catalogs.expect_power(PowerId::from_index(1)),
         );
         state.phase = TurnPhase::CombatMove;

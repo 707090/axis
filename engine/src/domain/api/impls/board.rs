@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::openapi_gen::{self, Territory, TerritoryKind};
-use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef};
+use super::super::openapi_gen::{self, TerritoryKind};
+use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, StructureDef, StructureId, TerritoryId, UnitDef};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
 impl openapi_gen::BoardTopology {
@@ -210,7 +210,7 @@ impl openapi_gen::Ruleset {
                     errors.push(ValidateError::UnknownUnit(unit_id));
                     continue;
                 };
-                let Ok(territory) = TerritoryDef::from_wire(catalogs, &(*territory_id)) else {
+                let Ok(territory) = catalogs.try_territory(*territory_id).map(|t| t.clone()) else {
                     errors.push(ValidateError::UnknownTerritory(*territory_id));
                     continue;
                 };
@@ -230,7 +230,7 @@ impl openapi_gen::Ruleset {
             if StructureDef::from_wire(catalogs, &(structure)).is_err() {
                 errors.push(ValidateError::UnknownStructure(structure));
             }
-            let Ok(territory_def) = TerritoryDef::from_wire(catalogs, &(*territory)) else {
+            let Ok(territory_def) = catalogs.try_territory(*territory).map(|t| t.clone()) else {
                 errors.push(ValidateError::UnknownTerritory(*territory));
                 continue;
             };
@@ -276,8 +276,5 @@ fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::U
 }
 
 fn territory_kind(catalogs: &Catalogs<'_>, id: TerritoryId) -> Option<TerritoryKind> {
-    match catalogs.territories.get(&id)? {
-        Territory::TerritoryLand(_) => Some(TerritoryKind::Land),
-        Territory::TerritorySea(_) => Some(TerritoryKind::Sea),
-    }
+    Some(catalogs.territories.get(&id)?.kind)
 }

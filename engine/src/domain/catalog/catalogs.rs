@@ -1,22 +1,23 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use super::defs::{Alliance, Power, StructureDef, TechDef, TerritoryDef, UnitDef};
+use super::defs::{Alliance, Power, StructureDef, TechDef, Territory, UnitDef};
 use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use super::resolved::CatalogResolved;
-use crate::domain::api::openapi_gen::{Structure, Tech, Territory, Unit};
+use crate::domain::api::openapi_gen::{Structure, Tech, Territory as ApiTerritory, Unit};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
 /// Id-keyed index into an OpenAPI [`crate::domain::api::openapi_gen::Catalogs`] document.
 ///
-/// Alliances and powers are converted once into owned domain entries ([`Alliance`], [`Power`]);
-/// the remaining catalog kinds are still borrowed wire references pending their own migration.
+/// Alliances, powers, and territories are converted once into owned domain entries
+/// ([`Alliance`], [`Power`], [`Territory`]); the remaining catalog kinds are still borrowed wire
+/// references pending their own migration.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Catalogs<'a> {
     pub alliances: BTreeMap<AllianceId, Alliance>,
     pub powers: BTreeMap<PowerId, Power>,
     pub units: BTreeMap<UnitId, &'a Unit>,
-    pub territories: BTreeMap<TerritoryId, &'a Territory>,
+    pub territories: BTreeMap<TerritoryId, Territory>,
     pub structures: BTreeMap<StructureId, &'a Structure>,
     pub techs: BTreeMap<TechId, &'a Tech>,
 }
@@ -33,15 +34,29 @@ impl<'a> Catalogs<'a> {
         alliances: &BTreeMap<AllianceId, crate::domain::api::openapi_gen::Alliance>,
         powers: &BTreeMap<PowerId, crate::domain::api::openapi_gen::Power>,
         units: &'a BTreeMap<UnitId, Unit>,
-        territories: &'a BTreeMap<TerritoryId, Territory>,
+        territories: &BTreeMap<TerritoryId, ApiTerritory>,
         structures: &'a BTreeMap<StructureId, Structure>,
         techs: &'a BTreeMap<TechId, Tech>,
     ) -> Result<Self, Vec<ValidateError>> {
+        let powers_owned: BTreeMap<PowerId, Power> = powers.iter().map(|(id, entry)| (*id, Power::from_api(*id, entry))).collect();
+        let mut errors = Vec::new();
+        let mut territories_owned = BTreeMap::new();
+        for (id, wire_territory) in territories {
+            match Territory::from_api(*id, wire_territory, &powers_owned) {
+                Ok(territory) => {
+                    territories_owned.insert(*id, territory);
+                }
+                Err(err) => errors.push(err),
+            }
+        }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
         let catalogs = Self {
             alliances: alliances.iter().map(|(id, entry)| (*id, Alliance::from_api(*id, entry))).collect(),
-            powers: powers.iter().map(|(id, entry)| (*id, Power::from_api(*id, entry))).collect(),
+            powers: powers_owned,
             units: units.iter().map(|(id, entry)| (*id, entry)).collect(),
-            territories: territories.iter().map(|(id, entry)| (*id, entry)).collect(),
+            territories: territories_owned,
             structures: structures.iter().map(|(id, entry)| (*id, entry)).collect(),
             techs: techs.iter().map(|(id, entry)| (*id, entry)).collect(),
         };
@@ -49,8 +64,8 @@ impl<'a> Catalogs<'a> {
         Ok(catalogs)
     }
 
-    /// Parse OpenAPI wire catalog maps (decimal string keys → entries; alliances/powers convert
-    /// to owned domain entries, the rest stay borrowed wire references).
+    /// Parse OpenAPI wire catalog maps (decimal string keys → entries; alliances/powers/territories
+    /// convert to owned domain entries, the rest stay borrowed wire references).
     pub fn from_openapi(wire: &'a crate::domain::api::openapi_gen::Catalogs) -> Result<Self, Vec<ValidateError>> {
         wire.validate()?;
         Self::parse_openapi_refs(wire)
@@ -74,7 +89,7 @@ impl<'a> Catalogs<'a> {
             &mut errors,
         );
         let units = parse_id_map_ref(CatalogKind::Unit, &wire.units.additional_properties, UnitId::new, &mut errors);
-        let territories = parse_id_map_ref(CatalogKind::Territory, &wire.territories.additional_properties, TerritoryId::new, &mut errors);
+        let territories = territories_from_api(&wire.territories.additional_properties, &powers, &mut errors);
         let structures = parse_id_map_ref(CatalogKind::Structure, &wire.structures.additional_properties, StructureId::new, &mut errors);
         let techs = parse_id_map_ref(CatalogKind::Tech, &wire.techs.additional_properties, TechId::new, &mut errors);
         if !errors.is_empty() {
@@ -104,7 +119,7 @@ impl<'a> Catalogs<'a> {
                 additional_properties: self.units.iter().map(|(id, entry)| (id.get().to_string(), (*entry).clone())).collect(),
             },
             territories: CatalogsTerritories {
-                additional_properties: self.territories.iter().map(|(id, entry)| (id.get().to_string(), (*entry).clone())).collect(),
+                additional_properties: self.territories.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
             },
             structures: CatalogsStructures {
                 additional_properties: self.structures.iter().map(|(id, entry)| (id.get().to_string(), (*entry).clone())).collect(),
@@ -145,6 +160,21 @@ impl<'a> Catalogs<'a> {
         self.power(id).ok_or(ValidateError::UnknownPower(id))
     }
 
+    /// Look up a territory's owned domain entry, or `None` if the id is not in the catalog.
+    pub fn territory(&self, id: TerritoryId) -> Option<&Territory> {
+        self.territories.get(&id)
+    }
+
+    /// Like [`Self::territory`], but panics if the id is not present.
+    pub fn expect_territory(&self, id: TerritoryId) -> &Territory {
+        self.territory(id).unwrap_or_else(|| panic!("unknown territory `{id}`"))
+    }
+
+    /// Like [`Self::territory`], but returns a [`ValidateError`] for untrusted (wire) ids.
+    pub fn try_territory(&self, id: TerritoryId) -> Result<&Territory, ValidateError> {
+        self.territory(id).ok_or(ValidateError::UnknownTerritory(id))
+    }
+
     pub fn iter_alliances(&self) -> impl Iterator<Item = AllianceId> + '_ {
         self.alliances.keys().copied()
     }
@@ -157,8 +187,8 @@ impl<'a> Catalogs<'a> {
         self.units.keys().map(|id| UnitDef::expect_from_wire(self, id))
     }
 
-    pub fn iter_territories(&self) -> impl Iterator<Item = TerritoryDef<'a>> + '_ {
-        self.territories.keys().map(|id| TerritoryDef::expect_from_wire(self, id))
+    pub fn iter_territories(&self) -> impl Iterator<Item = TerritoryId> + '_ {
+        self.territories.keys().copied()
     }
 
     pub fn iter_structures(&self) -> impl Iterator<Item = StructureDef<'a>> + '_ {
@@ -230,6 +260,36 @@ where
             Err(_) => {
                 errors.push(ValidateError::InvalidCatalogKey {
                     kind: kind.clone(),
+                    key: key.clone(),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Decimal string keys → owned [`Territory`] entries. `powers` must already be fully parsed —
+/// territory conversion resolves `original_owner` against it.
+fn territories_from_api(
+    wire: &BTreeMap<String, ApiTerritory>,
+    powers: &BTreeMap<PowerId, Power>,
+    errors: &mut Vec<ValidateError>,
+) -> BTreeMap<TerritoryId, Territory> {
+    let mut out = BTreeMap::new();
+    for (key, value) in wire {
+        match key.parse::<u16>() {
+            Ok(raw) => {
+                let id = TerritoryId::new(raw);
+                match Territory::from_api(id, value, powers) {
+                    Ok(territory) => {
+                        out.insert(id, territory);
+                    }
+                    Err(err) => errors.push(err),
+                }
+            }
+            Err(_) => {
+                errors.push(ValidateError::InvalidCatalogKey {
+                    kind: CatalogKind::Territory,
                     key: key.clone(),
                 });
             }

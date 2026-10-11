@@ -4,14 +4,14 @@ use crate::action::combat::decision::capture_territory;
 use crate::domain::PendingBattle;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, TerritoryDef};
+use crate::domain::catalog::{Power, Territory};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 
 /// Apply outcomes for one trivial pending battle without opening an [`ActiveBattle`](crate::domain::active_battle::ActiveBattle).
-pub fn resolve_trivial_battle<'a>(state: &mut GameState<'a>, board: &BoardTopology<'a>, battle: PendingBattle) -> Result<(), CombatError> {
+pub fn resolve_trivial_battle<'a>(state: &mut GameState<'a>, board: &BoardTopology, battle: PendingBattle) -> Result<(), CombatError> {
     debug_assert!(battle.trivial, "resolve_trivial_battle called for non-trivial pending battle");
     let territory = board.territory(battle.territory);
     let power = state.current_power();
@@ -34,7 +34,7 @@ pub fn resolve_trivial_battle<'a>(state: &mut GameState<'a>, board: &BoardTopolo
 }
 
 /// Drain every currently-resolvable trivial pending battle (battle-order aware).
-pub fn drain_resolvable_trivial_battles<'a>(state: &mut GameState<'a>, board: &BoardTopology<'a>) -> Result<(), CombatError> {
+pub fn drain_resolvable_trivial_battles<'a>(state: &mut GameState<'a>, board: &BoardTopology) -> Result<(), CombatError> {
     loop {
         let trivial: Vec<PendingBattle> = state.resolvable_battles(board).into_iter().filter(|b| b.trivial).collect();
         if trivial.is_empty() {
@@ -46,7 +46,7 @@ pub fn drain_resolvable_trivial_battles<'a>(state: &mut GameState<'a>, board: &B
     }
 }
 
-fn resolve_trivial_land<'a>(state: &mut GameState<'a>, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
+fn resolve_trivial_land<'a>(state: &mut GameState<'a>, territory: Territory) -> Result<(), CombatError> {
     let attacker = state.current_power();
     destroy_defending_aaa(&mut state.board, attacker, territory)?;
     let stacks = state.board.fighting_stacks_at(territory.id);
@@ -62,7 +62,7 @@ fn resolve_trivial_land<'a>(state: &mut GameState<'a>, territory: TerritoryDef<'
 }
 
 /// 1942 2e: AAA guns in a taken territory are destroyed, not captured.
-fn destroy_defending_aaa<'a>(board: &mut BoardPlacements<'a>, attacker: Power, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
+fn destroy_defending_aaa<'a>(board: &mut BoardPlacements<'a>, attacker: Power, territory: Territory) -> Result<(), CombatError> {
     let aaa: Vec<UnitStack<'a>> =
         board.fighting_stacks_at(territory.id).filter_units(BattleSide::defending(attacker) & UnitAbilityTag::AntiAircraft).cloned().collect();
     for stack in aaa {
@@ -76,7 +76,7 @@ fn destroy_defending_aaa<'a>(board: &mut BoardPlacements<'a>, attacker: Power, t
     Ok(())
 }
 
-fn resolve_trivial_transport_sea<'a>(board: &mut BoardPlacements<'a>, attacker: Power, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
+fn resolve_trivial_transport_sea<'a>(board: &mut BoardPlacements<'a>, attacker: Power, territory: Territory) -> Result<(), CombatError> {
     let transports: Vec<UnitStack<'a>> =
         board.stacks_in(territory.id).filter_units(BattleSide::defending(attacker)).filter(|s| s.unit.is_1942_transport()).cloned().collect();
     for stack in transports {

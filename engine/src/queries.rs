@@ -12,7 +12,7 @@ use crate::domain::api::convert::{
 use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
-use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryDef, TerritoryId};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, Territory, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
@@ -141,11 +141,11 @@ fn territory_relation(
     state_json: &str,
     territory: u16,
     power: u16,
-    predicate: impl FnOnce(&crate::domain::state::GameState<'_>, crate::domain::catalog::TerritoryDef<'_>, crate::domain::catalog::Power) -> bool,
+    predicate: impl FnOnce(&crate::domain::state::GameState<'_>, crate::domain::catalog::Territory, crate::domain::catalog::Power) -> bool,
 ) -> Result<bool, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
-    let territory = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(territory)))?;
+    let territory = catalogs.try_territory(TerritoryId::new(territory)).map(|t| t.clone())?;
     let power = *catalogs.try_power(PowerId::new(power))?;
     Ok(predicate(&live, territory, power))
 }
@@ -394,7 +394,7 @@ fn decode_travel_search_inputs<'a>(
 ) -> Result<(crate::domain::state::GameState<'a>, TerritoryId, crate::domain::stack::UnitStack<'a>, TurnPhase), QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
-    let _ = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(origin)))?;
+    let _ = catalogs.try_territory(TerritoryId::new(origin)).map(|t| t.clone())?;
     let wire_stack: openapi_gen::UnitStack = serde_json::from_str(stack_json)?;
     let stack = UnitStack::from_wire(&catalogs, &wire_stack)?;
     let phase = decode_move_phase(phase_json)?;
@@ -436,12 +436,15 @@ struct DraftCombatMovesWire {
 fn decode_draft_combat_moves<'a>(
     game_config: &'a openapi_gen::GameConfig,
     draft_combat_moves_json: &str,
-) -> Result<(UnitMoves<'a>, BTreeSet<TerritoryDef<'a>>), QueryError> {
+) -> Result<(UnitMoves<'a>, BTreeSet<Territory>), QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let wire: DraftCombatMovesWire = serde_json::from_str(draft_combat_moves_json)?;
     let moves = unit_moves_from_openapi_for_search(&catalogs, &wire.moves)?;
-    let disengaged =
-        wire.disengaged_territories.into_iter().map(|id| TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(id)))).collect::<Result<BTreeSet<_>, _>>()?;
+    let disengaged = wire
+        .disengaged_territories
+        .into_iter()
+        .map(|id| catalogs.try_territory(TerritoryId::new(id)).map(|t| t.clone()))
+        .collect::<Result<BTreeSet<_>, _>>()?;
     Ok((moves, disengaged))
 }
 
@@ -449,7 +452,7 @@ fn decode_selected_draft<'a>(
     game_config: &'a openapi_gen::GameConfig,
     draft_combat_moves_json: &str,
     selected_index: usize,
-) -> Result<(UnitMoves<'a>, BTreeSet<TerritoryDef<'a>>, usize), QueryError> {
+) -> Result<(UnitMoves<'a>, BTreeSet<Territory>, usize), QueryError> {
     let (moves, disengaged) = decode_draft_combat_moves(game_config, draft_combat_moves_json)?;
     if selected_index >= moves.moves.len() {
         return Err(QueryError::Convert(ConvertError::InvalidWire(format!(
@@ -609,7 +612,7 @@ pub fn shortest_travel_path_json(
 ) -> Result<Option<Vec<u16>>, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let (live, origin, stack, phase) = decode_travel_search_inputs(game_config, state_json, origin, stack_json, phase_json)?;
-    let _ = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(destination)))?;
+    let _ = catalogs.try_territory(TerritoryId::new(destination)).map(|t| t.clone())?;
     let other_moves = decode_other_moves(game_config, other_moves_json)?;
     Ok(shortest_travel_path(
         &live,
@@ -631,7 +634,7 @@ fn decode_sbr_search_inputs<'a>(
 ) -> Result<(crate::domain::state::GameState<'a>, TerritoryId, UnitStack<'a>), QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
-    let _ = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(origin)))?;
+    let _ = catalogs.try_territory(TerritoryId::new(origin)).map(|t| t.clone())?;
     let wire_stack: openapi_gen::UnitStack = serde_json::from_str(stack_json)?;
     let stack = UnitStack::from_wire(&catalogs, &wire_stack)?;
     Ok((live, TerritoryId::new(origin), stack))
@@ -703,7 +706,7 @@ pub fn legal_load_cargo_json(
 ) -> Result<Vec<openapi_gen::UnitStack>, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let (live, at, stack, phase) = decode_load_search_inputs(game_config, state_json, at, stack_json, phase_json)?;
-    let _ = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(land)))?;
+    let _ = catalogs.try_territory(TerritoryId::new(land)).map(|t| t.clone())?;
     let cargo = legal_load_cargo(&live, &game_config.ruleset().board, at, TerritoryId::new(land), &stack, phase);
     Ok(cargo.iter().map(|s| UnitStack::to_wire(&catalogs, s)).collect())
 }
@@ -783,7 +786,7 @@ mod combat_roll_query_tests {
     use crate::domain::catalog::test::{
         BLUE, HOME_A, RED, UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue,
     };
-    use crate::domain::catalog::{PowerId, TerritoryDef, UnitDef, UnitId};
+    use crate::domain::catalog::{PowerId, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
     use crate::domain::phase::CombatStep;
     use crate::domain::ruleset::test::GameConfigBuilder;
@@ -813,7 +816,7 @@ mod combat_roll_query_tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let land = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(HOME_A)));
+        let land = catalogs.expect_territory(TerritoryId::new(HOME_A)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
@@ -846,7 +849,7 @@ mod combat_roll_query_tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
+        let sea = catalogs.expect_territory(TerritoryId::new(0)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
@@ -876,7 +879,7 @@ mod bombard_selection_query_tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
     use crate::domain::catalog::test::{BLUE, RED, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
-    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
     use crate::domain::phase::CombatStep;
     use crate::domain::ruleset::test::GameConfigBuilder;
@@ -919,8 +922,8 @@ mod bombard_selection_query_tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let channel = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(CHANNEL)));
-        let beach = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(BEACH)));
+        let channel = catalogs.expect_territory(TerritoryId::new(CHANNEL)).clone();
+        let beach = catalogs.expect_territory(TerritoryId::new(BEACH)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));

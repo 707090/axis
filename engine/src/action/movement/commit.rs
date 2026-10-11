@@ -7,7 +7,7 @@ use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 
-fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, unit_move: &UnitMove<'a>, phase: TurnPhase) -> Result<(), MovementError> {
+fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, unit_move: &UnitMove<'a>, phase: TurnPhase) -> Result<(), MovementError> {
     if phase == TurnPhase::CombatMove {
         state.turn_history.record_combat_unit_move(unit_move);
     }
@@ -68,12 +68,7 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, un
     Ok(())
 }
 
-pub(super) fn commit_relocation<'a>(
-    state: &mut GameState<'a>,
-    board: &BoardTopology<'_>,
-    movement: &UnitMoves<'a>,
-    phase: TurnPhase,
-) -> Result<(), MovementError> {
+pub(super) fn commit_relocation<'a>(state: &mut GameState<'a>, board: &BoardTopology, movement: &UnitMoves<'a>, phase: TurnPhase) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         commit_unit_move(state, board, unit_move, phase)?;
     }

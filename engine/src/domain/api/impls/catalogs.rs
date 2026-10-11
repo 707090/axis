@@ -52,13 +52,8 @@ fn reference_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
         }
     }
 
-    for (id, territory) in &catalogs.territories {
-        if let Some(power) = territory.original_owner() {
-            if catalogs.try_power(power).is_err() {
-                errors.push(ValidateError::UnknownOriginalOwner { territory: *id, power });
-            }
-        }
-    }
+    // Territory::from_api already rejects an unknown original_owner while parsing catalogs.territories
+    // (see Catalogs::territories_from_api), so there is nothing left to check here.
 
     errors
 }

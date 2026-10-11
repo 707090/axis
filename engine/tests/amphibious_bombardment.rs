@@ -14,9 +14,9 @@ use axis_engine::domain::api::convert::test::{
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
-use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
+use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit, UnitAbility, UnitDomain};
 use axis_engine::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
-use axis_engine::domain::catalog::{CatalogResolved, Power, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use axis_engine::domain::catalog::{CatalogResolved, Power, PowerId, Territory, TerritoryId, UnitDef, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
@@ -47,7 +47,7 @@ fn bombard_config() -> GameConfig {
             UNIT_FIGHTER.clone(),
             UNIT_AAA.clone(),
         ])
-        .catalog_territories(vec![Territory::sea(), Territory::land(1, BLUE), Territory::sea()])
+        .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::land(1, BLUE), ApiTerritory::sea()])
         .edges([(CHANNEL, BLUE_BEACH), (RED_SEA, BLUE_BEACH)])
         .expect_build("bombard ruleset")
 }
@@ -60,11 +60,11 @@ fn unit<'a>(game_config: &'a GameConfig, id: u16) -> UnitDef<'a> {
     UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(id)))
 }
 
-fn territory<'a>(game_config: &'a GameConfig, id: u16) -> TerritoryDef<'a> {
-    TerritoryDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(id)))
+fn territory<'a>(game_config: &'a GameConfig, id: u16) -> Territory {
+    game_config.try_catalogs().expect("validated").expect_territory(TerritoryId::new(id)).clone()
 }
 
-fn place<'a>(state: &mut GameState<'a>, layer: BoardLayer, territory: TerritoryDef<'a>, power: Power, unit: UnitDef<'a>, count: u16) {
+fn place<'a>(state: &mut GameState<'a>, layer: BoardLayer, territory: Territory, power: Power, unit: UnitDef<'a>, count: u16) {
     state.board.layer_mut(layer).merge(territory, UnitStack::new(power, unit, count)).unwrap();
 }
 
@@ -76,8 +76,8 @@ fn set_amphibious_turn_history<'a>(state: &mut GameState<'a>, unload_count: u16)
 fn battleship_selection(
     game_config: &GameConfig,
     state: &GameState<'_>,
-    sea: TerritoryDef<'_>,
-    land: TerritoryDef<'_>,
+    sea: Territory,
+    land: Territory,
     count: u16,
 ) -> axis_engine::domain::api::openapi_gen::BombardSelection {
     let stack = state.board.stacks_in(sea.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP)).expect("battleship in sea");
@@ -86,12 +86,7 @@ fn battleship_selection(
     bombard_selection(sea.id, land.id, wire)
 }
 
-fn play_select_battleships<'a>(
-    game_config: &'a GameConfig,
-    state: &mut GameState<'a>,
-    rng: &mut TestGameRng,
-    selections: Vec<(TerritoryDef<'a>, TerritoryDef<'a>, u16)>,
-) {
+fn play_select_battleships<'a>(game_config: &'a GameConfig, state: &mut GameState<'a>, rng: &mut TestGameRng, selections: Vec<(Territory, Territory, u16)>) {
     assert_eq!(
         state.phase,
         TurnPhase::Combat {

@@ -5,9 +5,9 @@ use axis_engine::domain::api::convert::test::{
     wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
 };
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
-use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use axis_engine::domain::catalog::{CatalogResolved, PowerId, Territory, TerritoryId, UnitDef, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::test::resolve_regular_battle_to_noncombat;
 use axis_engine::domain::phase::TurnPhase;
@@ -79,7 +79,7 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .units([&UNIT_INFANTRY])
-        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, RED)])
+        .catalog_territories(vec![ApiTerritory::land(2, RED), ApiTerritory::land(2, BLUE), ApiTerritory::land(2, RED)])
         .edges([(HOME_A, HOME_B), (HOME_A, HOME_C)])
         .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 3))])
         .expect_build("partial-combat-then-noncombat ruleset");
@@ -128,7 +128,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_noncombat_merge_up() {
     let red = *catalogs.expect_power(PowerId::new(RED));
     let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY)));
     let home_a = TerritoryId::new(HOME_A);
-    let home_a_territory = TerritoryDef::expect_from_wire(&catalogs, &(home_a));
+    let home_a_territory = catalogs.expect_territory(home_a).clone();
 
     // Simulate: 2 attacked and retreated (moved), 1 never left (unmoved).
     state.board.stacks_mut().insert(
@@ -175,7 +175,7 @@ fn combat_move_merges_infantry_from_different_origins() {
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .units([&UNIT_INFANTRY])
-        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, RED)])
+        .catalog_territories(vec![ApiTerritory::land(2, RED), ApiTerritory::land(2, BLUE), ApiTerritory::land(2, RED)])
         .edges([(HOME_A, HOME_B), (HOME_C, HOME_B)])
         .stacks([
             (HOME_A, wire_stack_new(RED, INFANTRY, 2)),
@@ -214,7 +214,7 @@ fn noncombat_move_merges_infantry_from_different_origins() {
         .alliances(alliances_axis())
         .powers(powers_red())
         .units([&UNIT_INFANTRY])
-        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, RED), Territory::land(2, RED)])
+        .catalog_territories(vec![ApiTerritory::land(2, RED), ApiTerritory::land(2, RED), ApiTerritory::land(2, RED)])
         .edges([(HOME_A, HOME_B), (HOME_C, HOME_B)])
         .stacks([
             (HOME_A, wire_stack_new(RED, INFANTRY, 2)),
@@ -263,7 +263,7 @@ fn allows_contested_sea_escape() {
             ),
             UNIT_DESTROYER.clone(),
         ])
-        .catalog_territories(vec![Territory::sea(), Territory::sea()])
+        .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::sea()])
         .edges([(0u16, 1u16)])
         .stacks([(0u16, wire_stack_new(RED, SUBMARINE_UNIT, 1)), (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1))])
         .expect_build("contested-sea-escape ruleset");
@@ -295,7 +295,7 @@ fn allows_destroyer_contested_sea_escape() {
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .units([&UNIT_DESTROYER])
-        .catalog_territories(vec![Territory::sea(), Territory::sea()])
+        .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::sea()])
         .edges([(0u16, 1u16)])
         .stacks([(0u16, wire_stack_new(RED, DESTROYER_UNIT, 1)), (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1))])
         .expect_build("destroyer-sea-escape ruleset");
@@ -328,7 +328,7 @@ fn allows_contested_sea_escape_from_destroyer() {
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .units([&UNIT_TRANSPORT, &UNIT_DESTROYER])
-        .catalog_territories(vec![Territory::sea(), Territory::sea()])
+        .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::sea()])
         .edges([(0u16, 1u16)])
         .stacks([(0u16, wire_stack_new(RED, TRANSPORT_UNIT, 1)), (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1))])
         .expect_build("transport-sea-escape ruleset");
@@ -360,7 +360,7 @@ fn allows_hostile_sea_leave_and_return_to_fight() {
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .units([&UNIT_DESTROYER])
-        .catalog_territories(vec![Territory::sea(), Territory::sea()])
+        .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::sea()])
         .edges([(0u16, 1u16)])
         .stacks([(0u16, wire_stack_new(RED, DESTROYER_UNIT, 1)), (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1))])
         .expect_build("hostile-sea-leave-return ruleset");
@@ -397,7 +397,7 @@ fn allows_combat_load_unload_in_friendly_passive_only_sea() {
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_SUBMARINE])
-        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)])
+        .catalog_territories(vec![ApiTerritory::land(1, RED), ApiTerritory::sea(), ApiTerritory::land(1, BLUE)])
         .edges([(0u16, 1u16), (1u16, 2u16)])
         .stacks([
             (0u16, wire_stack_new(RED, INFANTRY, 1)),
@@ -409,7 +409,7 @@ fn allows_combat_load_unload_in_friendly_passive_only_sea() {
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
-    let channel = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(1));
+    let channel = catalogs.expect_territory(TerritoryId::new(1)).clone();
     let red = *catalogs.expect_power(PowerId::new(RED));
     assert!(state.is_territory_friendly(channel, red), "Passive-only sea stays friendly");
     state.phase = TurnPhase::CombatMove;
@@ -441,7 +441,7 @@ fn rejects_combat_load_in_hostile_sea() {
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_DESTROYER])
-        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)])
+        .catalog_territories(vec![ApiTerritory::land(1, RED), ApiTerritory::sea(), ApiTerritory::land(1, BLUE)])
         .edges([(0u16, 1u16), (1u16, 2u16)])
         .stacks([
             (0u16, wire_stack_new(RED, INFANTRY, 1)),
@@ -485,7 +485,7 @@ fn rejects_surface_combat_escape_through_hostile_intermediate() {
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .units([&UNIT_DESTROYER, &UNIT_CRUISER])
-        .catalog_territories(vec![Territory::sea(), Territory::sea(), Territory::sea()])
+        .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::sea(), ApiTerritory::sea()])
         .edges([(0u16, 1u16), (1u16, 2u16)])
         .stacks([
             (0u16, wire_stack_new(RED, DESTROYER, 1)),
@@ -519,14 +519,14 @@ fn rejects_passive_only_sea_escape_to_empty_friendly() {
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .units([&UNIT_DESTROYER, &UNIT_SUBMARINE])
-        .catalog_territories(vec![Territory::sea(), Territory::sea()])
+        .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::sea()])
         .edges([(0u16, 1u16)])
         .stacks([(0u16, wire_stack_new(RED, DESTROYER, 1)), (0u16, wire_stack_new(BLUE, SUBMARINE, 1))])
         .expect_build("passive-only-no-escape ruleset");
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
-    let sea_a = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(0));
+    let sea_a = catalogs.expect_territory(TerritoryId::new(0)).clone();
     let red = *catalogs.expect_power(PowerId::new(RED));
     assert!(!state.is_territory_hostile(sea_a, red));
     state.phase = TurnPhase::CombatMove;
