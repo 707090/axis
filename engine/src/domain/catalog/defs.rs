@@ -255,45 +255,18 @@ impl<'a> CatalogResolved<'a> for TechDef<'a> {
 }
 
 /// Compact `Copy` set of [`TerritoryTrait`]s (the wire form's `Vec<TerritoryTrait>` isn't `Copy`,
-/// and territories are passed around by value pervasively).
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub struct TerritoryTraits(u8);
+/// and territories are passed around by value pervasively). Capacity matches the number of
+/// `TerritoryTrait` variants, so a deduplicated set can never overflow it.
+pub type TerritoryTraits = tinyvec::ArrayVec<[TerritoryTrait; 4]>;
 
-impl TerritoryTraits {
-    fn bit(trait_: TerritoryTrait) -> u8 {
-        match trait_ {
-            TerritoryTrait::VictoryCity => 1 << 0,
-            TerritoryTrait::Capital => 1 << 1,
-            TerritoryTrait::Neutral => 1 << 2,
-            TerritoryTrait::Impassable => 1 << 3,
+fn territory_traits_from_api(wire: &[TerritoryTrait]) -> TerritoryTraits {
+    let mut traits = TerritoryTraits::new();
+    for &trait_ in wire {
+        if !traits.contains(&trait_) {
+            traits.push(trait_);
         }
     }
-
-    pub fn contains(self, trait_: TerritoryTrait) -> bool {
-        self.0 & Self::bit(trait_) != 0
-    }
-
-    pub fn to_vec(self) -> Vec<TerritoryTrait> {
-        [
-            TerritoryTrait::VictoryCity,
-            TerritoryTrait::Capital,
-            TerritoryTrait::Neutral,
-            TerritoryTrait::Impassable,
-        ]
-        .into_iter()
-        .filter(|&trait_| self.contains(trait_))
-        .collect()
-    }
-}
-
-impl FromIterator<TerritoryTrait> for TerritoryTraits {
-    fn from_iter<I: IntoIterator<Item = TerritoryTrait>>(iter: I) -> Self {
-        let mut bits = 0u8;
-        for trait_ in iter {
-            bits |= Self::bit(trait_);
-        }
-        Self(bits)
-    }
+    traits
 }
 
 /// Catalog entry for a [`TerritoryId`].
@@ -314,7 +287,7 @@ impl Borrow<TerritoryId> for Territory {
 
 impl Territory {
     pub fn has_trait(self, trait_: TerritoryTrait) -> bool {
-        self.traits.contains(trait_)
+        self.traits.contains(&trait_)
     }
 
     /// `powers` must already hold every power this territory's `original_owner` can reference —
@@ -337,7 +310,7 @@ impl Territory {
                     kind: TerritoryKind::Land,
                     original_owner,
                     ipc_value: land.land.ipc_value,
-                    traits: land.land.traits.iter().copied().collect(),
+                    traits: territory_traits_from_api(&land.land.traits),
                 })
             }
             ApiTerritory::TerritorySea(_) => Ok(Territory {

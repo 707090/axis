@@ -28,6 +28,7 @@ wasm-bindgen = { version = "=0.2.100", optional = true }
 rand_chacha = { version = "0.10.0", default-features = false }
 hkdf = "0.13.0"
 sha2 = "0.11.0"
+tinyvec = "1.13.2"
 
 [build-dependencies]
 openapi-to-rust = "0.13"
