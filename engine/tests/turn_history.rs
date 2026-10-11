@@ -15,13 +15,8 @@ use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
-<<<<<<< HEAD
-use axis_engine::domain::structure::StructurePlacement;
-use axis_engine::random::test::TestGameRng;
-=======
 use axis_engine::domain::structure::StructureStack;
-use axis_engine::random::test::TestCombatRng;
->>>>>>> 09f8c6f (Reorganize structure functions and structs)
+use axis_engine::random::test::TestGameRng;
 
 #[test]
 fn mobilization_rejects_ic_not_controlled_since_turn_start() {
