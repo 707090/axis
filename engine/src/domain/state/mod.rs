@@ -18,7 +18,7 @@ use crate::domain::purchases::Purchases;
 pub struct GameState<'a> {
     pub control: BTreeMap<Territory, Power>,
     /// Unit placements by [`BoardLayer`]. Overlay layers flatten into Default on combat phase exit only.
-    pub board: BoardPlacements<'a>,
+    pub board: BoardPlacements,
     pub structures: PlacedStructures<'a>,
     pub ipc: BTreeMap<PowerId, u16>,
     pub(crate) current_power: Power,
@@ -26,7 +26,7 @@ pub struct GameState<'a> {
     pub pending_purchases: Purchases<'a>,
     /// Technologies owned by each power (keyed by power catalog id).
     pub techs: BTreeMap<PowerId, BTreeSet<TechId>>,
-    pub active_battle: Option<ActiveBattle<'a>>,
+    pub active_battle: Option<ActiveBattle>,
     pub turn_history: TurnHistory,
 }
 
@@ -77,14 +77,14 @@ impl<'a> GameState<'a> {
     /// Rebuild live state from catalog-resolved components (OpenAPI wire decode).
     pub fn from_parts(
         control: BTreeMap<Territory, Power>,
-        board: BoardPlacements<'a>,
+        board: BoardPlacements,
         structures: PlacedStructures<'a>,
         ipc: BTreeMap<PowerId, u16>,
         current_power: Power,
         phase: TurnPhase,
         pending_purchases: Purchases<'a>,
         techs: BTreeMap<PowerId, BTreeSet<TechId>>,
-        active_battle: Option<ActiveBattle<'a>>,
+        active_battle: Option<ActiveBattle>,
         turn_history: TurnHistory,
     ) -> Self {
         Self {
@@ -214,7 +214,7 @@ impl<'a> GameState<'a> {
         owners.into_iter().collect()
     }
 
-    pub fn active_battle_stacks(&self) -> Option<&[UnitStack<'a>]> {
+    pub fn active_battle_stacks(&self) -> Option<&[UnitStack]> {
         let battle = self.active_battle.as_ref()?;
         Some(if battle.kind == BattleKind::StrategicBombing {
             self.board.stacks_in_airspace(battle.territory.id)
@@ -225,7 +225,7 @@ impl<'a> GameState<'a> {
         })
     }
 
-    pub(crate) fn active_battle_stacks_owned(&self) -> Result<Vec<UnitStack<'a>>, CombatError> {
+    pub(crate) fn active_battle_stacks_owned(&self) -> Result<Vec<UnitStack>, CombatError> {
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         Ok(if battle.kind == BattleKind::StrategicBombing {
             self.board.stacks_in_airspace(battle.territory.id).to_vec()
@@ -235,7 +235,7 @@ impl<'a> GameState<'a> {
     }
 
     /// Overland (Default-layer) attackers in the active battle territory.
-    pub(crate) fn active_battle_default_attacker_stacks(&self) -> impl Iterator<Item = &UnitStack<'a>> + '_ {
+    pub(crate) fn active_battle_default_attacker_stacks(&self) -> impl Iterator<Item = &UnitStack> + '_ {
         let territory = self.active_battle.as_ref().map(|battle| battle.territory.id);
         territory.into_iter().flat_map(|territory| self.board.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)))
     }
@@ -307,7 +307,7 @@ impl<'a> GameState<'a> {
         self.is_contested(territory) && (!all_passive || !self.turn_history.is_disengaged(territory))
     }
 
-    pub(crate) fn remove_matching_in_active_battle(&mut self, stack: &UnitStack<'a>) -> Result<(), CombatError> {
+    pub(crate) fn remove_matching_in_active_battle(&mut self, stack: &UnitStack) -> Result<(), CombatError> {
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         // SBR → StructureAirspace; else Default (beaches wiring is later plan).
         let layer = if battle.kind == BattleKind::StrategicBombing {
@@ -318,7 +318,7 @@ impl<'a> GameState<'a> {
         self.remove_matching_in_active_battle_at_layer(layer, stack)
     }
 
-    pub(crate) fn remove_matching_in_active_battle_at_layer(&mut self, layer: BoardLayer, stack: &UnitStack<'a>) -> Result<(), CombatError> {
+    pub(crate) fn remove_matching_in_active_battle_at_layer(&mut self, layer: BoardLayer, stack: &UnitStack) -> Result<(), CombatError> {
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         let territory = battle.territory.id;
         self.board.remove_matching_in_layer(layer, territory, stack).map_err(|_| CombatError::BadCasualties)
@@ -376,12 +376,10 @@ mod tests {
     use super::super::stack::UnitStack;
     use super::*;
     use crate::action::NextPhaseError;
-    use crate::domain::UnitDef;
     use crate::domain::api::convert::test::empty_combat_move;
     use crate::domain::api::convert::test::{wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
-    use crate::domain::catalog::CatalogResolved;
     use crate::domain::catalog::test::*;
     use crate::domain::phase::TurnPhase;
     use crate::random::test::TestGameRng;
@@ -441,8 +439,8 @@ mod tests {
         assert!(!state.is_territory_hostile(westland, blue));
         assert!(!state.is_territory_hostile(narrow_sea, blue));
 
-        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
-        state.board.add_stack(narrow_sea, UnitStack::new(blue, destroyer, 1)).unwrap();
+        let destroyer = catalogs.expect_unit(UnitId::new(DESTROYER));
+        state.board.add_stack(narrow_sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
         assert!(state.is_territory_hostile(narrow_sea, red));
         assert!(state.is_territory_attackable(narrow_sea, red));
         assert!(!state.is_territory_attackable(eastland, red));
@@ -473,8 +471,8 @@ mod tests {
         assert!(state.is_territory_friendly(narrow_sea, red));
         assert!(state.is_territory_friendly(narrow_sea, blue));
 
-        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
-        state.board.add_stack(narrow_sea, UnitStack::new(blue, destroyer, 1)).unwrap();
+        let destroyer = catalogs.expect_unit(UnitId::new(DESTROYER));
+        state.board.add_stack(narrow_sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
         assert!(!state.is_territory_friendly(narrow_sea, red));
         assert!(state.is_territory_friendly(narrow_sea, blue));
     }
@@ -565,11 +563,11 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
         let red = *catalogs.expect_power(PowerId::new(RED));
-        let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let battleship = catalogs.expect_unit(UnitId::new(0));
         let sea = catalogs.expect_territory(TerritoryId::new(0)).clone();
 
         // Leave one undamaged and one damaged of the same identity after repair merge.
-        state.board.add_stack(sea, UnitStack::new(red, battleship, 1).with_sustain_damage(true)).unwrap();
+        state.board.add_stack(sea, UnitStack::new(red, battleship.clone(), 1).with_sustain_damage(true)).unwrap();
         assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 2);
 
         state.board.repair_sustained_damage();

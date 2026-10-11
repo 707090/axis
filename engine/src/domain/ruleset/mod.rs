@@ -377,7 +377,7 @@ impl std::error::Error for ValidateError {}
 pub struct Ruleset<'a> {
     pub name: String,
     pub board: BoardTopology,
-    pub unit_setup: PlacedUnitStacks<'a>,
+    pub unit_setup: PlacedUnitStacks,
     pub structure_setup: PlacedStructures<'a>,
     pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
 }
@@ -389,7 +389,6 @@ mod tests {
     use crate::domain::api::convert::test::wire_stack_carrier;
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
-    use crate::domain::catalog::CatalogResolved;
     use crate::domain::catalog::test::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
     use crate::domain::ruleset::test::GameConfigBuilder;
     const RED: u16 = 0;

@@ -8,12 +8,12 @@ use crate::domain::state::GameState;
 use super::RequiredCasualtySelection;
 use super::hits::{hit_can_apply, lookup_firer};
 
-pub fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], side: BattleSidePred) -> UnitStacks<'a> {
+pub fn eligible_casualties<'a>(stacks: &[UnitStack], side: BattleSidePred) -> UnitStacks {
     stacks.filter_units(side).collect_stacks()
 }
 
 /// Phase-driven required casualty assignment for the UI / WASM query ABI.
-pub fn required_casualty_selection(phase: TurnPhase, battle: &ActiveBattle<'_>) -> Option<RequiredCasualtySelection> {
+pub fn required_casualty_selection(phase: TurnPhase, battle: &ActiveBattle) -> Option<RequiredCasualtySelection> {
     let (side, hits) = match phase {
         TurnPhase::Combat {
             step: CombatStep::BombardCasualties,
@@ -49,7 +49,7 @@ pub fn required_casualty_selection(phase: TurnPhase, battle: &ActiveBattle<'_>) 
 /// Filters to units that can absorb at least one hit in the required bucket.
 /// AAA casualty phases further restrict to air units (phase-enforced, not firer constraint).
 /// Eligible stacks are keyed under their board layer (SBR → structure_airspace; land → default and beaches).
-pub fn eligible_casualty_stacks<'a>(state: &'a GameState<'a>) -> LayeredUnitStacks<'a> {
+pub fn eligible_casualty_stacks<'a>(state: &'a GameState<'a>) -> LayeredUnitStacks {
     let Some(battle) = state.active_battle.as_ref() else {
         return LayeredUnitStacks::new();
     };
@@ -88,7 +88,7 @@ pub fn eligible_casualty_stacks<'a>(state: &'a GameState<'a>) -> LayeredUnitStac
                     }
                     required.hits.by_unit.keys().any(|&firer_id| {
                         let constraint = lookup_firer(&battle_stacks, firer_id).map(|u| u.hit_constraint).unwrap_or(HitConstraint::Any);
-                        hit_can_apply(constraint, firer_id, stack.unit, &battle_stacks, attacker, required.side)
+                        hit_can_apply(constraint, firer_id, &stack.unit, &battle_stacks, attacker, required.side)
                     })
                 })
                 .cloned()

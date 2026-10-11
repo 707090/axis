@@ -51,7 +51,7 @@ fn validate_retreat_location<'a>(
     board: &BoardTopology,
     territory: TerritoryId,
     destination: Territory,
-    attacker_stacks: impl Iterator<Item = &'a UnitStack<'a>>,
+    attacker_stacks: impl Iterator<Item = &'a UnitStack>,
 ) -> Result<(), CombatError> {
     if !board.is_adjacent(territory, destination.id) {
         return Err(CombatError::InvalidRetreat(destination.id));
@@ -118,7 +118,7 @@ pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology) 
 }
 
 /// Clear hit buckets before the next combat round.
-pub fn begin_next_round(battle: &mut ActiveBattle<'_>) {
+pub fn begin_next_round(battle: &mut ActiveBattle) {
     battle.attacker_hits.clear();
     battle.defender_hits.clear();
 }

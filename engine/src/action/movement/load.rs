@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 /// Ally guest Load XOR Unload on a same-alliance carrier (1942 2e p.19 / p.30).
 ///
 /// Caller must already know the moving stack is not the active power (`validate_stack_ownership`).
-pub fn validate_carrier_control<'a>(current: Power, unit_move: &UnitMove<'a>) -> Result<(), MovementError> {
+pub fn validate_carrier_control<'a>(current: Power, unit_move: &UnitMove) -> Result<(), MovementError> {
     let carrier = &unit_move.stack;
     debug_assert_ne!(carrier.power.id, current.id);
 
@@ -33,12 +33,7 @@ pub fn validate_carrier_control<'a>(current: Power, unit_move: &UnitMove<'a>) ->
     Ok(())
 }
 
-pub fn is_amphbious_hostile_unload_move<'a>(
-    control: &BTreeMap<Territory, Power>,
-    placements: &BoardPlacements<'a>,
-    current: Power,
-    unit_move: &UnitMove<'a>,
-) -> bool {
+pub fn is_amphbious_hostile_unload_move<'a>(control: &BTreeMap<Territory, Power>, placements: &BoardPlacements, current: Power, unit_move: &UnitMove) -> bool {
     unit_move
         .path()
         .iter()
@@ -49,9 +44,9 @@ pub fn is_amphbious_hostile_unload_move<'a>(
 /// (one that includes an unload to hostile land).
 pub fn validate_in_combat_any_loads_or_unloads_must_result_in_attack<'a>(
     control: &BTreeMap<Territory, Power>,
-    placements: &BoardPlacements<'a>,
+    placements: &BoardPlacements,
     current: Power,
-    path: &[MoveAction<'a>],
+    path: &[MoveAction],
 ) -> Result<(), MovementError> {
     if !path.iter().any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_))) {
         return Ok(());
@@ -66,12 +61,7 @@ pub fn validate_in_combat_any_loads_or_unloads_must_result_in_attack<'a>(
         .ok_or(MovementError::NeedsContinuation(NeedsContinuation::HostileUnload))
 }
 
-pub fn apply_load_step<'a>(
-    board: &mut BoardPlacements<'a>,
-    carrier: &mut UnitStack<'a>,
-    land_from: Territory,
-    cargo: &UnitStack<'a>,
-) -> Result<(), MovementError> {
+pub fn apply_load_step<'a>(board: &mut BoardPlacements, carrier: &mut UnitStack, land_from: Territory, cargo: &UnitStack) -> Result<(), MovementError> {
     board.take_stack(land_from.id, cargo)?;
     let hold = carrier.abilities.cargo.as_mut().ok_or(MovementError::NonCarrierUnit { unit: carrier.unit.id })?;
     hold.merge(cargo.clone());
@@ -79,9 +69,9 @@ pub fn apply_load_step<'a>(
 }
 
 pub fn apply_unload_step<'a>(
-    board: &mut BoardPlacements<'a>,
+    board: &mut BoardPlacements,
     current: Power,
-    carrier: &mut UnitStack<'a>,
+    carrier: &mut UnitStack,
     land_to: Territory,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
@@ -110,13 +100,7 @@ pub fn apply_unload_step<'a>(
 pub fn validate_load_context() {}
 
 /// Adjacent land territories where `carrier` at `at` can load at least one cargo unit.
-pub fn legal_load_destinations<'a>(
-    state: &GameState<'a>,
-    board: &BoardTopology,
-    at: TerritoryId,
-    carrier: &UnitStack<'a>,
-    phase: TurnPhase,
-) -> Vec<TerritoryId> {
+pub fn legal_load_destinations<'a>(state: &GameState<'a>, board: &BoardTopology, at: TerritoryId, carrier: &UnitStack, phase: TurnPhase) -> Vec<TerritoryId> {
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();
     }
@@ -145,13 +129,7 @@ pub fn legal_load_destinations<'a>(
 }
 
 /// Adjacent land territories where `carrier` at `at` can unload in `phase`.
-pub fn legal_unload_destinations<'a>(
-    state: &GameState<'a>,
-    board: &BoardTopology,
-    at: TerritoryId,
-    carrier: &UnitStack<'a>,
-    phase: TurnPhase,
-) -> Vec<TerritoryId> {
+pub fn legal_unload_destinations<'a>(state: &GameState<'a>, board: &BoardTopology, at: TerritoryId, carrier: &UnitStack, phase: TurnPhase) -> Vec<TerritoryId> {
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();
     }
@@ -178,9 +156,9 @@ pub fn legal_load_cargo<'a>(
     board: &BoardTopology,
     at: TerritoryId,
     land: TerritoryId,
-    carrier: &UnitStack<'a>,
+    carrier: &UnitStack,
     phase: TurnPhase,
-) -> Vec<UnitStack<'a>> {
+) -> Vec<UnitStack> {
     use crate::domain::stack::cargo_remaining_capacity_for_unit;
 
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
@@ -226,7 +204,7 @@ pub fn legal_load_cargo<'a>(
     out
 }
 
-pub fn validate_only_one_unload_per_path(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+pub fn validate_only_one_unload_per_path(unit_move: &UnitMove) -> Result<(), MovementError> {
     let unload_count = unit_move.path().iter().filter(|step| matches!(step, MoveAction::Unload(_))).count();
     if unload_count > 1 {
         return Err(MovementError::MultipleUnloadSteps);
@@ -234,7 +212,7 @@ pub fn validate_only_one_unload_per_path(unit_move: &UnitMove<'_>) -> Result<(),
     Ok(())
 }
 
-pub fn validate_unloads_only_as_final_step(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+pub fn validate_unloads_only_as_final_step(unit_move: &UnitMove) -> Result<(), MovementError> {
     let mut unload_index = None;
     for (i, step) in unit_move.path().iter().enumerate() {
         if matches!(step, MoveAction::Unload(_)) {
@@ -254,13 +232,13 @@ pub fn validate_unloads_only_as_final_step(unit_move: &UnitMove<'_>) -> Result<(
 
 pub fn validate_load_step<'a>(
     control: &BTreeMap<Territory, Power>,
-    placements: &BoardPlacements<'a>,
+    placements: &BoardPlacements,
     current: Power,
     topology: &BoardTopology,
     at: Territory,
-    carrier: &UnitStack<'a>,
+    carrier: &UnitStack,
     land_from: Territory,
-    cargo: &UnitStack<'a>,
+    cargo: &UnitStack,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
     if !carrier.unit.has_ability(UnitAbilityTag::MoveLoading) {
@@ -306,11 +284,11 @@ pub fn validate_load_step<'a>(
 
 pub fn validate_unload_step<'a>(
     control: &BTreeMap<Territory, Power>,
-    placements: &BoardPlacements<'a>,
+    placements: &BoardPlacements,
     current: Power,
     topology: &BoardTopology,
     at: Territory,
-    carrier: &UnitStack<'a>,
+    carrier: &UnitStack,
     land_to: Territory,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
@@ -351,7 +329,7 @@ pub fn validate_unload_step<'a>(
 }
 
 /// Validate a unit move path cargo load/unload segments. Travel segments are validated separately, and travel destination is validated separately.
-pub(super) fn validate_unit_move_cargo_path(state: &GameState<'_>, board: &BoardTopology, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+pub(super) fn validate_unit_move_cargo_path(state: &GameState<'_>, board: &BoardTopology, unit_move: &UnitMove) -> Result<(), MovementError> {
     validate_only_one_unload_per_path(unit_move)?;
     validate_unloads_only_as_final_step(unit_move)?;
     if state.phase == TurnPhase::CombatMove {

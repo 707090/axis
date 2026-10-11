@@ -10,28 +10,28 @@ use crate::domain::catalog::Territory;
 pub(crate) const MAX_UNIT_MOVE_PATH_LEN: usize = u16::MAX as usize + 1;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum MoveAction<'a> {
+pub enum MoveAction {
     Travel(Territory),
-    Load { territory: Territory, cargo: UnitStack<'a> },
+    Load { territory: Territory, cargo: UnitStack },
     Unload(Territory),
 }
 
-impl<'a> From<Territory> for MoveAction<'a> {
+impl From<Territory> for MoveAction {
     fn from(territory: Territory) -> Self {
         MoveAction::Travel(territory)
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct UnitMove<'a> {
+pub struct UnitMove {
     pub origin: Territory,
-    path: Vec<MoveAction<'a>>,
-    pub stack: UnitStack<'a>,
+    path: Vec<MoveAction>,
+    pub stack: UnitStack,
     /// Board layer where the stack is placed after the path completes.
     pub destination_layer: BoardLayer,
 }
 
-impl<'a> UnitMove<'a> {
+impl UnitMove {
     /// Empty path is only legal for same-territory layer transfers (non-default `destination_layer`).
     fn validate_path_len(len: usize, destination_layer: BoardLayer) -> Result<(), MovementError> {
         if len > MAX_UNIT_MOVE_PATH_LEN {
@@ -43,7 +43,7 @@ impl<'a> UnitMove<'a> {
         Ok(())
     }
 
-    fn validate_carrier_actions_only_on_carrier_units(path: &[MoveAction<'a>], stack: &UnitStack<'a>) -> Result<(), MovementError> {
+    fn validate_carrier_actions_only_on_carrier_units(path: &[MoveAction], stack: &UnitStack) -> Result<(), MovementError> {
         let has_load_unload = path.iter().any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_)));
         if has_load_unload && stack.unit.cargo_profile().is_none() {
             return Err(MovementError::NonCarrierUnit { unit: stack.unit.id });
@@ -51,7 +51,7 @@ impl<'a> UnitMove<'a> {
         Ok(())
     }
 
-    fn validate_carrier_loads_and_unloads_only_with_land(path: &[MoveAction<'a>]) -> Result<(), MovementError> {
+    fn validate_carrier_loads_and_unloads_only_with_land(path: &[MoveAction]) -> Result<(), MovementError> {
         for step in path {
             match step {
                 MoveAction::Load { territory, .. } | MoveAction::Unload(territory) => {
@@ -65,7 +65,7 @@ impl<'a> UnitMove<'a> {
         Ok(())
     }
 
-    pub(crate) fn new(origin: Territory, path: Vec<MoveAction<'a>>, stack: UnitStack<'a>, destination_layer: BoardLayer) -> Result<Self, MovementError> {
+    pub(crate) fn new(origin: Territory, path: Vec<MoveAction>, stack: UnitStack, destination_layer: BoardLayer) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len(), destination_layer)?;
         Self::validate_carrier_actions_only_on_carrier_units(&path, &stack)?;
         Self::validate_carrier_loads_and_unloads_only_with_land(&path)?;
@@ -81,7 +81,7 @@ impl<'a> UnitMove<'a> {
     ///
     /// Used by graded destination search seeds (tip = origin, not yet committed). Submit still
     /// goes through [`Self::new`] / validators that reject empty default-layer moves.
-    pub(crate) fn for_search(origin: Territory, path: Vec<MoveAction<'a>>, stack: UnitStack<'a>, destination_layer: BoardLayer) -> Result<Self, MovementError> {
+    pub(crate) fn for_search(origin: Territory, path: Vec<MoveAction>, stack: UnitStack, destination_layer: BoardLayer) -> Result<Self, MovementError> {
         if path.len() > MAX_UNIT_MOVE_PATH_LEN {
             return Err(MovementError::InvalidPath);
         }
@@ -95,7 +95,7 @@ impl<'a> UnitMove<'a> {
         })
     }
 
-    pub fn path(&self) -> &[MoveAction<'a>] {
+    pub fn path(&self) -> &[MoveAction] {
         &self.path
     }
 
@@ -125,14 +125,14 @@ impl<'a> UnitMove<'a> {
     /// Unload steps with the location of the carrier at that moment.
     ///
     /// Travels update the location without being yielded. Loads are skipped.
-    pub fn unloads_with_location(&self) -> UnloadsWithLocation<'a, '_> {
+    pub fn unloads_with_location(&self) -> UnloadsWithLocation<'_> {
         UnloadsWithLocation::new(std::slice::from_ref(self))
     }
 
     /// Load steps with the location of the carrier at that moment.
     ///
     /// Travels update the location without being yielded. Loads are skipped.
-    pub fn loads_with_location(&self) -> LoadsWithLocation<'a, '_> {
+    pub fn loads_with_location(&self) -> LoadsWithLocation<'_> {
         LoadsWithLocation::new(std::slice::from_ref(self))
     }
 }
@@ -141,14 +141,14 @@ impl<'a> UnitMove<'a> {
 ///
 /// `current` starts at each move's origin and follows every [`MoveAction::Travel`].
 #[derive(Clone, Debug)]
-pub struct UnloadsWithLocation<'a, 'm> {
-    rest: slice::Iter<'m, UnitMove<'a>>,
+pub struct UnloadsWithLocation<'m> {
+    rest: slice::Iter<'m, UnitMove>,
     current: Option<Territory>,
-    steps: Option<slice::Iter<'m, MoveAction<'a>>>,
+    steps: Option<slice::Iter<'m, MoveAction>>,
 }
 
-impl<'a, 'm> UnloadsWithLocation<'a, 'm> {
-    fn new(moves: &'m [UnitMove<'a>]) -> Self {
+impl<'m> UnloadsWithLocation<'m> {
+    fn new(moves: &'m [UnitMove]) -> Self {
         Self {
             rest: moves.iter(),
             current: None,
@@ -157,7 +157,7 @@ impl<'a, 'm> UnloadsWithLocation<'a, 'm> {
     }
 }
 
-impl<'a, 'm> Iterator for UnloadsWithLocation<'a, 'm> {
+impl<'m> Iterator for UnloadsWithLocation<'m> {
     type Item = (Territory, Territory);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -181,20 +181,20 @@ impl<'a, 'm> Iterator for UnloadsWithLocation<'a, 'm> {
     }
 }
 
-impl FusedIterator for UnloadsWithLocation<'_, '_> {}
+impl FusedIterator for UnloadsWithLocation<'_> {}
 
 /// Walks [`UnitMove`] paths, yielding `(current, load)` for each [`MoveAction::Load`].
 ///
 /// `current` starts at each move's origin and follows every [`MoveAction::Travel`].
 #[derive(Clone, Debug)]
-pub struct LoadsWithLocation<'a, 'm> {
-    rest: slice::Iter<'m, UnitMove<'a>>,
+pub struct LoadsWithLocation<'m> {
+    rest: slice::Iter<'m, UnitMove>,
     current: Option<Territory>,
-    steps: Option<slice::Iter<'m, MoveAction<'a>>>,
+    steps: Option<slice::Iter<'m, MoveAction>>,
 }
 
-impl<'a, 'm> LoadsWithLocation<'a, 'm> {
-    fn new(moves: &'m [UnitMove<'a>]) -> Self {
+impl<'m> LoadsWithLocation<'m> {
+    fn new(moves: &'m [UnitMove]) -> Self {
         Self {
             rest: moves.iter(),
             current: None,
@@ -203,8 +203,8 @@ impl<'a, 'm> LoadsWithLocation<'a, 'm> {
     }
 }
 
-impl<'a, 'm> Iterator for LoadsWithLocation<'a, 'm> {
-    type Item = (Territory, Territory, UnitStack<'a>);
+impl<'m> Iterator for LoadsWithLocation<'m> {
+    type Item = (Territory, Territory, UnitStack);
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
@@ -227,25 +227,25 @@ impl<'a, 'm> Iterator for LoadsWithLocation<'a, 'm> {
     }
 }
 
-impl FusedIterator for LoadsWithLocation<'_, '_> {}
+impl FusedIterator for LoadsWithLocation<'_> {}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct UnitMoves<'a> {
-    pub moves: Vec<UnitMove<'a>>,
+pub struct UnitMoves {
+    pub moves: Vec<UnitMove>,
 }
 
-impl<'a> UnitMoves<'a> {
-    pub fn new(moves: Vec<UnitMove<'a>>) -> Self {
+impl UnitMoves {
+    pub fn new(moves: Vec<UnitMove>) -> Self {
         Self { moves }
     }
 
     /// Unload steps across every move, with the carrier's location at that moment.
-    pub fn unloads_with_location(&self) -> UnloadsWithLocation<'a, '_> {
+    pub fn unloads_with_location(&self) -> UnloadsWithLocation<'_> {
         UnloadsWithLocation::new(&self.moves)
     }
 
     /// Select `index` as the focused move within this batch.
-    pub fn select(&self, index: usize) -> UnitMoveInBatch<'a, '_> {
+    pub fn select(&self, index: usize) -> UnitMoveInBatch<'_> {
         UnitMoveInBatch::new(self, index)
     }
 }
@@ -255,13 +255,13 @@ impl<'a> UnitMoves<'a> {
 /// Validators that need both the focused move and either the full batch or its
 /// siblings (every other move) take this instead of cloning/`push`ing `UnitMoves`.
 #[derive(Clone, Copy, Debug)]
-pub struct UnitMoveInBatch<'a, 'm> {
-    moves: &'m UnitMoves<'a>,
+pub struct UnitMoveInBatch<'m> {
+    moves: &'m UnitMoves,
     index: usize,
 }
 
-impl<'a, 'm> UnitMoveInBatch<'a, 'm> {
-    pub fn new(moves: &'m UnitMoves<'a>, index: usize) -> Self {
+impl<'m> UnitMoveInBatch<'m> {
+    pub fn new(moves: &'m UnitMoves, index: usize) -> Self {
         debug_assert!(index < moves.moves.len(), "selected move index out of batch");
         Self { moves, index }
     }
@@ -271,17 +271,17 @@ impl<'a, 'm> UnitMoveInBatch<'a, 'm> {
     }
 
     /// The focused move.
-    pub fn selected(&self) -> &'m UnitMove<'a> {
+    pub fn selected(&self) -> &'m UnitMove {
         &self.moves.moves[self.index]
     }
 
     /// The full batch, including the selected move.
-    pub fn batch(&self) -> &'m UnitMoves<'a> {
+    pub fn batch(&self) -> &'m UnitMoves {
         self.moves
     }
 
     /// Sibling moves — every move in the batch except the selected one.
-    pub fn others(&self) -> impl Iterator<Item = &'m UnitMove<'a>> {
+    pub fn others(&self) -> impl Iterator<Item = &'m UnitMove> {
         let index = self.index;
         self.moves.moves.iter().enumerate().filter_map(move |(i, m)| (i != index).then_some(m))
     }

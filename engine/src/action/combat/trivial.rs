@@ -62,8 +62,8 @@ fn resolve_trivial_land<'a>(state: &mut GameState<'a>, territory: Territory) -> 
 }
 
 /// 1942 2e: AAA guns in a taken territory are destroyed, not captured.
-fn destroy_defending_aaa<'a>(board: &mut BoardPlacements<'a>, attacker: Power, territory: Territory) -> Result<(), CombatError> {
-    let aaa: Vec<UnitStack<'a>> =
+fn destroy_defending_aaa<'a>(board: &mut BoardPlacements, attacker: Power, territory: Territory) -> Result<(), CombatError> {
+    let aaa: Vec<UnitStack> =
         board.fighting_stacks_at(territory.id).filter_units(BattleSide::defending(attacker) & UnitAbilityTag::AntiAircraft).cloned().collect();
     for stack in aaa {
         for layer in [BoardLayer::Default, BoardLayer::Beaches] {
@@ -76,8 +76,8 @@ fn destroy_defending_aaa<'a>(board: &mut BoardPlacements<'a>, attacker: Power, t
     Ok(())
 }
 
-fn resolve_trivial_transport_sea<'a>(board: &mut BoardPlacements<'a>, attacker: Power, territory: Territory) -> Result<(), CombatError> {
-    let transports: Vec<UnitStack<'a>> =
+fn resolve_trivial_transport_sea<'a>(board: &mut BoardPlacements, attacker: Power, territory: Territory) -> Result<(), CombatError> {
+    let transports: Vec<UnitStack> =
         board.stacks_in(territory.id).filter_units(BattleSide::defending(attacker)).filter(|s| s.unit.is_1942_transport()).cloned().collect();
     for stack in transports {
         board.remove_matching_in_layer(BoardLayer::Default, territory.id, &stack).map_err(|_| CombatError::InvalidUnitMovement)?;

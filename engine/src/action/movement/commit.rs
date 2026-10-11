@@ -7,7 +7,7 @@ use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 
-fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, unit_move: &UnitMove<'a>, phase: TurnPhase) -> Result<(), MovementError> {
+fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, unit_move: &UnitMove, phase: TurnPhase) -> Result<(), MovementError> {
     if phase == TurnPhase::CombatMove {
         state.turn_history.record_combat_unit_move(unit_move);
     }
@@ -29,7 +29,7 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, unit_m
                 // Blitz: take control of each empty hostile land hopped through (not the final dest).
                 if phase == TurnPhase::CombatMove
                     && dest.id != final_dest
-                    && is_blitzable_territory(&state.control, &state.board, &state.structures, *dest, moving.power, moving.unit)
+                    && is_blitzable_territory(&state.control, &state.board, &state.structures, *dest, moving.power, &moving.unit)
                 {
                     let current = state.current_power();
                     capture_territory(&mut state.control, &mut state.ipc, current, *dest).map_err(|_| MovementError::InvalidPath)?;
@@ -68,7 +68,7 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, unit_m
     Ok(())
 }
 
-pub(super) fn commit_relocation<'a>(state: &mut GameState<'a>, board: &BoardTopology, movement: &UnitMoves<'a>, phase: TurnPhase) -> Result<(), MovementError> {
+pub(super) fn commit_relocation<'a>(state: &mut GameState<'a>, board: &BoardTopology, movement: &UnitMoves, phase: TurnPhase) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         commit_unit_move(state, board, unit_move, phase)?;
     }

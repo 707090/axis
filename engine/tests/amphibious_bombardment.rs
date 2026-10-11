@@ -14,9 +14,9 @@ use axis_engine::domain::api::convert::test::{
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
-use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit, UnitAbility, UnitDomain};
+use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit as ApiUnit, UnitAbility, UnitDomain};
 use axis_engine::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
-use axis_engine::domain::catalog::{CatalogResolved, Power, PowerId, Territory, TerritoryId, UnitDef, UnitId};
+use axis_engine::domain::catalog::{CatalogResolved, Power, PowerId, Territory, TerritoryId, Unit, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
@@ -43,7 +43,7 @@ fn bombard_config() -> GameConfig {
         .powers(powers_red_blue())
         .units(vec![
             UNIT_INFANTRY.clone(),
-            Unit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
+            ApiUnit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
             UNIT_FIGHTER.clone(),
             UNIT_AAA.clone(),
         ])
@@ -56,16 +56,16 @@ fn power<'a>(game_config: &'a GameConfig, id: u16) -> Power {
     *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(id))
 }
 
-fn unit<'a>(game_config: &'a GameConfig, id: u16) -> UnitDef<'a> {
-    UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(id)))
+fn unit(game_config: &GameConfig, id: u16) -> Unit {
+    game_config.try_catalogs().expect("validated").expect_unit(UnitId::new(id)).clone()
 }
 
 fn territory<'a>(game_config: &'a GameConfig, id: u16) -> Territory {
     game_config.try_catalogs().expect("validated").expect_territory(TerritoryId::new(id)).clone()
 }
 
-fn place<'a>(state: &mut GameState<'a>, layer: BoardLayer, territory: Territory, power: Power, unit: UnitDef<'a>, count: u16) {
-    state.board.layer_mut(layer).merge(territory, UnitStack::new(power, unit, count)).unwrap();
+fn place<'a>(state: &mut GameState<'a>, layer: BoardLayer, territory: Territory, power: Power, unit: Unit, count: u16) {
+    state.board.layer_mut(layer).merge(territory, UnitStack::new(power, unit.clone(), count)).unwrap();
 }
 
 /// Inject a Channel -> Blue Beach combat-unload edge recording `unload_count` land units.

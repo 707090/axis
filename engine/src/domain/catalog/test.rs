@@ -4,7 +4,7 @@
 //! point at other unit ids assume the usual test ordering (infantry is id 0 unless a helper
 //! takes an explicit id).
 //!
-//! Catalog wire types are [`LazyLock`] [`Unit`] / alliance / power values — pass `&UNIT_INFANTRY`
+//! Catalog wire types are [`LazyLock`] [`ApiUnit`] / alliance / power values — pass `&UNIT_INFANTRY`
 //! into [`crate::domain::ruleset::test::IntoRulesetUnit`].
 
 // --- id constants ---
@@ -33,8 +33,8 @@ use std::sync::LazyLock;
 
 use super::{AllianceId, CatalogStrings, NamedEntry, PowerId, Territory, TerritoryId};
 use crate::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory as ApiTerritory, TerritoryKind, Unit, UnitAbility, UnitAbilitySupportStat,
-    UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
+    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory as ApiTerritory, TerritoryKind, Unit as ApiUnit, UnitAbility,
+    UnitAbilitySupportStat, UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
 };
 
 /// Forced d6 that hits any unit with attack or defense ≥ 1.
@@ -75,10 +75,10 @@ pub fn powers_red_blue() -> BTreeMap<PowerId, Power> {
     BTreeMap::from([(PowerId::new(RED), POWER_RED.clone()), (PowerId::new(BLUE), POWER_BLUE.clone())])
 }
 
-pub static UNIT_INFANTRY: LazyLock<Unit> = LazyLock::new(|| Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []));
+pub static UNIT_INFANTRY: LazyLock<ApiUnit> = LazyLock::new(|| ApiUnit::new(UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []));
 
-pub static UNIT_ARTILLERY: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
+pub static UNIT_ARTILLERY: LazyLock<ApiUnit> = LazyLock::new(|| {
+    ApiUnit::new(
         UnitDomain::Land,
         CombatStats::new(2, 2, 1, 4),
         HitConstraint::Any,
@@ -91,8 +91,8 @@ pub static UNIT_ARTILLERY: LazyLock<Unit> = LazyLock::new(|| {
     )
 });
 
-pub static UNIT_TANK: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
+pub static UNIT_TANK: LazyLock<ApiUnit> = LazyLock::new(|| {
+    ApiUnit::new(
         UnitDomain::Land,
         CombatStats::new(3, 3, 2, 6),
         HitConstraint::Any,
@@ -100,8 +100,8 @@ pub static UNIT_TANK: LazyLock<Unit> = LazyLock::new(|| {
     )
 });
 
-pub static UNIT_AAA: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
+pub static UNIT_AAA: LazyLock<ApiUnit> = LazyLock::new(|| {
+    ApiUnit::new(
         UnitDomain::Land,
         CombatStats::new(0, 0, 1, 5),
         HitConstraint::Any,
@@ -112,8 +112,8 @@ pub static UNIT_AAA: LazyLock<Unit> = LazyLock::new(|| {
     )
 });
 
-pub static UNIT_FIGHTER: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
+pub static UNIT_FIGHTER: LazyLock<ApiUnit> = LazyLock::new(|| {
+    ApiUnit::new(
         UnitDomain::Air,
         CombatStats::new(3, 4, 4, 10),
         HitConstraint::Any,
@@ -124,8 +124,8 @@ pub static UNIT_FIGHTER: LazyLock<Unit> = LazyLock::new(|| {
     )
 });
 
-pub static UNIT_BOMBER: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
+pub static UNIT_BOMBER: LazyLock<ApiUnit> = LazyLock::new(|| {
+    ApiUnit::new(
         UnitDomain::Air,
         CombatStats::new(4, 1, 6, 12),
         HitConstraint::Any,
@@ -133,10 +133,10 @@ pub static UNIT_BOMBER: LazyLock<Unit> = LazyLock::new(|| {
     )
 });
 
-pub static UNIT_TRANSPORT: LazyLock<Unit> = LazyLock::new(transport_unit);
+pub static UNIT_TRANSPORT: LazyLock<ApiUnit> = LazyLock::new(transport_unit);
 
-pub static UNIT_SUBMARINE: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
+pub static UNIT_SUBMARINE: LazyLock<ApiUnit> = LazyLock::new(|| {
+    ApiUnit::new(
         UnitDomain::Sea,
         CombatStats::new(2, 1, 2, 6),
         HitConstraint::Sea,
@@ -149,8 +149,8 @@ pub static UNIT_SUBMARINE: LazyLock<Unit> = LazyLock::new(|| {
     )
 });
 
-pub static UNIT_DESTROYER: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
+pub static UNIT_DESTROYER: LazyLock<ApiUnit> = LazyLock::new(|| {
+    ApiUnit::new(
         UnitDomain::Sea,
         CombatStats::new(2, 2, 2, 8),
         HitConstraint::Any,
@@ -158,12 +158,12 @@ pub static UNIT_DESTROYER: LazyLock<Unit> = LazyLock::new(|| {
     )
 });
 
-pub static UNIT_CRUISER: LazyLock<Unit> =
-    LazyLock::new(|| Unit::new(UnitDomain::Sea, CombatStats::new(3, 3, 2, 12), HitConstraint::Any, [UnitAbility::bombard(3)]));
+pub static UNIT_CRUISER: LazyLock<ApiUnit> =
+    LazyLock::new(|| ApiUnit::new(UnitDomain::Sea, CombatStats::new(3, 3, 2, 12), HitConstraint::Any, [UnitAbility::bombard(3)]));
 
-pub static UNIT_CARRIER: LazyLock<Unit> = LazyLock::new(|| carrier_for_fighter(FIGHTER));
+pub static UNIT_CARRIER: LazyLock<ApiUnit> = LazyLock::new(|| carrier_for_fighter(FIGHTER));
 
-pub static UNIT_BATTLESHIP: LazyLock<Unit> = LazyLock::new(|| battleship_with_bombard(4));
+pub static UNIT_BATTLESHIP: LazyLock<ApiUnit> = LazyLock::new(|| battleship_with_bombard(4));
 
 fn transport_cargo_for_infantry() -> CargoLayout {
     CargoLayout {
@@ -182,8 +182,8 @@ fn transport_cargo_for_infantry() -> CargoLayout {
     }
 }
 
-fn transport_unit() -> Unit {
-    Unit::new(
+fn transport_unit() -> ApiUnit {
+    ApiUnit::new(
         UnitDomain::Sea,
         CombatStats::new(0, 0, 2, 7),
         HitConstraint::Any,
@@ -196,8 +196,8 @@ fn transport_unit() -> Unit {
     )
 }
 
-pub fn carrier_for_fighter(fighter_id: u16) -> Unit {
-    Unit::new(
+pub fn carrier_for_fighter(fighter_id: u16) -> ApiUnit {
+    ApiUnit::new(
         UnitDomain::Sea,
         CombatStats::new(1, 2, 2, 14),
         HitConstraint::Any,
@@ -211,8 +211,8 @@ pub fn carrier_for_fighter(fighter_id: u16) -> Unit {
     )
 }
 
-fn battleship_with_bombard(bombard_attack: u16) -> Unit {
-    Unit::new(
+fn battleship_with_bombard(bombard_attack: u16) -> ApiUnit {
+    ApiUnit::new(
         UnitDomain::Sea,
         CombatStats::new(4, 4, 2, 20),
         HitConstraint::Any,
@@ -224,7 +224,7 @@ fn battleship_with_bombard(bombard_attack: u16) -> Unit {
 ///
 /// Note: [`crate::domain::catalog::test::BOMBER`] shares the same id as [`FIGHTER`]; pass
 /// [`UNIT_BOMBER`] for bombers.
-pub fn catalog_unit(id: u16) -> Unit {
+pub fn catalog_unit(id: u16) -> ApiUnit {
     match id {
         INFANTRY => UNIT_INFANTRY.clone(),
         FIGHTER => UNIT_FIGHTER.clone(),

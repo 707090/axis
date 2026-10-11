@@ -3,7 +3,7 @@ use super::load;
 use crate::domain::BattleSide;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, Territory, TerritoryId, UnitDef};
+use crate::domain::catalog::{Power, Territory, TerritoryId, Unit};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardPlacements, MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
@@ -13,7 +13,7 @@ use crate::domain::turn_history::TurnHistory;
 use std::collections::BTreeMap;
 
 /// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
-pub(super) fn travel_budget(stack: &UnitStack<'_>) -> u16 {
+pub(super) fn travel_budget(stack: &UnitStack) -> u16 {
     if let Some(fuel) = stack.abilities.fuel {
         fuel
     } else {
@@ -22,7 +22,7 @@ pub(super) fn travel_budget(stack: &UnitStack<'_>) -> u16 {
 }
 
 /// Whether `unit` may occupy `territory` by domain.
-pub(super) fn validate_domain_on_territory(unit: UnitDef<'_>, territory: Territory) -> Result<(), MovementError> {
+pub(super) fn validate_domain_on_territory(unit: &Unit, territory: Territory) -> Result<(), MovementError> {
     if unit.domain.allowed_on(territory.kind) {
         Ok(())
     } else {
@@ -39,7 +39,7 @@ pub(super) fn validate_canal_edge(
     board: &BoardTopology,
     from: TerritoryId,
     to: TerritoryId,
-    unit: UnitDef<'_>,
+    unit: &Unit,
     power: Power,
 ) -> Result<(), MovementError> {
     if unit.domain == UnitDomain::Air || from == to {
@@ -58,8 +58,8 @@ pub(super) fn validate_canal_edge(
     Ok(())
 }
 
-fn validate_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
-    let unit = unit_move.stack.unit;
+fn validate_unit_domain_on_path(unit_move: &UnitMove) -> Result<(), MovementError> {
+    let unit = &unit_move.stack.unit;
     validate_domain_on_territory(unit, unit_move.origin)?;
     for territory in unit_move.travel_steps() {
         validate_domain_on_territory(unit, territory)?;
@@ -67,7 +67,7 @@ fn validate_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), Movement
     Ok(())
 }
 
-fn validate_path_adjacency(board: &BoardTopology, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+fn validate_path_adjacency(board: &BoardTopology, unit_move: &UnitMove) -> Result<(), MovementError> {
     let mut current = unit_move.origin;
     for step in unit_move.path() {
         let MoveAction::Travel(dest) = step else {
@@ -81,19 +81,19 @@ fn validate_path_adjacency(board: &BoardTopology, unit_move: &UnitMove<'_>) -> R
     Ok(())
 }
 
-fn validate_canal_passages(turn_history: &TurnHistory, board: &BoardTopology, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+fn validate_canal_passages(turn_history: &TurnHistory, board: &BoardTopology, unit_move: &UnitMove) -> Result<(), MovementError> {
     let mut current = unit_move.origin;
     for step in unit_move.path() {
         let MoveAction::Travel(dest) = step else {
             continue;
         };
-        validate_canal_edge(turn_history, board, current.id, dest.id, unit_move.stack.unit, unit_move.stack.power)?;
+        validate_canal_edge(turn_history, board, current.id, dest.id, &unit_move.stack.unit, unit_move.stack.power)?;
         current = *dest;
     }
     Ok(())
 }
 
-fn validate_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+fn validate_movement_limit(unit_move: &UnitMove) -> Result<(), MovementError> {
     let hops = unit_move.distance_travelled();
     let movement_limit = unit_move.stack.unit.stats.movement;
     if let Some(fuel) = unit_move.stack.abilities.fuel
@@ -117,11 +117,11 @@ fn validate_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError
 /// Empty hostile territory with no structure — legal Blitz hop for a Blitz-capable unit.
 pub(super) fn is_blitzable_territory(
     control: &BTreeMap<Territory, Power>,
-    board: &BoardPlacements<'_>,
+    board: &BoardPlacements,
     structures: &PlacedStructures<'_>,
     territory: Territory,
     power: Power,
-    unit: UnitDef<'_>,
+    unit: &Unit,
 ) -> bool {
     unit.has_ability(UnitAbilityTag::Blitz)
         && territory_status::owner(control, territory.id).is_some_and(|owner| owner.alliance != power.alliance)
@@ -130,7 +130,7 @@ pub(super) fn is_blitzable_territory(
 }
 
 /// Whether `unit_move` Travels through at least one blitzable intermediate (not the final hop).
-pub(super) fn path_has_blitz_intermediate(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
+pub(super) fn path_has_blitz_intermediate(state: &GameState<'_>, unit_move: &UnitMove) -> bool {
     let mut travels = unit_move.travel_steps().peekable();
     while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
         if is_blitzable_territory(
@@ -139,7 +139,7 @@ pub(super) fn path_has_blitz_intermediate(state: &GameState<'_>, unit_move: &Uni
             &state.structures,
             territory,
             unit_move.stack.power,
-            unit_move.stack.unit,
+            &unit_move.stack.unit,
         ) {
             return true;
         }
@@ -152,7 +152,7 @@ pub(super) fn validate_territory_passable(
     state: &GameState<'_>,
     territory: Territory,
     power: Power,
-    unit: UnitDef<'_>,
+    unit: &Unit,
     allow_blitz: bool,
 ) -> Result<(), MovementError> {
     if territory.has_trait(TerritoryTrait::Impassable) {
@@ -182,10 +182,10 @@ pub(super) fn validate_territory_passable(
 }
 
 /// Validate passability along intermediate travel steps, excluding the final destination.
-pub(super) fn validate_path_intermediates_passable(state: &GameState<'_>, unit_move: &UnitMove<'_>, allow_blitz: bool) -> Result<(), MovementError> {
+pub(super) fn validate_path_intermediates_passable(state: &GameState<'_>, unit_move: &UnitMove, allow_blitz: bool) -> Result<(), MovementError> {
     let mut travels = unit_move.travel_steps().peekable();
     while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
-        validate_territory_passable(state, territory, unit_move.stack.power, unit_move.stack.unit, allow_blitz)?;
+        validate_territory_passable(state, territory, unit_move.stack.power, &unit_move.stack.unit, allow_blitz)?;
     }
     Ok(())
 }
@@ -198,14 +198,14 @@ pub(super) fn is_valid_travel_destination(
     state: &GameState<'_>,
     origin: Territory,
     dest: Territory,
-    stack: &UnitStack<'_>,
+    stack: &UnitStack,
     phase: TurnPhase,
     via_blitz: bool,
 ) -> bool {
     if dest.has_trait(TerritoryTrait::Impassable) {
         return false;
     }
-    if validate_domain_on_territory(stack.unit, dest).is_err() {
+    if validate_domain_on_territory(&stack.unit, dest).is_err() {
         return false;
     }
     match phase {
@@ -249,7 +249,7 @@ pub(super) fn is_valid_travel_destination(
 }
 
 /// Reject moves whose destination is impassable.
-pub(super) fn validate_destination_passable(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+pub(super) fn validate_destination_passable(unit_move: &UnitMove) -> Result<(), MovementError> {
     let dest = unit_move.destination();
     if dest.has_trait(TerritoryTrait::Impassable) {
         return Err(MovementError::ImpassableTerritory(dest.id));
@@ -259,7 +259,7 @@ pub(super) fn validate_destination_passable(unit_move: &UnitMove<'_>) -> Result<
 
 /// Own stacks may move freely. Unowned stacks are allowed only via
 /// [`load::validate_carrier_control`] (ally guest Load XOR Unload).
-pub(super) fn validate_stack_ownership(current: Power, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+pub(super) fn validate_stack_ownership(current: Power, unit_move: &UnitMove) -> Result<(), MovementError> {
     if unit_move.stack.power.id == current.id {
         Ok(())
     } else {
@@ -271,7 +271,7 @@ pub(super) fn validate_stack_ownership(current: Power, unit_move: &UnitMove<'_>)
 pub(super) fn validate_unit_move_travel_path(
     state: &GameState<'_>,
     board: &BoardTopology,
-    unit_move: &UnitMove<'_>,
+    unit_move: &UnitMove,
     allow_blitz: bool,
 ) -> Result<(), MovementError> {
     if unit_move.stack.moved {
@@ -305,7 +305,7 @@ mod tests {
         BLUE, FIGHTER, INFANTRY, RED, UNIT_CRUISER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_SUBMARINE, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red,
         powers_red_blue,
     };
-    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
@@ -1187,7 +1187,7 @@ mod tests {
             })
         );
 
-        let destroyer = UnitDef::expect_from_wire(&catalogs, &UnitId::new(0));
+        let destroyer = catalogs.expect_unit(UnitId::new(0)).clone();
         let east_sea = catalogs.expect_territory(TerritoryId::new(1)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
         state.board.stacks_mut().merge(east_sea, UnitStack::new(red, destroyer, 1)).unwrap();

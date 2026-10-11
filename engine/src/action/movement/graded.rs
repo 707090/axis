@@ -21,7 +21,7 @@ use crate::domain::state::GameState;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 /// Carrier hold after applying Load/Unload steps on the selected move's path (tip stack for load/unload search).
-fn stack_after_path<'a>(unit_move: &UnitMove<'a>) -> UnitStack<'a> {
+fn stack_after_path<'a>(unit_move: &UnitMove) -> UnitStack {
     let mut stack = unit_move.stack.clone();
     if stack.abilities.cargo.is_none() {
         return stack;
@@ -43,13 +43,13 @@ fn stack_after_path<'a>(unit_move: &UnitMove<'a>) -> UnitStack<'a> {
 /// `error: None` means the extended move plans cleanly. Otherwise the error is a nested
 /// [`NeedsContinuation`] / [`NeedsCompanion`] the UI can highlight; other plan failures are omitted.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct GradedDestination<'a> {
+pub struct GradedDestination {
     /// Suffix to append onto the selected move’s existing path.
-    pub path: Vec<MoveAction<'a>>,
+    pub path: Vec<MoveAction>,
     pub error: Option<MovementError>,
 }
 
-fn push_result<'a>(out: &mut Vec<GradedDestination<'a>>, path: Vec<MoveAction<'a>>, result: Result<(), MovementError>) {
+fn push_result<'a>(out: &mut Vec<GradedDestination>, path: Vec<MoveAction>, result: Result<(), MovementError>) {
     match result {
         Ok(()) => out.push(GradedDestination { path, error: None }),
         Err(error @ MovementError::NeedsContinuation(_)) | Err(error @ MovementError::NeedsCompanion(_)) => {
@@ -59,7 +59,7 @@ fn push_result<'a>(out: &mut Vec<GradedDestination<'a>>, path: Vec<MoveAction<'a
     }
 }
 
-fn remaining_budget(unit_move: &UnitMove<'_>) -> u16 {
+fn remaining_budget(unit_move: &UnitMove) -> u16 {
     travel_budget(&unit_move.stack).saturating_sub(unit_move.distance_travelled())
 }
 
@@ -72,7 +72,7 @@ fn bfs_candidates_from_tip<'a>(
     state: &GameState<'a>,
     board: &BoardTopology,
     tip: TerritoryId,
-    stack: &UnitStack<'a>,
+    stack: &UnitStack,
     phase: TurnPhase,
     budget: u16,
 ) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
@@ -81,7 +81,7 @@ fn bfs_candidates_from_tip<'a>(
     if budget == 0 || !board.has_territory(tip) {
         return (destinations, parent);
     }
-    if validate_domain_on_territory(stack.unit, board.territory(tip)).is_err() {
+    if validate_domain_on_territory(&stack.unit, board.territory(tip)).is_err() {
         return (destinations, parent);
     }
     let blitz = allow_blitz(phase);
@@ -96,16 +96,16 @@ fn bfs_candidates_from_tip<'a>(
             if visited.contains(&next) {
                 continue;
             }
-            if validate_domain_on_territory(stack.unit, next_def).is_err() {
+            if validate_domain_on_territory(&stack.unit, next_def).is_err() {
                 continue;
             }
-            if validate_canal_edge(&state.turn_history, board, current, next, stack.unit, stack.power).is_err() {
+            if validate_canal_edge(&state.turn_history, board, current, next, &stack.unit, stack.power).is_err() {
                 continue;
             }
             visited.insert(next);
             parent.insert(next, current);
             destinations.push(next);
-            if validate_territory_passable(state, next_def, stack.power, stack.unit, blitz).is_ok() {
+            if validate_territory_passable(state, next_def, stack.power, &stack.unit, blitz).is_ok() {
                 queue.push_back((next, dist + 1));
             }
         }
@@ -128,11 +128,11 @@ fn reconstruct_path(tip: TerritoryId, destination: TerritoryId, parent: &HashMap
 }
 
 /// Travel suffix from tip→dest (`tip_to_dest` is tip-first including tip).
-fn travel_suffix<'a>(board: &BoardTopology, tip_to_dest: &[TerritoryId]) -> Vec<MoveAction<'a>> {
+fn travel_suffix<'a>(board: &BoardTopology, tip_to_dest: &[TerritoryId]) -> Vec<MoveAction> {
     tip_to_dest.iter().skip(1).map(|&id| MoveAction::Travel(board.territory(id))).collect()
 }
 
-fn extend_with_suffix<'a>(unit_move: &UnitMove<'a>, suffix: &[MoveAction<'a>]) -> Result<UnitMove<'a>, MovementError> {
+fn extend_with_suffix<'a>(unit_move: &UnitMove, suffix: &[MoveAction]) -> Result<UnitMove, MovementError> {
     let mut path = unit_move.path().to_vec();
     path.extend(suffix.iter().cloned());
     UnitMove::for_search(unit_move.origin, path, unit_move.stack.clone(), unit_move.destination_layer)
@@ -142,7 +142,7 @@ fn validate_one<'a>(
     state: &GameState<'a>,
     board: &BoardTopology,
     phase: TurnPhase,
-    ctx: UnitMoveInBatch<'a, '_>,
+    ctx: UnitMoveInBatch<'_>,
     disengaged: &BTreeSet<Territory>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
@@ -164,11 +164,11 @@ fn validate_one<'a>(
 pub fn graded_travel_destinations<'a>(
     state: &GameState<'a>,
     board: &BoardTopology,
-    ctx: UnitMoveInBatch<'a, '_>,
+    ctx: UnitMoveInBatch<'_>,
     phase: TurnPhase,
     disengaged: &BTreeSet<Territory>,
     escorts_allowed: bool,
-) -> Vec<GradedDestination<'a>> {
+) -> Vec<GradedDestination> {
     let mut out = Vec::new();
     if !matches!(
         phase,
@@ -215,11 +215,11 @@ pub fn graded_travel_destinations<'a>(
 pub fn graded_unload_destinations<'a>(
     state: &GameState<'a>,
     board: &BoardTopology,
-    ctx: UnitMoveInBatch<'a, '_>,
+    ctx: UnitMoveInBatch<'_>,
     phase: TurnPhase,
     disengaged: &BTreeSet<Territory>,
     escorts_allowed: bool,
-) -> Vec<GradedDestination<'a>> {
+) -> Vec<GradedDestination> {
     let mut out = Vec::new();
     let unit_move = ctx.selected();
     let tip = unit_move.destination().id;
@@ -246,11 +246,11 @@ pub fn graded_unload_destinations<'a>(
 pub fn graded_load_destinations<'a>(
     state: &GameState<'a>,
     board: &BoardTopology,
-    ctx: UnitMoveInBatch<'a, '_>,
+    ctx: UnitMoveInBatch<'_>,
     phase: TurnPhase,
     _disengaged: &BTreeSet<Territory>,
     _escorts_allowed: bool,
-) -> Vec<GradedDestination<'a>> {
+) -> Vec<GradedDestination> {
     let mut out = Vec::new();
     let unit_move = ctx.selected();
     let tip = unit_move.destination().id;
@@ -268,7 +268,7 @@ pub fn graded_load_destinations<'a>(
 pub fn grade_unit_move<'a>(
     state: &GameState<'a>,
     board: &BoardTopology,
-    ctx: UnitMoveInBatch<'a, '_>,
+    ctx: UnitMoveInBatch<'_>,
     phase: TurnPhase,
     disengaged: &BTreeSet<Territory>,
     escorts_allowed: bool,
@@ -312,7 +312,7 @@ mod tests {
             .expect_build("graded-tank-mid-hostile")
     }
 
-    fn last_travel_id(path: &[MoveAction<'_>]) -> TerritoryId {
+    fn last_travel_id(path: &[MoveAction]) -> TerritoryId {
         path.iter()
             .rev()
             .find_map(|step| match step {

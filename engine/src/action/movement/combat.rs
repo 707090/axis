@@ -17,7 +17,7 @@ use crate::domain::state::GameState;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Determines whether a territory is contested by enemy units. Expects disengaged array to be valid (cannot disengage a territory with non-passive enemy units).
-fn is_territory_contested(placements: &BoardPlacements<'_>, disengaged: &BTreeSet<Territory>, territory: Territory, power: Power) -> bool {
+fn is_territory_contested(placements: &BoardPlacements, disengaged: &BTreeSet<Territory>, territory: Territory, power: Power) -> bool {
     placements.stacks_in(territory.id).filter_units(BattleSide::defending(power)).has_any() && !disengaged.contains(&territory)
 }
 
@@ -27,7 +27,7 @@ fn is_territory_contested(placements: &BoardPlacements<'_>, disengaged: &BTreeSe
 pub(super) fn validate_combat_move(
     state: &GameState<'_>,
     board: &BoardTopology,
-    ctx: UnitMoveInBatch<'_, '_>,
+    ctx: UnitMoveInBatch<'_>,
     disengaged: &BTreeSet<Territory>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
@@ -74,7 +74,7 @@ pub(super) fn validate_combat_move(
 
 /// When the tip is not a legal combat-move end: Incomplete if a legal end is still reachable with
 /// remaining hops, else [`MovementError::InvalidMovementDestination`].
-fn invalid_or_incomplete_combat_destination(state: &GameState<'_>, board: &BoardTopology, ctx: UnitMoveInBatch<'_, '_>) -> Result<(), MovementError> {
+fn invalid_or_incomplete_combat_destination(state: &GameState<'_>, board: &BoardTopology, ctx: UnitMoveInBatch<'_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     let tip = unit_move.destination().id;
     let remaining = travel_budget(&unit_move.stack).saturating_sub(unit_move.distance_travelled());
@@ -95,7 +95,7 @@ fn invalid_or_incomplete_combat_destination(state: &GameState<'_>, board: &Board
 /// combat destinations and must not go through this exception (or its unload-cap arrival gate).
 /// `legal_travel_destinations` is left unchanged — the client would otherwise highlight every
 /// clear sea with no unload cap.
-fn is_uncontested_bombard_travel(board: &BoardPlacements<'_>, unit_move: &UnitMove<'_>, disengaged: &BTreeSet<Territory>) -> bool {
+fn is_uncontested_bombard_travel(board: &BoardPlacements, unit_move: &UnitMove, disengaged: &BTreeSet<Territory>) -> bool {
     unit_move.traveled()
         && unit_move.stack.unit.bombard_attack().is_some()
         && !is_territory_contested(board, disengaged, unit_move.destination(), unit_move.stack.power)
@@ -108,9 +108,9 @@ fn is_uncontested_bombard_travel(board: &BoardPlacements<'_>, unit_move: &UnitMo
 /// other sea units.
 fn is_uncontested_amphibious_transport_travel(
     control: &BTreeMap<Territory, Power>,
-    board: &BoardPlacements<'_>,
+    board: &BoardPlacements,
     current: Power,
-    unit_move: &UnitMove<'_>,
+    unit_move: &UnitMove,
     disengaged: &BTreeSet<Territory>,
 ) -> bool {
     unit_move.traveled()
@@ -120,7 +120,7 @@ fn is_uncontested_amphibious_transport_travel(
         && is_amphbious_hostile_unload_move(control, board, current, unit_move)
 }
 
-fn unload_counts_by_sea_and_land(movement: &UnitMoves<'_>) -> BTreeMap<(TerritoryId, TerritoryId), u16> {
+fn unload_counts_by_sea_and_land(movement: &UnitMoves) -> BTreeMap<(TerritoryId, TerritoryId), u16> {
     movement.moves.iter().flat_map(|unit_move| unit_move.unloads_with_location().map(move |(sea, land)| ((sea.id, land.id), unit_move.stack.count))).fold(
         BTreeMap::new(),
         |mut counts, (key, n)| {
@@ -133,8 +133,8 @@ fn unload_counts_by_sea_and_land(movement: &UnitMoves<'_>) -> BTreeMap<(Territor
 
 /// If `unit_move` is an uncontested bombard arrival, fail when batch arrivals exceed unload cap.
 fn validate_bombarding_ships_arriving_above_unloaded_land_units(
-    board: &BoardPlacements<'_>,
-    ctx: UnitMoveInBatch<'_, '_>,
+    board: &BoardPlacements,
+    ctx: UnitMoveInBatch<'_>,
     disengaged: &BTreeSet<Territory>,
 ) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
@@ -161,7 +161,7 @@ fn validate_bombarding_ships_arriving_above_unloaded_land_units(
 ///
 /// Uses live-board subs/disengage plus warships that end in the sea from `batch` destinations
 /// or unmoved warships still present on the live board.
-fn validate_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_, '_>, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
+fn validate_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_>, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     if !is_amphbious_hostile_unload_move(&state.control, &state.board, state.acting_power(), unit_move) {
         return Ok(());
@@ -209,7 +209,7 @@ fn validate_escort_for_move(state: &GameState<'_>, ctx: UnitMoveInBatch<'_, '_>,
 pub(super) fn validate_combat_move_orders(
     state: &GameState<'_>,
     board: &BoardTopology,
-    orders: &CombatMoveOrders<'_>,
+    orders: &CombatMoveOrders,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     for index in 0..orders.moves.moves.len() {
@@ -229,7 +229,7 @@ pub(super) fn validate_combat_move_orders(
     Ok(())
 }
 
-fn validate_disengaged_territories(board: &BoardPlacements<'_>, attacker: Power, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
+fn validate_disengaged_territories(board: &BoardPlacements, attacker: Power, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
     for territory in disengaged {
         let stacks = board.stacks_in(territory.id);
         if !stacks.filter_units(BattleSide::defending(attacker)).has_any() {
@@ -250,7 +250,7 @@ fn validate_disengaged_territories(board: &BoardPlacements<'_>, attacker: Power,
 /// 1942 2e p.13: amphibious unload from a sea with ignored enemy submarines requires a warship of
 /// the attacking power in that sea at end of Combat Move. Transports are not warships; own
 /// submarines are. Trigger is ignored enemy Submersible units — transports-only ignore is exempt.
-fn validate_amphibious_ignored_sub_warship(state: &GameState<'_>, movement: &UnitMoves<'_>, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
+fn validate_amphibious_ignored_sub_warship(state: &GameState<'_>, movement: &UnitMoves, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
     let attacker = state.current_power();
     let mut checked_seas = BTreeSet::new();
     for unit_move in &movement.moves {

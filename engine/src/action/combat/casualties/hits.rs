@@ -1,11 +1,11 @@
 use crate::domain::api::openapi_gen::HitConstraint;
-use crate::domain::catalog::{Power, UnitDef, UnitId};
+use crate::domain::catalog::{Power, Unit, UnitId};
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{BattleSide, CombatHits};
 use crate::domain::stack::{UnitStack, enemy_has_suppressor};
 
-pub(super) fn lookup_firer<'a>(stacks: &'a [UnitStack<'_>], unit_id: UnitId) -> Option<UnitDef<'a>> {
-    stacks.iter().find(|s| s.unit.id == unit_id).map(|s| s.unit)
+pub(super) fn lookup_firer<'a>(stacks: &'a [UnitStack], unit_id: UnitId) -> Option<&'a Unit> {
+    stacks.iter().find(|s| s.unit.id == unit_id).map(|s| &s.unit)
 }
 
 fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
@@ -15,7 +15,7 @@ fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
     }
 }
 
-fn expand_hits_by_priority(hits: &CombatHits, stacks: &[UnitStack<'_>]) -> Vec<(UnitId, HitConstraint)> {
+fn expand_hits_by_priority(hits: &CombatHits, stacks: &[UnitStack]) -> Vec<(UnitId, HitConstraint)> {
     let mut remaining_hits: Vec<(UnitId, HitConstraint)> = Vec::new();
     for (&unit_id, &count) in &hits.by_unit {
         let constraint = lookup_firer(stacks, unit_id).map(|u| u.hit_constraint).unwrap_or(HitConstraint::Any);
@@ -30,8 +30,8 @@ fn expand_hits_by_priority(hits: &CombatHits, stacks: &[UnitStack<'_>]) -> Vec<(
 pub(super) fn hit_can_apply(
     constraint: HitConstraint,
     firer_id: UnitId,
-    target: UnitDef<'_>,
-    stacks: &[UnitStack<'_>],
+    target: &Unit,
+    stacks: &[UnitStack],
     attacker: Power,
     target_side: BattleSide,
 ) -> bool {
@@ -46,13 +46,13 @@ pub(super) fn hit_can_apply(
 /// could absorb them. Every casualty slot must receive a hit.
 pub(super) fn assign_hits_allowing_overkill(
     hits: &CombatHits,
-    stacks: &[UnitStack<'_>],
+    stacks: &[UnitStack],
     attacker: Power,
     target_side: BattleSide,
-    slots: &[UnitDef<'_>],
-    remaining_eligible: &[UnitDef<'_>],
+    slots: &[Unit],
+    remaining_eligible: &[Unit],
 ) -> Result<(), CombatError> {
-    let mut remaining_slots: Vec<UnitDef<'_>> = slots.to_vec();
+    let mut remaining_slots: Vec<&Unit> = slots.iter().collect();
     let mut unassigned_hits: Vec<(UnitId, HitConstraint)> = Vec::new();
 
     for (firer_id, constraint) in expand_hits_by_priority(hits, stacks) {
@@ -70,7 +70,7 @@ pub(super) fn assign_hits_allowing_overkill(
     }
 
     for (firer_id, constraint) in unassigned_hits {
-        if remaining_eligible.iter().any(|&unit| hit_can_apply(constraint, firer_id, unit, stacks, attacker, target_side)) {
+        if remaining_eligible.iter().any(|unit| hit_can_apply(constraint, firer_id, unit, stacks, attacker, target_side)) {
             return Err(CombatError::BadCasualties);
         }
     }

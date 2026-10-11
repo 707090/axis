@@ -19,7 +19,7 @@ use crate::domain::stack::{BoardLayer, BoardPlacements};
 /// and submerges still participated. Aircraft spend fuel instead of
 /// [`crate::domain::stack::UnitStack::moved`] and are left unchanged. Defenders are not marked —
 /// `moved` persists until that power's own turn ends.
-pub(crate) fn mark_participating_stacks_moved(board: &mut BoardPlacements<'_>, power: Power, territory: TerritoryId) {
+pub(crate) fn mark_participating_stacks_moved(board: &mut BoardPlacements, power: Power, territory: TerritoryId) {
     for layer in BoardLayer::ALL {
         let Some(stacks) = board.layer_mut(layer).get_mut(&territory) else {
             continue;
@@ -41,7 +41,7 @@ mod tests {
     use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::stack::{BoardLayer, UnitStack};
     use crate::domain::state::GameState;
 
@@ -59,7 +59,7 @@ mod tests {
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let sea = catalogs.expect_territory(TerritoryId::new(0u16)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
-        let sub = UnitDef::expect_from_wire(&catalogs, &UnitId::new(0u16));
+        let sub = catalogs.expect_unit(UnitId::new(0u16)).clone();
         state.board.add_stack_to_layer(BoardLayer::Retreated, sea, UnitStack::new(red, sub, 1)).unwrap();
 
         let power = state.current_power();

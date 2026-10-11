@@ -24,7 +24,7 @@ pub fn counts_from_wire(stacks: &WireUnitStacks) -> BTreeMap<UnitId, u16> {
     counts
 }
 
-pub fn counts_from_stacks(stacks: &UnitStacks<'_>) -> BTreeMap<UnitId, u16> {
+pub fn counts_from_stacks(stacks: &UnitStacks) -> BTreeMap<UnitId, u16> {
     let mut counts = BTreeMap::new();
     for stack in stacks.iter() {
         *counts.entry(stack.unit.id).or_insert(0) += stack.count;
@@ -32,7 +32,7 @@ pub fn counts_from_stacks(stacks: &UnitStacks<'_>) -> BTreeMap<UnitId, u16> {
     counts
 }
 
-pub fn cargo_matches(profile: &UnitAbilityCargo, cargo: &UnitStacks<'_>) -> bool {
+pub fn cargo_matches(profile: &UnitAbilityCargo, cargo: &UnitStacks) -> bool {
     let counts = counts_from_stacks(cargo);
     if counts.values().all(|count| *count == 0) {
         return true;
@@ -41,7 +41,7 @@ pub fn cargo_matches(profile: &UnitAbilityCargo, cargo: &UnitStacks<'_>) -> bool
 }
 
 /// Whether `carrier`'s hold plus `additions` still matches its cargo profile.
-pub fn carrier_can_accept_cargoes<'a>(carrier: &UnitStack<'a>, additions: &[UnitStack<'a>]) -> bool {
+pub fn carrier_can_accept_cargoes<'a>(carrier: &UnitStack, additions: &[UnitStack]) -> bool {
     let Some(profile) = carrier.unit.cargo_profile() else {
         return false;
     };
@@ -73,14 +73,14 @@ pub fn cargo_accepts_unit(profile: &UnitAbilityCargo, unit: UnitId) -> bool {
 }
 
 /// Whether `cargo` can absorb `add_count` more of `unit` under `profile`.
-pub fn cargo_has_capacity_for_unit(profile: &UnitAbilityCargo, cargo: &UnitStacks<'_>, unit: UnitId, add_count: u16) -> bool {
+pub fn cargo_has_capacity_for_unit(profile: &UnitAbilityCargo, cargo: &UnitStacks, unit: UnitId, add_count: u16) -> bool {
     let mut counts = counts_from_stacks(cargo);
     *counts.entry(unit).or_insert(0) = counts.get(&unit).copied().unwrap_or(0).saturating_add(add_count);
     profile.layouts.iter().any(|layout| layout_matches(layout, &counts))
 }
 
 /// Maximum additional count of `unit` that `cargo` can absorb under `profile`.
-pub fn cargo_remaining_capacity_for_unit(profile: &UnitAbilityCargo, cargo: &UnitStacks<'_>, unit: UnitId) -> u16 {
+pub fn cargo_remaining_capacity_for_unit(profile: &UnitAbilityCargo, cargo: &UnitStacks, unit: UnitId) -> u16 {
     if !cargo_accepts_unit(profile, unit) {
         return 0;
     }

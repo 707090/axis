@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 /// Validate Commit Interceptors `Move` orders: same-territory empty paths into
 /// `structure_airspace`, acting power's BomberInterceptor stacks on pending SBR territories.
-pub fn validate_for_commit_interceptors<'a>(state: &GameState<'a>, board: &BoardTopology, movement: &UnitMoves<'a>) -> Result<(), CombatError> {
+pub fn validate_for_commit_interceptors<'a>(state: &GameState<'a>, board: &BoardTopology, movement: &UnitMoves) -> Result<(), CombatError> {
     let TurnPhase::CommitInterceptors { power: acting_id } = state.phase else {
         return Err(CombatError::InvalidUnitMovement);
     };
@@ -46,7 +46,7 @@ pub fn validate_for_commit_interceptors<'a>(state: &GameState<'a>, board: &Board
 }
 
 /// StructureAirspace combat-move destination: bomber/escort eligibility and a hostile bombing target.
-pub(super) fn validate_strategic_bombing_destination(state: &GameState<'_>, unit_move: &UnitMove<'_>, escorts_allowed: bool) -> Result<(), MovementError> {
+pub(super) fn validate_strategic_bombing_destination(state: &GameState<'_>, unit_move: &UnitMove, escorts_allowed: bool) -> Result<(), MovementError> {
     let dest = unit_move.destination();
     if !unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber)
         && !(escorts_allowed && unit_move.stack.unit.has_ability(UnitAbilityTag::BomberEscort))
@@ -69,7 +69,7 @@ pub(super) fn validate_strategic_bombing_destination(state: &GameState<'_>, unit
 }
 
 /// Escort-only StructureAirspace orders need a StrategicBomber sibling to the same destination.
-pub(super) fn validate_no_lone_escorts_without_bomber(ctx: UnitMoveInBatch<'_, '_>, escorts_allowed: bool) -> Result<(), MovementError> {
+pub(super) fn validate_no_lone_escorts_without_bomber(ctx: UnitMoveInBatch<'_>, escorts_allowed: bool) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     if unit_move.destination_layer != BoardLayer::StructureAirspace {
         return Ok(());

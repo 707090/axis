@@ -18,7 +18,7 @@ pub struct BombardSeaOption<'a> {
     pub sea: TerritoryId,
     pub unload_cap: u16,
     pub min_arrived: u16,
-    pub eligible: Vec<&'a UnitStack<'a>>,
+    pub eligible: Vec<&'a UnitStack>,
 }
 
 /// Per-sea eligible firers, unload caps, and min-arrived for `CombatSelectBombardment`.
@@ -53,13 +53,7 @@ pub fn bombard_selection_options<'a>(state: &'a GameState<'a>, board: &BoardTopo
 }
 
 /// Whether the attacker must choose firers before this land battle's opening fire.
-pub fn land_needs_bombardment_select(
-    turn_history: &TurnHistory,
-    placements: &BoardPlacements<'_>,
-    current: Power,
-    board: &BoardTopology,
-    land: Territory,
-) -> bool {
+pub fn land_needs_bombardment_select(turn_history: &TurnHistory, placements: &BoardPlacements, current: Power, board: &BoardTopology, land: Territory) -> bool {
     board.neighbors(land.id).iter().copied().map(|sea| sea.id).any(|sea| {
         turn_history.combat_unloaded_between(sea, land.id)
             && !turn_history.has_combat_concluded(sea)
@@ -67,7 +61,7 @@ pub fn land_needs_bombardment_select(
     })
 }
 
-pub fn apply_selection<'a>(state: &mut GameState<'a>, board: &BoardTopology, selections: &[BombardSelection<'a>]) -> Result<(), CombatError> {
+pub fn apply_selection<'a>(state: &mut GameState<'a>, board: &BoardTopology, selections: &[BombardSelection]) -> Result<(), CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     if battle.kind != BattleKind::Amphibious || battle.amphibious_target.is_some() {
         return Err(CombatError::InvalidBombardmentSelection);
@@ -77,7 +71,7 @@ pub fn apply_selection<'a>(state: &mut GameState<'a>, board: &BoardTopology, sel
     mark_fired(&mut state.board, selections)
 }
 
-fn validate_selection<'a>(state: &GameState<'a>, board: &BoardTopology, land: Territory, selections: &[BombardSelection<'a>]) -> Result<(), CombatError> {
+fn validate_selection<'a>(state: &GameState<'a>, board: &BoardTopology, land: Territory, selections: &[BombardSelection]) -> Result<(), CombatError> {
     for selection in selections {
         if selection.land.id != land.id {
             return Err(CombatError::InvalidBombardmentSelection);
@@ -137,7 +131,7 @@ fn validate_selection<'a>(state: &GameState<'a>, board: &BoardTopology, land: Te
     Ok(())
 }
 
-fn mark_fired<'a>(board: &mut BoardPlacements<'a>, selections: &[BombardSelection<'a>]) -> Result<(), CombatError> {
+fn mark_fired<'a>(board: &mut BoardPlacements, selections: &[BombardSelection]) -> Result<(), CombatError> {
     for selection in selections {
         board.take_stack(selection.sea.id, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
         let mut fired = selection.stack.clone().with_moved(true);
@@ -169,11 +163,11 @@ fn remaining_other_unload_cap(state: &GameState<'_>, board: &BoardTopology, sea:
     cap
 }
 
-pub(crate) fn eligible_ships_in_sea<'a>(board: &'a BoardPlacements<'a>, current: Power, sea: TerritoryId) -> impl Iterator<Item = &'a UnitStack<'a>> {
+pub(crate) fn eligible_ships_in_sea<'a>(board: &'a BoardPlacements, current: Power, sea: TerritoryId) -> impl Iterator<Item = &'a UnitStack> {
     board.stacks_in(sea).iter().filter(move |stack| is_eligible_firer(current, stack))
 }
 
-fn is_eligible_firer(current: Power, stack: &UnitStack<'_>) -> bool {
+fn is_eligible_firer(current: Power, stack: &UnitStack) -> bool {
     stack.power.id == current.id && stack.unit.bombard_attack().is_some() && stack.abilities.bombarded != Some(true)
 }
 
@@ -189,9 +183,9 @@ mod tests {
     };
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit, UnitAbility, UnitDomain};
+    use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit as ApiUnit, UnitAbility, UnitDomain};
     use crate::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
-    use crate::domain::catalog::{CatalogResolved, Power, PowerId, Territory, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, Power, PowerId, Territory, TerritoryId, Unit, UnitId};
     use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::stack::BattleSide;
     use crate::domain::stack::BoardLayer;
@@ -212,7 +206,7 @@ mod tests {
             .powers(powers_red_blue())
             .units(vec![
                 UNIT_INFANTRY.clone(),
-                Unit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
+                ApiUnit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
                 UNIT_DESTROYER.clone(),
             ])
             .catalog_territories(vec![
@@ -229,15 +223,15 @@ mod tests {
         *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(id))
     }
 
-    fn unit<'a>(game_config: &'a GameConfig, id: u16) -> UnitDef<'a> {
-        UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(id)))
+    fn unit(game_config: &GameConfig, id: u16) -> Unit {
+        game_config.try_catalogs().expect("validated").expect_unit(UnitId::new(id)).clone()
     }
 
     fn territory<'a>(game_config: &'a GameConfig, id: u16) -> Territory {
         game_config.try_catalogs().expect("validated").expect_territory(TerritoryId::new(id)).clone()
     }
 
-    fn place<'a>(state: &mut GameState<'a>, at: Territory, power: Power, unit: UnitDef<'a>, count: u16, moved: bool) {
+    fn place<'a>(state: &mut GameState<'a>, at: Territory, power: Power, unit: Unit, count: u16, moved: bool) {
         state.board.layer_mut(BoardLayer::Default).merge(at, UnitStack::new(power, unit, count).with_moved(moved)).unwrap();
     }
 

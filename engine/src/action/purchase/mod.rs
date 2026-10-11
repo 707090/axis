@@ -142,7 +142,7 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerId, StructureDef, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, StructureDef, TerritoryId, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::purchases::{Purchases, StructureRepairs};
     use crate::domain::stack::{UnitStack, UnitStacks};
@@ -171,7 +171,7 @@ mod tests {
             state.pending_purchases.units,
             UnitStacks::single(UnitStack::new(
                 *catalogs.expect_power(PowerId::new(RED)),
-                UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY))),
+                catalogs.expect_unit(UnitId::new(INFANTRY)).clone(),
                 1,
             ))
         );
@@ -374,7 +374,7 @@ mod tests {
 
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         let red = *catalogs.expect_power(PowerId::new(RED));
-        let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY)));
+        let infantry = catalogs.expect_unit(UnitId::new(INFANTRY)).clone();
         let purchase = PurchaseAction::new(Purchases {
             units: UnitStacks::single(UnitStack::new(red, infantry, 2)),
             structures: Default::default(),

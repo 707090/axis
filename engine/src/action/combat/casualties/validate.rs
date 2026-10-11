@@ -1,5 +1,5 @@
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
-use crate::domain::catalog::{Power, UnitDef};
+use crate::domain::catalog::{Power, Unit};
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{BattleSide, CombatHits};
 use crate::domain::stack::{BoardLayer, LayeredUnitStacks, UnitStack, UnitStacks};
@@ -11,7 +11,7 @@ use super::query::eligible_casualties;
 ///
 /// - Exact identity match → 1 hit per ship (damage undamaged, destroy damaged, or normal kill).
 /// - Destroy intent (`sustain_damage: true`) with no damaged match → 2 hits per ship against undamaged.
-fn take_casualty_intent<'a>(eligible: &mut UnitStacks<'a>, casualty: &UnitStack<'a>) -> Result<(UnitStack<'a>, u16), CombatError> {
+fn take_casualty_intent(eligible: &mut UnitStacks, casualty: &UnitStack) -> Result<(UnitStack, u16), CombatError> {
     match eligible.take_unit(casualty) {
         Ok(taken) => Ok((taken, 1)),
         Err(_) if casualty.abilities.sustain_damage == Some(true) => {
@@ -25,13 +25,13 @@ fn take_casualty_intent<'a>(eligible: &mut UnitStacks<'a>, casualty: &UnitStack<
 
 /// Apply casualty intent to an eligible pool, leaving damaged ships when the intent was damage-only.
 ///
-/// Returns hit slots (one [`UnitDef`] per hit cost) for assignment / overkill checks.
-fn consume_casualty_intent<'a>(eligible: &mut UnitStacks<'a>, casualty: &UnitStack<'a>) -> Result<Vec<UnitDef<'a>>, CombatError> {
+/// Returns hit slots (one [`Unit`] per hit cost) for assignment / overkill checks.
+fn consume_casualty_intent(eligible: &mut UnitStacks, casualty: &UnitStack) -> Result<Vec<Unit>, CombatError> {
     let (taken, cost_per) = take_casualty_intent(eligible, casualty)?;
     let mut slots = Vec::with_capacity(taken.count as usize * cost_per as usize);
     for _ in 0..taken.count {
         for _ in 0..cost_per {
-            slots.push(taken.unit);
+            slots.push(taken.unit.clone());
         }
     }
     // Damaged ships remain on the board and can still absorb further hits this phase.
@@ -41,12 +41,12 @@ fn consume_casualty_intent<'a>(eligible: &mut UnitStacks<'a>, casualty: &UnitSta
     Ok(slots)
 }
 
-fn expand_absorb_slots<'a>(stacks: &UnitStacks<'a>) -> Vec<UnitDef<'a>> {
+fn expand_absorb_slots(stacks: &UnitStacks) -> Vec<Unit> {
     stacks
         .iter()
         .flat_map(|stack| {
             let per = stack.absorb_capacity() as usize;
-            std::iter::repeat_n(stack.unit, stack.count as usize * per)
+            std::iter::repeat_n(stack.unit.clone(), stack.count as usize * per)
         })
         .collect()
 }
@@ -54,7 +54,7 @@ fn expand_absorb_slots<'a>(stacks: &UnitStacks<'a>) -> Vec<UnitDef<'a>> {
 /// Last-casualty units may not be removed while other eligible units remain.
 ///
 /// Damaging a sustain unit leaves it on the board (damaged), so it still blocks transport casualties.
-fn validate_last_casualties_last<'a>(eligible: &[UnitStack<'a>], casualties: &[UnitStack<'a>]) -> Result<(), CombatError> {
+fn validate_last_casualties_last(eligible: &[UnitStack], casualties: &[UnitStack]) -> Result<(), CombatError> {
     if !casualties.iter().any(|stack| stack.unit.has_ability(UnitAbilityTag::LastCasualty)) {
         return Ok(());
     }
@@ -71,11 +71,11 @@ fn validate_last_casualties_last<'a>(eligible: &[UnitStack<'a>], casualties: &[U
 }
 
 /// Validate casualties for `side` against hits scored on that side.
-pub fn validate_casualties<'a>(
-    stacks: &[UnitStack<'a>],
+pub fn validate_casualties(
+    stacks: &[UnitStack],
     attacker: Power,
     hits: &CombatHits,
-    casualties: &LayeredUnitStacks<'a>,
+    casualties: &LayeredUnitStacks,
     side: BattleSide,
     restrict_domain: Option<UnitDomain>,
 ) -> Result<(), CombatError> {
@@ -101,12 +101,7 @@ pub fn validate_casualties<'a>(
 }
 
 /// AAA casualty selection: only air units may be taken (phase-enforced, not firer hit_constraint).
-pub fn validate_aaa_casualties<'a>(
-    stacks: &[UnitStack<'a>],
-    attacker: Power,
-    hits: &CombatHits,
-    casualties: &LayeredUnitStacks<'a>,
-) -> Result<(), CombatError> {
+pub fn validate_aaa_casualties(stacks: &[UnitStack], attacker: Power, hits: &CombatHits, casualties: &LayeredUnitStacks) -> Result<(), CombatError> {
     if casualties.flattened().iter().any(|stack| stack.unit.domain != UnitDomain::Air) {
         return Err(CombatError::BadCasualties);
     }
@@ -114,7 +109,7 @@ pub fn validate_aaa_casualties<'a>(
 }
 
 /// Validate casualties for `side` against the given hits (first-strike, general combat).
-pub fn validate(stacks: &[UnitStack<'_>], attacker: Power, hits: &CombatHits, casualties: &LayeredUnitStacks<'_>, side: BattleSide) -> Result<(), CombatError> {
+pub fn validate(stacks: &[UnitStack], attacker: Power, hits: &CombatHits, casualties: &LayeredUnitStacks, side: BattleSide) -> Result<(), CombatError> {
     let flat = casualties.flattened();
     validate_casualties(stacks, attacker, hits, casualties, side, None)?;
     let eligible: Vec<_> = eligible_casualties(stacks, side.relative_to(attacker)).iter().cloned().collect();
@@ -122,7 +117,7 @@ pub fn validate(stacks: &[UnitStack<'_>], attacker: Power, hits: &CombatHits, ca
 }
 
 /// Validate AAA-phase attacker casualties (air units only).
-pub fn validate_aaa(stacks: &[UnitStack<'_>], current_power: Power, hits: &CombatHits, casualties: &LayeredUnitStacks<'_>) -> Result<(), CombatError> {
+pub fn validate_aaa(stacks: &[UnitStack], current_power: Power, hits: &CombatHits, casualties: &LayeredUnitStacks) -> Result<(), CombatError> {
     let flat = casualties.flattened();
     validate_aaa_casualties(stacks, current_power, hits, casualties)?;
     let eligible: Vec<_> =

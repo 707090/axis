@@ -6,8 +6,8 @@ use super::Catalogs;
 use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use super::resolved::CatalogResolved;
 use crate::domain::api::openapi_gen::{
-    CombatStats, HitConstraint, Structure, StructureAbility, StructureCap, Tech, Territory as ApiTerritory, TerritoryKind, TerritoryTrait, Unit, UnitAbility,
-    UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
+    CombatStats, HitConstraint, Structure, StructureAbility, StructureCap, Tech, Territory as ApiTerritory, TerritoryKind, TerritoryTrait, Unit as ApiUnit,
+    UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
 };
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::unit_matches_filter;
@@ -53,9 +53,10 @@ impl Power {
     }
 }
 
-#[derive(Clone, Copy, Debug, Educe)]
+/// Catalog entry for a [`UnitId`].
+#[derive(Clone, Debug, Educe)]
 #[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct UnitDef<'a> {
+pub struct Unit {
     pub id: UnitId,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub domain: UnitDomain,
@@ -64,28 +65,41 @@ pub struct UnitDef<'a> {
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub hit_constraint: HitConstraint,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    pub abilities: &'a [UnitAbility],
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    wire: &'a Unit,
+    pub abilities: Vec<UnitAbility>,
 }
 
-impl<'a> UnitDef<'a> {
-    pub fn wire(self) -> &'a Unit {
-        self.wire
+impl Unit {
+    pub(super) fn from_api(id: UnitId, wire: &ApiUnit) -> Self {
+        Self {
+            id,
+            domain: wire.domain,
+            stats: wire.stats,
+            hit_constraint: wire.hit_constraint,
+            abilities: wire.abilities.clone(),
+        }
     }
 
-    pub fn get_ability(self, ability: impl Into<UnitAbility>) -> Option<&'a UnitAbility> {
+    pub(super) fn to_api(&self) -> ApiUnit {
+        ApiUnit {
+            abilities: self.abilities.clone(),
+            domain: self.domain,
+            hit_constraint: self.hit_constraint,
+            stats: self.stats,
+        }
+    }
+
+    pub fn get_ability(&self, ability: impl Into<UnitAbility>) -> Option<&UnitAbility> {
         let ability = ability.into();
         self.abilities.iter().find(|entry| entry.matches(&ability))
     }
 
-    pub fn has_ability(self, ability: impl Into<UnitAbility>) -> bool {
+    pub fn has_ability(&self, ability: impl Into<UnitAbility>) -> bool {
         let ability = ability.into();
         self.abilities.iter().any(|entry| entry.matches(&ability))
     }
 
     /// Active Immunity whose `from` filter matches `firer`.
-    pub fn active_immunity_blocks(self, firer: UnitId, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool) -> bool {
+    pub fn active_immunity_blocks(&self, firer: UnitId, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool) -> bool {
         self.abilities.iter().any(|entry| {
             let UnitAbilityBase::UnitAbilityImmunity(immunity) = entry.base() else {
                 return false;
@@ -94,7 +108,7 @@ impl<'a> UnitDef<'a> {
         })
     }
 
-    pub fn cargo_profile(self) -> Option<&'a UnitAbilityCargo> {
+    pub fn cargo_profile(&self) -> Option<&UnitAbilityCargo> {
         self.abilities.iter().find_map(|entry| match entry.base() {
             UnitAbilityBase::UnitAbilityCargo(profile) => Some(profile),
             _ => None,
@@ -105,12 +119,12 @@ impl<'a> UnitDef<'a> {
     ///
     /// TODO: Passive + cargo is 1942 rules overfitting — prefer an edition-generic transport
     /// identity later.
-    pub fn is_1942_transport(self) -> bool {
+    pub fn is_1942_transport(&self) -> bool {
         self.has_ability(UnitAbilityTag::Passive) && self.cargo_profile().is_some()
     }
 
     /// The `Bombard.attack` value, if this unit carries a shore-bombardment ability.
-    pub fn bombard_attack(self) -> Option<u16> {
+    pub fn bombard_attack(&self) -> Option<u16> {
         self.abilities.iter().find_map(|entry| match entry.base() {
             UnitAbilityBase::UnitAbilityBombard(bombard) => Some(bombard.attack),
             _ => None,
@@ -118,30 +132,9 @@ impl<'a> UnitDef<'a> {
     }
 }
 
-impl<'a> Borrow<UnitId> for UnitDef<'a> {
+impl Borrow<UnitId> for Unit {
     fn borrow(&self) -> &UnitId {
         &self.id
-    }
-}
-
-impl<'a> CatalogResolved<'a> for UnitDef<'a> {
-    type Input = UnitId;
-    type Output = UnitDef<'a>;
-
-    fn from_wire(catalogs: &Catalogs<'a>, input: &UnitId) -> Result<UnitDef<'a>, ValidateError> {
-        let unit = *catalogs.units.get(input).ok_or(ValidateError::UnknownUnit(*input))?;
-        Ok(UnitDef {
-            id: *input,
-            domain: unit.domain,
-            stats: unit.stats,
-            hit_constraint: unit.hit_constraint,
-            abilities: &unit.abilities,
-            wire: unit,
-        })
-    }
-
-    fn to_wire(_catalogs: &Catalogs<'_>, output: &UnitDef<'a>) -> UnitId {
-        output.id
     }
 }
 

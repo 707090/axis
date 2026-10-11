@@ -6,7 +6,7 @@ use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{CatalogResolved, PowerId, StructureDef, StructureId, Territory, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{CatalogResolved, PowerId, StructureDef, StructureId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders};
 use axis_engine::domain::stack::UnitStacks;

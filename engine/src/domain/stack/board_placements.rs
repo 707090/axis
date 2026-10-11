@@ -5,15 +5,15 @@ use std::ops::{Index, IndexMut};
 
 use super::{PlacedUnitStacks, StackError, UnitStack, UnitStacks};
 use crate::action::MovementError;
-use crate::domain::catalog::{Power, Territory, TerritoryId, UnitDef};
+use crate::domain::catalog::{Power, Territory, TerritoryId, Unit};
 
 /// Number of [`BoardLayer`] variants; length of [`BoardPlacements`].
 pub const BOARD_LAYER_COUNT: usize = 4;
 
 /// Unit placements for every [`BoardLayer`], indexable as `board[BoardLayer::Default]`.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct BoardPlacements<'a> {
-    layers: [PlacedUnitStacks<'a>; BOARD_LAYER_COUNT],
+pub struct BoardPlacements {
+    layers: [PlacedUnitStacks; BOARD_LAYER_COUNT],
 }
 
 /// Where unit stacks live on the board.
@@ -79,62 +79,62 @@ impl fmt::Display for BoardLayer {
     }
 }
 
-impl<'a> Index<BoardLayer> for BoardPlacements<'a> {
-    type Output = PlacedUnitStacks<'a>;
+impl<'a> Index<BoardLayer> for BoardPlacements {
+    type Output = PlacedUnitStacks;
 
     fn index(&self, layer: BoardLayer) -> &Self::Output {
         &self.layers[layer.index()]
     }
 }
 
-impl<'a> IndexMut<BoardLayer> for BoardPlacements<'a> {
+impl<'a> IndexMut<BoardLayer> for BoardPlacements {
     fn index_mut(&mut self, layer: BoardLayer) -> &mut Self::Output {
         &mut self.layers[layer.index()]
     }
 }
 
-impl<'a> BoardPlacements<'a> {
+impl<'a> BoardPlacements {
     pub fn empty() -> Self {
         Self {
             layers: std::array::from_fn(|_| PlacedUnitStacks::new()),
         }
     }
 
-    pub fn layer(&self, layer: BoardLayer) -> &PlacedUnitStacks<'a> {
+    pub fn layer(&self, layer: BoardLayer) -> &PlacedUnitStacks {
         &self[layer]
     }
 
-    pub fn layer_mut(&mut self, layer: BoardLayer) -> &mut PlacedUnitStacks<'a> {
+    pub fn layer_mut(&mut self, layer: BoardLayer) -> &mut PlacedUnitStacks {
         &mut self[layer]
     }
 
     /// Default layer (compat).
-    pub fn stacks(&self) -> &PlacedUnitStacks<'a> {
+    pub fn stacks(&self) -> &PlacedUnitStacks {
         self.layer(BoardLayer::Default)
     }
 
-    pub fn stacks_mut(&mut self) -> &mut PlacedUnitStacks<'a> {
+    pub fn stacks_mut(&mut self) -> &mut PlacedUnitStacks {
         self.layer_mut(BoardLayer::Default)
     }
 
-    pub fn stacks_in(&self, territory: TerritoryId) -> &[UnitStack<'a>] {
+    pub fn stacks_in(&self, territory: TerritoryId) -> &[UnitStack] {
         self.stacks_in_layer(BoardLayer::Default, territory)
     }
 
-    pub fn stacks_in_layer(&self, layer: BoardLayer, territory: TerritoryId) -> &[UnitStack<'a>] {
+    pub fn stacks_in_layer(&self, layer: BoardLayer, territory: TerritoryId) -> &[UnitStack] {
         self.layer(layer).get(&territory).map_or(&[], UnitStacks::as_slice)
     }
 
-    pub fn stacks_in_airspace(&self, territory: TerritoryId) -> &[UnitStack<'a>] {
+    pub fn stacks_in_airspace(&self, territory: TerritoryId) -> &[UnitStack] {
         self.stacks_in_layer(BoardLayer::StructureAirspace, territory)
     }
 
-    pub fn stacks_in_beaches(&self, territory: TerritoryId) -> &[UnitStack<'a>] {
+    pub fn stacks_in_beaches(&self, territory: TerritoryId) -> &[UnitStack] {
         self.stacks_in_layer(BoardLayer::Beaches, territory)
     }
 
     /// Fighting stacks for an active non-SBR battle: Default ∪ Beaches at the battle territory.
-    pub(crate) fn fighting_stacks_at(&self, territory: TerritoryId) -> Vec<UnitStack<'a>> {
+    pub(crate) fn fighting_stacks_at(&self, territory: TerritoryId) -> Vec<UnitStack> {
         let mut combined = UnitStacks::new();
         for stack in self.stacks_in(territory) {
             combined.merge(stack.clone());
@@ -145,9 +145,9 @@ impl<'a> BoardPlacements<'a> {
         combined.as_slice().to_vec()
     }
 
-    pub(crate) fn remove_matching_in_layer(&mut self, layer: BoardLayer, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
+    pub(crate) fn remove_matching_in_layer(&mut self, layer: BoardLayer, territory: TerritoryId, stack: &UnitStack) -> Result<(), MovementError> {
         let power = stack.power;
-        let unit = stack.unit;
+        let unit = &stack.unit;
         let count = stack.count;
         let unit_id = unit.id;
         let Some(stacks) = self.layer_mut(layer).get_mut(&territory) else {
@@ -189,11 +189,11 @@ impl<'a> BoardPlacements<'a> {
         Ok(())
     }
 
-    pub(crate) fn add_stack(&mut self, destination: Territory, stack: UnitStack<'a>) -> Result<(), MovementError> {
+    pub(crate) fn add_stack(&mut self, destination: Territory, stack: UnitStack) -> Result<(), MovementError> {
         self.add_stack_to_layer(BoardLayer::Default, destination, stack)
     }
 
-    pub(crate) fn add_stack_to_layer(&mut self, layer: BoardLayer, destination: Territory, stack: UnitStack<'a>) -> Result<(), MovementError> {
+    pub(crate) fn add_stack_to_layer(&mut self, layer: BoardLayer, destination: Territory, stack: UnitStack) -> Result<(), MovementError> {
         self.layer_mut(layer).merge(destination, stack)
     }
 
@@ -203,7 +203,7 @@ impl<'a> BoardPlacements<'a> {
         territory: Territory,
         from_layer: BoardLayer,
         to_layer: BoardLayer,
-        stack: UnitStack<'a>,
+        stack: UnitStack,
     ) -> Result<(), MovementError> {
         let taken = {
             let from = &mut self[from_layer];
@@ -215,7 +215,7 @@ impl<'a> BoardPlacements<'a> {
                     have: 0,
                 });
             };
-            let taken = stacks.take_unit(&stack).map_err(|err| stack_to_movement(territory.id, stack.unit, err))?;
+            let taken = stacks.take_unit(&stack).map_err(|err| stack_to_movement(territory.id, &stack.unit, err))?;
             if stacks.is_empty() {
                 from.remove(&territory.id);
             }
@@ -230,7 +230,7 @@ impl<'a> BoardPlacements<'a> {
         territory: Territory,
         from_layer: BoardLayer,
         to_layer: BoardLayer,
-        stacks: impl IntoIterator<Item = UnitStack<'a>>,
+        stacks: impl IntoIterator<Item = UnitStack>,
     ) -> Result<(), MovementError> {
         for stack in stacks {
             self.transfer_stack_board_layer(territory, from_layer, to_layer, stack)?;
@@ -266,16 +266,16 @@ impl<'a> BoardPlacements<'a> {
         Ok(())
     }
 
-    pub(crate) fn take_stack(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
+    pub(crate) fn take_stack(&mut self, territory: TerritoryId, stack: &UnitStack) -> Result<(), MovementError> {
         self.take_stack_internal(territory, stack, TakeMode::Generic)
     }
 
-    pub(crate) fn take_stack_for_move(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
+    pub(crate) fn take_stack_for_move(&mut self, territory: TerritoryId, stack: &UnitStack) -> Result<(), MovementError> {
         self.take_stack_internal(territory, stack, TakeMode::ForMove)
     }
 
-    fn take_stack_internal(&mut self, territory: TerritoryId, stack: &UnitStack<'a>, mode: TakeMode) -> Result<(), MovementError> {
-        let unit = stack.unit;
+    fn take_stack_internal(&mut self, territory: TerritoryId, stack: &UnitStack, mode: TakeMode) -> Result<(), MovementError> {
+        let unit = &stack.unit;
         let unit_id = unit.id;
         let Some(stacks) = self.stacks_mut().get_mut(&territory) else {
             return Err(MovementError::InsufficientUnits {
@@ -354,11 +354,11 @@ impl<'a> BoardPlacements<'a> {
 }
 
 /// Empty placement array for every board layer.
-pub fn empty_board_placements<'a>() -> BoardPlacements<'a> {
+pub fn empty_board_placements<'a>() -> BoardPlacements {
     BoardPlacements::empty()
 }
 
-fn stack_to_movement(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> MovementError {
+fn stack_to_movement(territory: TerritoryId, unit: &Unit, err: StackError) -> MovementError {
     match err {
         StackError::Insufficient { have, need } => MovementError::InsufficientUnits {
             territory,

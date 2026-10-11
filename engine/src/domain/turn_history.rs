@@ -29,7 +29,7 @@ impl TurnHistory {
     /// Snapshot start-of-turn land control and sea friendliness for `power`, clearing combat logs.
     pub fn begin_turn(
         control: &BTreeMap<Territory, Power>,
-        placements: &BoardPlacements<'_>,
+        placements: &BoardPlacements,
         power: Power,
         territories: impl IntoIterator<Item = Territory>,
     ) -> Self {
@@ -79,7 +79,7 @@ impl TurnHistory {
         self.disengaged_territories = territories;
     }
 
-    pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'_>) {
+    pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove) {
         // Air origins are not legal retreat destinations — only land/sea attack sources count.
         if unit_move.stack.unit.domain == UnitDomain::Air {
             return;
@@ -140,8 +140,8 @@ mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::PowerId;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerId};
     use crate::domain::stack::UnitMove;
     use crate::domain::state::GameState;
 

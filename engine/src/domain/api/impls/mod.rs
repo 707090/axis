@@ -6,7 +6,7 @@ mod catalogs;
 use super::openapi_gen::{
     HitConstraint, Territory, TerritoryKind, TerritoryTrait, UnitAbility, UnitAbilityBase, UnitAbilityTag, UnitAbilityTagged, UnitDomain,
 };
-use crate::domain::catalog::{PowerId, UnitDef};
+use crate::domain::catalog::{PowerId, Unit};
 
 // ---------------------------------------------------------------------------
 // Alliances and powers (test / test-support constructors)
@@ -52,7 +52,7 @@ impl UnitDomain {
 }
 
 impl HitConstraint {
-    pub fn can_hit(self, target: UnitDef<'_>) -> bool {
+    pub fn can_hit(self, target: &Unit) -> bool {
         match self {
             HitConstraint::Any => true,
             HitConstraint::Air => target.domain == UnitDomain::Air,

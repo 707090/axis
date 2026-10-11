@@ -1,6 +1,6 @@
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::test::RED;
-use crate::domain::catalog::{Power, PowerId, TerritoryId, UnitDef};
+use crate::domain::catalog::{Power, PowerId, TerritoryId, Unit};
 use crate::domain::state::GameState;
 
 use super::{AbilityState, UnitStack, UnitStacks};
@@ -24,18 +24,9 @@ pub fn air_fuel_on_map(state: &GameState<'_>, territory: u16) -> Option<u16> {
     state.board.stacks_in(TerritoryId::new(territory)).iter().find(|stack| stack.unit.domain == UnitDomain::Air).and_then(|stack| stack.abilities.fuel)
 }
 
-impl<'a> UnitStack<'a> {
-    pub fn new(power: Power, unit: UnitDef<'a>, count: u16) -> Self {
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities: AbilityState::for_unit(unit),
-        }
-    }
-
-    pub fn with_abilities(power: Power, unit: UnitDef<'a>, count: u16, abilities: AbilityState<'a>) -> Self {
+impl UnitStack {
+    pub fn new(power: Power, unit: Unit, count: u16) -> Self {
+        let abilities = AbilityState::for_unit(&unit);
         Self {
             power,
             unit,
@@ -45,8 +36,18 @@ impl<'a> UnitStack<'a> {
         }
     }
 
-    pub fn with_cargo(power: Power, unit: UnitDef<'a>, count: u16, cargo: UnitStacks<'a>) -> Self {
-        let mut abilities = AbilityState::for_unit(unit);
+    pub fn with_abilities(power: Power, unit: Unit, count: u16, abilities: AbilityState) -> Self {
+        Self {
+            power,
+            unit,
+            count,
+            moved: false,
+            abilities,
+        }
+    }
+
+    pub fn with_cargo(power: Power, unit: Unit, count: u16, cargo: UnitStacks) -> Self {
+        let mut abilities = AbilityState::for_unit(&unit);
         abilities.cargo = Some(cargo);
         Self {
             power,
@@ -57,8 +58,8 @@ impl<'a> UnitStack<'a> {
         }
     }
 
-    pub fn with_fuel(power: Power, unit: UnitDef<'a>, count: u16, fuel: u16) -> Self {
-        let mut abilities = AbilityState::for_unit(unit);
+    pub fn with_fuel(power: Power, unit: Unit, count: u16, fuel: u16) -> Self {
+        let mut abilities = AbilityState::for_unit(&unit);
         abilities.fuel = Some(fuel);
         Self {
             power,

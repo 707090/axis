@@ -8,22 +8,22 @@ use crate::domain::stack::{UnitMoves, UnitStack};
 /// Targeting is not announced during Combat Move. This type is the body of
 /// [`crate::action::PhaseAction::SelectBombardment`].
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct BombardSelection<'a> {
+pub struct BombardSelection {
     pub sea: Territory,
     pub land: Territory,
-    pub stack: UnitStack<'a>,
+    pub stack: UnitStack,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CombatMoveOrders<'a> {
+pub struct CombatMoveOrders {
     /// Assault and strategic-bombing paths; distinguished by each move's `destination_layer`.
-    pub moves: UnitMoves<'a>,
+    pub moves: UnitMoves,
     /// Territories opted out of Passive-only combat this Combat Move (default engage).
     pub disengaged_territories: BTreeSet<Territory>,
 }
 
-impl<'a> CombatMoveOrders<'a> {
-    pub fn new(moves: UnitMoves<'a>, disengaged_territories: BTreeSet<Territory>) -> Self {
+impl CombatMoveOrders {
+    pub fn new(moves: UnitMoves, disengaged_territories: BTreeSet<Territory>) -> Self {
         Self { moves, disengaged_territories }
     }
 }

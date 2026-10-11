@@ -7,16 +7,16 @@ use crate::domain::stack::{cargo_accepts_unit, cargo_has_capacity_for_unit, carg
 
 const DEFENDER_COMBAT_TAKEOFF_FUEL: u16 = 1;
 
-fn is_aircraft(stack: &UnitStack<'_>) -> bool {
+fn is_aircraft(stack: &UnitStack) -> bool {
     stack.unit.domain == UnitDomain::Air
 }
 
 /// Move matching aircraft out of carrier cargo; return launched stacks.
 fn extract_aircraft_from_cargo<'a>(
-    cargo: &mut UnitStacks<'a>,
-    should_launch: impl Fn(&UnitStack<'a>) -> bool,
-    mut transform: impl FnMut(UnitStack<'a>) -> UnitStack<'a>,
-) -> UnitStacks<'a> {
+    cargo: &mut UnitStacks,
+    should_launch: impl Fn(&UnitStack) -> bool,
+    mut transform: impl FnMut(UnitStack) -> UnitStack,
+) -> UnitStacks {
     let mut launched = UnitStacks::new();
     let mut kept = UnitStacks::new();
     for stack in cargo.iter().cloned() {
@@ -31,11 +31,11 @@ fn extract_aircraft_from_cargo<'a>(
 }
 
 fn launch_from_territory_carriers<'a>(
-    stacks: &mut UnitStacks<'a>,
-    carrier_filter: impl Fn(&UnitStack<'a>) -> bool,
-    aircraft_filter: impl Fn(&UnitStack<'a>) -> bool,
-    mut transform: impl FnMut(UnitStack<'a>) -> UnitStack<'a>,
-) -> UnitStacks<'a> {
+    stacks: &mut UnitStacks,
+    carrier_filter: impl Fn(&UnitStack) -> bool,
+    aircraft_filter: impl Fn(&UnitStack) -> bool,
+    mut transform: impl FnMut(UnitStack) -> UnitStack,
+) -> UnitStacks {
     let mut launched = UnitStacks::new();
     for carrier in stacks.iter_mut() {
         if !carrier_filter(carrier) {
@@ -53,7 +53,7 @@ fn launch_from_territory_carriers<'a>(
 }
 
 /// At combat-move phase start: active power aircraft leave allied carrier cargo for the sea zone.
-pub fn launch_active_power_aircraft_from_carriers(board: &mut BoardPlacements<'_>, power: Power) {
+pub fn launch_active_power_aircraft_from_carriers(board: &mut BoardPlacements, power: Power) {
     let territories: Vec<TerritoryId> = board.stacks().keys().map(|t| t.id).collect();
     for territory_id in territories {
         let Some(stacks) = board.stacks_mut().get_mut(&territory_id) else {
@@ -72,7 +72,7 @@ pub fn launch_active_power_aircraft_from_carriers(board: &mut BoardPlacements<'_
 }
 
 /// When a battle begins: defender aircraft on carriers in the battle zone take off with 1 fuel.
-pub fn launch_defender_aircraft_from_carriers(board: &mut BoardPlacements<'_>, attacker: Power, territory: TerritoryId) {
+pub fn launch_defender_aircraft_from_carriers(board: &mut BoardPlacements, attacker: Power, territory: TerritoryId) {
     let Some(stacks) = board.stacks_mut().get_mut(&territory) else {
         return;
     };
@@ -99,7 +99,7 @@ pub(crate) enum CarrierStowPolicy {
     OwnPower,
 }
 
-fn carrier_remaining<'a>(carrier: &UnitStack<'a>, aircraft: &UnitStack<'a>, policy: CarrierStowPolicy) -> u16 {
+fn carrier_remaining<'a>(carrier: &UnitStack, aircraft: &UnitStack, policy: CarrierStowPolicy) -> u16 {
     let eligible = match policy {
         CarrierStowPolicy::Allied => carrier.power.alliance == aircraft.power.alliance,
         CarrierStowPolicy::OwnPower => carrier.power == aircraft.power,
@@ -117,7 +117,7 @@ fn carrier_remaining<'a>(carrier: &UnitStack<'a>, aircraft: &UnitStack<'a>, poli
     cargo_remaining_capacity_for_unit(profile, &cargo, aircraft.unit.id)
 }
 
-fn try_stow_on_carrier<'a>(stacks: &mut UnitStacks<'a>, aircraft: &UnitStack<'a>, policy: CarrierStowPolicy) -> bool {
+fn try_stow_on_carrier<'a>(stacks: &mut UnitStacks, aircraft: &UnitStack, policy: CarrierStowPolicy) -> bool {
     for carrier in stacks.iter_mut() {
         if carrier_remaining(carrier, aircraft, policy) < aircraft.count {
             continue;
@@ -138,7 +138,7 @@ fn try_stow_on_carrier<'a>(stacks: &mut UnitStacks<'a>, aircraft: &UnitStack<'a>
 }
 
 /// Split count>1 cargo units so each piece has its own hold.
-pub(crate) fn split_stacked_cargo_units(stacks: &mut UnitStacks<'_>) {
+pub(crate) fn split_stacked_cargo_units(stacks: &mut UnitStacks) {
     let old = std::mem::take(stacks);
     let mut expanded = UnitStacks::new();
     for stack in old {
@@ -162,7 +162,7 @@ pub(crate) fn split_stacked_cargo_units(stacks: &mut UnitStacks<'_>) {
 /// Stow as many of `aircraft` as will fit on carriers in `stacks` under `policy`.
 ///
 /// Returns leftover aircraft that could not be stowed.
-pub(crate) fn stow_aircraft_stack<'a>(stacks: &mut UnitStacks<'a>, mut aircraft: UnitStack<'a>, policy: CarrierStowPolicy) -> Option<UnitStack<'a>> {
+pub(crate) fn stow_aircraft_stack<'a>(stacks: &mut UnitStacks, mut aircraft: UnitStack, policy: CarrierStowPolicy) -> Option<UnitStack> {
     if aircraft.count == 0 {
         return None;
     }
@@ -187,12 +187,12 @@ pub(crate) fn stow_aircraft_stack<'a>(stacks: &mut UnitStacks<'a>, mut aircraft:
 }
 
 /// After noncombat move: active power aircraft in sea zones stow on friendly carriers when possible.
-pub fn stow_aircraft_on_carriers(board: &mut BoardPlacements<'_>, power: Power) {
+pub fn stow_aircraft_on_carriers(board: &mut BoardPlacements, power: Power) {
     stow_aircraft_on_carriers_for(board, power);
 }
 
 /// Stow aircraft belonging to `power` onto friendly carriers in the same sea zone.
-pub fn stow_aircraft_on_carriers_for(board: &mut BoardPlacements<'_>, power: Power) {
+pub fn stow_aircraft_on_carriers_for(board: &mut BoardPlacements, power: Power) {
     let territories: Vec<TerritoryId> = board.stacks().keys().map(|t| t.id).collect();
     for territory_id in territories {
         let Some(stacks) = board.stacks_mut().get_mut(&territory_id) else {

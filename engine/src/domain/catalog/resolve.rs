@@ -1,6 +1,6 @@
 use super::Catalogs;
-use super::defs::{Alliance, Power, Territory};
-use super::ids::{AllianceId, PowerId, TerritoryId};
+use super::defs::{Alliance, Power, Territory, Unit};
+use super::ids::{AllianceId, PowerId, TerritoryId, UnitId};
 
 /// Look up a catalog id's owned domain entry via [`Catalogs`]. Panics if the id is not present —
 /// use only with ids already known to belong to the catalog (engine-originated or previously
@@ -32,6 +32,14 @@ impl Resolve for TerritoryId {
 
     fn resolve<'c>(self, catalogs: &'c Catalogs<'_>) -> &'c Territory {
         catalogs.expect_territory(self)
+    }
+}
+
+impl Resolve for UnitId {
+    type Target = Unit;
+
+    fn resolve<'c>(self, catalogs: &'c Catalogs<'_>) -> &'c Unit {
+        catalogs.expect_unit(self)
     }
 }
 

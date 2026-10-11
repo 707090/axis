@@ -16,37 +16,37 @@ pub use validate::{validate, validate_aaa, validate_aaa_casualties, validate_cas
 
 /// Casualties after the selection has been validated against the current hit bucket.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct ValidatedCasualties<'a>(LayeredUnitStacks<'a>);
+pub struct ValidatedCasualties(LayeredUnitStacks);
 
-impl<'a> ValidatedCasualties<'a> {
-    pub fn new(casualties: LayeredUnitStacks<'a>) -> Self {
+impl ValidatedCasualties {
+    pub fn new(casualties: LayeredUnitStacks) -> Self {
         Self(casualties)
     }
 
-    pub fn inner(&self) -> &LayeredUnitStacks<'a> {
+    pub fn inner(&self) -> &LayeredUnitStacks {
         &self.0
     }
 
-    pub fn into_inner(self) -> LayeredUnitStacks<'a> {
+    pub fn into_inner(self) -> LayeredUnitStacks {
         self.0
     }
 }
 
-impl<'a> From<LayeredUnitStacks<'a>> for ValidatedCasualties<'a> {
-    fn from(casualties: LayeredUnitStacks<'a>) -> Self {
+impl From<LayeredUnitStacks> for ValidatedCasualties {
+    fn from(casualties: LayeredUnitStacks) -> Self {
         Self::new(casualties)
     }
 }
 
-impl<'a> Deref for ValidatedCasualties<'a> {
-    type Target = LayeredUnitStacks<'a>;
+impl Deref for ValidatedCasualties {
+    type Target = LayeredUnitStacks;
 
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
-impl<'a> DerefMut for ValidatedCasualties<'a> {
+impl DerefMut for ValidatedCasualties {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.0
     }

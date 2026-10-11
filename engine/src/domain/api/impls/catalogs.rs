@@ -121,7 +121,7 @@ fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &Car
 fn support_ability_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     for unit in catalogs.iter_units() {
-        for entry in unit.abilities {
+        for entry in &unit.abilities {
             let UnitAbilityBase::UnitAbilitySupport(support) = entry.base() else {
                 continue;
             };
@@ -206,25 +206,23 @@ mod tests {
     use crate::domain::catalog::ids::StructureId;
     use std::collections::BTreeMap;
 
+    fn test_unit(id: u16) -> crate::domain::catalog::Unit {
+        crate::domain::catalog::Unit {
+            id: UnitId::new(id),
+            domain: crate::domain::api::openapi_gen::UnitDomain::Land,
+            stats: crate::domain::api::openapi_gen::CombatStats::new(1, 1, 1, 1),
+            hit_constraint: crate::domain::api::openapi_gen::HitConstraint::Any,
+            abilities: vec![],
+        }
+    }
+
     #[test]
     fn unknown_unit_ids_skips_present() {
-        let units_owned: BTreeMap<_, _> = (0..4u16)
-            .map(|id| {
-                (
-                    UnitId::new(id),
-                    crate::domain::api::openapi_gen::Unit::new(
-                        crate::domain::api::openapi_gen::UnitDomain::Land,
-                        crate::domain::api::openapi_gen::CombatStats::new(1, 1, 1, 1),
-                        crate::domain::api::openapi_gen::HitConstraint::Any,
-                        [],
-                    ),
-                )
-            })
-            .collect();
+        let units: BTreeMap<_, _> = (0..4u16).map(|id| (UnitId::new(id), test_unit(id))).collect();
         let catalogs = Catalogs {
             alliances: BTreeMap::new(),
             powers: BTreeMap::new(),
-            units: units_owned.iter().map(|(id, unit)| (*id, unit)).collect(),
+            units,
             territories: BTreeMap::new(),
             structures: BTreeMap::new(),
             techs: BTreeMap::new(),
@@ -235,19 +233,11 @@ mod tests {
 
     #[test]
     fn rejects_empty_include_in_profile_validation() {
-        let units_owned = BTreeMap::from([(
-            UnitId::new(0),
-            crate::domain::api::openapi_gen::Unit::new(
-                crate::domain::api::openapi_gen::UnitDomain::Land,
-                crate::domain::api::openapi_gen::CombatStats::new(1, 1, 1, 1),
-                crate::domain::api::openapi_gen::HitConstraint::Any,
-                [],
-            ),
-        )]);
+        let units = BTreeMap::from([(UnitId::new(0), test_unit(0))]);
         let catalogs = Catalogs {
             alliances: BTreeMap::new(),
             powers: BTreeMap::new(),
-            units: units_owned.iter().map(|(id, unit)| (*id, unit)).collect(),
+            units,
             territories: BTreeMap::new(),
             structures: BTreeMap::new(),
             techs: BTreeMap::new(),

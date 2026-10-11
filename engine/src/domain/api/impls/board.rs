@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::openapi_gen::{self, TerritoryKind};
-use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, StructureDef, StructureId, TerritoryId, UnitDef};
+use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, StructureDef, StructureId, TerritoryId};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
 impl openapi_gen::BoardTopology {
@@ -206,7 +206,7 @@ impl openapi_gen::Ruleset {
                     errors.push(ValidateError::UnknownPower(power));
                 }
                 let unit_id = crate::domain::api::convert::wire_stack_unit(stack);
-                let Ok(unit) = UnitDef::from_wire(catalogs, &(unit_id)) else {
+                let Some(unit) = catalogs.unit(unit_id) else {
                     errors.push(ValidateError::UnknownUnit(unit_id));
                     continue;
                 };
@@ -255,7 +255,7 @@ fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::U
         if let Some(cargo) = crate::domain::api::convert::wire_stack_cargo(stack) {
             collect_mergible_setup_errors(territory, cargo, catalogs, errors);
             let carrier_unit = crate::domain::api::convert::wire_stack_unit(stack);
-            if let Ok(unit) = UnitDef::from_wire(catalogs, &(carrier_unit)) {
+            if let Some(unit) = catalogs.unit(carrier_unit) {
                 if let Some(profile) = unit.cargo_profile() {
                     if !crate::domain::stack::wire_cargo_matches(profile, cargo) {
                         errors.push(ValidateError::InvalidSetupCargo { territory, carrier_unit });

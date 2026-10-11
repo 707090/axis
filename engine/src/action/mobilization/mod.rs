@@ -18,7 +18,7 @@ pub use error::MobilizationError;
 ///
 /// Each value is destination territory → stacks. Land units go on the complex
 /// territory; sea and carrier-based air go in an adjacent sea zone.
-pub type MobilizationPlacements<'a> = BTreeMap<Territory, PlacedUnitStacks<'a>>;
+pub type MobilizationPlacements<'a> = BTreeMap<Territory, PlacedUnitStacks>;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MobilizationAction<'a> {
@@ -46,7 +46,7 @@ fn valid_mobilize_destination(board: &BoardTopology, factory: Territory, destina
     destination.id == factory.id || (destination.kind == TerritoryKind::Sea && board.is_adjacent(factory.id, destination.id))
 }
 
-fn validate_sea_air_landing<'a>(board: &BoardPlacements<'a>, territory: Territory, planned: &UnitStacks<'a>) -> Result<(), MobilizationError> {
+fn validate_sea_air_landing<'a>(board: &BoardPlacements, territory: Territory, planned: &UnitStacks) -> Result<(), MobilizationError> {
     let mut air = Vec::new();
     let mut rest = UnitStacks::new();
     for stack in planned.iter().cloned() {
@@ -76,7 +76,7 @@ fn validate_sea_air_landing<'a>(board: &BoardPlacements<'a>, territory: Territor
     Ok(())
 }
 
-fn plan_unit_placements<'a>(state: &GameState<'a>, board: &BoardTopology, action: &MobilizationAction<'a>) -> Result<PlacedUnitStacks<'a>, MobilizationError> {
+fn plan_unit_placements<'a>(state: &GameState<'a>, board: &BoardTopology, action: &MobilizationAction<'a>) -> Result<PlacedUnitStacks, MobilizationError> {
     if state.pending_purchases.units.is_empty() && action.placements.is_empty() {
         return Ok(PlacedUnitStacks::new());
     }
@@ -217,7 +217,7 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::UnitDomain;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitId};
+    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::ruleset::test::red_land_sea;
     use crate::domain::state::GameState;
     use crate::domain::structure::test::industrial_complex;
@@ -257,7 +257,6 @@ mod tests {
     #[test]
     fn mobilization_rejects_exceeding_production_cap() {
         use crate::domain::api::convert::test::empty_purchase;
-        use crate::domain::catalog::UnitDef;
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
@@ -273,7 +272,7 @@ mod tests {
         state.pending_purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(
                 *catalogs.expect_power(PowerId::new(RED)),
-                UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY))),
+                catalogs.expect_unit(UnitId::new(INFANTRY)).clone(),
                 4,
             )),
             structures: Default::default(),
@@ -301,7 +300,6 @@ mod tests {
     #[test]
     fn mobilization_respects_damage_reduced_unit_cap() {
         use crate::domain::api::convert::test::empty_purchase;
-        use crate::domain::catalog::UnitDef;
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
@@ -319,7 +317,7 @@ mod tests {
         state.pending_purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(
                 *catalogs.expect_power(PowerId::new(RED)),
-                UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY))),
+                catalogs.expect_unit(UnitId::new(INFANTRY)).clone(),
                 2,
             )),
             structures: Default::default(),
@@ -384,7 +382,6 @@ mod tests {
     #[test]
     fn sea_and_land_placements_share_ic_production_cap() {
         use crate::domain::api::convert::test::empty_purchase;
-        use crate::domain::catalog::UnitDef;
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
@@ -397,8 +394,8 @@ mod tests {
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
         let red = *catalogs.expect_power(PowerId::new(RED));
-        let mut pending = UnitStacks::single(UnitStack::new(red, UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY))), 3));
-        pending.merge(UnitStack::new(red, UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER))), 1));
+        let mut pending = UnitStacks::single(UnitStack::new(red, catalogs.expect_unit(UnitId::new(INFANTRY)).clone(), 3));
+        pending.merge(UnitStack::new(red, catalogs.expect_unit(UnitId::new(DESTROYER)).clone(), 1));
         state.pending_purchases = Purchases {
             units: pending,
             structures: Default::default(),
@@ -618,7 +615,6 @@ mod tests {
     #[test]
     fn rejects_fighter_when_own_carrier_full_even_if_ally_has_room() {
         use crate::domain::api::convert::test::empty_purchase;
-        use crate::domain::catalog::UnitDef;
         use crate::domain::phase::TurnPhase;
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
@@ -637,7 +633,7 @@ mod tests {
         // Fill Red's carrier to capacity; Green still has free slots.
         let sea = TerritoryId::new(1);
         let red = *catalogs.expect_power(PowerId::new(RED));
-        let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let fighter = catalogs.expect_unit(UnitId::new(0));
         let carrier = state
             .board
             .stacks_mut()
@@ -646,10 +642,10 @@ mod tests {
             .iter_mut()
             .find(|s| s.power.id == PowerId::new(RED) && s.unit.cargo_profile().is_some())
             .expect("red carrier");
-        *carrier.abilities.cargo.as_mut().expect("cargo") = UnitStacks::single(UnitStack::new(red, fighter, 2));
+        *carrier.abilities.cargo.as_mut().expect("cargo") = UnitStacks::single(UnitStack::new(red, fighter.clone(), 2));
 
         state.pending_purchases = Purchases {
-            units: UnitStacks::single(UnitStack::new(red, fighter, 1)),
+            units: UnitStacks::single(UnitStack::new(red, fighter.clone(), 1)),
             structures: Default::default(),
             repairs: Default::default(),
         };

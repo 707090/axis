@@ -176,7 +176,7 @@ impl<'a> GameState<'a> {
         Ok(self.begin_combat_move())
     }
 
-    fn attempt_combat_move(&mut self, board: &BoardTopology, orders: CombatMoveOrders<'a>, escorts_allowed: bool) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_combat_move(&mut self, board: &BoardTopology, orders: CombatMoveOrders, escorts_allowed: bool) -> Result<TurnPhase, NextPhaseError> {
         // Scratch the whole combat-move + pending-resolution sequence so a late failure
         // (trivial drain / flatten) cannot leave relocated units on the live board.
         let mut scratch = self.clone();
@@ -202,7 +202,7 @@ impl<'a> GameState<'a> {
         }
     }
 
-    fn attempt_commit_interceptors(&mut self, board: &BoardTopology, movement: UnitMoves<'a>) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_commit_interceptors(&mut self, board: &BoardTopology, movement: UnitMoves) -> Result<TurnPhase, NextPhaseError> {
         let TurnPhase::CommitInterceptors { power: acting_id } = self.phase else {
             return Err(NextPhaseError::WrongPhase { expected: self.phase });
         };
@@ -218,7 +218,7 @@ impl<'a> GameState<'a> {
     fn attempt_noncombat_move(
         &mut self,
         board: &BoardTopology,
-        movement: UnitMoves<'a>,
+        movement: UnitMoves,
         catalogs: &Catalogs<'a>,
         ruleset: &Ruleset<'a>,
         research_enabled: bool,
@@ -251,7 +251,7 @@ impl<'a> GameState<'a> {
         Ok(self.end_turn(catalogs, ruleset, research_enabled))
     }
 
-    fn attempt_stranded_aircraft_landing(&mut self, board: &BoardTopology, movement: UnitMoves<'a>) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_stranded_aircraft_landing(&mut self, board: &BoardTopology, movement: UnitMoves) -> Result<TurnPhase, NextPhaseError> {
         let TurnPhase::StrandedAircraftLanding { power: acting_id } = self.phase else {
             return Err(NextPhaseError::WrongPhase { expected: self.phase });
         };
@@ -308,7 +308,7 @@ impl<'a> GameState<'a> {
     fn attempt_select_bombardment(
         &mut self,
         board: &BoardTopology,
-        selections: &[crate::action::movement::BombardSelection<'a>],
+        selections: &[crate::action::movement::BombardSelection],
         dice_mode: &DiceMode,
         escorts_allowed: bool,
         rng: &mut dyn GameRng,
@@ -345,7 +345,7 @@ impl<'a> GameState<'a> {
     fn attempt_bombard_casualties(
         &mut self,
         board: &BoardTopology,
-        casualties: &LayeredUnitStacks<'a>,
+        casualties: &LayeredUnitStacks,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
         rng: &mut dyn GameRng,
@@ -400,7 +400,7 @@ impl<'a> GameState<'a> {
     fn attempt_sbr_defender_casualties(
         &mut self,
         board: &BoardTopology,
-        casualties: &LayeredUnitStacks<'a>,
+        casualties: &LayeredUnitStacks,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
         rng: &mut dyn GameRng,
@@ -419,7 +419,7 @@ impl<'a> GameState<'a> {
     fn attempt_sbr_attacker_casualties(
         &mut self,
         board: &BoardTopology,
-        casualties: &LayeredUnitStacks<'a>,
+        casualties: &LayeredUnitStacks,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
         rng: &mut dyn GameRng,
@@ -438,7 +438,7 @@ impl<'a> GameState<'a> {
     fn attempt_sbr_aaa_casualties(
         &mut self,
         board: &BoardTopology,
-        casualties: &LayeredUnitStacks<'a>,
+        casualties: &LayeredUnitStacks,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
         rng: &mut dyn GameRng,
@@ -457,7 +457,7 @@ impl<'a> GameState<'a> {
     fn attempt_submerge(
         &mut self,
         board: &BoardTopology,
-        movement: &UnitMoves<'a>,
+        movement: &UnitMoves,
         side: BattleSide,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
@@ -475,7 +475,7 @@ impl<'a> GameState<'a> {
     fn attempt_aaa_casualties(
         &mut self,
         board: &BoardTopology,
-        casualties: &LayeredUnitStacks<'a>,
+        casualties: &LayeredUnitStacks,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
         rng: &mut dyn GameRng,
@@ -498,7 +498,7 @@ impl<'a> GameState<'a> {
     fn attempt_first_strike_casualties(
         &mut self,
         board: &BoardTopology,
-        casualties: &LayeredUnitStacks<'a>,
+        casualties: &LayeredUnitStacks,
         side: BattleSide,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
@@ -520,7 +520,7 @@ impl<'a> GameState<'a> {
     fn attempt_casualties(
         &mut self,
         board: &BoardTopology,
-        casualties: &LayeredUnitStacks<'a>,
+        casualties: &LayeredUnitStacks,
         side: BattleSide,
         dice_mode: &DiceMode,
         escorts_allowed: bool,

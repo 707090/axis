@@ -16,11 +16,11 @@ use super::validate::{validate, validate_aaa};
 /// Defending carrier fighters are already free on the sea when combat starts
 /// ([`crate::action::movement::air_carrier::launch_defender_aircraft_from_carriers`]), so destroying
 /// a carrier never needs to eject air cargo.
-fn apply_casualty_in_active_battle_at_layer<'a>(
-    board: &mut BoardPlacements<'a>,
+fn apply_casualty_in_active_battle_at_layer(
+    board: &mut BoardPlacements,
     territory: TerritoryId,
     layer: BoardLayer,
-    casualty: &UnitStack<'a>,
+    casualty: &UnitStack,
 ) -> Result<(), CombatError> {
     let Some(stacks) = board.layer_mut(layer).get_mut(&territory) else {
         return Err(CombatError::BadCasualties);
@@ -49,12 +49,7 @@ fn apply_casualty_in_active_battle_at_layer<'a>(
 }
 
 /// Apply validated casualties (damage or destroy) and clear hits scored against `side`.
-fn remove_casualties<'a>(
-    board: &mut BoardPlacements<'a>,
-    battle: &mut ActiveBattle<'a>,
-    casualties: &ValidatedCasualties<'a>,
-    side: BattleSide,
-) -> Result<(), CombatError> {
+fn remove_casualties(board: &mut BoardPlacements, battle: &mut ActiveBattle, casualties: &ValidatedCasualties, side: BattleSide) -> Result<(), CombatError> {
     let territory = battle.territory.id;
     for (layer, stacks) in casualties.iter() {
         for stack in stacks.iter() {
@@ -71,12 +66,12 @@ fn remove_casualties<'a>(
 /// Validate and remove casualties for `side`; clear that side's hit bucket.
 ///
 /// Caller must ensure an active battle exists.
-pub fn apply<'a>(
-    board: &mut BoardPlacements<'a>,
-    battle: &mut ActiveBattle<'a>,
+pub fn apply(
+    board: &mut BoardPlacements,
+    battle: &mut ActiveBattle,
     current: Power,
-    battle_stacks: &[UnitStack<'a>],
-    casualties: &ValidatedCasualties<'a>,
+    battle_stacks: &[UnitStack],
+    casualties: &ValidatedCasualties,
     side: BattleSide,
 ) -> Result<(), CombatError> {
     let hits = match side {
@@ -88,12 +83,12 @@ pub fn apply<'a>(
 }
 
 /// Validate and remove AAA-phase air casualties; clear defender hit bucket.
-pub fn apply_aaa<'a>(
-    board: &mut BoardPlacements<'a>,
-    battle: &mut ActiveBattle<'a>,
+pub fn apply_aaa(
+    board: &mut BoardPlacements,
+    battle: &mut ActiveBattle,
     current: Power,
-    battle_stacks: &[UnitStack<'a>],
-    casualties: &ValidatedCasualties<'a>,
+    battle_stacks: &[UnitStack],
+    casualties: &ValidatedCasualties,
 ) -> Result<(), CombatError> {
     let hits = battle.defender_hits.clone();
     validate_aaa(battle_stacks, current, &hits, casualties.inner())?;
@@ -106,11 +101,11 @@ pub fn apply_aaa<'a>(
 /// [`apply`] path.
 ///
 /// Caller must ensure an active battle exists.
-pub fn stage_casualties<'a>(
-    battle: &mut ActiveBattle<'a>,
+pub fn stage_casualties(
+    battle: &mut ActiveBattle,
     current: Power,
-    battle_stacks: &[UnitStack<'a>],
-    casualties: &ValidatedCasualties<'a>,
+    battle_stacks: &[UnitStack],
+    casualties: &ValidatedCasualties,
     side: BattleSide,
 ) -> Result<(), CombatError> {
     let hits = match side {
@@ -132,7 +127,7 @@ pub fn stage_casualties<'a>(
 /// this is called.
 ///
 /// Caller must ensure an active battle exists.
-pub fn resolve_staged_casualties<'a>(board: &mut BoardPlacements<'a>, battle: &mut ActiveBattle<'a>) -> Result<(), CombatError> {
+pub fn resolve_staged_casualties(board: &mut BoardPlacements, battle: &mut ActiveBattle) -> Result<(), CombatError> {
     let territory = battle.territory.id;
     let staged = std::mem::take(&mut battle.staged_casualties);
     for (layer, stacks) in staged.into_iter_layers() {

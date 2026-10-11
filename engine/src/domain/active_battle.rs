@@ -13,7 +13,7 @@ use crate::domain::combat::CombatError;
 use crate::random::RollSeed;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ActiveBattle<'a> {
+pub struct ActiveBattle {
     pub territory: Territory,
     pub kind: BattleKind,
     pub attacker_hits: CombatHits,
@@ -33,7 +33,7 @@ pub struct ActiveBattle<'a> {
     /// bombardment's opening-fire casualties work. General combat currently rolls both sides' hits
     /// simultaneously rather than assign-then-roll, so only bombard uses this today; it's shaped as
     /// general infrastructure so a future round-order refactor can reuse it.
-    pub staged_casualties: LayeredUnitStacks<'a>,
+    pub staged_casualties: LayeredUnitStacks,
     /// Set whenever this battle is a step of an amphibious assault (a sea-zone
     /// battle serving a landing, or the landing's own land battle — including the
     /// zero-sea-combat case where the land battle *is* the first and only step) —
@@ -42,7 +42,7 @@ pub struct ActiveBattle<'a> {
     pub amphibious_target: Option<Territory>,
 }
 
-impl<'a> ActiveBattle<'a> {
+impl<'a> ActiveBattle {
     pub fn new(territory: Territory, kind: BattleKind, defender_actor: Power, amphibious_target: Option<Territory>) -> Self {
         Self {
             territory,
@@ -115,7 +115,7 @@ impl<'a> ActiveBattle<'a> {
 }
 
 /// Among powers with defending stacks present, pick the lowest [`Power`](super::catalog::Power).
-pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker: Power) -> Result<Power, CombatError> {
+pub fn choose_defender_actor_from_stacks(stacks: &[UnitStack], attacker: Power) -> Result<Power, CombatError> {
     let mut best: Option<Power> = None;
     for stack in stacks.filter_units(BattleSide::defending(attacker)) {
         match best {
@@ -138,7 +138,7 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory as ApiTerritory;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::ruleset::test::contested_land_config;
     use crate::domain::stack::UnitStack;
@@ -217,8 +217,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let red = *catalogs.expect_power(PowerId::new(RED));
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
-        let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, destroyer, 2)];
+        let destroyer = catalogs.expect_unit(UnitId::new(0));
+        let stacks = vec![UnitStack::new(red, destroyer.clone(), 1), UnitStack::new(blue, destroyer.clone(), 2)];
         let actor = choose_defender_actor_from_stacks(&stacks, red).unwrap();
         assert_eq!(actor.id, blue.id);
     }
@@ -228,8 +228,8 @@ mod tests {
         let game_config = sea_battle_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let red = *catalogs.expect_power(PowerId::new(RED));
-        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
-        let stacks = vec![UnitStack::new(red, destroyer, 1)];
+        let destroyer = catalogs.expect_unit(UnitId::new(0));
+        let stacks = vec![UnitStack::new(red, destroyer.clone(), 1)];
         assert_eq!(choose_defender_actor_from_stacks(&stacks, red).unwrap_err(), CombatError::NoDefenderActor);
     }
 }

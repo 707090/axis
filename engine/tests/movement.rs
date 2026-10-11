@@ -5,9 +5,9 @@ use axis_engine::domain::api::convert::test::{
     wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
 };
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
-use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit as ApiUnit, UnitAbility, UnitAbilityTag, UnitDomain};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{CatalogResolved, PowerId, Territory, TerritoryId, UnitDef, UnitId};
+use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::test::resolve_regular_battle_to_noncombat;
 use axis_engine::domain::phase::TurnPhase;
@@ -126,14 +126,17 @@ fn retreated_attackers_stay_split_from_unmoved_until_noncombat_merge_up() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     let red = *catalogs.expect_power(PowerId::new(RED));
-    let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY)));
+    let infantry = catalogs.expect_unit(UnitId::new(INFANTRY));
     let home_a = TerritoryId::new(HOME_A);
     let home_a_territory = catalogs.expect_territory(home_a).clone();
 
     // Simulate: 2 attacked and retreated (moved), 1 never left (unmoved).
     state.board.stacks_mut().insert(
         home_a_territory,
-        UnitStacks::from_vec(vec![UnitStack::new(red, infantry, 1), UnitStack::new(red, infantry, 2).with_moved(true)]),
+        UnitStacks::from_vec(vec![
+            UnitStack::new(red, infantry.clone(), 1),
+            UnitStack::new(red, infantry.clone(), 2).with_moved(true),
+        ]),
     );
     assert_eq!(state.board.stacks_in(home_a).len(), 2);
 
@@ -157,7 +160,10 @@ fn retreated_attackers_stay_split_from_unmoved_until_noncombat_merge_up() {
     // Restore a moved/unmoved split and finish the turn to merge-up.
     state.board.stacks_mut().insert(
         home_a_territory,
-        UnitStacks::from_vec(vec![UnitStack::new(red, infantry, 1), UnitStack::new(red, infantry, 2).with_moved(true)]),
+        UnitStacks::from_vec(vec![
+            UnitStack::new(red, infantry.clone(), 1),
+            UnitStack::new(red, infantry.clone(), 2).with_moved(true),
+        ]),
     );
     state.phase = TurnPhase::Mobilization;
     state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_mobilization(), &mut rng).unwrap();
@@ -255,7 +261,7 @@ fn allows_contested_sea_escape() {
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .units(vec![
-            Unit::new(
+            ApiUnit::new(
                 UnitDomain::Sea,
                 CombatStats::new(2, 1, 2, 6),
                 HitConstraint::Any,

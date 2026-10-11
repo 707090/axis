@@ -7,7 +7,7 @@ use crate::domain::stack::{UnitStack, UnitStackSlice};
 use crate::random::{GameRng, roll_hits};
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
-pub fn roll_aaa(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], attacker: Power, rng: &mut dyn GameRng, mode: &DiceMode) -> bool {
+pub fn roll_aaa(battle: &mut ActiveBattle, battle_stacks: &[UnitStack], attacker: Power, rng: &mut dyn GameRng, mode: &DiceMode) -> bool {
     let seed = rng.begin_batch();
     let hits = combat_roll_aaa(battle_stacks, rng, attacker, mode);
     let has_hits = !hits.is_empty();
@@ -18,8 +18,8 @@ pub fn roll_aaa(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], 
 
 /// Roll shore-bombardment opening fire for the attacker's `SelectBombardment` assignment.
 /// Returns `true` when the defender must select casualties.
-pub fn roll_bombard(battle: &mut ActiveBattle<'_>, selections: &[BombardSelection<'_>], rng: &mut dyn GameRng, mode: &DiceMode) -> bool {
-    let ships: Vec<(UnitStack<'_>, u16)> =
+pub fn roll_bombard(battle: &mut ActiveBattle, selections: &[BombardSelection], rng: &mut dyn GameRng, mode: &DiceMode) -> bool {
+    let ships: Vec<(UnitStack, u16)> =
         selections.iter().filter_map(|selection| selection.stack.unit.bombard_attack().map(|attack| (selection.stack.clone(), attack))).collect();
     if ships.is_empty() {
         return false;
@@ -38,7 +38,7 @@ pub fn roll_bombard(battle: &mut ActiveBattle<'_>, selections: &[BombardSelectio
 ///
 /// Both sides fire inside one batch: the defender's return fire is simultaneous, so it must not be
 /// separately predictable from the attacker's.
-pub fn roll_and_store_hits(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], current_power: Power, rng: &mut dyn GameRng, mode: &DiceMode) {
+pub fn roll_and_store_hits(battle: &mut ActiveBattle, battle_stacks: &[UnitStack], current_power: Power, rng: &mut dyn GameRng, mode: &DiceMode) {
     let seed = rng.begin_batch();
     let attacker_hits = roll_side(battle_stacks, rng, current_power, BattleSide::Attacker, mode);
     let defender_hits = roll_side(battle_stacks, rng, current_power, BattleSide::Defender, mode);
@@ -47,19 +47,19 @@ pub fn roll_and_store_hits(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitS
     battle.defender_hits = defender_hits;
 }
 
-fn raiding_bomber_count(stacks: &[UnitStack<'_>], attacker: Power) -> u16 {
+fn raiding_bomber_count(stacks: &[UnitStack], attacker: Power) -> u16 {
     stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber).count_units()
 }
 
 /// Industrial-complex AA during a strategic bombing raid: one die per raiding strategic bomber.
 /// Ground-stack AAA does not participate.
-pub(crate) fn roll_facility_aaa(stacks: &[UnitStack<'_>], rng: &mut dyn GameRng, attacker: Power, mode: &DiceMode) -> u16 {
+pub(crate) fn roll_facility_aaa(stacks: &[UnitStack], rng: &mut dyn GameRng, attacker: Power, mode: &DiceMode) -> u16 {
     let bombers = raiding_bomber_count(stacks, attacker);
     roll_hits(rng, bombers, 1, mode)
 }
 
 /// One d6 of industrial damage per surviving raiding strategic bomber.
-pub(crate) fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn GameRng, attacker: Power) -> u16 {
+pub(crate) fn roll_bombing_damage(stacks: &[UnitStack], rng: &mut dyn GameRng, attacker: Power) -> u16 {
     let mut hits = 0u16;
     for stack in stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber) {
         for _ in 0..stack.count {
@@ -78,8 +78,8 @@ mod tests {
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::UnitId;
     use crate::domain::catalog::test::{HIT, MISS, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
-    use crate::domain::catalog::{CatalogResolved, UnitDef, UnitId};
     use crate::domain::stack::{AbilityState, UnitStack};
     use crate::domain::structure::test::industrial_complex;
     use crate::random::test::TestGameRng;
@@ -90,11 +90,11 @@ mod tests {
     const HOME_A: u16 = 0;
     const HOME_B: u16 = 1;
 
-    fn bomber_stack(game_config: &GameConfig, count: u16) -> UnitStack<'_> {
+    fn bomber_stack(game_config: &GameConfig, count: u16) -> UnitStack {
         let catalogs = game_config.try_catalogs().expect("validated");
         UnitStack {
             power: *catalogs.expect_power(crate::domain::catalog::PowerId::new(RED)),
-            unit: UnitDef::expect_from_wire(&catalogs, &(UnitId::new(BOMBER))),
+            unit: catalogs.expect_unit(UnitId::new(BOMBER)).clone(),
             count,
             moved: false,
             abilities: AbilityState::default(),

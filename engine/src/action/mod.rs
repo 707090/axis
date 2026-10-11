@@ -30,21 +30,21 @@ pub enum PhaseAction<'a> {
         chart: u16,
     },
     Purchase(PurchaseAction<'a>),
-    CombatMove(CombatMoveOrders<'a>),
+    CombatMove(CombatMoveOrders),
     ResolveCombat {
         territory: Territory,
         kind: BattleKind,
     },
-    SelectBombardment(Vec<BombardSelection<'a>>),
+    SelectBombardment(Vec<BombardSelection>),
     /// Stack selection for any stack-shaped combat pause (casualties, bombard/AAA, SBR).
     /// Semantics come from [`TurnPhase`], not from this action. Submerge uses [`Self::Move`].
-    SelectStacks(LayeredUnitStacks<'a>),
+    SelectStacks(LayeredUnitStacks),
     AttackerCombatDecision {
         order: AttackOrder,
     },
     /// Relocation for Noncombat Move, Stranded Aircraft Landing, Submerge, or Commit Interceptors.
     /// Semantics come from [`TurnPhase`], not from this action. Combat Move stays [`Self::CombatMove`].
-    Move(UnitMoves<'a>),
+    Move(UnitMoves),
     Mobilization(MobilizationAction<'a>),
 }
 

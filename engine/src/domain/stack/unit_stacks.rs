@@ -7,12 +7,12 @@ use crate::domain::catalog::{CatalogResolved, Catalogs, Power};
 use crate::domain::ruleset::ValidateError;
 
 #[derive(Clone, Debug, Eq, PartialEq, Default)]
-pub struct UnitStacks<'a> {
-    inner: Vec<UnitStack<'a>>,
+pub struct UnitStacks {
+    inner: Vec<UnitStack>,
 }
 
-impl<'a> UnitStacks<'a> {
-    fn is_nonzero(stack: &UnitStack<'a>) -> bool {
+impl UnitStacks {
+    fn is_nonzero(stack: &UnitStack) -> bool {
         stack.count > 0
     }
 
@@ -20,17 +20,17 @@ impl<'a> UnitStacks<'a> {
         Self::default()
     }
 
-    pub fn from_vec(stacks: Vec<UnitStack<'a>>) -> Self {
+    pub fn from_vec(stacks: Vec<UnitStack>) -> Self {
         Self {
             inner: stacks.into_iter().filter(Self::is_nonzero).collect(),
         }
     }
 
-    pub fn single(stack: UnitStack<'a>) -> Self {
+    pub fn single(stack: UnitStack) -> Self {
         if Self::is_nonzero(&stack) { Self::from_vec(vec![stack]) } else { Self::new() }
     }
 
-    pub fn as_slice(&self) -> &[UnitStack<'a>] {
+    pub fn as_slice(&self) -> &[UnitStack] {
         &self.inner
     }
 
@@ -39,21 +39,21 @@ impl<'a> UnitStacks<'a> {
         self.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.count))
     }
 
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut UnitStack<'a>> {
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut UnitStack> {
         self.inner.iter_mut()
     }
 
-    pub fn push(&mut self, stack: UnitStack<'a>) {
+    pub fn push(&mut self, stack: UnitStack) {
         if Self::is_nonzero(&stack) {
             self.inner.push(stack);
         }
     }
 
-    pub fn remove(&mut self, index: usize) -> UnitStack<'a> {
+    pub fn remove(&mut self, index: usize) -> UnitStack {
         self.inner.remove(index)
     }
 
-    pub fn replace(&mut self, index: usize, stack: UnitStack<'a>) {
+    pub fn replace(&mut self, index: usize, stack: UnitStack) {
         if Self::is_nonzero(&stack) {
             self.inner[index] = stack;
         } else {
@@ -61,7 +61,7 @@ impl<'a> UnitStacks<'a> {
         }
     }
 
-    pub fn merge(&mut self, incoming: UnitStack<'a>) {
+    pub fn merge(&mut self, incoming: UnitStack) {
         if !Self::is_nonzero(&incoming) {
             return;
         }
@@ -83,16 +83,16 @@ impl<'a> UnitStacks<'a> {
 
     /// Remove units matching `requested` (same power, unit, abilities, and movement identity)
     /// and return them.
-    pub fn take(&mut self, requested: &UnitStack<'a>) -> Result<UnitStack<'a>, StackError> {
+    pub fn take(&mut self, requested: &UnitStack) -> Result<UnitStack, StackError> {
         self.take_matching(requested, UnitStack::same_identity)
     }
 
     /// Like [`take`], but ignores `moved` so combat actions can select by unit type.
-    pub fn take_unit(&mut self, requested: &UnitStack<'a>) -> Result<UnitStack<'a>, StackError> {
+    pub fn take_unit(&mut self, requested: &UnitStack) -> Result<UnitStack, StackError> {
         self.take_matching(requested, UnitStack::same_unit_identity)
     }
 
-    fn take_matching(&mut self, requested: &UnitStack<'a>, same: fn(&UnitStack<'a>, &UnitStack<'a>) -> bool) -> Result<UnitStack<'a>, StackError> {
+    fn take_matching(&mut self, requested: &UnitStack, same: fn(&UnitStack, &UnitStack) -> bool) -> Result<UnitStack, StackError> {
         let need = requested.count;
         if need == 0 {
             return Ok(requested.clone());
@@ -160,11 +160,11 @@ impl<'a> UnitStacks<'a> {
     }
 }
 
-impl<'a> CatalogResolved<'a> for UnitStacks<'a> {
+impl<'a> CatalogResolved<'a> for UnitStacks {
     type Input = openapi_gen::UnitStacks;
-    type Output = UnitStacks<'a>;
+    type Output = UnitStacks;
 
-    fn from_wire(catalogs: &Catalogs<'a>, stacks: &openapi_gen::UnitStacks) -> Result<UnitStacks<'a>, ValidateError> {
+    fn from_wire(catalogs: &Catalogs<'a>, stacks: &openapi_gen::UnitStacks) -> Result<UnitStacks, ValidateError> {
         let mut out = UnitStacks::new();
         for stack in stacks.iter() {
             if crate::domain::api::convert::wire_stack_count(stack) > 0 {
@@ -174,47 +174,47 @@ impl<'a> CatalogResolved<'a> for UnitStacks<'a> {
         Ok(out)
     }
 
-    fn to_wire(catalogs: &Catalogs<'_>, stacks: &UnitStacks<'_>) -> openapi_gen::UnitStacks {
+    fn to_wire(catalogs: &Catalogs<'_>, stacks: &UnitStacks) -> openapi_gen::UnitStacks {
         stacks.iter().filter(|stack| stack.count > 0).map(|stack| Box::new(UnitStack::to_wire(&catalogs, stack))).collect()
     }
 }
 
-impl<'a> Deref for UnitStacks<'a> {
-    type Target = [UnitStack<'a>];
+impl Deref for UnitStacks {
+    type Target = [UnitStack];
 
     fn deref(&self) -> &Self::Target {
         &self.inner
     }
 }
 
-impl<'a> Index<usize> for UnitStacks<'a> {
-    type Output = UnitStack<'a>;
+impl Index<usize> for UnitStacks {
+    type Output = UnitStack;
 
     fn index(&self, index: usize) -> &Self::Output {
         &self.inner[index]
     }
 }
 
-impl<'a> IntoIterator for UnitStacks<'a> {
-    type Item = UnitStack<'a>;
-    type IntoIter = std::vec::IntoIter<UnitStack<'a>>;
+impl IntoIterator for UnitStacks {
+    type Item = UnitStack;
+    type IntoIter = std::vec::IntoIter<UnitStack>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.inner.into_iter()
     }
 }
 
-impl<'a> IntoIterator for &'a UnitStacks<'a> {
-    type Item = &'a UnitStack<'a>;
-    type IntoIter = std::slice::Iter<'a, UnitStack<'a>>;
+impl<'a> IntoIterator for &'a UnitStacks {
+    type Item = &'a UnitStack;
+    type IntoIter = std::slice::Iter<'a, UnitStack>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.inner.iter()
     }
 }
 
-impl<'a> From<Vec<UnitStack<'a>>> for UnitStacks<'a> {
-    fn from(stacks: Vec<UnitStack<'a>>) -> Self {
+impl From<Vec<UnitStack>> for UnitStacks {
+    fn from(stacks: Vec<UnitStack>) -> Self {
         Self::from_vec(stacks)
     }
 }
@@ -223,14 +223,14 @@ impl<'a> From<Vec<UnitStack<'a>>> for UnitStacks<'a> {
 mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
+    use crate::domain::catalog::{PowerId, UnitId};
 
     #[test]
     fn merges_identical_carrier_stacks() {
         let game_config = GameConfig::example_tiny();
         let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
-        let transport = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(2)));
-        let carrier = UnitStack::with_cargo(red, transport, 1, UnitStacks::new());
+        let transport = game_config.try_catalogs().expect("validated").expect_unit(UnitId::new(2)).clone();
+        let carrier = UnitStack::with_cargo(red, transport.clone(), 1, UnitStacks::new());
         let mut stacks = UnitStacks::new();
         stacks.merge(carrier.clone());
         stacks.merge(carrier);
@@ -242,10 +242,10 @@ mod tests {
     fn from_wire_merges_compatible_stacks() {
         let game_config = GameConfig::example_tiny();
         let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
-        let infantry = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0)));
+        let infantry = game_config.try_catalogs().expect("validated").expect_unit(UnitId::new(0)).clone();
         let wire = crate::domain::api::convert::test::unit_stacks_from_wire([
-            UnitStack::to_wire(&game_config.try_catalogs().expect("validated"), &UnitStack::new(red, infantry, 2)),
-            UnitStack::to_wire(&game_config.try_catalogs().expect("validated"), &UnitStack::new(red, infantry, 3)),
+            UnitStack::to_wire(&game_config.try_catalogs().expect("validated"), &UnitStack::new(red, infantry.clone(), 2)),
+            UnitStack::to_wire(&game_config.try_catalogs().expect("validated"), &UnitStack::new(red, infantry.clone(), 3)),
         ]);
         let stacks = UnitStacks::from_wire(&game_config.try_catalogs().expect("validated"), &wire).expect("from_wire");
         assert_eq!(stacks.len(), 1);
@@ -256,8 +256,8 @@ mod tests {
     fn total_stacks_count_none_on_overflow() {
         let game_config = GameConfig::example_tiny();
         let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
-        let infantry = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0)));
-        let stacks = UnitStacks::from_vec(vec![UnitStack::new(red, infantry, u16::MAX), UnitStack::new(red, infantry, 1)]);
+        let infantry = game_config.try_catalogs().expect("validated").expect_unit(UnitId::new(0)).clone();
+        let stacks = UnitStacks::from_vec(vec![UnitStack::new(red, infantry.clone(), u16::MAX), UnitStack::new(red, infantry.clone(), 1)]);
         assert_eq!(stacks.total_stacks_count(), None);
     }
 }

@@ -8,7 +8,7 @@ use crate::domain::state::GameState;
 ///
 /// Requires same-territory empty paths with `destination_layer: retreated`, originating in the
 /// active battle territory, and stacks drawable from [`eligible_submerge_stacks`].
-pub fn validate_for_submerge<'a>(state: &GameState<'a>, movement: &UnitMoves<'a>) -> Result<(), CombatError> {
+pub fn validate_for_submerge<'a>(state: &GameState<'a>, movement: &UnitMoves) -> Result<(), CombatError> {
     let TurnPhase::Combat {
         step: CombatStep::Submerge { .. },
     } = state.phase
@@ -17,7 +17,7 @@ pub fn validate_for_submerge<'a>(state: &GameState<'a>, movement: &UnitMoves<'a>
     };
     let territory = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
     let eligible = eligible_submerge_stacks(state);
-    let mut submersibles: UnitStacks<'_> = eligible.get(&BoardLayer::Default).cloned().unwrap_or_else(UnitStacks::new);
+    let mut submersibles: UnitStacks = eligible.get(&BoardLayer::Default).cloned().unwrap_or_else(UnitStacks::new);
     for unit_move in &movement.moves {
         if unit_move.destination_layer != BoardLayer::Retreated {
             return Err(CombatError::InvalidSubmerge);
@@ -43,7 +43,7 @@ mod tests {
     use crate::domain::api::convert::test::{phase_action_move, resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::combat::BattleSide;
     use crate::domain::combat::CombatError;
     use crate::domain::phase::{CombatStep, TurnPhase};
@@ -106,10 +106,10 @@ mod tests {
             .unwrap();
 
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let sub = UnitDef::expect_from_wire(&catalogs, &UnitId::new(SUB));
+        let sub = catalogs.expect_unit(UnitId::new(SUB));
         let sea = catalogs.expect_territory(TerritoryId::new(SEA)).clone();
         let movement = UnitMoves::new(vec![
-            UnitMove::new(sea, vec![], UnitStack::new(blue, sub, 1), BoardLayer::StructureAirspace).expect("empty path ok"),
+            UnitMove::new(sea, vec![], UnitStack::new(blue, sub.clone(), 1), BoardLayer::StructureAirspace).expect("empty path ok"),
         ]);
 
         assert_eq!(validate_for_submerge(&state, &movement), Err(CombatError::InvalidSubmerge));
