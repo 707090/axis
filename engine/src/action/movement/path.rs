@@ -3,7 +3,7 @@ use super::load;
 use crate::domain::BattleSide;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
+use crate::domain::catalog::{Power, TerritoryDef, TerritoryId, UnitDef};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardPlacements, MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
@@ -40,7 +40,7 @@ pub(super) fn validate_canal_edge(
     from: TerritoryId,
     to: TerritoryId,
     unit: UnitDef<'_>,
-    power: PowerDef<'_>,
+    power: Power,
 ) -> Result<(), MovementError> {
     if unit.domain == UnitDomain::Air || from == to {
         return Ok(());
@@ -116,11 +116,11 @@ fn validate_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError
 
 /// Empty hostile territory with no structure — legal Blitz hop for a Blitz-capable unit.
 pub(super) fn is_blitzable_territory(
-    control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
+    control: &BTreeMap<TerritoryDef<'_>, Power>,
     board: &BoardPlacements<'_>,
     structures: &PlacedStructures<'_>,
     territory: TerritoryDef<'_>,
-    power: PowerDef<'_>,
+    power: Power,
     unit: UnitDef<'_>,
 ) -> bool {
     unit.has_ability(UnitAbilityTag::Blitz)
@@ -151,7 +151,7 @@ pub(super) fn path_has_blitz_intermediate(state: &GameState<'_>, unit_move: &Uni
 pub(super) fn validate_territory_passable(
     state: &GameState<'_>,
     territory: TerritoryDef<'_>,
-    power: PowerDef<'_>,
+    power: Power,
     unit: UnitDef<'_>,
     allow_blitz: bool,
 ) -> Result<(), MovementError> {
@@ -259,7 +259,7 @@ pub(super) fn validate_destination_passable(unit_move: &UnitMove<'_>) -> Result<
 
 /// Own stacks may move freely. Unowned stacks are allowed only via
 /// [`load::validate_carrier_control`] (ally guest Load XOR Unload).
-pub(super) fn validate_stack_ownership(current: PowerDef<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+pub(super) fn validate_stack_ownership(current: Power, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     if unit_move.stack.power.id == current.id {
         Ok(())
     } else {
@@ -303,7 +303,7 @@ mod tests {
         BLUE, FIGHTER, INFANTRY, RED, UNIT_CRUISER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_SUBMARINE, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red,
         powers_red_blue,
     };
-    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
@@ -502,7 +502,7 @@ mod tests {
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
         let middle = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(1));
-        let red = PowerDef::expect_from_wire(&catalogs, &crate::domain::catalog::PowerId::new(RED));
+        let red = *catalogs.expect_power(PowerId::new(RED));
         assert_eq!(state.owner(middle.id), Some(red), "blitz intermediate is captured on commit");
         assert!(
             !state.pending_battles(&ruleset.board).iter().any(|b| b.territory == TerritoryId::new(1)),
@@ -519,8 +519,8 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let middle = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(1));
-        let red = PowerDef::expect_from_wire(&catalogs, &crate::domain::catalog::PowerId::new(RED));
-        let blue = PowerDef::expect_from_wire(&catalogs, &crate::domain::catalog::PowerId::new(BLUE));
+        let red = *catalogs.expect_power(PowerId::new(RED));
+        let blue = *catalogs.expect_power(PowerId::new(BLUE));
         assert_eq!(state.owner(middle.id), Some(blue));
         state.phase = TurnPhase::CombatMove;
 
@@ -549,7 +549,7 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let middle = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(1));
-        let red = PowerDef::expect_from_wire(&catalogs, &crate::domain::catalog::PowerId::new(RED));
+        let red = *catalogs.expect_power(PowerId::new(RED));
         state.phase = TurnPhase::CombatMove;
 
         state
@@ -742,7 +742,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(3))[0].count, 1);
-        let red = PowerDef::expect_from_wire(&catalogs, &crate::domain::catalog::PowerId::new(RED));
+        let red = *catalogs.expect_power(PowerId::new(RED));
         assert_eq!(state.owner(TerritoryId::new(1)), Some(red));
         assert_eq!(state.owner(TerritoryId::new(2)), Some(red));
     }
@@ -1113,14 +1113,13 @@ mod tests {
     #[test]
     fn sea_canal_uses_turn_start_control_not_current() {
         let mut rng = TestGameRng::new();
-        use crate::domain::catalog::PowerId;
 
         let game_config = two_sea_canal(Some(BLUE));
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let bank = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
         state.control.insert(bank, red);
 
         state.phase = TurnPhase::CombatMove;
@@ -1188,7 +1187,7 @@ mod tests {
 
         let destroyer = UnitDef::expect_from_wire(&catalogs, &UnitId::new(0));
         let east_sea = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(1));
-        let red = PowerDef::expect_from_wire(&catalogs, &PowerId::new(RED));
+        let red = *catalogs.expect_power(PowerId::new(RED));
         state.board.stacks_mut().merge(east_sea, UnitStack::new(red, destroyer, 1)).unwrap();
 
         let east_to_west = state

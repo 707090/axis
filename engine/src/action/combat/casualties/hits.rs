@@ -1,5 +1,5 @@
 use crate::domain::api::openapi_gen::HitConstraint;
-use crate::domain::catalog::{PowerDef, UnitDef, UnitId};
+use crate::domain::catalog::{Power, UnitDef, UnitId};
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{BattleSide, CombatHits};
 use crate::domain::stack::{UnitStack, enemy_has_suppressor};
@@ -32,7 +32,7 @@ pub(super) fn hit_can_apply(
     firer_id: UnitId,
     target: UnitDef<'_>,
     stacks: &[UnitStack<'_>],
-    attacker: PowerDef<'_>,
+    attacker: Power,
     target_side: BattleSide,
 ) -> bool {
     if !constraint.can_hit(target) {
@@ -47,7 +47,7 @@ pub(super) fn hit_can_apply(
 pub(super) fn assign_hits_allowing_overkill(
     hits: &CombatHits,
     stacks: &[UnitStack<'_>],
-    attacker: PowerDef<'_>,
+    attacker: Power,
     target_side: BattleSide,
     slots: &[UnitDef<'_>],
     remaining_eligible: &[UnitDef<'_>],

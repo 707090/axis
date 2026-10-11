@@ -4,7 +4,7 @@ use super::error::StackError;
 use super::unit_stacks::UnitStacks;
 use crate::action::MovementError;
 use crate::domain::api::openapi_gen::{self, UnitAbilityTag, UnitDomain};
-use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, UnitDef, UnitId};
+use crate::domain::catalog::{CatalogResolved, Catalogs, Power, PowerId, UnitDef, UnitId};
 use crate::domain::ruleset::ValidateError;
 
 /// Runtime state for catalog abilities that carry per-stack data.
@@ -53,7 +53,7 @@ impl<'a> AbilityState<'a> {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnitStack<'a> {
-    pub power: PowerDef<'a>,
+    pub power: Power,
     pub unit: UnitDef<'a>,
     pub count: u16,
     /// Spent combat or noncombat movement this turn. Part of merge identity.
@@ -160,7 +160,7 @@ impl<'a> CatalogResolved<'a> for UnitStack<'a> {
     type Output = UnitStack<'a>;
 
     fn from_wire(catalogs: &Catalogs<'a>, stack: &openapi_gen::UnitStack) -> Result<UnitStack<'a>, ValidateError> {
-        let power = PowerDef::from_wire(&catalogs, &(PowerId::new(stack.power)))?;
+        let power = *catalogs.try_power(PowerId::new(stack.power))?;
         let unit = UnitDef::from_wire(&catalogs, &(UnitId::new(stack.unit)))?;
         let expected = AbilityState::for_unit(unit);
         let wire = stack.abilities.as_ref();
@@ -289,7 +289,7 @@ mod tests {
     #[test]
     fn spends_fuel_for_air_stacks_only() {
         let game_config = GameConfig::example_tiny();
-        let red = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
         let fighter = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(1)));
         let infantry = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0)));
         assert!(UnitStack::new(red, fighter, 1).spends_fuel());
@@ -299,7 +299,7 @@ mod tests {
     #[test]
     fn with_moved_is_noop_for_fuel_stacks() {
         let game_config = GameConfig::example_tiny();
-        let red = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
         let fighter = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(1)));
         let stack = UnitStack::with_fuel(red, fighter, 1, 4);
         assert!(!stack.with_moved(true).moved);
@@ -308,7 +308,7 @@ mod tests {
     #[test]
     fn sustain_damage_seeds_undamaged_for_battleship_only() {
         let game_config = red_land_sea().units([&UNIT_BATTLESHIP, &UNIT_CRUISER]).expect_build("battleship sustain");
-        let power = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let power = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
         let battleship = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0)));
         let cruiser = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(1)));
         assert_eq!(UnitStack::new(power, battleship, 1).abilities.sustain_damage, Some(false));
@@ -320,7 +320,7 @@ mod tests {
     #[test]
     fn bombarded_seeds_unfired_for_bombard_ships() {
         let game_config = red_land_sea().units([&UNIT_BATTLESHIP, &UNIT_CRUISER, &UNIT_INFANTRY]).expect_build("bombard seed");
-        let power = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let power = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
         let battleship = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0)));
         let cruiser = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(1)));
         let infantry = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(2)));

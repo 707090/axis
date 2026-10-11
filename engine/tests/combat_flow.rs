@@ -8,7 +8,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryTrait, UnitDomain};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{Catalogs, PowerId, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::combat::test::resolve_regular_battle_to_noncombat;
@@ -462,8 +462,8 @@ fn attacker_win_captures_territory_and_capital_wallet() {
     }
 
     assert_eq!(state.owner(TerritoryId::new(HOME_A)).unwrap().id, PowerId::new(RED));
-    assert_eq!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)))), 0);
-    assert!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)))) >= 35); // 20 + 15 stolen
+    assert_eq!(state.ipc_of(*catalogs.expect_power(PowerId::new(BLUE))), 0);
+    assert!(state.ipc_of(*catalogs.expect_power(PowerId::new(RED))) >= 35); // 20 + 15 stolen
 }
 
 #[test]

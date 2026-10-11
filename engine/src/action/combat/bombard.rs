@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::action::movement::BombardSelection;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
+use crate::domain::catalog::{Power, TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::phase::{CombatStep, TurnPhase};
@@ -56,7 +56,7 @@ pub fn bombard_selection_options<'a>(state: &'a GameState<'a>, board: &BoardTopo
 pub fn land_needs_bombardment_select(
     turn_history: &TurnHistory<'_>,
     placements: &BoardPlacements<'_>,
-    current: PowerDef<'_>,
+    current: Power,
     board: &BoardTopology<'_>,
     land: TerritoryDef<'_>,
 ) -> bool {
@@ -174,11 +174,11 @@ fn remaining_other_unload_cap(state: &GameState<'_>, board: &BoardTopology<'_>, 
     cap
 }
 
-pub(crate) fn eligible_ships_in_sea<'a>(board: &'a BoardPlacements<'a>, current: PowerDef<'a>, sea: TerritoryId) -> impl Iterator<Item = &'a UnitStack<'a>> {
+pub(crate) fn eligible_ships_in_sea<'a>(board: &'a BoardPlacements<'a>, current: Power, sea: TerritoryId) -> impl Iterator<Item = &'a UnitStack<'a>> {
     board.stacks_in(sea).iter().filter(move |stack| is_eligible_firer(current, stack))
 }
 
-fn is_eligible_firer(current: PowerDef<'_>, stack: &UnitStack<'_>) -> bool {
+fn is_eligible_firer(current: Power, stack: &UnitStack<'_>) -> bool {
     stack.power.id == current.id && stack.unit.bombard_attack().is_some() && stack.abilities.bombarded != Some(true)
 }
 
@@ -196,7 +196,7 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
     use crate::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
-    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, Power, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::stack::BattleSide;
     use crate::domain::stack::BoardLayer;
@@ -225,8 +225,8 @@ mod tests {
             .expect_build("bombard-select ruleset")
     }
 
-    fn power<'a>(game_config: &'a GameConfig, id: u16) -> PowerDef<'a> {
-        PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(id)))
+    fn power<'a>(game_config: &'a GameConfig, id: u16) -> Power {
+        *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(id))
     }
 
     fn unit<'a>(game_config: &'a GameConfig, id: u16) -> UnitDef<'a> {
@@ -237,7 +237,7 @@ mod tests {
         TerritoryDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(id)))
     }
 
-    fn place<'a>(state: &mut GameState<'a>, at: TerritoryDef<'a>, power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, moved: bool) {
+    fn place<'a>(state: &mut GameState<'a>, at: TerritoryDef<'a>, power: Power, unit: UnitDef<'a>, count: u16, moved: bool) {
         state.board.layer_mut(BoardLayer::Default).merge(at, UnitStack::new(power, unit, count).with_moved(moved)).unwrap();
     }
 

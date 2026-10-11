@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::mem::{Discriminant, discriminant};
 
 use super::super::openapi_gen::{self, CargoSlot, StructureAbility, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude};
-use crate::domain::catalog::{AllianceDef, CatalogResolved, Catalogs, PowerDef, UnitId};
+use crate::domain::catalog::{Catalogs, UnitId};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
 impl openapi_gen::Catalogs {
@@ -42,10 +42,11 @@ fn nonempty_catalog_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
 fn reference_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
     let mut errors = Vec::new();
 
-    for power in catalogs.iter_powers() {
-        if AllianceDef::from_wire(&catalogs, &(power.alliance)).is_err() {
+    for power_id in catalogs.iter_powers() {
+        let power = catalogs.expect_power(power_id);
+        if catalogs.try_alliance(power.alliance).is_err() {
             errors.push(ValidateError::UnknownAlliance {
-                power: power.id,
+                power: power_id,
                 alliance: power.alliance,
             });
         }
@@ -53,7 +54,7 @@ fn reference_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
 
     for (id, territory) in &catalogs.territories {
         if let Some(power) = territory.original_owner() {
-            if PowerDef::from_wire(&catalogs, &(power)).is_err() {
+            if catalogs.try_power(power).is_err() {
                 errors.push(ValidateError::UnknownOriginalOwner { territory: *id, power });
             }
         }

@@ -205,13 +205,13 @@ fn parse_structure_repair_key(key: &str) -> Result<(TerritoryId, StructureId), V
 mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureId, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, StructureId, TerritoryId, UnitDef, UnitId};
     use crate::domain::stack::UnitStack;
 
     #[test]
     fn total_cost_none_on_unit_cost_overflow() {
         let game_config = GameConfig::example_tiny();
-        let red = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
         let infantry = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0)));
         let purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(red, infantry, u16::MAX)),

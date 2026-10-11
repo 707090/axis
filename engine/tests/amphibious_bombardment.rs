@@ -16,7 +16,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
 use axis_engine::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
-use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use axis_engine::domain::catalog::{CatalogResolved, Power, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
@@ -52,8 +52,8 @@ fn bombard_config() -> GameConfig {
         .expect_build("bombard ruleset")
 }
 
-fn power<'a>(game_config: &'a GameConfig, id: u16) -> PowerDef<'a> {
-    PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(id)))
+fn power<'a>(game_config: &'a GameConfig, id: u16) -> Power {
+    *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(id))
 }
 
 fn unit<'a>(game_config: &'a GameConfig, id: u16) -> UnitDef<'a> {
@@ -64,7 +64,7 @@ fn territory<'a>(game_config: &'a GameConfig, id: u16) -> TerritoryDef<'a> {
     TerritoryDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(id)))
 }
 
-fn place<'a>(state: &mut GameState<'a>, layer: BoardLayer, territory: TerritoryDef<'a>, power: PowerDef<'a>, unit: UnitDef<'a>, count: u16) {
+fn place<'a>(state: &mut GameState<'a>, layer: BoardLayer, territory: TerritoryDef<'a>, power: Power, unit: UnitDef<'a>, count: u16) {
     state.board.layer_mut(layer).merge(territory, UnitStack::new(power, unit, count)).unwrap();
 }
 

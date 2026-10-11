@@ -1,17 +1,20 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use super::defs::{AllianceDef, PowerDef, StructureDef, TechDef, TerritoryDef, UnitDef};
+use super::defs::{Alliance, Power, StructureDef, TechDef, TerritoryDef, UnitDef};
 use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use super::resolved::CatalogResolved;
-use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Tech, Territory, Unit};
+use crate::domain::api::openapi_gen::{Structure, Tech, Territory, Unit};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
-/// Id-keyed index of references into an OpenAPI [`crate::domain::api::openapi_gen::Catalogs`] document.
+/// Id-keyed index into an OpenAPI [`crate::domain::api::openapi_gen::Catalogs`] document.
+///
+/// Alliances and powers are converted once into owned domain entries ([`Alliance`], [`Power`]);
+/// the remaining catalog kinds are still borrowed wire references pending their own migration.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Catalogs<'a> {
-    pub alliances: BTreeMap<AllianceId, &'a Alliance>,
-    pub powers: BTreeMap<PowerId, &'a Power>,
+    pub alliances: BTreeMap<AllianceId, Alliance>,
+    pub powers: BTreeMap<PowerId, Power>,
     pub units: BTreeMap<UnitId, &'a Unit>,
     pub territories: BTreeMap<TerritoryId, &'a Territory>,
     pub structures: BTreeMap<StructureId, &'a Structure>,
@@ -27,16 +30,16 @@ impl<'a> Catalogs<'a> {
 
     /// Build an id-keyed view over owned catalog maps (test / builder staging).
     pub fn from_maps(
-        alliances: &'a BTreeMap<AllianceId, Alliance>,
-        powers: &'a BTreeMap<PowerId, Power>,
+        alliances: &BTreeMap<AllianceId, crate::domain::api::openapi_gen::Alliance>,
+        powers: &BTreeMap<PowerId, crate::domain::api::openapi_gen::Power>,
         units: &'a BTreeMap<UnitId, Unit>,
         territories: &'a BTreeMap<TerritoryId, Territory>,
         structures: &'a BTreeMap<StructureId, Structure>,
         techs: &'a BTreeMap<TechId, Tech>,
     ) -> Result<Self, Vec<ValidateError>> {
         let catalogs = Self {
-            alliances: alliances.iter().map(|(id, entry)| (*id, entry)).collect(),
-            powers: powers.iter().map(|(id, entry)| (*id, entry)).collect(),
+            alliances: alliances.iter().map(|(id, entry)| (*id, Alliance::from_api(*id, entry))).collect(),
+            powers: powers.iter().map(|(id, entry)| (*id, Power::from_api(*id, entry))).collect(),
             units: units.iter().map(|(id, entry)| (*id, entry)).collect(),
             territories: territories.iter().map(|(id, entry)| (*id, entry)).collect(),
             structures: structures.iter().map(|(id, entry)| (*id, entry)).collect(),
@@ -46,17 +49,30 @@ impl<'a> Catalogs<'a> {
         Ok(catalogs)
     }
 
-    /// Parse OpenAPI wire catalog maps (decimal string keys → borrowed entries).
+    /// Parse OpenAPI wire catalog maps (decimal string keys → entries; alliances/powers convert
+    /// to owned domain entries, the rest stay borrowed wire references).
     pub fn from_openapi(wire: &'a crate::domain::api::openapi_gen::Catalogs) -> Result<Self, Vec<ValidateError>> {
         wire.validate()?;
         Self::parse_openapi_refs(wire)
     }
 
-    /// Decimal string keys → borrowed entries (no semantic catalog checks).
+    /// Decimal string keys → entries (no semantic catalog checks).
     pub(crate) fn parse_openapi_refs(wire: &'a crate::domain::api::openapi_gen::Catalogs) -> Result<Self, Vec<ValidateError>> {
         let mut errors = Vec::new();
-        let alliances = parse_id_map_ref(CatalogKind::Alliance, &wire.alliances.additional_properties, AllianceId::new, &mut errors);
-        let powers = parse_id_map_ref(CatalogKind::Power, &wire.powers.additional_properties, PowerId::new, &mut errors);
+        let alliances = parse_id_map_owned(
+            CatalogKind::Alliance,
+            &wire.alliances.additional_properties,
+            AllianceId::new,
+            Alliance::from_api,
+            &mut errors,
+        );
+        let powers = parse_id_map_owned(
+            CatalogKind::Power,
+            &wire.powers.additional_properties,
+            PowerId::new,
+            Power::from_api,
+            &mut errors,
+        );
         let units = parse_id_map_ref(CatalogKind::Unit, &wire.units.additional_properties, UnitId::new, &mut errors);
         let territories = parse_id_map_ref(CatalogKind::Territory, &wire.territories.additional_properties, TerritoryId::new, &mut errors);
         let structures = parse_id_map_ref(CatalogKind::Structure, &wire.structures.additional_properties, StructureId::new, &mut errors);
@@ -79,10 +95,10 @@ impl<'a> Catalogs<'a> {
         use crate::domain::api::openapi_gen::{CatalogsAlliances, CatalogsPowers, CatalogsStructures, CatalogsTechs, CatalogsTerritories, CatalogsUnits};
         crate::domain::api::openapi_gen::Catalogs {
             alliances: CatalogsAlliances {
-                additional_properties: self.alliances.iter().map(|(id, entry)| (id.get().to_string(), (*entry).clone())).collect(),
+                additional_properties: self.alliances.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
             },
             powers: CatalogsPowers {
-                additional_properties: self.powers.iter().map(|(id, entry)| (id.get().to_string(), (*entry).clone())).collect(),
+                additional_properties: self.powers.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
             },
             units: CatalogsUnits {
                 additional_properties: self.units.iter().map(|(id, entry)| (id.get().to_string(), (*entry).clone())).collect(),
@@ -99,12 +115,42 @@ impl<'a> Catalogs<'a> {
         }
     }
 
-    pub fn iter_alliances(&self) -> impl Iterator<Item = AllianceDef<'a>> + '_ {
-        self.alliances.keys().map(|id| AllianceDef::expect_from_wire(self, id))
+    /// Look up an alliance's owned domain entry, or `None` if the id is not in the catalog.
+    pub fn alliance(&self, id: AllianceId) -> Option<&Alliance> {
+        self.alliances.get(&id)
     }
 
-    pub fn iter_powers(&self) -> impl Iterator<Item = PowerDef<'a>> + '_ {
-        self.powers.keys().map(|id| PowerDef::expect_from_wire(self, id))
+    /// Like [`Self::alliance`], but panics if the id is not present.
+    pub fn expect_alliance(&self, id: AllianceId) -> &Alliance {
+        self.alliance(id).unwrap_or_else(|| panic!("unknown alliance `{id}`"))
+    }
+
+    /// Like [`Self::alliance`], but returns a [`ValidateError`] for untrusted (wire) ids.
+    pub fn try_alliance(&self, id: AllianceId) -> Result<&Alliance, ValidateError> {
+        self.alliance(id).ok_or(ValidateError::UnknownAllianceId(id))
+    }
+
+    /// Look up a power's owned domain entry, or `None` if the id is not in the catalog.
+    pub fn power(&self, id: PowerId) -> Option<&Power> {
+        self.powers.get(&id)
+    }
+
+    /// Like [`Self::power`], but panics if the id is not present.
+    pub fn expect_power(&self, id: PowerId) -> &Power {
+        self.power(id).unwrap_or_else(|| panic!("unknown power `{id}`"))
+    }
+
+    /// Like [`Self::power`], but returns a [`ValidateError`] for untrusted (wire) ids.
+    pub fn try_power(&self, id: PowerId) -> Result<&Power, ValidateError> {
+        self.power(id).ok_or(ValidateError::UnknownPower(id))
+    }
+
+    pub fn iter_alliances(&self) -> impl Iterator<Item = AllianceId> + '_ {
+        self.alliances.keys().copied()
+    }
+
+    pub fn iter_powers(&self) -> impl Iterator<Item = PowerId> + '_ {
+        self.powers.keys().copied()
     }
 
     pub fn iter_units(&self) -> impl Iterator<Item = UnitDef<'a>> + '_ {
@@ -124,13 +170,12 @@ impl<'a> Catalogs<'a> {
     }
 
     /// The next power among present power ids sorted ascending, wrapping to the first.
-    pub fn next_power_after(&self, power: PowerDef<'a>) -> PowerDef<'a> {
+    pub fn next_power_after(&self, power: PowerId) -> PowerId {
         let ids: Vec<PowerId> = self.powers.keys().copied().collect();
-        let Some(pos) = ids.iter().position(|id| *id == power.id) else {
-            panic!("unknown power `{}` in next_power_after", power.id);
+        let Some(pos) = ids.iter().position(|id| *id == power) else {
+            panic!("unknown power `{power}` in next_power_after");
         };
-        let next = ids[(pos + 1) % ids.len()];
-        PowerDef::expect_from_wire(self, &next)
+        ids[(pos + 1) % ids.len()]
     }
 
     /// Highest power id plus one, or `0` when empty — used to size dense IPC wallets.
@@ -153,6 +198,34 @@ where
         match key.parse::<u16>() {
             Ok(raw) => {
                 out.insert(make_id(raw), value);
+            }
+            Err(_) => {
+                errors.push(ValidateError::InvalidCatalogKey {
+                    kind: kind.clone(),
+                    key: key.clone(),
+                });
+            }
+        }
+    }
+    out
+}
+
+fn parse_id_map_owned<Id, Wire, Domain>(
+    kind: CatalogKind,
+    wire: &BTreeMap<String, Wire>,
+    make_id: impl Fn(u16) -> Id,
+    convert: impl Fn(Id, &Wire) -> Domain,
+    errors: &mut Vec<ValidateError>,
+) -> BTreeMap<Id, Domain>
+where
+    Id: Ord + Copy,
+{
+    let mut out = BTreeMap::new();
+    for (key, value) in wire {
+        match key.parse::<u16>() {
+            Ok(raw) => {
+                let id = make_id(raw);
+                out.insert(id, convert(id, value));
             }
             Err(_) => {
                 errors.push(ValidateError::InvalidCatalogKey {

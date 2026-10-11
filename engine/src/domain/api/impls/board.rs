@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::openapi_gen::{self, Territory, TerritoryKind};
-use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, PowerDef, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef};
+use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
 impl openapi_gen::BoardTopology {
@@ -157,8 +157,8 @@ impl openapi_gen::Ruleset {
             }
         }
         for alliance in catalogs.iter_alliances() {
-            if !thresholds.contains_key(&alliance.id) {
-                errors.push(ValidateError::MissingVictoryCitiesThreshold { alliance: alliance.id });
+            if !thresholds.contains_key(&alliance) {
+                errors.push(ValidateError::MissingVictoryCitiesThreshold { alliance });
             }
         }
         errors
@@ -202,7 +202,7 @@ impl openapi_gen::Ruleset {
                     });
                 }
                 let power = crate::domain::api::convert::wire_stack_power(stack);
-                if PowerDef::from_wire(catalogs, &(power)).is_err() {
+                if catalogs.try_power(power).is_err() {
                     errors.push(ValidateError::UnknownPower(power));
                 }
                 let unit_id = crate::domain::api::convert::wire_stack_unit(stack);

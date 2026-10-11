@@ -7,7 +7,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
+use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryDef, TerritoryId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
@@ -40,12 +40,12 @@ fn powers_germany_uk_soviet() -> BTreeMap<PowerId, Power> {
 
 fn set_control<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, territory: u16, power: u16) {
     let t = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(territory));
-    let p = PowerDef::expect_from_wire(&catalogs, &PowerId::new(power));
+    let p = *catalogs.expect_power(PowerId::new(power));
     state.control.insert(t, p);
 }
 
 fn ipc(state: &GameState<'_>, catalogs: &Catalogs<'_>, power: u16) -> u16 {
-    state.ipc_of(PowerDef::expect_from_wire(&catalogs, &PowerId::new(power)))
+    state.ipc_of(*catalogs.expect_power(PowerId::new(power)))
 }
 
 /// Moscow (Soviet capital), Ukraine (Soviet original), Britain (UK home / capital). Britain–Ukraine adjacent.
@@ -152,7 +152,7 @@ fn conquering_enemy_capital_steals_ipc() {
     assert_eq!(state.owner(TerritoryId::new(MOSCOW)).unwrap().id, PowerId::new(GERMANY));
     assert_eq!(ipc(&state, &catalogs, SOVIET), 0);
     assert_eq!(ipc(&state, &catalogs, GERMANY), 35);
-    assert!(!state.capital_controlled_by_original_owner(PowerDef::expect_from_wire(&catalogs, &PowerId::new(SOVIET))));
+    assert!(!state.capital_controlled_by_original_owner(*catalogs.expect_power(PowerId::new(SOVIET))));
 }
 
 #[test]
@@ -281,7 +281,7 @@ fn capital_held_skips_purchase_mobilization_and_income() {
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     // UK holds Berlin; Germany still controls Western Europe but cannot collect.
     set_control(&mut state, &catalogs, 0, UK);
-    assert!(!state.capital_controlled_by_original_owner(PowerDef::expect_from_wire(&catalogs, &PowerId::new(GERMANY))));
+    assert!(!state.capital_controlled_by_original_owner(*catalogs.expect_power(PowerId::new(GERMANY))));
 
     // Finish UK's turn so Germany becomes active with capital held → skip Purchase.
     begin_as_power(&mut state, &catalogs, UK);

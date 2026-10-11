@@ -5,7 +5,7 @@ use std::ops::{Index, IndexMut};
 
 use super::{PlacedUnitStacks, StackError, UnitStack, UnitStacks};
 use crate::action::MovementError;
-use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
+use crate::domain::catalog::{Power, TerritoryDef, TerritoryId, UnitDef};
 
 /// Number of [`BoardLayer`] variants; length of [`BoardPlacements`].
 pub const BOARD_LAYER_COUNT: usize = 4;
@@ -337,7 +337,7 @@ impl<'a> BoardPlacements<'a> {
     }
 
     /// Clear spent-movement flags for `power` and merge stacks that only differed by `moved`.
-    pub(crate) fn merge_up_moved(&mut self, power: PowerDef<'a>) {
+    pub(crate) fn merge_up_moved(&mut self, power: Power) {
         for layer in BoardLayer::ALL {
             for stacks in self.layer_mut(layer).values_mut() {
                 stacks.merge_up_for(power);
@@ -346,7 +346,7 @@ impl<'a> BoardPlacements<'a> {
     }
 
     /// Reset remaining movement fuel for the active power's aircraft at turn start.
-    pub(crate) fn refresh_air_fuel_for_power(&mut self, power: PowerDef<'a>) {
+    pub(crate) fn refresh_air_fuel_for_power(&mut self, power: Power) {
         for stacks in self.stacks_mut().values_mut() {
             stacks.refresh_fuel_for(power);
         }

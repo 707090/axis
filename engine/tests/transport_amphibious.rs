@@ -7,7 +7,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
+use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryDef, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
@@ -58,7 +58,7 @@ fn power_green(starting_ipc: u16) -> Power {
 
 fn set_control<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, territory: u16, power: u16) {
     let t = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(territory)));
-    let p = PowerDef::expect_from_wire(&catalogs, &PowerId::new(power));
+    let p = *catalogs.expect_power(PowerId::new(power));
     state.control.insert(t, p);
 }
 

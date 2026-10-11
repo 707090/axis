@@ -6,77 +6,50 @@ use super::Catalogs;
 use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use super::resolved::CatalogResolved;
 use crate::domain::api::openapi_gen::{
-    CombatStats, HitConstraint, Structure, Tech, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityCargo,
-    UnitAbilityTag, UnitDomain, StructureCap, StructureAbility
+    CombatStats, HitConstraint, Structure, StructureAbility, StructureCap, Tech, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase,
+    UnitAbilityCargo, UnitAbilityTag, UnitDomain,
 };
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::unit_matches_filter;
 
-#[derive(Clone, Copy, Debug, Educe)]
-#[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct AllianceDef<'a> {
+/// Catalog entry for an [`AllianceId`]. Display name lives in the strings pack.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct Alliance {
     pub id: AllianceId,
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    _marker: std::marker::PhantomData<&'a ()>,
 }
 
-impl<'a> Borrow<AllianceId> for AllianceDef<'a> {
-    fn borrow(&self) -> &AllianceId {
-        &self.id
+impl Alliance {
+    pub(super) fn from_api(id: AllianceId, _wire: &crate::domain::api::openapi_gen::Alliance) -> Self {
+        Self { id }
+    }
+
+    pub(super) fn to_api(&self) -> crate::domain::api::openapi_gen::Alliance {
+        crate::domain::api::openapi_gen::Alliance {}
     }
 }
 
-impl<'a> CatalogResolved<'a> for AllianceDef<'a> {
-    type Input = AllianceId;
-    type Output = AllianceDef<'a>;
-
-    fn from_wire(catalogs: &Catalogs<'a>, input: &AllianceId) -> Result<AllianceDef<'a>, ValidateError> {
-        catalogs.alliances.get(input).ok_or(ValidateError::UnknownAllianceId(*input))?;
-        Ok(AllianceDef {
-            id: *input,
-            _marker: std::marker::PhantomData,
-        })
-    }
-
-    fn to_wire(_catalogs: &Catalogs<'_>, output: &AllianceDef<'a>) -> AllianceId {
-        output.id
-    }
-}
-
-#[derive(Clone, Copy, Debug, Educe)]
-#[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct PowerDef<'a> {
+/// Catalog entry for a [`PowerId`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct Power {
     pub id: PowerId,
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub alliance: AllianceId,
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub starting_ipc: u16,
-    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    _marker: std::marker::PhantomData<&'a ()>,
 }
 
-impl<'a> Borrow<PowerId> for PowerDef<'a> {
-    fn borrow(&self) -> &PowerId {
-        &self.id
-    }
-}
-
-impl<'a> CatalogResolved<'a> for PowerDef<'a> {
-    type Input = PowerId;
-    type Output = PowerDef<'a>;
-
-    fn from_wire(catalogs: &Catalogs<'a>, input: &PowerId) -> Result<PowerDef<'a>, ValidateError> {
-        let power = catalogs.powers.get(input).ok_or(ValidateError::UnknownPower(*input))?;
-        Ok(PowerDef {
-            id: *input,
-            alliance: AllianceId::new(power.alliance),
-            starting_ipc: power.starting_ipc,
-            _marker: std::marker::PhantomData,
-        })
+impl Power {
+    pub(super) fn from_api(id: PowerId, wire: &crate::domain::api::openapi_gen::Power) -> Self {
+        Self {
+            id,
+            alliance: AllianceId::new(wire.alliance),
+            starting_ipc: wire.starting_ipc,
+        }
     }
 
-    fn to_wire(_catalogs: &Catalogs<'_>, output: &PowerDef<'a>) -> PowerId {
-        output.id
+    pub(super) fn to_api(&self) -> crate::domain::api::openapi_gen::Power {
+        crate::domain::api::openapi_gen::Power {
+            alliance: self.alliance.get(),
+            starting_ipc: self.starting_ipc,
+        }
     }
 }
 
@@ -185,7 +158,6 @@ pub struct StructureDef<'a> {
 }
 
 impl<'a> StructureDef<'a> {
-
     pub fn is_bombing_target(&self) -> bool {
         self.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityBombingTarget(_)))
     }
@@ -209,16 +181,13 @@ impl<'a> StructureDef<'a> {
 
     pub fn mobilize_max_capacity(&self, territory_ipc: u16) -> Option<u16> {
         // Max units mobilizable at this IC: territory IPC minus bombing damage (0 if damage exceeds IPC).
-        self
-            .abilities
-            .iter()
-            .find_map(|ability| match ability {
-                StructureAbility::StructureAbilityMobilize(mobilize) => Some(match mobilize.cap {
-                    StructureCap::TerritoryIpc => territory_ipc,
-                    StructureCap::DoubleTerritoryIpc => territory_ipc.saturating_mul(2),
-                }),
-                _ => None,
-            })
+        self.abilities.iter().find_map(|ability| match ability {
+            StructureAbility::StructureAbilityMobilize(mobilize) => Some(match mobilize.cap {
+                StructureCap::TerritoryIpc => territory_ipc,
+                StructureCap::DoubleTerritoryIpc => territory_ipc.saturating_mul(2),
+            }),
+            _ => None,
+        })
     }
 
     pub fn wire(self) -> &'a Structure {
@@ -292,7 +261,7 @@ pub struct TerritoryDef<'a> {
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub kind: TerritoryKind,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
-    pub original_owner: Option<PowerDef<'a>>,
+    pub original_owner: Option<Power>,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub ipc_value: u16,
     #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
@@ -313,7 +282,7 @@ impl<'a> TerritoryDef<'a> {
     pub(crate) fn from_parts(
         id: TerritoryId,
         kind: TerritoryKind,
-        original_owner: Option<PowerDef<'a>>,
+        original_owner: Option<Power>,
         ipc_value: u16,
         traits: &'a [TerritoryTrait],
         wire: &'a Territory,
@@ -345,7 +314,7 @@ impl<'a> CatalogResolved<'a> for TerritoryDef<'a> {
             Territory::TerritoryLand(land) => TerritoryDef::from_parts(
                 *input,
                 TerritoryKind::Land,
-                land.land.original_owner.map(|power| PowerDef::expect_from_wire(&catalogs, &(PowerId::new(power)))),
+                land.land.original_owner.map(|p| *catalogs.expect_power(PowerId::new(p))),
                 land.land.ipc_value,
                 &land.land.traits,
                 territory,

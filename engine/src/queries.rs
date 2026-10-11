@@ -12,7 +12,7 @@ use crate::domain::api::convert::{
 use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
-use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
@@ -141,12 +141,12 @@ fn territory_relation(
     state_json: &str,
     territory: u16,
     power: u16,
-    predicate: impl FnOnce(&crate::domain::state::GameState<'_>, crate::domain::catalog::TerritoryDef<'_>, crate::domain::catalog::PowerDef<'_>) -> bool,
+    predicate: impl FnOnce(&crate::domain::state::GameState<'_>, crate::domain::catalog::TerritoryDef<'_>, crate::domain::catalog::Power) -> bool,
 ) -> Result<bool, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
     let territory = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(territory)))?;
-    let power = PowerDef::from_wire(&catalogs, &(PowerId::new(power)))?;
+    let power = *catalogs.try_power(PowerId::new(power))?;
     Ok(predicate(&live, territory, power))
 }
 
@@ -814,8 +814,8 @@ mod combat_roll_query_tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let land = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(HOME_A)));
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
+        let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let artillery = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(1)));
         state.board.add_stack(land, UnitStack::new(red, infantry, 3)).unwrap();
@@ -847,8 +847,8 @@ mod combat_roll_query_tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
+        let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(1)));
         state.board.add_stack(sea, UnitStack::new(red, destroyer, 1)).unwrap();
@@ -876,7 +876,7 @@ mod bombard_selection_query_tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
     use crate::domain::catalog::test::{BLUE, RED, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
-    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
     use crate::domain::phase::CombatStep;
     use crate::domain::ruleset::test::GameConfigBuilder;
@@ -921,8 +921,8 @@ mod bombard_selection_query_tests {
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let channel = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(CHANNEL)));
         let beach = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(BEACH)));
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
+        let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let bb = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(BATTLESHIP)));
         let ca = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(CRUISER)));

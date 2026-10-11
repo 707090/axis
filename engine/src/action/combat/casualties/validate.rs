@@ -1,5 +1,5 @@
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
-use crate::domain::catalog::{PowerDef, UnitDef};
+use crate::domain::catalog::{Power, UnitDef};
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{BattleSide, CombatHits};
 use crate::domain::stack::{BoardLayer, LayeredUnitStacks, UnitStack, UnitStacks};
@@ -73,7 +73,7 @@ fn validate_last_casualties_last<'a>(eligible: &[UnitStack<'a>], casualties: &[U
 /// Validate casualties for `side` against hits scored on that side.
 pub fn validate_casualties<'a>(
     stacks: &[UnitStack<'a>],
-    attacker: PowerDef<'a>,
+    attacker: Power,
     hits: &CombatHits,
     casualties: &LayeredUnitStacks<'a>,
     side: BattleSide,
@@ -103,7 +103,7 @@ pub fn validate_casualties<'a>(
 /// AAA casualty selection: only air units may be taken (phase-enforced, not firer hit_constraint).
 pub fn validate_aaa_casualties<'a>(
     stacks: &[UnitStack<'a>],
-    attacker: PowerDef<'a>,
+    attacker: Power,
     hits: &CombatHits,
     casualties: &LayeredUnitStacks<'a>,
 ) -> Result<(), CombatError> {
@@ -114,13 +114,7 @@ pub fn validate_aaa_casualties<'a>(
 }
 
 /// Validate casualties for `side` against the given hits (first-strike, general combat).
-pub fn validate(
-    stacks: &[UnitStack<'_>],
-    attacker: PowerDef<'_>,
-    hits: &CombatHits,
-    casualties: &LayeredUnitStacks<'_>,
-    side: BattleSide,
-) -> Result<(), CombatError> {
+pub fn validate(stacks: &[UnitStack<'_>], attacker: Power, hits: &CombatHits, casualties: &LayeredUnitStacks<'_>, side: BattleSide) -> Result<(), CombatError> {
     let flat = casualties.flattened();
     validate_casualties(stacks, attacker, hits, casualties, side, None)?;
     let eligible: Vec<_> = eligible_casualties(stacks, side.relative_to(attacker)).iter().cloned().collect();
@@ -128,7 +122,7 @@ pub fn validate(
 }
 
 /// Validate AAA-phase attacker casualties (air units only).
-pub fn validate_aaa(stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, hits: &CombatHits, casualties: &LayeredUnitStacks<'_>) -> Result<(), CombatError> {
+pub fn validate_aaa(stacks: &[UnitStack<'_>], current_power: Power, hits: &CombatHits, casualties: &LayeredUnitStacks<'_>) -> Result<(), CombatError> {
     let flat = casualties.flattened();
     validate_aaa_casualties(stacks, current_power, hits, casualties)?;
     let eligible: Vec<_> =

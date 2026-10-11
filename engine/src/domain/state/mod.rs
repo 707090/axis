@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::active_battle::ActiveBattle;
 use super::board::BoardTopology;
-use super::catalog::{AllianceId, Catalogs, PowerDef, PowerId, TechId, TerritoryDef, TerritoryId};
+use super::catalog::{AllianceId, Catalogs, Power, PowerId, TechId, TerritoryDef, TerritoryId};
 use super::ruleset::Ruleset;
 use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitStack, UnitStackSlice, empty_board_placements};
 use super::structure::{PlacedStructures, StructureStack};
@@ -16,12 +16,12 @@ use crate::domain::purchases::Purchases;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GameState<'a> {
-    pub control: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    pub control: BTreeMap<TerritoryDef<'a>, Power>,
     /// Unit placements by [`BoardLayer`]. Overlay layers flatten into Default on combat phase exit only.
     pub board: BoardPlacements<'a>,
     pub structures: PlacedStructures<'a>,
     pub ipc: BTreeMap<PowerId, u16>,
-    pub(crate) current_power: PowerDef<'a>,
+    pub(crate) current_power: Power,
     pub phase: TurnPhase,
     pub pending_purchases: Purchases<'a>,
     /// Technologies owned by each power (keyed by power catalog id).
@@ -40,7 +40,8 @@ impl<'a> GameState<'a> {
         }
         let ipc: BTreeMap<PowerId, u16> = {
             let mut ipc = BTreeMap::new();
-            for power in catalogs.iter_powers() {
+            for power_id in catalogs.iter_powers() {
+                let power = catalogs.expect_power(power_id);
                 ipc.insert(power.id, power.starting_ipc);
             }
             ipc
@@ -50,7 +51,7 @@ impl<'a> GameState<'a> {
         board[BoardLayer::Default] = ruleset.unit_setup.clone();
         let structures = ruleset.structure_setup.clone();
 
-        let current_power = catalogs.iter_powers().next().expect("catalogs validate non-empty powers");
+        let current_power = *catalogs.expect_power(catalogs.iter_powers().next().expect("catalogs validate non-empty powers"));
         let turn_history = TurnHistory::begin_turn(&control, &board, current_power, catalogs.iter_territories());
 
         Self {
@@ -69,11 +70,11 @@ impl<'a> GameState<'a> {
 
     /// Rebuild live state from catalog-resolved components (OpenAPI wire decode).
     pub fn from_parts(
-        control: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+        control: BTreeMap<TerritoryDef<'a>, Power>,
         board: BoardPlacements<'a>,
         structures: PlacedStructures<'a>,
         ipc: BTreeMap<PowerId, u16>,
-        current_power: PowerDef<'a>,
+        current_power: Power,
         phase: TurnPhase,
         pending_purchases: Purchases<'a>,
         techs: BTreeMap<PowerId, BTreeSet<TechId>>,
@@ -94,12 +95,12 @@ impl<'a> GameState<'a> {
         }
     }
 
-    pub fn owner(&self, territory: TerritoryId) -> Option<PowerDef<'a>> {
+    pub fn owner(&self, territory: TerritoryId) -> Option<Power> {
         territory_status::owner(&self.control, territory)
     }
 
     /// Whether `territory` is currently controlled by `power` (exact power, not merely same alliance).
-    pub fn is_territory_owned_by(&self, territory: TerritoryId, power: PowerDef<'a>) -> bool {
+    pub fn is_territory_owned_by(&self, territory: TerritoryId, power: Power) -> bool {
         territory_status::is_territory_owned_by(&self.control, territory, power)
     }
 
@@ -107,7 +108,7 @@ impl<'a> GameState<'a> {
     ///
     /// On land, hostile means controlled by a power outside `to_power`'s alliance.
     /// On sea, hostile means the zone contains non-[`Passive`](crate::domain::api::openapi_gen::UnitAbilityTag::Passive) enemy units.
-    pub fn is_territory_hostile(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
+    pub fn is_territory_hostile(&self, territory: TerritoryDef<'a>, to_power: Power) -> bool {
         territory_status::is_territory_hostile(&self.control, &self.board, territory, to_power)
     }
 
@@ -116,7 +117,7 @@ impl<'a> GameState<'a> {
     /// On land, friendly means controlled by a power in `to_power`'s alliance.
     /// On sea, friendly is the complement of [`is_territory_hostile`](Self::is_territory_hostile):
     /// the zone contains no non-[`Passive`](crate::domain::api::openapi_gen::UnitAbilityTag::Passive) enemy units.
-    pub fn is_territory_friendly(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
+    pub fn is_territory_friendly(&self, territory: TerritoryDef<'a>, to_power: Power) -> bool {
         territory_status::is_territory_friendly(&self.control, &self.board, territory, to_power)
     }
 
@@ -125,17 +126,17 @@ impl<'a> GameState<'a> {
     /// Unlike [`is_territory_hostile`](Self::is_territory_hostile), this only
     /// considers units present in the territory, including
     /// [`Passive`](crate::domain::api::openapi_gen::UnitAbilityTag::Passive) enemy units.
-    pub fn is_territory_attackable(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
+    pub fn is_territory_attackable(&self, territory: TerritoryDef<'a>, to_power: Power) -> bool {
         territory_status::is_territory_attackable(&self.board, territory, to_power)
     }
 
     /// Active power for this turn. Always a valid catalog power with an IPC wallet.
-    pub fn current_power(&self) -> PowerDef<'a> {
+    pub fn current_power(&self) -> Power {
         self.current_power
     }
 
     /// Land territory with [`TerritoryTrait::Capital`] whose [`TerritoryDef::original_owner`] is `power`.
-    pub fn capital_of(&self, power: PowerDef<'a>) -> Option<TerritoryDef<'a>> {
+    pub fn capital_of(&self, power: Power) -> Option<TerritoryDef<'a>> {
         self.control
             .keys()
             .copied()
@@ -143,7 +144,7 @@ impl<'a> GameState<'a> {
     }
 
     /// Whether `power`'s capital is controlled by that power (or no capital exists).
-    pub fn capital_controlled_by_original_owner(&self, power: PowerDef<'a>) -> bool {
+    pub fn capital_controlled_by_original_owner(&self, power: Power) -> bool {
         let Some(capital) = self.capital_of(power) else {
             return true;
         };
@@ -155,7 +156,7 @@ impl<'a> GameState<'a> {
     /// Defender-controlled combat phases use [`ActiveBattle::defender_actor`];
     /// [`TurnPhase::CommitInterceptors`] and [`TurnPhase::StrandedAircraftLanding`] use the
     /// power embedded in the phase; all other phases use [`Self::current_power`].
-    pub fn acting_power(&self) -> PowerDef<'a> {
+    pub fn acting_power(&self) -> Power {
         use crate::domain::phase::{CombatStep, SbrRaidStep, TurnPhase};
         use crate::domain::stack::BattleSide;
         match self.phase {
@@ -193,9 +194,9 @@ impl<'a> GameState<'a> {
     ///
     /// Only meaningful when the game has entered [`TurnPhase::CommitInterceptors`] (SBR escorts /
     /// interceptors optional rule on). Combat move skips that phase when the option is off.
-    pub fn powers_needing_sbr_interceptor_commit(&self, board: &BoardTopology<'a>) -> Vec<PowerDef<'a>> {
+    pub fn powers_needing_sbr_interceptor_commit(&self, board: &BoardTopology<'a>) -> Vec<Power> {
         let attacker = self.current_power;
-        let mut owners = BTreeSet::new();
+        let mut owners = BTreeSet::<Power>::new();
         for battle in self.pending_battles(board) {
             if battle.kind != BattleKind::StrategicBombing {
                 continue;
@@ -237,11 +238,11 @@ impl<'a> GameState<'a> {
         self.structures.get(&territory).copied()
     }
 
-    pub fn ipc_of(&self, power: PowerDef<'a>) -> u16 {
+    pub fn ipc_of(&self, power: Power) -> u16 {
         *self.ipc.get(&power.id).expect("valid power has IPC wallet")
     }
 
-    pub(crate) fn ipc_mut_of(&mut self, power: PowerDef<'a>) -> &mut u16 {
+    pub(crate) fn ipc_mut_of(&mut self, power: Power) -> &mut u16 {
         self.ipc.get_mut(&power.id).expect("valid power has IPC wallet")
     }
 
@@ -408,8 +409,8 @@ mod tests {
         assert_eq!(sea[0].unit.id, UnitId::new(TRANSPORT));
         assert_eq!(sea[0].count, 1);
 
-        assert_eq!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)))), 20);
-        assert_eq!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)))), 18);
+        assert_eq!(state.ipc_of(*catalogs.expect_power(PowerId::new(RED))), 20);
+        assert_eq!(state.ipc_of(*catalogs.expect_power(PowerId::new(BLUE))), 18);
         assert_eq!(state.current_power().id, PowerId::new(RED));
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert!(state.pending_purchases.is_empty());
@@ -420,8 +421,8 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
+        let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let westland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
         let narrow_sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(NARROW_SEA)));
@@ -447,8 +448,8 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
+        let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let westland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
         let narrow_sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(NARROW_SEA)));
@@ -477,8 +478,8 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let state = GameState::from_game_config(&catalogs, &game_config.ruleset());
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
+        let blue = *catalogs.expect_power(PowerId::new(BLUE));
 
         assert!(state.is_territory_owned_by(TerritoryId::new(EASTLAND), red));
         assert!(!state.is_territory_owned_by(TerritoryId::new(EASTLAND), blue));
@@ -504,7 +505,7 @@ mod tests {
             .expect_build("passive-enemy-attackable ruleset");
         let catalogs = game_config.try_catalogs().expect("validated");
         let state = GameState::from_game_config(&catalogs, &game_config.ruleset());
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
 
         assert!(!state.is_territory_hostile(sea, red));
@@ -557,7 +558,7 @@ mod tests {
             .expect_build("repair-bb ruleset");
         let catalogs = game_config.try_catalogs().expect("validated");
         let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
 

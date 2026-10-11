@@ -8,7 +8,7 @@ use crate::domain::state::GameState;
 use super::RequiredCasualtySelection;
 use super::hits::{hit_can_apply, lookup_firer};
 
-pub fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], side: BattleSidePred<'a>) -> UnitStacks<'a> {
+pub fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], side: BattleSidePred) -> UnitStacks<'a> {
     stacks.filter_units(side).collect_stacks()
 }
 

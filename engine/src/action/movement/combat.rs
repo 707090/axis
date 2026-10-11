@@ -9,7 +9,7 @@ use crate::action::movement::load::is_amphbious_hostile_unload_move;
 use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
+use crate::domain::catalog::{Power, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitMoveInBatch, UnitMoves, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
@@ -17,7 +17,7 @@ use crate::domain::state::GameState;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Determines whether a territory is contested by enemy units. Expects disengaged array to be valid (cannot disengage a territory with non-passive enemy units).
-fn is_territory_contested(placements: &BoardPlacements<'_>, disengaged: &BTreeSet<TerritoryDef<'_>>, territory: TerritoryDef<'_>, power: PowerDef<'_>) -> bool {
+fn is_territory_contested(placements: &BoardPlacements<'_>, disengaged: &BTreeSet<TerritoryDef<'_>>, territory: TerritoryDef<'_>, power: Power) -> bool {
     placements.stacks_in(territory.id).filter_units(BattleSide::defending(power)).has_any() && !disengaged.contains(&territory)
 }
 
@@ -107,9 +107,9 @@ fn is_uncontested_bombard_travel(board: &BoardPlacements<'_>, unit_move: &UnitMo
 /// seas are ordinary attackable destinations. Mirrors bombard travel; does not open empty seas to
 /// other sea units.
 fn is_uncontested_amphibious_transport_travel(
-    control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
+    control: &BTreeMap<TerritoryDef<'_>, Power>,
     board: &BoardPlacements<'_>,
-    current: PowerDef<'_>,
+    current: Power,
     unit_move: &UnitMove<'_>,
     disengaged: &BTreeSet<TerritoryDef<'_>>,
 ) -> bool {
@@ -229,7 +229,7 @@ pub(super) fn validate_combat_move_orders(
     Ok(())
 }
 
-fn validate_disengaged_territories(board: &BoardPlacements<'_>, attacker: PowerDef<'_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> Result<(), MovementError> {
+fn validate_disengaged_territories(board: &BoardPlacements<'_>, attacker: Power, disengaged: &BTreeSet<TerritoryDef<'_>>) -> Result<(), MovementError> {
     for territory in disengaged {
         let stacks = board.stacks_in(territory.id);
         if !stacks.filter_units(BattleSide::defending(attacker)).has_any() {

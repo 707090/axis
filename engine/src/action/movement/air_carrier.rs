@@ -1,5 +1,5 @@
 use crate::domain::api::openapi_gen::UnitDomain;
-use crate::domain::catalog::{PowerDef, TerritoryId};
+use crate::domain::catalog::{Power, TerritoryId};
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::UnitPred;
 use crate::domain::stack::{BoardPlacements, UnitStack, UnitStacks};
@@ -53,7 +53,7 @@ fn launch_from_territory_carriers<'a>(
 }
 
 /// At combat-move phase start: active power aircraft leave allied carrier cargo for the sea zone.
-pub fn launch_active_power_aircraft_from_carriers(board: &mut BoardPlacements<'_>, power: PowerDef<'_>) {
+pub fn launch_active_power_aircraft_from_carriers(board: &mut BoardPlacements<'_>, power: Power) {
     let territories: Vec<TerritoryId> = board.stacks().keys().map(|t| t.id).collect();
     for territory_id in territories {
         let Some(stacks) = board.stacks_mut().get_mut(&territory_id) else {
@@ -72,7 +72,7 @@ pub fn launch_active_power_aircraft_from_carriers(board: &mut BoardPlacements<'_
 }
 
 /// When a battle begins: defender aircraft on carriers in the battle zone take off with 1 fuel.
-pub fn launch_defender_aircraft_from_carriers(board: &mut BoardPlacements<'_>, attacker: PowerDef<'_>, territory: TerritoryId) {
+pub fn launch_defender_aircraft_from_carriers(board: &mut BoardPlacements<'_>, attacker: Power, territory: TerritoryId) {
     let Some(stacks) = board.stacks_mut().get_mut(&territory) else {
         return;
     };
@@ -187,12 +187,12 @@ pub(crate) fn stow_aircraft_stack<'a>(stacks: &mut UnitStacks<'a>, mut aircraft:
 }
 
 /// After noncombat move: active power aircraft in sea zones stow on friendly carriers when possible.
-pub fn stow_aircraft_on_carriers(board: &mut BoardPlacements<'_>, power: PowerDef<'_>) {
+pub fn stow_aircraft_on_carriers(board: &mut BoardPlacements<'_>, power: Power) {
     stow_aircraft_on_carriers_for(board, power);
 }
 
 /// Stow aircraft belonging to `power` onto friendly carriers in the same sea zone.
-pub fn stow_aircraft_on_carriers_for(board: &mut BoardPlacements<'_>, power: PowerDef<'_>) {
+pub fn stow_aircraft_on_carriers_for(board: &mut BoardPlacements<'_>, power: Power) {
     let territories: Vec<TerritoryId> = board.stacks().keys().map(|t| t.id).collect();
     for territory_id in territories {
         let Some(stacks) = board.stacks_mut().get_mut(&territory_id) else {

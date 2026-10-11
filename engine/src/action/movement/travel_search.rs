@@ -10,7 +10,7 @@ use super::path::{is_valid_travel_destination, travel_budget, validate_canal_edg
 use super::stranded::aircraft_can_safely_land_here;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
+use crate::domain::catalog::{Power, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves, UnitStack};
 use crate::domain::state::GameState;
@@ -35,7 +35,7 @@ fn search_supported(phase: TurnPhase, stack: &UnitStack<'_>) -> bool {
 
 /// Destination filter matching [`super::strategic_bombing::validate_strategic_bombing_destination`].
 fn is_valid_strategic_bombing_destination(
-    control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
+    control: &BTreeMap<TerritoryDef<'_>, Power>,
     structures: &PlacedStructures<'_>,
     dest: TerritoryDef<'_>,
     stack: &UnitStack<'_>,

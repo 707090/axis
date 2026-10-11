@@ -43,7 +43,7 @@ mod tests {
     use crate::domain::api::convert::test::{phase_action_move, resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::combat::BattleSide;
     use crate::domain::combat::CombatError;
     use crate::domain::phase::{CombatStep, TurnPhase};
@@ -105,7 +105,7 @@ mod tests {
             )
             .unwrap();
 
-        let blue = PowerDef::expect_from_wire(&catalogs, &PowerId::new(BLUE));
+        let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let sub = UnitDef::expect_from_wire(&catalogs, &UnitId::new(SUB));
         let sea = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(SEA));
         let movement = UnitMoves::new(vec![

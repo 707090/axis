@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::catalog::{PowerDef, TerritoryDef, TerritoryId};
+use super::catalog::{Power, TerritoryDef, TerritoryId};
 use super::stack::{BoardPlacements, MoveAction, UnitMove};
 use super::territory_status::is_territory_friendly;
 use crate::domain::api::openapi_gen::TerritoryKind;
@@ -8,7 +8,7 @@ use crate::domain::api::openapi_gen::UnitDomain;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TurnHistory<'a> {
-    pub control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    pub control_at_turn_start: BTreeMap<TerritoryDef<'a>, Power>,
     /// Sea zones friendly to the active power at turn start (no enemy surface warships).
     pub sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
     /// Sea zone → hostile land unload events during combat move, with unit count: amphibious
@@ -28,9 +28,9 @@ pub struct TurnHistory<'a> {
 impl<'a> TurnHistory<'a> {
     /// Snapshot start-of-turn land control and sea friendliness for `power`, clearing combat logs.
     pub fn begin_turn(
-        control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+        control: &BTreeMap<TerritoryDef<'a>, Power>,
         placements: &BoardPlacements<'a>,
-        power: PowerDef<'a>,
+        power: Power,
         territories: impl IntoIterator<Item = TerritoryDef<'a>>,
     ) -> Self {
         let sea_friendly_at_turn_start = territories
@@ -108,16 +108,16 @@ impl<'a> TurnHistory<'a> {
         self.combat_attack_sources.entry(battle_territory).or_default().insert(from_territory);
     }
 
-    pub fn controlled_at_turn_start(&self, territory: TerritoryId, power: PowerDef<'a>) -> bool {
+    pub fn controlled_at_turn_start(&self, territory: TerritoryId, power: Power) -> bool {
         self.control_at_turn_start.get(&territory) == Some(&power)
     }
 
     /// Whether `territory` was controlled by `power`'s alliance at the start of this turn.
-    pub fn alliance_controlled_at_turn_start(&self, territory: TerritoryId, power: PowerDef<'a>) -> bool {
+    pub fn alliance_controlled_at_turn_start(&self, territory: TerritoryId, power: Power) -> bool {
         self.control_at_turn_start.get(&territory).is_some_and(|start_owner| start_owner.alliance == power.alliance)
     }
 
-    pub fn alliance_controlled_land_at_turn_start(&self, territory: TerritoryDef<'a>, power: PowerDef<'a>) -> bool {
+    pub fn alliance_controlled_land_at_turn_start(&self, territory: TerritoryDef<'a>, power: Power) -> bool {
         if territory.kind != TerritoryKind::Land {
             return false;
         }
@@ -155,7 +155,7 @@ mod tests {
 
         state.turn_history = TurnHistory::begin_turn(&state.control, &state.board, state.current_power(), catalogs.iter_territories());
 
-        assert!(state.turn_history.controlled_at_turn_start(TerritoryId::new(EASTLAND), PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)))));
+        assert!(state.turn_history.controlled_at_turn_start(TerritoryId::new(EASTLAND), *catalogs.expect_power(PowerId::new(RED))));
         assert!(state.turn_history.combat_unloads.is_empty());
         assert!(state.turn_history.combat_attack_sources.is_empty());
         // example_tiny's Narrow Sea has only a Blue transport (Passive) → friendly to Red.
@@ -173,7 +173,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
         let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
 

@@ -1,0 +1,35 @@
+use super::Catalogs;
+use super::defs::{Alliance, Power};
+use super::ids::{AllianceId, PowerId};
+
+/// Look up a catalog id's owned domain entry via [`Catalogs`]. Panics if the id is not present —
+/// use only with ids already known to belong to the catalog (engine-originated or previously
+/// validated at the wire boundary).
+pub trait Resolve {
+    type Target;
+
+    fn resolve<'c>(self, catalogs: &'c Catalogs<'_>) -> &'c Self::Target;
+}
+
+impl Resolve for PowerId {
+    type Target = Power;
+
+    fn resolve<'c>(self, catalogs: &'c Catalogs<'_>) -> &'c Power {
+        catalogs.expect_power(self)
+    }
+}
+
+impl Resolve for AllianceId {
+    type Target = Alliance;
+
+    fn resolve<'c>(self, catalogs: &'c Catalogs<'_>) -> &'c Alliance {
+        catalogs.expect_alliance(self)
+    }
+}
+
+impl PowerId {
+    /// Whether `self` and `other` belong to the same alliance.
+    pub fn same_alliance(self, other: PowerId, catalogs: &Catalogs<'_>) -> bool {
+        self.resolve(catalogs).alliance == other.resolve(catalogs).alliance
+    }
+}

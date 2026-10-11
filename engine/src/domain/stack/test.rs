@@ -1,6 +1,6 @@
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::test::RED;
-use crate::domain::catalog::{PowerDef, PowerId, TerritoryId, UnitDef};
+use crate::domain::catalog::{Power, PowerId, TerritoryId, UnitDef};
 use crate::domain::state::GameState;
 
 use super::{AbilityState, UnitStack, UnitStacks};
@@ -25,7 +25,7 @@ pub fn air_fuel_on_map(state: &GameState<'_>, territory: u16) -> Option<u16> {
 }
 
 impl<'a> UnitStack<'a> {
-    pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16) -> Self {
+    pub fn new(power: Power, unit: UnitDef<'a>, count: u16) -> Self {
         Self {
             power,
             unit,
@@ -35,7 +35,7 @@ impl<'a> UnitStack<'a> {
         }
     }
 
-    pub fn with_abilities(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, abilities: AbilityState<'a>) -> Self {
+    pub fn with_abilities(power: Power, unit: UnitDef<'a>, count: u16, abilities: AbilityState<'a>) -> Self {
         Self {
             power,
             unit,
@@ -45,7 +45,7 @@ impl<'a> UnitStack<'a> {
         }
     }
 
-    pub fn with_cargo(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, cargo: UnitStacks<'a>) -> Self {
+    pub fn with_cargo(power: Power, unit: UnitDef<'a>, count: u16, cargo: UnitStacks<'a>) -> Self {
         let mut abilities = AbilityState::for_unit(unit);
         abilities.cargo = Some(cargo);
         Self {
@@ -57,7 +57,7 @@ impl<'a> UnitStack<'a> {
         }
     }
 
-    pub fn with_fuel(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, fuel: u16) -> Self {
+    pub fn with_fuel(power: Power, unit: UnitDef<'a>, count: u16, fuel: u16) -> Self {
         let mut abilities = AbilityState::for_unit(unit);
         abilities.fuel = Some(fuel);
         Self {

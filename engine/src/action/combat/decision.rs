@@ -1,7 +1,7 @@
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
+use crate::domain::catalog::{Power, TerritoryDef, TerritoryId};
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{BoardLayer, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
@@ -165,9 +165,9 @@ pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: Option<Terr
 /// the active power captures for itself. Liberating a capital immediately reverts that power's
 /// other originals held by friendly powers. Enemy capitals transfer unspent IPCs to the conqueror.
 pub fn capture_territory<'a>(
-    control: &mut BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    control: &mut BTreeMap<TerritoryDef<'a>, Power>,
     ipc: &mut BTreeMap<crate::domain::catalog::PowerId, u16>,
-    current: PowerDef<'a>,
+    current: Power,
     territory: TerritoryDef<'a>,
 ) -> Result<(), CombatError> {
     use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait};
@@ -207,7 +207,7 @@ pub fn capture_territory<'a>(
     Ok(())
 }
 
-fn capital_controlled_by_original_owner<'a>(control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>, power: PowerDef<'a>) -> bool {
+fn capital_controlled_by_original_owner<'a>(control: &BTreeMap<TerritoryDef<'a>, Power>, power: Power) -> bool {
     use crate::domain::api::openapi_gen::TerritoryTrait;
     let Some(capital) = control
         .keys()
@@ -220,7 +220,7 @@ fn capital_controlled_by_original_owner<'a>(control: &BTreeMap<TerritoryDef<'a>,
 }
 
 /// When a capital is liberated, originals of that power held by friendly powers revert immediately.
-fn revert_friendly_held_originals<'a>(control: &mut BTreeMap<TerritoryDef<'a>, PowerDef<'a>>, power: PowerDef<'a>) {
+fn revert_friendly_held_originals<'a>(control: &mut BTreeMap<TerritoryDef<'a>, Power>, power: Power) {
     for (territory, controller) in control.iter_mut() {
         if territory.original_owner.is_some_and(|owner| owner.id == power.id) && controller.alliance == power.alliance {
             *controller = power;

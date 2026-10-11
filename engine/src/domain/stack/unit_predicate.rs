@@ -3,7 +3,7 @@ use std::ops::{BitAnd, BitOr, Not};
 use super::unit_stack::UnitStack;
 use super::unit_stacks::UnitStacks;
 use crate::domain::api::openapi_gen::{UnitAbility, UnitAbilityTag, UnitDomain};
-use crate::domain::catalog::{AllianceId, PowerDef, PowerId};
+use crate::domain::catalog::{AllianceId, Power, PowerId};
 
 /// Predicate over a [`UnitStack`] for filtering and direct checks.
 pub trait UnitPred {
@@ -40,15 +40,7 @@ impl UnitPred for UnitPredicate {
     }
 }
 
-impl<'a> From<PowerDef<'a>> for UnitPredicate {
-    fn from(power: PowerDef<'a>) -> Self {
-        UnitPredicate {
-            kind: UnitPredicateKind::FromPower(power.id),
-        }
-    }
-}
-
-impl<'a> From<PowerId> for UnitPredicate {
+impl From<PowerId> for UnitPredicate {
     fn from(power: PowerId) -> Self {
         UnitPredicate {
             kind: UnitPredicateKind::FromPower(power),
@@ -86,12 +78,6 @@ impl From<UnitAbility> for UnitPredicate {
     }
 }
 
-impl<'a> UnitPred for PowerDef<'a> {
-    fn matches(&self, stack: &UnitStack<'_>) -> bool {
-        stack.power.id == self.id
-    }
-}
-
 impl UnitPred for AllianceId {
     fn matches(&self, stack: &UnitStack<'_>) -> bool {
         stack.power.alliance == *self
@@ -123,12 +109,12 @@ impl UnitPred for UnitAbility {
 }
 
 /// Predicate: stack belongs to the given power.
-pub fn from_power(power: PowerDef<'_>) -> UnitPredicate {
+pub fn from_power(power: PowerId) -> UnitPredicate {
     UnitPredicate::from(power)
 }
 
 /// Predicate: stack's power shares an alliance with the given power.
-pub fn in_alliance_with(power: PowerDef<'_>) -> UnitPredicate {
+pub fn in_alliance_with(power: Power) -> UnitPredicate {
     UnitPredicate::from(power.alliance)
 }
 
@@ -151,9 +137,9 @@ pub enum BattleSide {
 
 /// [`BattleSide`] bound to the battle attacker for [`UnitPred`] filtering.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct BattleSidePred<'a> {
+pub struct BattleSidePred {
     side: BattleSide,
-    attacker: PowerDef<'a>,
+    attacker: Power,
 }
 
 impl BattleSide {
@@ -165,7 +151,7 @@ impl BattleSide {
     }
 
     /// Stacks fighting as the attacker (`power`).
-    pub fn attacking(power: PowerDef<'_>) -> BattleSidePred<'_> {
+    pub fn attacking(power: Power) -> BattleSidePred {
         BattleSidePred {
             side: BattleSide::Attacker,
             attacker: power,
@@ -173,7 +159,7 @@ impl BattleSide {
     }
 
     /// Stacks fighting as defenders against `power`.
-    pub fn defending(power: PowerDef<'_>) -> BattleSidePred<'_> {
+    pub fn defending(power: Power) -> BattleSidePred {
         BattleSidePred {
             side: BattleSide::Defender,
             attacker: power,
@@ -181,7 +167,7 @@ impl BattleSide {
     }
 
     /// Bind this side to `attacker` for filtering.
-    pub fn relative_to(self, attacker: PowerDef<'_>) -> BattleSidePred<'_> {
+    pub fn relative_to(self, attacker: Power) -> BattleSidePred {
         match self {
             BattleSide::Attacker => Self::attacking(attacker),
             BattleSide::Defender => Self::defending(attacker),
@@ -189,17 +175,23 @@ impl BattleSide {
     }
 }
 
-impl<'a> BattleSidePred<'a> {
+impl BattleSidePred {
     pub fn side(self) -> BattleSide {
         self.side
     }
 
-    pub fn attacker(self) -> PowerDef<'a> {
+    pub fn attacker(self) -> Power {
         self.attacker
     }
 }
 
-impl UnitPred for BattleSidePred<'_> {
+impl UnitPred for Power {
+    fn matches(&self, stack: &UnitStack<'_>) -> bool {
+        stack.power.id == self.id
+    }
+}
+
+impl UnitPred for BattleSidePred {
     fn matches(&self, stack: &UnitStack<'_>) -> bool {
         match self.side {
             BattleSide::Attacker => self.attacker.matches(stack),
@@ -209,7 +201,7 @@ impl UnitPred for BattleSidePred<'_> {
 }
 
 /// Whether the enemy of `holder_side` has a given suppressor tag in `stacks`.
-pub fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack<'a>], attacker: PowerDef<'a>, holder_side: BattleSide) -> impl Fn(UnitAbilityTag) -> bool + 'a {
+pub fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack<'a>], attacker: Power, holder_side: BattleSide) -> impl Fn(UnitAbilityTag) -> bool + 'a {
     move |tag| stacks.filter_units(holder_side.enemy().relative_to(attacker) & tag).has_any()
 }
 
@@ -219,12 +211,12 @@ pub fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack<'a>], attacker: PowerDef<
 #[derive(Clone, Debug)]
 pub struct ActiveAbilityPred<'a> {
     stacks: &'a [UnitStack<'a>],
-    attacker: PowerDef<'a>,
+    attacker: Power,
     ability: UnitAbility,
 }
 
 impl<'a> ActiveAbilityPred<'a> {
-    pub fn new(stacks: &'a [UnitStack<'a>], attacker: PowerDef<'a>, ability: UnitAbilityTag) -> Self {
+    pub fn new(stacks: &'a [UnitStack<'a>], attacker: Power, ability: UnitAbilityTag) -> Self {
         Self {
             stacks,
             attacker,
@@ -234,12 +226,12 @@ impl<'a> ActiveAbilityPred<'a> {
 }
 
 /// FirstStrike present and not suppressed by the enemy side (e.g. ASW).
-pub fn with_active_first_strike<'a>(stacks: &'a [UnitStack<'a>], attacker: PowerDef<'a>) -> ActiveAbilityPred<'a> {
+pub fn with_active_first_strike<'a>(stacks: &'a [UnitStack<'a>], attacker: Power) -> ActiveAbilityPred<'a> {
     ActiveAbilityPred::new(stacks, attacker, UnitAbilityTag::FirstStrike)
 }
 
 /// Submersible present and not suppressed by the enemy side (e.g. ASW).
-pub fn with_active_submersible<'a>(stacks: &'a [UnitStack<'a>], attacker: PowerDef<'a>) -> ActiveAbilityPred<'a> {
+pub fn with_active_submersible<'a>(stacks: &'a [UnitStack<'a>], attacker: Power) -> ActiveAbilityPred<'a> {
     ActiveAbilityPred::new(stacks, attacker, UnitAbilityTag::Submersible)
 }
 
@@ -417,10 +409,10 @@ macro_rules! impl_unit_pred_bitops_lt {
 impl_unit_pred_bitops!(UnitPredicate);
 impl_unit_pred_bitops!(AllianceId);
 impl_unit_pred_bitops!(PowerId);
+impl_unit_pred_bitops!(Power);
 impl_unit_pred_bitops!(UnitDomain);
 impl_unit_pred_bitops!(UnitAbilityTag);
-impl_unit_pred_bitops_lt!(PowerDef);
-impl_unit_pred_bitops_lt!(BattleSidePred);
+impl_unit_pred_bitops!(BattleSidePred);
 impl_unit_pred_bitops_lt!(ActiveAbilityPred);
 
 /// Filtered view of stacks matching a [`UnitPred`].

@@ -116,14 +116,14 @@ mod tests {
     use super::*;
     use crate::action::MovementError;
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
 
     #[test]
     fn merge_rejects_land_unit_on_sea() {
         let game_config = GameConfig::example_tiny();
         let mut placed = PlacedUnitStacks::new();
         let sea = TerritoryDef::from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(2))).unwrap();
-        let red = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
         let infantry = UnitStack::new(
             red,
             UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0))),
@@ -138,7 +138,7 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let mut placed = PlacedUnitStacks::new();
         let eastland = TerritoryDef::from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(0))).unwrap();
-        let red = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
         let infantry = UnitStack::new(
             red,
             UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0))),

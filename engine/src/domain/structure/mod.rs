@@ -8,7 +8,7 @@ use super::catalog::{CatalogResolved, Catalogs, StructureDef, StructureId, Terri
 use super::purchases::StructureRepairs;
 use super::ruleset::ValidateError;
 use crate::action::MobilizationError;
-use crate::domain::api::openapi_gen::{TerritoryKind, StructureAbility, StructurePlacement};
+use crate::domain::api::openapi_gen::{StructureAbility, StructurePlacement, TerritoryKind};
 use crate::domain::state::GameState;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,7 +26,7 @@ impl StructureStack<'_> {
     pub fn bombing_damage_cap(&self, territory_ipc: u16) -> Option<u16> {
         self.structure.bombing_target_max_damage(territory_ipc)
     }
-    
+
     pub fn mobilize_capacity(self, territory_ipc: u16) -> Option<u16> {
         // Max units mobilizable at this IC: territory IPC minus bombing damage (0 if damage exceeds IPC).
         self.structure.mobilize_max_capacity(territory_ipc).map(|cap| cap.saturating_sub(self.damage))
@@ -40,7 +40,6 @@ impl StructureStack<'_> {
         let room = cap.saturating_sub(self.damage);
         self.damage = self.damage.saturating_add(hits.min(room));
     }
-
 }
 
 impl<'a> CatalogResolved<'a> for StructureStack<'a> {
@@ -116,18 +115,13 @@ pub struct MobilizationSite<'a> {
 }
 
 impl<'a> MobilizationSite<'a> {
-
     /// Whether units from this factory territory can be placed into an adjacent sea zone.
     fn site_can_mobilize_sea(board: &BoardTopology<'_>, factory_territory: TerritoryDef<'_>) -> bool {
         board.neighbors(factory_territory.id).iter().any(|neighbor| neighbor.kind == TerritoryKind::Sea)
     }
 
     /// Resolve a single factory into a mobilize site, or the same errors action validation uses.
-    pub fn at_location(
-        state: &GameState<'a>,
-        board: &BoardTopology<'_>,
-        territory: TerritoryDef<'a>,
-    ) -> Result<MobilizationSite<'a>, MobilizationError> {
+    pub fn at_location(state: &GameState<'a>, board: &BoardTopology<'_>, territory: TerritoryDef<'a>) -> Result<MobilizationSite<'a>, MobilizationError> {
         let Some(placement) = state.structure_at(territory.id) else {
             return Err(MobilizationError::NoMobilizeStructure(territory.id));
         };
@@ -152,7 +146,6 @@ impl<'a> MobilizationSite<'a> {
     pub fn all_mobilization_sites(state: &GameState<'a>, board: &BoardTopology<'_>) -> Vec<MobilizationSite<'a>> {
         state.structures.iter().filter_map(|(territory, _)| Self::at_location(state, board, *territory).ok()).collect()
     }
-
 }
 
 /// Aggregate deploy caps for purchase validation: total unit slots and sea-only slots.
@@ -181,11 +174,7 @@ pub fn purchase_deploy_caps(state: &GameState<'_>, board: &BoardTopology<'_>, re
     (total, sea)
 }
 
-pub fn validate_new_ic_placement<'a>(
-    state: &GameState<'a>,
-    structures: &PlacedStructures<'a>,
-    territory: TerritoryDef<'a>,
-) -> Result<(), MobilizationError> {
+pub fn validate_new_ic_placement<'a>(state: &GameState<'a>, structures: &PlacedStructures<'a>, territory: TerritoryDef<'a>) -> Result<(), MobilizationError> {
     if territory.kind != TerritoryKind::Land {
         return Err(MobilizationError::InvalidStructurePlacement {
             territory: territory.id,

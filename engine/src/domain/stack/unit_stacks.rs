@@ -3,7 +3,7 @@ use std::ops::{Deref, Index};
 use super::error::StackError;
 use super::unit_stack::UnitStack;
 use crate::domain::api::openapi_gen;
-use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef};
+use crate::domain::catalog::{CatalogResolved, Catalogs, Power};
 use crate::domain::ruleset::ValidateError;
 
 #[derive(Clone, Debug, Eq, PartialEq, Default)]
@@ -125,7 +125,7 @@ impl<'a> UnitStacks<'a> {
     }
 
     /// Clear `moved` on stacks belonging to `power`, then merge compatible stacks.
-    pub fn merge_up_for(&mut self, power: PowerDef<'a>) {
+    pub fn merge_up_for(&mut self, power: Power) {
         for stack in &mut self.inner {
             if stack.power.id == power.id {
                 stack.clear_moved();
@@ -137,7 +137,7 @@ impl<'a> UnitStacks<'a> {
     }
 
     /// Reset remaining fuel for stacks belonging to `power` (recurses into cargo).
-    pub fn refresh_fuel_for(&mut self, power: PowerDef<'a>) {
+    pub fn refresh_fuel_for(&mut self, power: Power) {
         for stack in &mut self.inner {
             if stack.power.id == power.id {
                 stack.refresh_fuel();
@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn merges_identical_carrier_stacks() {
         let game_config = GameConfig::example_tiny();
-        let red = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
         let transport = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(2)));
         let carrier = UnitStack::with_cargo(red, transport, 1, UnitStacks::new());
         let mut stacks = UnitStacks::new();
@@ -241,7 +241,7 @@ mod tests {
     #[test]
     fn from_wire_merges_compatible_stacks() {
         let game_config = GameConfig::example_tiny();
-        let red = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
         let infantry = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0)));
         let wire = crate::domain::api::convert::test::unit_stacks_from_wire([
             UnitStack::to_wire(&game_config.try_catalogs().expect("validated"), &UnitStack::new(red, infantry, 2)),
@@ -255,7 +255,7 @@ mod tests {
     #[test]
     fn total_stacks_count_none_on_overflow() {
         let game_config = GameConfig::example_tiny();
-        let red = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(0)));
+        let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
         let infantry = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(0)));
         let stacks = UnitStacks::from_vec(vec![UnitStack::new(red, infantry, u16::MAX), UnitStack::new(red, infantry, 1)]);
         assert_eq!(stacks.total_stacks_count(), None);

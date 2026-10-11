@@ -4,7 +4,7 @@ use super::{aaa_opening_fire_dice, support_roll_segments};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{UnitAbility, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, PowerId, UnitId};
+use crate::domain::catalog::{Power, PowerId, UnitId};
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, BoardPlacements, UnitPred, UnitStack, UnitStackSlice};
@@ -51,7 +51,7 @@ fn empty_preview<'a>() -> CombatRollPreview<'a> {
     }
 }
 
-fn active_ability_tags(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>, stack: &UnitStack<'_>) -> Vec<UnitAbilityTag> {
+fn active_ability_tags(stacks: &[UnitStack<'_>], attacker: Power, stack: &UnitStack<'_>) -> Vec<UnitAbilityTag> {
     stack.unit.abilities.iter().filter_map(UnitAbility::tag).filter(|&tag| ActiveAbilityPred::new(stacks, attacker, tag).matches(stack)).collect()
 }
 
@@ -107,7 +107,7 @@ fn fired_bombard_groups<'a>(
     placements: &BoardPlacements<'a>,
     board: &BoardTopology<'a>,
     stacks: &[UnitStack<'a>],
-    attacker: PowerDef<'a>,
+    attacker: Power,
 ) -> Vec<CombatRollGroup<'a>> {
     if battle.kind != BattleKind::Amphibious || battle.amphibious_target.is_some() {
         return Vec::new();
@@ -140,7 +140,7 @@ fn fired_bombard_groups<'a>(
 fn dice_slots_for_phase(
     state: &GameState<'_>,
     stacks: &[UnitStack<'_>],
-    attacker: PowerDef<'_>,
+    attacker: Power,
     groups: &[CombatRollGroup<'_>],
     bombard: &[CombatRollGroup<'_>],
 ) -> Vec<CombatDiceSlot> {
@@ -256,8 +256,8 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let land = TerritoryDef::expect_from_wire(&catalogs, &(crate::domain::catalog::TerritoryId::new(HOME_A)));
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
+        let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let artillery = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(1)));
         state.board.add_stack(land, UnitStack::new(red, infantry, 3)).unwrap();
@@ -307,8 +307,8 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(crate::domain::catalog::TerritoryId::new(0)));
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
+        let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(1)));
         state.board.add_stack(sea, UnitStack::new(red, destroyer, 1)).unwrap();

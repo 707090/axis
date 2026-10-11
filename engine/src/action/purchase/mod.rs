@@ -142,7 +142,7 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::purchases::{Purchases, StructureRepairs};
     use crate::domain::stack::{UnitStack, UnitStacks};
@@ -166,11 +166,11 @@ mod tests {
             )
             .unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
-        assert_eq!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)))), 17);
+        assert_eq!(state.ipc_of(*catalogs.expect_power(PowerId::new(RED))), 17);
         assert_eq!(
             state.pending_purchases.units,
             UnitStacks::single(UnitStack::new(
-                PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED))),
+                *catalogs.expect_power(PowerId::new(RED)),
                 UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY))),
                 1,
             ))
@@ -373,7 +373,7 @@ mod tests {
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 2, cap: 1 }));
 
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
         let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY)));
         let purchase = PurchaseAction::new(Purchases {
             units: UnitStacks::single(UnitStack::new(red, infantry, 2)),

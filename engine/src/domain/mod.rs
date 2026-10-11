@@ -19,7 +19,7 @@ pub use crate::action::combat::casualties::eligible_casualties;
 pub use active_battle::ActiveBattle;
 pub use board::{BoardTopology, Canal, CanalSpec};
 pub use catalog::{
-    AllianceDef, AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, PowerDef, PowerId, StructureDef, StructureId, TechDef, TechId,
+    Alliance, AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, Power, PowerId, Resolve, StructureDef, StructureId, TechDef, TechId,
     TerritoryDef, TerritoryId, UnitDef, UnitId,
 };
 pub use combat::{CombatHits, eligible_submerge_stacks};
@@ -33,8 +33,6 @@ pub use stack::{
 };
 pub use stack::{BattleSide, BattleSidePred};
 pub use state::GameState;
-pub use structure::{
-    MobilizationSite, PlacedStructures, StructureStack, purchase_deploy_caps,
-};
+pub use structure::{MobilizationSite, PlacedStructures, StructureStack, purchase_deploy_caps};
 pub use territory_status::{is_territory_attackable, is_territory_friendly, is_territory_hostile, is_territory_owned_by, owner};
 pub use turn_history::TurnHistory;

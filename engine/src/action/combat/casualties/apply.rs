@@ -1,5 +1,5 @@
 use crate::domain::active_battle::ActiveBattle;
-use crate::domain::catalog::{PowerDef, TerritoryId};
+use crate::domain::catalog::{Power, TerritoryId};
 use crate::domain::combat::BattleSide;
 use crate::domain::combat::CombatError;
 use crate::domain::stack::{BoardLayer, BoardPlacements, UnitStack};
@@ -74,7 +74,7 @@ fn remove_casualties<'a>(
 pub fn apply<'a>(
     board: &mut BoardPlacements<'a>,
     battle: &mut ActiveBattle<'a>,
-    current: PowerDef<'a>,
+    current: Power,
     battle_stacks: &[UnitStack<'a>],
     casualties: &ValidatedCasualties<'a>,
     side: BattleSide,
@@ -91,7 +91,7 @@ pub fn apply<'a>(
 pub fn apply_aaa<'a>(
     board: &mut BoardPlacements<'a>,
     battle: &mut ActiveBattle<'a>,
-    current: PowerDef<'a>,
+    current: Power,
     battle_stacks: &[UnitStack<'a>],
     casualties: &ValidatedCasualties<'a>,
 ) -> Result<(), CombatError> {
@@ -108,7 +108,7 @@ pub fn apply_aaa<'a>(
 /// Caller must ensure an active battle exists.
 pub fn stage_casualties<'a>(
     battle: &mut ActiveBattle<'a>,
-    current: PowerDef<'a>,
+    current: Power,
     battle_stacks: &[UnitStack<'a>],
     casualties: &ValidatedCasualties<'a>,
     side: BattleSide,

@@ -1,7 +1,7 @@
 use super::{MovementError, NeedsContinuation};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
+use crate::domain::catalog::{Power, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, BoardPlacements, MoveAction, UnitMove, UnitStack, UnitStackSlice, carrier_can_accept_cargoes};
 use crate::domain::state::GameState;
@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 /// Ally guest Load XOR Unload on a same-alliance carrier (1942 2e p.19 / p.30).
 ///
 /// Caller must already know the moving stack is not the active power (`validate_stack_ownership`).
-pub fn validate_carrier_control<'a>(current: PowerDef<'a>, unit_move: &UnitMove<'a>) -> Result<(), MovementError> {
+pub fn validate_carrier_control<'a>(current: Power, unit_move: &UnitMove<'a>) -> Result<(), MovementError> {
     let carrier = &unit_move.stack;
     debug_assert_ne!(carrier.power.id, current.id);
 
@@ -34,9 +34,9 @@ pub fn validate_carrier_control<'a>(current: PowerDef<'a>, unit_move: &UnitMove<
 }
 
 pub fn is_amphbious_hostile_unload_move<'a>(
-    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    control: &BTreeMap<TerritoryDef<'a>, Power>,
     placements: &BoardPlacements<'a>,
-    current: PowerDef<'a>,
+    current: Power,
     unit_move: &UnitMove<'a>,
 ) -> bool {
     unit_move
@@ -48,9 +48,9 @@ pub fn is_amphbious_hostile_unload_move<'a>(
 /// During combat move, load/unload steps are only valid on an amphibious assault path
 /// (one that includes an unload to hostile land).
 pub fn validate_in_combat_any_loads_or_unloads_must_result_in_attack<'a>(
-    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    control: &BTreeMap<TerritoryDef<'a>, Power>,
     placements: &BoardPlacements<'a>,
-    current: PowerDef<'a>,
+    current: Power,
     path: &[MoveAction<'a>],
 ) -> Result<(), MovementError> {
     if !path.iter().any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_))) {
@@ -80,7 +80,7 @@ pub fn apply_load_step<'a>(
 
 pub fn apply_unload_step<'a>(
     board: &mut BoardPlacements<'a>,
-    current: PowerDef<'a>,
+    current: Power,
     carrier: &mut UnitStack<'a>,
     land_to: TerritoryDef<'a>,
     phase: TurnPhase,
@@ -253,9 +253,9 @@ pub fn validate_unloads_only_as_final_step(unit_move: &UnitMove<'_>) -> Result<(
 }
 
 pub fn validate_load_step<'a>(
-    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    control: &BTreeMap<TerritoryDef<'a>, Power>,
     placements: &BoardPlacements<'a>,
-    current: PowerDef<'a>,
+    current: Power,
     topology: &BoardTopology<'_>,
     at: TerritoryDef<'a>,
     carrier: &UnitStack<'a>,
@@ -305,9 +305,9 @@ pub fn validate_load_step<'a>(
 }
 
 pub fn validate_unload_step<'a>(
-    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    control: &BTreeMap<TerritoryDef<'a>, Power>,
     placements: &BoardPlacements<'a>,
-    current: PowerDef<'a>,
+    current: Power,
     topology: &BoardTopology<'_>,
     at: TerritoryDef<'a>,
     carrier: &UnitStack<'a>,

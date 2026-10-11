@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::{MovementError, NeedsContinuation};
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
+use crate::domain::catalog::{Power, TerritoryDef, TerritoryId, UnitDef};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardPlacements, UnitMove, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
 use crate::domain::state::GameState;
@@ -31,9 +31,9 @@ impl AccLandingCapacity {
 }
 
 pub fn is_ally_land_landing_zone(
-    control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
+    control: &BTreeMap<TerritoryDef<'_>, Power>,
     turn_history: &TurnHistory<'_>,
-    power: PowerDef<'_>,
+    power: Power,
     territory: TerritoryDef<'_>,
 ) -> bool {
     territory.kind == TerritoryKind::Land
@@ -42,7 +42,7 @@ pub fn is_ally_land_landing_zone(
 }
 
 /// Friendly carrier present in a sea zone with cargo capacity for `unit`.
-pub fn is_acc_landing_zone(board: &BoardPlacements<'_>, power: PowerDef<'_>, unit: UnitDef<'_>, territory: TerritoryDef<'_>, count: u16) -> bool {
+pub fn is_acc_landing_zone(board: &BoardPlacements<'_>, power: Power, unit: UnitDef<'_>, territory: TerritoryDef<'_>, count: u16) -> bool {
     if territory.kind != TerritoryKind::Sea {
         return false;
     }
@@ -57,7 +57,7 @@ pub fn is_acc_landing_zone(board: &BoardPlacements<'_>, power: PowerDef<'_>, uni
 pub fn compute_potential_acc_landing_capacity(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
-    power: PowerDef<'_>,
+    power: Power,
     unit: UnitDef<'_>,
     combat_assault_orders: &UnitMoves<'_>,
 ) -> AccLandingCapacity {
@@ -101,7 +101,7 @@ pub fn compute_potential_acc_landing_capacity(
 pub fn compute_actual_acc_landing_capacity(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
-    power: PowerDef<'_>,
+    power: Power,
     unit: UnitDef<'_>,
     noncombat_orders: &UnitMoves<'_>,
 ) -> AccLandingCapacity {
@@ -134,7 +134,7 @@ pub fn compute_actual_acc_landing_capacity(
 pub fn is_actual_acc_landing_zone(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
-    power: PowerDef<'_>,
+    power: Power,
     unit: UnitDef<'_>,
     territory: TerritoryDef<'_>,
     count: u16,
@@ -143,7 +143,7 @@ pub fn is_actual_acc_landing_zone(
     territory.kind == TerritoryKind::Sea && compute_actual_acc_landing_capacity(state, board, power, unit, noncombat_orders).covers(territory.id, count)
 }
 
-fn carrier_remaining_capacity_for_unit(stack: &UnitStack<'_>, power: PowerDef<'_>, unit: UnitDef<'_>) -> u16 {
+fn carrier_remaining_capacity_for_unit(stack: &UnitStack<'_>, power: Power, unit: UnitDef<'_>) -> u16 {
     if stack.power.alliance != power.alliance {
         return 0;
     }
@@ -154,11 +154,11 @@ fn carrier_remaining_capacity_for_unit(stack: &UnitStack<'_>, power: PowerDef<'_
     cargo_remaining_capacity_for_unit(profile, &cargo, unit.id)
 }
 
-fn carrier_accepts_aircraft(stack: &UnitStack<'_>, power: PowerDef<'_>, unit: UnitDef<'_>, count: u16) -> bool {
+fn carrier_accepts_aircraft(stack: &UnitStack<'_>, power: Power, unit: UnitDef<'_>, count: u16) -> bool {
     carrier_remaining_capacity_for_unit(stack, power, unit) >= count
 }
 
-fn is_combat_landing_zone(state: &GameState<'_>, power: PowerDef<'_>, territory: TerritoryDef<'_>, count: u16, potential_acc: &AccLandingCapacity) -> bool {
+fn is_combat_landing_zone(state: &GameState<'_>, power: Power, territory: TerritoryDef<'_>, count: u16, potential_acc: &AccLandingCapacity) -> bool {
     is_ally_land_landing_zone(&state.control, &state.turn_history, power, territory)
         || (territory.kind == TerritoryKind::Sea && potential_acc.covers(territory.id, count))
 }
@@ -166,7 +166,7 @@ fn is_combat_landing_zone(state: &GameState<'_>, power: PowerDef<'_>, territory:
 fn combat_landing_reachable_from(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
-    power: PowerDef<'_>,
+    power: Power,
     origin: TerritoryDef<'_>,
     remaining: u16,
     count: u16,
@@ -205,9 +205,9 @@ pub fn validate_air_combat_landing_reachable(
 }
 
 fn is_noncombat_landing_zone(
-    power: PowerDef<'_>,
+    power: Power,
     dest: TerritoryDef<'_>,
-    control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
+    control: &BTreeMap<TerritoryDef<'_>, Power>,
     turn_history: &TurnHistory<'_>,
     actual_acc: &AccLandingCapacity,
     count: u16,
@@ -218,7 +218,7 @@ fn is_noncombat_landing_zone(
 fn noncombat_landing_reachable_from(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
-    power: PowerDef<'_>,
+    power: Power,
     origin: TerritoryDef<'_>,
     remaining: u16,
     count: u16,
@@ -403,7 +403,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let power = *catalogs.expect_power(PowerId::new(RED));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let channel = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(1)));
 
@@ -418,7 +418,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let power = *catalogs.expect_power(PowerId::new(RED));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
 
         let capacity = compute_potential_acc_landing_capacity(&state, &ruleset.board, power, fighter, &UnitMoves::new(vec![]));
@@ -436,7 +436,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let power = *catalogs.expect_power(PowerId::new(RED));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let carrier_stack = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
         let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));
@@ -467,7 +467,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let power = *catalogs.expect_power(PowerId::new(RED));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let mut moving = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
         moving.count = 1;
@@ -490,7 +490,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let power = *catalogs.expect_power(PowerId::new(RED));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let carrier_stack = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
         let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));
@@ -510,7 +510,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let power = *catalogs.expect_power(PowerId::new(RED));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));
 

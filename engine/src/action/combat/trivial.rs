@@ -4,7 +4,7 @@ use crate::action::combat::decision::capture_territory;
 use crate::domain::PendingBattle;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, TerritoryDef};
+use crate::domain::catalog::{Power, TerritoryDef};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitStack, UnitStackSlice};
@@ -62,7 +62,7 @@ fn resolve_trivial_land<'a>(state: &mut GameState<'a>, territory: TerritoryDef<'
 }
 
 /// 1942 2e: AAA guns in a taken territory are destroyed, not captured.
-fn destroy_defending_aaa<'a>(board: &mut BoardPlacements<'a>, attacker: PowerDef<'a>, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
+fn destroy_defending_aaa<'a>(board: &mut BoardPlacements<'a>, attacker: Power, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
     let aaa: Vec<UnitStack<'a>> =
         board.fighting_stacks_at(territory.id).filter_units(BattleSide::defending(attacker) & UnitAbilityTag::AntiAircraft).cloned().collect();
     for stack in aaa {
@@ -76,7 +76,7 @@ fn destroy_defending_aaa<'a>(board: &mut BoardPlacements<'a>, attacker: PowerDef
     Ok(())
 }
 
-fn resolve_trivial_transport_sea<'a>(board: &mut BoardPlacements<'a>, attacker: PowerDef<'a>, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
+fn resolve_trivial_transport_sea<'a>(board: &mut BoardPlacements<'a>, attacker: Power, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
     let transports: Vec<UnitStack<'a>> =
         board.stacks_in(territory.id).filter_units(BattleSide::defending(attacker)).filter(|s| s.unit.is_1942_transport()).cloned().collect();
     for stack in transports {

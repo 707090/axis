@@ -10,7 +10,7 @@ use crate::domain::catalog::TerritoryDef;
 use crate::domain::purchases::{Purchases, StructureTakeError};
 use crate::domain::stack::{BoardPlacements, PlacedUnitStacks, UnitStacks};
 use crate::domain::state::GameState;
-use crate::domain::structure::{PlacedStructures, StructureStack, MobilizationSite, validate_new_ic_placement};
+use crate::domain::structure::{MobilizationSite, PlacedStructures, StructureStack, validate_new_ic_placement};
 
 pub use error::MobilizationError;
 
@@ -261,7 +261,7 @@ mod tests {
     #[test]
     fn mobilization_rejects_exceeding_production_cap() {
         use crate::domain::api::convert::test::empty_purchase;
-        use crate::domain::catalog::{PowerDef, UnitDef};
+        use crate::domain::catalog::UnitDef;
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
@@ -276,7 +276,7 @@ mod tests {
         // Inject over-cap pending units (purchase validation would reject this order).
         state.pending_purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(
-                PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED))),
+                *catalogs.expect_power(PowerId::new(RED)),
                 UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY))),
                 4,
             )),
@@ -305,7 +305,7 @@ mod tests {
     #[test]
     fn mobilization_respects_damage_reduced_unit_cap() {
         use crate::domain::api::convert::test::empty_purchase;
-        use crate::domain::catalog::{PowerDef, UnitDef};
+        use crate::domain::catalog::UnitDef;
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
@@ -322,7 +322,7 @@ mod tests {
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
         state.pending_purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(
-                PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED))),
+                *catalogs.expect_power(PowerId::new(RED)),
                 UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY))),
                 2,
             )),
@@ -388,7 +388,7 @@ mod tests {
     #[test]
     fn sea_and_land_placements_share_ic_production_cap() {
         use crate::domain::api::convert::test::empty_purchase;
-        use crate::domain::catalog::{PowerDef, UnitDef};
+        use crate::domain::catalog::UnitDef;
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
@@ -400,7 +400,7 @@ mod tests {
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_purchase(), &mut rng).unwrap();
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
         let mut pending = UnitStacks::single(UnitStack::new(red, UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY))), 3));
         pending.merge(UnitStack::new(red, UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER))), 1));
         state.pending_purchases = Purchases {
@@ -622,7 +622,7 @@ mod tests {
     #[test]
     fn rejects_fighter_when_own_carrier_full_even_if_ally_has_room() {
         use crate::domain::api::convert::test::empty_purchase;
-        use crate::domain::catalog::{PowerDef, UnitDef};
+        use crate::domain::catalog::UnitDef;
         use crate::domain::phase::TurnPhase;
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
@@ -640,7 +640,7 @@ mod tests {
 
         // Fill Red's carrier to capacity; Green still has free slots.
         let sea = TerritoryId::new(1);
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let carrier = state
             .board

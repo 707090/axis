@@ -10,7 +10,7 @@ use crate::action::movement::{BombardSelection, CombatMoveOrders};
 use crate::action::{AttackOrder, MobilizationAction, PhaseAction, PurchaseAction};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::GameConfig;
-use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
+use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, Power, PowerId, TerritoryDef, TerritoryId, UnitId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatHits;
 use crate::domain::phase::TurnPhase;
@@ -217,7 +217,7 @@ fn borrowed_unit_stacks_to_openapi(catalogs: &Catalogs<'_>, stacks: &UnitStacks<
     UnitStacks::to_wire(&catalogs, stacks)
 }
 
-fn control_to_openapi(control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>) -> openapi_gen::GameStateControl {
+fn control_to_openapi(control: &BTreeMap<TerritoryDef<'_>, Power>) -> openapi_gen::GameStateControl {
     let mut additional_properties = BTreeMap::new();
     for (territory, power) in control {
         additional_properties.insert(territory.id.get().to_string(), power.id.get());
@@ -286,7 +286,7 @@ pub fn turn_history_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen
     for (key, power_id) in &wire.control_at_turn_start.additional_properties {
         let territory_id = parse_territory_key(key, TerritoryKeyContext::TurnHistoryControl)?;
         let territory = TerritoryDef::from_wire(&catalogs, &(territory_id)).map_err(ConvertError::from_validate)?;
-        let power = PowerDef::from_wire(&catalogs, &(PowerId::new(*power_id))).map_err(ConvertError::from_validate)?;
+        let power = *catalogs.try_power(PowerId::new(*power_id)).map_err(ConvertError::from_validate)?;
         control_at_turn_start.insert(territory, power);
     }
 
@@ -400,7 +400,7 @@ fn techs_from_openapi(
     let mut out = BTreeMap::new();
     for (key, tech_ids) in &wire.additional_properties {
         let power_id = key.parse::<u16>().map(PowerId::new).map_err(|_| ConvertError::InvalidWire(format!("invalid game state techs power id `{key}`")))?;
-        PowerDef::from_wire(catalogs, &power_id).map_err(ConvertError::from_validate)?;
+        catalogs.try_power(power_id).map_err(ConvertError::from_validate)?;
         let mut owned = BTreeSet::new();
         for &raw in tech_ids {
             let tech_id = TechId::new(raw);
@@ -418,12 +418,12 @@ fn control_from_openapi<'a>(
     catalogs: &Catalogs<'a>,
     control: &openapi_gen::GameStateControl,
     context: TerritoryKeyContext,
-) -> Result<BTreeMap<TerritoryDef<'a>, PowerDef<'a>>, ConvertError> {
+) -> Result<BTreeMap<TerritoryDef<'a>, Power>, ConvertError> {
     let mut out = BTreeMap::new();
     for (key, power_id) in &control.additional_properties {
         let territory_id = parse_territory_key(key, context)?;
         let territory = TerritoryDef::from_wire(&catalogs, &(territory_id)).map_err(ConvertError::from_validate)?;
-        let power = PowerDef::from_wire(&catalogs, &(PowerId::new(*power_id))).map_err(ConvertError::from_validate)?;
+        let power = *catalogs.try_power(PowerId::new(*power_id)).map_err(ConvertError::from_validate)?;
         out.insert(territory, power);
     }
     Ok(out)
@@ -484,7 +484,7 @@ fn parse_roll_seed(hex: &str) -> Result<RollSeed, ConvertError> {
 
 fn active_battle_from_openapi<'a>(catalogs: &Catalogs<'a>, battle: &openapi_gen::ActiveBattle) -> Result<ActiveBattle<'a>, ConvertError> {
     let territory = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(battle.territory))).map_err(ConvertError::from_validate)?;
-    let defender_actor = PowerDef::from_wire(&catalogs, &(PowerId::new(battle.defender_actor))).map_err(ConvertError::from_validate)?;
+    let defender_actor = *catalogs.try_power(PowerId::new(battle.defender_actor)).map_err(ConvertError::from_validate)?;
     Ok(ActiveBattle {
         territory,
         kind: battle_kind_from_openapi(battle.kind.clone()),
@@ -515,7 +515,7 @@ pub fn game_state_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen::
     let control = control_from_openapi(catalogs, &wire.control, TerritoryKeyContext::GameStateControl)?;
     let board = board_from_openapi(catalogs, &wire.board)?;
     let structures = structures_from_openapi(catalogs, &wire.structures)?;
-    let current_power = PowerDef::from_wire(&catalogs, &(PowerId::new(wire.current_power))).map_err(ConvertError::from_validate)?;
+    let current_power = *catalogs.try_power(PowerId::new(wire.current_power)).map_err(ConvertError::from_validate)?;
     let pending_purchases = Purchases::from_wire(&catalogs, &wire.pending_purchases).map_err(ConvertError::from_validate)?;
     let techs = techs_from_openapi(catalogs, &wire.techs)?;
     let active_battle = wire.active_battle.as_ref().map(|battle| active_battle_from_openapi(catalogs, battle)).transpose()?;
@@ -972,11 +972,11 @@ mod tests {
         state.control = BTreeMap::new();
         state.control.insert(
             TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0))),
-            PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(0))),
+            *catalogs.expect_power(PowerId::from_index(0)),
         );
         state.control.insert(
             TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2))),
-            PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(1))),
+            *catalogs.expect_power(PowerId::from_index(1)),
         );
         state.phase = TurnPhase::CombatMove;
 

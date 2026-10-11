@@ -1,7 +1,7 @@
 use std::debug_assert;
 
 use super::board::BoardTopology;
-use super::catalog::{PowerDef, TerritoryDef};
+use super::catalog::{Power, TerritoryDef};
 use super::combat::CombatHits;
 use super::pending_battle::{PendingBattle, validate_battle_order};
 use super::stack::{BattleSide, LayeredUnitStacks, UnitStack, UnitStackSlice};
@@ -23,7 +23,7 @@ pub struct ActiveBattle<'a> {
     /// about the next batch, so the attacker cannot preview a press before deciding.
     pub roll_seed: Option<RollSeed>,
     /// Sole defending seat for defender-controlled phases of this battle.
-    pub defender_actor: PowerDef<'a>,
+    pub defender_actor: Power,
     /// Casualties chosen but not yet removed from the board.
     ///
     /// A staged casualty stays a live participant — still present for `active_battle_stacks_owned`
@@ -43,7 +43,7 @@ pub struct ActiveBattle<'a> {
 }
 
 impl<'a> ActiveBattle<'a> {
-    pub fn new(territory: TerritoryDef<'a>, kind: BattleKind, defender_actor: PowerDef<'a>, amphibious_target: Option<TerritoryDef<'a>>) -> Self {
+    pub fn new(territory: TerritoryDef<'a>, kind: BattleKind, defender_actor: Power, amphibious_target: Option<TerritoryDef<'a>>) -> Self {
         Self {
             territory,
             kind,
@@ -114,9 +114,9 @@ impl<'a> ActiveBattle<'a> {
     }
 }
 
-/// Among powers with defending stacks present, pick the lowest [`PowerId`](super::catalog::PowerId).
-pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>) -> Result<PowerDef<'a>, CombatError> {
-    let mut best: Option<PowerDef<'a>> = None;
+/// Among powers with defending stacks present, pick the lowest [`Power`](super::catalog::Power).
+pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker: Power) -> Result<Power, CombatError> {
+    let mut best: Option<Power> = None;
     for stack in stacks.filter_units(BattleSide::defending(attacker)) {
         match best {
             None => best = Some(stack.power),
@@ -184,7 +184,7 @@ mod tests {
         state.phase = TurnPhase::Combat {
             step: CombatStep::AttackerDecision,
         };
-        let defender = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let defender = *catalogs.expect_power(PowerId::new(BLUE));
         state.active_battle = Some(ActiveBattle::new(
             TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(HOME_A))),
             BattleKind::Regular,
@@ -215,8 +215,8 @@ mod tests {
     fn choose_defender_actor_picks_lowest_power_id_among_defenders() {
         let game_config = sea_battle_config();
         let catalogs = game_config.try_catalogs().expect("validated");
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
+        let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, destroyer, 2)];
         let actor = choose_defender_actor_from_stacks(&stacks, red).unwrap();
@@ -227,7 +227,7 @@ mod tests {
     fn choose_defender_actor_errors_when_no_defenders() {
         let game_config = sea_battle_config();
         let catalogs = game_config.try_catalogs().expect("validated");
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let red = *catalogs.expect_power(PowerId::new(RED));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let stacks = vec![UnitStack::new(red, destroyer, 1)];
         assert_eq!(choose_defender_actor_from_stacks(&stacks, red).unwrap_err(), CombatError::NoDefenderActor);
