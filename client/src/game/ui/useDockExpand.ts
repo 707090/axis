@@ -1,30 +1,19 @@
 import { useEffect, useState } from 'react'
 
-export type UseDockExpandOptions = {
-  compact: boolean
-  /** Mobile expanded — parent (e.g. board tap-to-dismiss) can collapse it. */
-  onExpandedChange?: (expanded: boolean) => void
-}
-
-export type UseDockExpandResult = {
-  expanded: boolean
-  setExpanded: (next: boolean) => void
-}
-
-/** Single shared expand/collapse boolean for the bottom dock; always expanded once not compact. */
-export function useDockExpand({ compact, onExpandedChange }: UseDockExpandOptions): UseDockExpandResult {
-  const [expanded, setExpandedState] = useState(!compact)
+/** Used for mobile view. A shared state for expand/collapse state which automatically gets set to expanded if no longer using mobile view. */
+export function useDockExpand(useMobileView: boolean, onExpandedChange?: (expanded: boolean) => void): { expanded: boolean, setExpanded: (next: boolean) => void } {
+  const [expanded, setExpandedState] = useState(!useMobileView)
 
   useEffect(() => {
-    if (!compact) {
+    if (!useMobileView) {
       setExpandedState(true)
       onExpandedChange?.(false)
     }
-  }, [compact, onExpandedChange])
+  }, [useMobileView, onExpandedChange])
 
   function setExpanded(next: boolean) {
     setExpandedState(next)
-    onExpandedChange?.(compact && next)
+    onExpandedChange?.(useMobileView && next)
   }
 
   return { expanded, setExpanded }

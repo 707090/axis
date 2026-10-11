@@ -11,7 +11,7 @@ import {
   type DockMovementProps,
 } from '../movement/MovementSubview'
 import { PurchaseSubview } from '../purchase/PurchaseSubview'
-import { useCompactLayout } from '../ui/useMediaQuery'
+import { useMobileControls as useMobileView } from '../ui/useMediaQuery'
 import { useDockExpand } from '../ui/useDockExpand'
 import { subviewForPhase } from './subviewForPhase'
 import './Dock.css'
@@ -74,10 +74,10 @@ export function Dock({
   onBoardClickHandled,
   movement,
 }: DockProps) {
-  const compact = useCompactLayout()
-  const { expanded, setExpanded } = useDockExpand({ compact, onExpandedChange })
+  const isMobile = useMobileView()
+  const { expanded, setExpanded } = useDockExpand(isMobile, onExpandedChange)
   const subview = subviewForPhase(state.phase)
-  const collapsed = compact && !expanded
+  const collapsed = isMobile && !expanded
 
   function onPurchase(orders: Purchases) {
     void onAction({ kind: 'Purchase', orders })
@@ -95,7 +95,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onPurchase={onPurchase}
@@ -112,7 +112,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onMobilize={onMobilize}
@@ -130,7 +130,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onMove={onAction}
@@ -145,7 +145,7 @@ export function Dock({
           selectedTerritoryId={selectedTerritoryId}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onSelectTerritory={onSelectTerritory}
@@ -159,7 +159,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onAction={onAction}
@@ -174,7 +174,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onAction={onAction}
@@ -191,7 +191,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onAction={onAction}
@@ -204,7 +204,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onAction={onAction}

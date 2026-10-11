@@ -19,7 +19,7 @@ export function useMediaQuery(query: string, ssrDefault = false): boolean {
 }
 
 /** Narrow / short viewport — purchase & mobilization docks collapse. */
-export function useCompactLayout(): boolean {
+export function useMobileControls(): boolean {
   return useMediaQuery(COMPACT_MQ, false)
 }
 
