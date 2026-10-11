@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::catalog::{CatalogResolved, Catalogs, Tech, TechId, Unit, UnitId};
+use super::catalog::{CatalogResolved, Catalogs, Tech, TechId, UnitId};
 use super::ruleset::{CatalogKind, ValidateError};
 use crate::domain::api::openapi_gen;
 
@@ -14,7 +14,7 @@ pub struct ResearchRules {
     /// Breakthrough charts; breakthrough picks uniformly among unowned entries.
     pub charts: Vec<Vec<Tech>>,
     /// Improved Shipyards IPC discount per unit (subtracted from purchase cost).
-    pub shipyard_discounts: BTreeMap<Unit, u16>,
+    pub shipyard_discounts: BTreeMap<UnitId, u16>,
 }
 
 impl CatalogResolved for ResearchRules {
@@ -48,8 +48,8 @@ impl CatalogResolved for ResearchRules {
                     });
                 };
                 let unit_id = UnitId::new(raw);
-                let unit = catalogs.try_unit(unit_id).map_err(|_| ValidateError::UnknownShipyardDiscountUnit(unit_id))?.clone();
-                shipyard_discounts.insert(unit, discount);
+                catalogs.try_unit(unit_id).map_err(|_| ValidateError::UnknownShipyardDiscountUnit(unit_id))?;
+                shipyard_discounts.insert(unit_id, discount);
             }
         }
         Ok(ResearchRules {
@@ -66,7 +66,7 @@ impl CatalogResolved for ResearchRules {
             None
         } else {
             Some(openapi_gen::ResearchRulesShipyardDiscounts {
-                additional_properties: research.shipyard_discounts.iter().map(|(unit, &discount)| (unit.id.get().to_string(), discount)).collect(),
+                additional_properties: research.shipyard_discounts.iter().map(|(&unit_id, &discount)| (unit_id.get().to_string(), discount)).collect(),
             })
         };
         openapi_gen::ResearchRules {

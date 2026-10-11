@@ -37,39 +37,39 @@ fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &Purchase
     }
 
     // Repairs must target an owned, damaged structure with a valid repair amount.
-    for ((territory, structure), repair) in action.orders.repairs.iter() {
-        if !state.is_territory_owned_by(territory.id, state.current_power()) {
+    for (&(territory, structure), repair) in action.orders.repairs.iter() {
+        if !state.is_territory_owned_by(territory, state.current_power()) {
             return Err(PurchaseError::InvalidStructureRepair {
-                territory: territory.id,
-                structure: structure.id,
+                territory,
+                structure,
                 reason: StructureRepairReason::NotControlled,
             });
         }
         if *repair == 0 {
             return Err(PurchaseError::InvalidStructureRepair {
-                territory: territory.id,
-                structure: structure.id,
+                territory,
+                structure,
                 reason: StructureRepairReason::NoDamage,
             });
         }
-        let Some(placement) = state.structures.get(&territory.id) else {
+        let Some(placement) = state.structures.get(&territory) else {
             return Err(PurchaseError::InvalidStructureRepair {
-                territory: territory.id,
-                structure: structure.id,
+                territory,
+                structure,
                 reason: StructureRepairReason::NoStructure,
             });
         };
-        if placement.structure != *structure {
+        if placement.structure.id != structure {
             return Err(PurchaseError::InvalidStructureRepair {
-                territory: territory.id,
-                structure: structure.id,
+                territory,
+                structure,
                 reason: StructureRepairReason::StructureMismatch,
             });
         }
         if *repair > placement.damage {
             return Err(PurchaseError::InvalidStructureRepair {
-                territory: territory.id,
-                structure: structure.id,
+                territory,
+                structure,
                 reason: StructureRepairReason::OverRepair,
             });
         }
@@ -122,8 +122,8 @@ pub fn apply<'a>(state: &mut GameState, board: &BoardTopology, action: PurchaseA
 
     // Deduct IPC and apply immediate structure repairs.
     *state.ipc_mut_of(state.current_power()) -= planned.ipc_cost;
-    for ((territory, _structure), repair) in planned.pending.repairs.iter() {
-        if let Some(placement) = state.structures.get_mut(&territory.id) {
+    for (&(territory, _structure), repair) in planned.pending.repairs.iter() {
+        if let Some(placement) = state.structures.get_mut(&territory) {
             placement.damage -= *repair;
         }
     }
@@ -192,7 +192,7 @@ mod tests {
         let purchase = PurchaseAction::new(Purchases {
             units: UnitStacks::new(),
             structures: Default::default(),
-            repairs: StructureRepairs::single(eastland, ic, 2),
+            repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
         apply(&mut state, &ruleset.board, purchase).unwrap();
         assert_eq!(state.ipc_of(state.current_power()), 18);
@@ -214,7 +214,7 @@ mod tests {
         let purchase = PurchaseAction::new(Purchases {
             units: UnitStacks::new(),
             structures: Default::default(),
-            repairs: StructureRepairs::single(eastland, ic, 2),
+            repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
         let err = apply(&mut state, &ruleset.board, purchase).unwrap_err();
         assert!(matches!(err, PurchaseError::InvalidStructureRepair { .. }));
@@ -378,7 +378,7 @@ mod tests {
         let purchase = PurchaseAction::new(Purchases {
             units: UnitStacks::single(UnitStack::new(red, infantry, 2)),
             structures: Default::default(),
-            repairs: StructureRepairs::single(eastland, ic, 1),
+            repairs: StructureRepairs::single(eastland.id, ic.id, 1),
         });
         apply(&mut state, &ruleset.board, purchase).unwrap();
         assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(2));
@@ -400,7 +400,7 @@ mod tests {
         let purchase = PurchaseAction::new(Purchases {
             units: UnitStacks::new(),
             structures: Default::default(),
-            repairs: StructureRepairs::single(eastland, ic, 2),
+            repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
         apply(&mut state, &ruleset.board, purchase).unwrap();
         assert!(state.pending_purchases.units.is_empty());

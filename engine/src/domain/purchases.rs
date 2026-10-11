@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use educe::Educe;
 
-use super::catalog::{CatalogResolved, Catalogs, Structure, StructureId, Territory, TerritoryId};
+use super::catalog::{CatalogResolved, Catalogs, Structure, StructureId, TerritoryId};
 use super::ruleset::ValidateError;
 use super::stack::UnitStacks;
 use crate::domain::api::openapi_gen;
@@ -141,12 +141,12 @@ impl CatalogResolved for StructureOrders {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StructureTakeError;
 
-/// Resolved `(Territory, Structure)` -> damage points to repair.
+/// Resolved `(TerritoryId, StructureId)` -> damage points to repair.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Educe)]
 #[educe(Deref)]
 pub struct StructureRepairs {
     #[educe(Deref)]
-    inner: BTreeMap<(Territory, Structure), u16>,
+    inner: BTreeMap<(TerritoryId, StructureId), u16>,
 }
 
 impl StructureRepairs {
@@ -154,13 +154,13 @@ impl StructureRepairs {
         Self::default()
     }
 
-    pub fn from_map(map: BTreeMap<(Territory, Structure), u16>) -> Self {
+    pub fn from_map(map: BTreeMap<(TerritoryId, StructureId), u16>) -> Self {
         Self {
             inner: map.into_iter().filter(|(_, repair)| *repair > 0).collect(),
         }
     }
 
-    pub fn single(territory: Territory, structure: Structure, repair: u16) -> Self {
+    pub fn single(territory: TerritoryId, structure: StructureId, repair: u16) -> Self {
         Self::from_map(BTreeMap::from([((territory, structure), repair)]))
     }
 
@@ -178,17 +178,17 @@ impl CatalogResolved for StructureRepairs {
         let mut map = BTreeMap::new();
         for (key, repair) in &repairs.additional_properties {
             let (territory_id, structure_id) = parse_structure_repair_key(key)?;
-            let territory = catalogs.try_territory(territory_id).map(|t| t.clone())?;
-            let structure = catalogs.try_structure(structure_id)?.clone();
-            map.insert((territory, structure), *repair);
+            catalogs.try_territory(territory_id)?;
+            catalogs.try_structure(structure_id)?;
+            map.insert((territory_id, structure_id), *repair);
         }
         Ok(StructureRepairs::from_map(map))
     }
 
     fn to_wire(_catalogs: &Catalogs, repairs: &StructureRepairs) -> openapi_gen::StructureRepairs {
         let mut additional_properties = BTreeMap::new();
-        for ((territory, structure), &repair) in repairs.iter() {
-            additional_properties.insert(format!("{}:{}", territory.id.get(), structure.id.get()), repair);
+        for (&(territory_id, structure_id), &repair) in repairs.iter() {
+            additional_properties.insert(format!("{}:{}", territory_id.get(), structure_id.get()), repair);
         }
         openapi_gen::StructureRepairs { additional_properties }
     }
@@ -223,12 +223,10 @@ mod tests {
 
     #[test]
     fn total_cost_none_on_repair_sum_overflow() {
-        let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let a = catalogs.expect_territory(TerritoryId::new(0)).clone();
-        let b = catalogs.expect_territory(TerritoryId::new(1)).clone();
-        let ic = catalogs.expect_structure(StructureId::new(0)).clone();
-        let repairs = StructureRepairs::from_map(BTreeMap::from([((a, ic.clone()), u16::MAX), ((b, ic), 1)]));
+        let a = TerritoryId::new(0);
+        let b = TerritoryId::new(1);
+        let ic = StructureId::new(0);
+        let repairs = StructureRepairs::from_map(BTreeMap::from([((a, ic), u16::MAX), ((b, ic), 1)]));
         assert_eq!(repairs.total_cost(), None);
     }
 }

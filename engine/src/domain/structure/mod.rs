@@ -158,7 +158,7 @@ pub fn purchase_deploy_caps(state: &GameState, board: &BoardTopology, repairs: &
     for site in MobilizationSite::all_mobilization_sites(state, board) {
         let repair = repairs
             .iter()
-            .find_map(|((territory, structure), &points)| (territory.id == site.territory.id && structure.id == site.placement.structure.id).then_some(points))
+            .find_map(|(&(territory, structure), &points)| (territory == site.territory.id && structure == site.placement.structure.id).then_some(points))
             .unwrap_or(0);
         let adjusted = StructureStack {
             structure: site.placement.structure.clone(),
