@@ -8,6 +8,8 @@ export default defineConfig({
   server: {
     host: 'localhost',
     port: 5173,
+    // Cloudflare quick tunnels (Cloud Agent phone preview). Vite 8 403s unknown Host headers.
+    allowedHosts: ['.trycloudflare.com'],
     proxy: {
       '/games': {
         target: 'http://127.0.0.1:3000',

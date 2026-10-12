@@ -14,6 +14,7 @@ Cloud Agents use `.cursor/environment.json` + `.cursor/Dockerfile` (not the root
 - Server default port **3000**; Vite **5173**.
 - **Dev servers (Cloud):** There is no user-owned `./scripts/dev-server` supervisor in Cloud VMs. When the user needs to browser-test, or when verifying HTTP/UI behavior, start the stack yourself: `AXIS_GAME_STORE_DIR=./.game-store AXIS_DEV_AUTH=1 cargo run -p axis-server` (port 3000) and `npm run dev` in `client/` (port 5173). Always set `AXIS_GAME_STORE_DIR` (repo-root `./.game-store` is gitignored) so games persist as event-log JSON under `$AXIS_GAME_STORE_DIR/games/{uuid}.json` and remain inspectable after restart; without it the server is in-memory only. Prefer `AXIS_DEV_AUTH=1` so lobby name login works in the VM. Reuse ports that are already listening. Do **not** apply the local-agent rule of asking the user to run `./scripts/dev-server` — that applies only to local Desktop agents (see `.cursor/rules/no-browser-testing.mdc`).
 - Still do **not** drive or screenshot the browser unless the user explicitly asks for browser testing; bring the stack up and give them a clickable URL (or follow an explicit browser-test request).
+- **Phone / public URL:** Cursor port forwarding is desktop `localhost` only. For a link the user can open on a phone or any browser, follow [`.cursor/skills/cloud-phone-preview/SKILL.md`](.cursor/skills/cloud-phone-preview/SKILL.md) (Vite + `axis-server`, then a Cloudflare quick tunnel to `:5173`).
 
 ### Plan execution stop gates
 
