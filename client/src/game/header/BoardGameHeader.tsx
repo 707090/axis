@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import clsx from 'clsx'
 import type { GameState, PowerId } from '../api/types'
 import { actingSeatPower } from '../auth/seatKeys'
 import { useGame } from '../GameContext'
@@ -44,22 +45,12 @@ export function BoardGameHeader({
   const online = seatOnlinePowers(gameConfig, gameId)
 
   const status = concluded ? 'Game over' : canAct ? 'Your turn' : 'Waiting'
-  const statusClass =
-    concluded
-      ? 'board-game-header-status is-over'
-      : canAct
-        ? 'board-game-header-status'
-        : 'board-game-header-status is-waiting'
   const phaseText = concluded ? `${winnerName} won` : formatTurnPhase(phase)
   const popoverOpen = rosterOpen || pendingOpen
 
   return (
     <>
-      <header
-        className={
-          popoverOpen ? 'board-game-header is-popover-open' : 'board-game-header'
-        }
-      >
+      <header className={clsx('board-game-header', { 'is-popover-open': popoverOpen })}>
         <PowerRoster
           open={rosterOpen}
           onToggle={() => {
@@ -73,7 +64,12 @@ export function BoardGameHeader({
         />
 
         <div className="board-game-header-main">
-          <div className={statusClass}>
+          <div
+            className={clsx('board-game-header-status', {
+              'is-over': concluded,
+              'is-waiting': !concluded && !canAct,
+            })}
+          >
             {status}
             <span className="board-game-header-phase"> · {phaseText}</span>
           </div>

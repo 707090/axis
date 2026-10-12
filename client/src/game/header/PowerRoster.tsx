@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import type { PowerId } from '../api/types'
 import { catalogEntryIds } from '../board/gameConfig'
 import { useGame } from '../GameContext'
@@ -67,13 +68,10 @@ export function PowerRoster({
               return (
                 <div
                   key={id}
-                  className={[
-                    'board-game-header-roster-row',
-                    isActing ? 'is-acting' : '',
-                    mine ? 'is-mine' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
+                  className={clsx('board-game-header-roster-row', {
+                    'is-acting': isActing,
+                    'is-mine': mine,
+                  })}
                   style={{
                     background: geometry.powerColor(id),
                     color: rowInk,

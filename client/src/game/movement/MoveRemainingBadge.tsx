@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import './MoveRemainingBadge.css'
 
 export type MoveRemainingBadgeProps = {
@@ -20,11 +21,11 @@ export function MoveRemainingBadge({ left, max }: MoveRemainingBadgeProps) {
           {Array.from({ length: max }, (_, i) => (
             <span
               key={i}
-              className={i < left ? 'move-remaining-tick is-left' : 'move-remaining-tick'}
+              className={clsx('move-remaining-tick', { 'is-left': i < left })}
             />
           ))}
         </span>
-        <span className={spent ? 'move-remaining-count is-spent' : 'move-remaining-count'}>
+        <span className={clsx('move-remaining-count', { 'is-spent': spent })}>
           {left}/{max}
         </span>
       </span>

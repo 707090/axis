@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { Application, Container } from 'pixi.js'
+import clsx from 'clsx'
 import type {
   BoardLayer,
   GameState,
@@ -962,9 +963,7 @@ export function Board({
   return (
     <div className="board">
       <div
-        className={
-          isPanning ? 'board-map-wrap board-map-wrap--panning' : 'board-map-wrap'
-        }
+        className={clsx('board-map-wrap', { 'board-map-wrap--panning': isPanning })}
         ref={viewportRef}
         onContextMenu={(event) => event.preventDefault()}
         onPointerDown={handlePointerDown}

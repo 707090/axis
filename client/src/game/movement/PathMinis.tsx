@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import type { GameState, MoveAction, TerritoryId, UnitMove, UnitStack } from '../api/types'
 import { type GameConfig } from '../board/gameConfig'
 import { useGame } from '../GameContext'
@@ -42,9 +43,7 @@ function UnitGlyph({ unitId, size = 14 }: { unitId: number; size?: number }) {
   }
   return (
     <span
-      className={
-        silhouette.aspect === 2 ? 'path-unit-icon path-unit-icon-wide' : 'path-unit-icon'
-      }
+      className={clsx('path-unit-icon', { 'path-unit-icon-wide': silhouette.aspect === 2 })}
       style={{ width: size * silhouette.aspect, height: size }}
       aria-hidden="true"
       dangerouslySetInnerHTML={{ __html: silhouette.svg }}
@@ -89,17 +88,12 @@ function PathStepChip({
   const titleBase = stepTitle(gameConfig, kind, territoryId, cargo)
   const title = bomb ? `Strategic bombing · ${titleBase}` : titleBase
   const hint = onContextMenu ? `${title} · right-click to truncate path here` : title
-  const className = [
-    'path-step-chip',
-    isCargo || bomb ? 'is-accent' : '',
-    onContextMenu ? 'is-truncatable' : '',
-  ]
-    .filter(Boolean)
-    .join(' ')
-
   return (
     <span
-      className={className}
+      className={clsx('path-step-chip', {
+        'is-accent': isCargo || bomb,
+        'is-truncatable': Boolean(onContextMenu),
+      })}
       title={hint}
       onContextMenu={
         onContextMenu
