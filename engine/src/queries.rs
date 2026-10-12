@@ -12,7 +12,7 @@ use crate::domain::api::convert::{
 use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
-use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, Territory, TerritoryId};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
@@ -436,14 +436,17 @@ struct DraftCombatMovesWire {
 fn decode_draft_combat_moves<'a>(
     game_config: &'a openapi_gen::GameConfig,
     draft_combat_moves_json: &str,
-) -> Result<(UnitMoves, BTreeSet<Territory>), QueryError> {
+) -> Result<(UnitMoves, BTreeSet<TerritoryId>), QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let wire: DraftCombatMovesWire = serde_json::from_str(draft_combat_moves_json)?;
     let moves = unit_moves_from_openapi_for_search(&catalogs, &wire.moves)?;
     let disengaged = wire
         .disengaged_territories
         .into_iter()
-        .map(|id| catalogs.try_territory(TerritoryId::new(id)).map(|t| t.clone()))
+        .map(|id| {
+            let territory_id = TerritoryId::new(id);
+            catalogs.try_territory(territory_id).map(|_| territory_id)
+        })
         .collect::<Result<BTreeSet<_>, _>>()?;
     Ok((moves, disengaged))
 }
@@ -452,7 +455,7 @@ fn decode_selected_draft<'a>(
     game_config: &'a openapi_gen::GameConfig,
     draft_combat_moves_json: &str,
     selected_index: usize,
-) -> Result<(UnitMoves, BTreeSet<Territory>, usize), QueryError> {
+) -> Result<(UnitMoves, BTreeSet<TerritoryId>, usize), QueryError> {
     let (moves, disengaged) = decode_draft_combat_moves(game_config, draft_combat_moves_json)?;
     if selected_index >= moves.moves.len() {
         return Err(QueryError::Convert(ConvertError::InvalidWire(format!(

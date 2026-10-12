@@ -834,7 +834,9 @@ pub fn unit_moves_from_openapi_for_search<'a>(catalogs: &Catalogs, moves: &[open
 pub fn combat_move_orders_from_openapi<'a>(catalogs: &Catalogs, action: &openapi_gen::PhaseActionCombatMove) -> Result<CombatMoveOrders, ConvertError> {
     let mut disengaged = BTreeSet::new();
     for &id in &action.disengaged_territories {
-        disengaged.insert(catalogs.try_territory(TerritoryId::new(id)).map(|t| t.clone()).map_err(ConvertError::from_validate)?);
+        let territory_id = TerritoryId::new(id);
+        catalogs.try_territory(territory_id).map_err(ConvertError::from_validate)?;
+        disengaged.insert(territory_id);
     }
     Ok(CombatMoveOrders::new(unit_moves_from_openapi(catalogs, &action.moves)?, disengaged))
 }
