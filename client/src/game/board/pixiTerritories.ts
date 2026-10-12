@@ -232,7 +232,7 @@ export function buildTerritoryLayer(
       if (event.pointerType === 'mouse') return
       const id = resolve(event)
       if (id === null) return
-      beginLongPress(event.global.x, event.global.y, () => onRightClick(id))
+      beginLongPress(event.clientX, event.clientY, () => onRightClick(id))
     })
   }
 
