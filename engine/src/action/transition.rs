@@ -126,6 +126,7 @@ impl<'a> GameState {
             &self.board,
             self.current_power,
             catalogs.iter_territories().map(|id| *catalogs.expect_territory(id)),
+            catalogs,
         );
         if self.capital_controlled_by_original_owner(self.current_power) {
             if research_enabled {
@@ -255,7 +256,9 @@ impl<'a> GameState {
         let TurnPhase::StrandedAircraftLanding { power: acting_id } = self.phase else {
             return Err(NextPhaseError::WrongPhase { expected: self.phase });
         };
-        let Some(power) = movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power()).into_iter().find(|owner| owner.id == acting_id)
+        let Some(power) = movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power(), &self.catalogs)
+            .into_iter()
+            .find(|owner| owner.id == acting_id)
         else {
             return Err(MovementError::NoStrandedAircraft.into());
         };
@@ -787,7 +790,7 @@ impl<'a> GameState {
                 "battle ended with defenders still present in land territory {territory:?}"
             );
             let current = self.current_power();
-            combat::decision::capture_territory(&mut self.control, &mut self.ipc, current, territory)?;
+            combat::decision::capture_territory(&mut self.control, &mut self.ipc, current, territory, &self.catalogs)?;
         }
 
         self.after_pending_resolved(board)
@@ -808,7 +811,7 @@ impl<'a> GameState {
     fn enter_stranded_landing_or_noncombat(&mut self, after: Option<crate::domain::catalog::PowerId>) -> Result<TurnPhase, NextPhaseError> {
         let power = self.current_power();
         movement::restow_non_active_aircraft_onto_carriers(&mut self.board, power);
-        let next = movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power())
+        let next = movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power(), &self.catalogs)
             .into_iter()
             .find(|owner| after.is_none_or(|prior| owner.id > prior));
         match next {

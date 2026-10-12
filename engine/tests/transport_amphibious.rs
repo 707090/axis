@@ -56,10 +56,8 @@ fn power_green(starting_ipc: u16) -> Power {
     Power::new(AXIS, starting_ipc)
 }
 
-fn set_control<'a>(state: &mut GameState, catalogs: &Catalogs, territory: u16, power: u16) {
-    let t = catalogs.expect_territory(TerritoryId::new(territory)).clone();
-    let p = *catalogs.expect_power(PowerId::new(power));
-    state.control.insert(t, p);
+fn set_control(state: &mut GameState, territory: u16, power: u16) {
+    state.control.insert(TerritoryId::new(territory), PowerId::new(power));
 }
 
 /// Red shore + sea + Green (ally) beach + Blue (enemy) beach + unowned coast, all adjacent to the sea.
@@ -122,7 +120,7 @@ fn noncombat_unload_onto_land_captured_this_turn_succeeds() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     // Simulate capture earlier this turn: Blue Beach is now Red-controlled.
-    set_control(&mut state, &catalogs, 3, RED);
+    set_control(&mut state, 3, RED);
     state.phase = TurnPhase::NoncombatMove;
 
     state
@@ -239,6 +237,7 @@ fn combat_unload_onto_friendly_land_fails() {
         &carrier,
         land,
         TurnPhase::CombatMove,
+        &state.catalogs,
     )
     .unwrap_err();
     assert_eq!(
@@ -295,6 +294,7 @@ fn combat_unload_onto_neutral_land_fails() {
         &carrier,
         land,
         TurnPhase::CombatMove,
+        &state.catalogs,
     )
     .unwrap_err();
     assert_eq!(

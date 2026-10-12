@@ -3,7 +3,7 @@ use super::load;
 use crate::domain::BattleSide;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, Territory, TerritoryId, Unit};
+use crate::domain::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId, Unit};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardPlacements, MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
@@ -37,12 +37,15 @@ pub(super) fn validate_canal_edge(
     to: TerritoryId,
     unit: &Unit,
     power: Power,
+    catalogs: &Catalogs,
 ) -> Result<(), MovementError> {
     if unit.domain == UnitDomain::Air || from == to {
         return Ok(());
     }
     if let Some(canal) = board.canal_between(from, to) {
-        if let Some(blocker) = canal.controllers.iter().copied().find(|&controller| !turn_history.alliance_controlled_at_turn_start(controller.id, power)) {
+        if let Some(blocker) =
+            canal.controllers.iter().copied().find(|&controller| !turn_history.alliance_controlled_at_turn_start(controller.id, power, catalogs))
+        {
             return Err(MovementError::CanalClosed {
                 canal: canal.name.clone(),
                 from,
@@ -77,13 +80,13 @@ fn validate_path_adjacency(board: &BoardTopology, unit_move: &UnitMove) -> Resul
     Ok(())
 }
 
-fn validate_canal_passages(turn_history: &TurnHistory, board: &BoardTopology, unit_move: &UnitMove) -> Result<(), MovementError> {
+fn validate_canal_passages(turn_history: &TurnHistory, board: &BoardTopology, unit_move: &UnitMove, catalogs: &Catalogs) -> Result<(), MovementError> {
     let mut current = unit_move.origin;
     for step in unit_move.path() {
         let MoveAction::Travel(dest) = step else {
             continue;
         };
-        validate_canal_edge(turn_history, board, current.id, dest.id, &unit_move.stack.unit, unit_move.stack.power)?;
+        validate_canal_edge(turn_history, board, current.id, dest.id, &unit_move.stack.unit, unit_move.stack.power, catalogs)?;
         current = *dest;
     }
     Ok(())
@@ -112,15 +115,16 @@ fn validate_movement_limit(unit_move: &UnitMove) -> Result<(), MovementError> {
 
 /// Empty hostile territory with no structure — legal Blitz hop for a Blitz-capable unit.
 pub(super) fn is_blitzable_territory(
-    control: &BTreeMap<Territory, Power>,
+    control: &BTreeMap<TerritoryId, PowerId>,
     board: &BoardPlacements,
     structures: &PlacedStructures,
     territory: Territory,
     power: Power,
     unit: &Unit,
+    catalogs: &Catalogs,
 ) -> bool {
     unit.has_ability(UnitAbilityTag::Blitz)
-        && territory_status::owner(control, territory.id).is_some_and(|owner| owner.alliance != power.alliance)
+        && territory_status::owner(control, territory.id).is_some_and(|owner| catalogs.expect_power(owner).alliance != power.alliance)
         && board.stacks_in(territory.id).is_empty()
         && structures.get(&territory.id).is_none()
 }
@@ -136,6 +140,7 @@ pub(super) fn path_has_blitz_intermediate(state: &GameState, unit_move: &UnitMov
             territory,
             unit_move.stack.power,
             &unit_move.stack.unit,
+            &state.catalogs,
         ) {
             return true;
         }
@@ -154,7 +159,7 @@ pub(super) fn validate_territory_passable(state: &GameState, territory: Territor
             if !state.is_territory_hostile(territory, power) {
                 return Ok(());
             }
-            if allow_blitz && is_blitzable_territory(&state.control, &state.board, &state.structures, territory, power, unit) {
+            if allow_blitz && is_blitzable_territory(&state.control, &state.board, &state.structures, territory, power, unit, &state.catalogs) {
                 return Ok(());
             }
             // SubnauticalMovement (book: Treat Hostile Sea Zones as Friendly): cross hostile
@@ -261,7 +266,7 @@ pub(super) fn validate_unit_move_travel_path(state: &GameState, board: &BoardTop
     validate_stack_ownership(state.acting_power(), unit_move)?;
     validate_unit_domain_on_path(unit_move)?;
     validate_path_adjacency(board, unit_move)?;
-    validate_canal_passages(&state.turn_history, board, unit_move)?;
+    validate_canal_passages(&state.turn_history, board, unit_move, &state.catalogs)?;
     validate_path_intermediates_passable(state, unit_move, allow_blitz)?;
     validate_movement_limit(unit_move)?;
     Ok(())
@@ -1098,8 +1103,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let bank = catalogs.expect_territory(TerritoryId::new(2)).clone();
-        let red = *catalogs.expect_power(PowerId::new(RED));
+        let bank = TerritoryId::new(2);
+        let red = PowerId::new(RED);
         state.control.insert(bank, red);
 
         state.phase = TurnPhase::CombatMove;

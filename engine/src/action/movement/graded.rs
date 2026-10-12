@@ -100,7 +100,7 @@ fn bfs_candidates_from_tip<'a>(
             if validate_domain_on_territory(&stack.unit, next_def).is_err() {
                 continue;
             }
-            if validate_canal_edge(&state.turn_history, board, current, next, &stack.unit, stack.power).is_err() {
+            if validate_canal_edge(&state.turn_history, board, current, next, &stack.unit, stack.power, &state.catalogs).is_err() {
                 continue;
             }
             visited.insert(next);

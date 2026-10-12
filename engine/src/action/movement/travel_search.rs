@@ -10,7 +10,7 @@ use super::path::{is_valid_travel_destination, travel_budget, validate_canal_edg
 use super::stranded::aircraft_can_safely_land_here;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, Territory, TerritoryId};
+use crate::domain::catalog::{Catalogs, PowerId, Territory, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves, UnitStack};
 use crate::domain::state::GameState;
@@ -35,11 +35,12 @@ fn search_supported(phase: TurnPhase, stack: &UnitStack) -> bool {
 
 /// Destination filter matching [`super::strategic_bombing::validate_strategic_bombing_destination`].
 fn is_valid_strategic_bombing_destination(
-    control: &BTreeMap<Territory, Power>,
+    control: &BTreeMap<TerritoryId, PowerId>,
     structures: &PlacedStructures,
     dest: Territory,
     stack: &UnitStack,
     escorts_allowed: bool,
+    catalogs: &Catalogs,
 ) -> bool {
     let is_bomber = stack.unit.has_ability(UnitAbilityTag::StrategicBomber);
     let is_escort = escorts_allowed && stack.unit.has_ability(UnitAbilityTag::BomberEscort);
@@ -50,7 +51,7 @@ fn is_valid_strategic_bombing_destination(
         return false;
     }
     // Land hostility is control-only.
-    if !territory_status::owner(control, dest.id).is_some_and(|owner| owner.alliance != stack.power.alliance) {
+    if !territory_status::owner(control, dest.id).is_some_and(|owner| catalogs.expect_power(owner).alliance != stack.power.alliance) {
         return false;
     }
     let Some(placement) = structures.get(&dest.id) else {
@@ -105,7 +106,7 @@ fn bfs_travel<'a>(
             if validate_domain_on_territory(&stack.unit, next_def).is_err() {
                 continue;
             }
-            if validate_canal_edge(&state.turn_history, board, current, next, &stack.unit, stack.power).is_err() {
+            if validate_canal_edge(&state.turn_history, board, current, next, &stack.unit, stack.power, &state.catalogs).is_err() {
                 continue;
             }
 
@@ -171,7 +172,7 @@ fn bfs_strategic_bombing_travel<'a>(
         return (Vec::new(), HashMap::new());
     }
     bfs_travel(state, board, origin, stack, TurnPhase::CombatMove, travel_budget(stack), |dest| {
-        is_valid_strategic_bombing_destination(&state.control, &state.structures, dest, stack, escorts_allowed)
+        is_valid_strategic_bombing_destination(&state.control, &state.structures, dest, stack, escorts_allowed, &state.catalogs)
     })
 }
 
@@ -219,7 +220,7 @@ fn air_landing_ok<'a>(state: &GameState, board: &BoardTopology, stack: &UnitStac
         }
         TurnPhase::StrandedAircraftLanding { .. } => {
             let dest = board.territory(*path.last().expect("path non-empty"));
-            aircraft_can_safely_land_here(&state.control, &state.board, stack.power, &stack.unit, dest, stack.count)
+            aircraft_can_safely_land_here(&state.control, &state.board, stack.power, &stack.unit, dest, stack.count, &state.catalogs)
         }
         _ => true,
     }

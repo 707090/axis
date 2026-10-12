@@ -10,7 +10,7 @@ use crate::action::movement::{BombardSelection, CombatMoveOrders};
 use crate::action::{AttackOrder, MobilizationAction, PhaseAction, PurchaseAction};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::GameConfig;
-use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, Power, PowerId, Territory, TerritoryId, UnitId};
+use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, PowerId, TerritoryId, UnitId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatHits;
 use crate::domain::phase::TurnPhase;
@@ -217,10 +217,10 @@ fn borrowed_unit_stacks_to_openapi(catalogs: &Catalogs, stacks: &UnitStacks) -> 
     UnitStacks::to_wire(&catalogs, stacks)
 }
 
-fn control_to_openapi(control: &BTreeMap<Territory, Power>) -> openapi_gen::GameStateControl {
+fn control_to_openapi(control: &BTreeMap<TerritoryId, PowerId>) -> openapi_gen::GameStateControl {
     let mut additional_properties = BTreeMap::new();
     for (territory, power) in control {
-        additional_properties.insert(territory.id.get().to_string(), power.id.get());
+        additional_properties.insert(territory.get().to_string(), power.get());
     }
     openapi_gen::GameStateControl { additional_properties }
 }
@@ -285,9 +285,9 @@ pub fn turn_history_from_openapi<'a>(catalogs: &Catalogs, wire: &openapi_gen::Tu
     let mut control_at_turn_start = BTreeMap::new();
     for (key, power_id) in &wire.control_at_turn_start.additional_properties {
         let territory_id = parse_territory_key(key, TerritoryKeyContext::TurnHistoryControl)?;
-        let territory = catalogs.try_territory(territory_id).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
-        let power = *catalogs.try_power(PowerId::new(*power_id)).map_err(ConvertError::from_validate)?;
-        control_at_turn_start.insert(territory, power);
+        catalogs.try_territory(territory_id).map_err(ConvertError::from_validate)?;
+        let power_id = catalogs.try_power(PowerId::new(*power_id)).map_err(ConvertError::from_validate)?.id;
+        control_at_turn_start.insert(territory_id, power_id);
     }
 
     let mut sea_friendly_at_turn_start = BTreeSet::new();
@@ -418,13 +418,13 @@ fn control_from_openapi<'a>(
     catalogs: &Catalogs,
     control: &openapi_gen::GameStateControl,
     context: TerritoryKeyContext,
-) -> Result<BTreeMap<Territory, Power>, ConvertError> {
+) -> Result<BTreeMap<TerritoryId, PowerId>, ConvertError> {
     let mut out = BTreeMap::new();
     for (key, power_id) in &control.additional_properties {
         let territory_id = parse_territory_key(key, context)?;
-        let territory = catalogs.try_territory(territory_id).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
-        let power = *catalogs.try_power(PowerId::new(*power_id)).map_err(ConvertError::from_validate)?;
-        out.insert(territory, power);
+        catalogs.try_territory(territory_id).map_err(ConvertError::from_validate)?;
+        let power_id = catalogs.try_power(PowerId::new(*power_id)).map_err(ConvertError::from_validate)?.id;
+        out.insert(territory_id, power_id);
     }
     Ok(out)
 }
@@ -967,14 +967,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
         state.control = BTreeMap::new();
-        state.control.insert(
-            catalogs.expect_territory(TerritoryId::new(0)).clone(),
-            *catalogs.expect_power(PowerId::from_index(0)),
-        );
-        state.control.insert(
-            catalogs.expect_territory(TerritoryId::new(2)).clone(),
-            *catalogs.expect_power(PowerId::from_index(1)),
-        );
+        state.control.insert(TerritoryId::new(0), PowerId::from_index(0));
+        state.control.insert(TerritoryId::new(2), PowerId::from_index(1));
         state.phase = TurnPhase::CombatMove;
 
         let openapi = game_state_to_openapi(&catalogs, &state).unwrap();

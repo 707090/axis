@@ -337,7 +337,7 @@ fn no_stranded_fighters_skips_directly_to_noncombat() {
     state.phase = TurnPhase::CombatMove;
     state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert!(stranded_aircraft_owners(&state.control, &state.board, state.current_power()).is_empty());
+    assert!(stranded_aircraft_owners(&state.control, &state.board, state.current_power(), &state.catalogs).is_empty());
 }
 
 #[test]

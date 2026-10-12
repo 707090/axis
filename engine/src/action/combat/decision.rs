@@ -1,7 +1,7 @@
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, Territory, TerritoryId};
+use crate::domain::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{BoardLayer, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
@@ -164,11 +164,12 @@ pub fn retreat_attackers<'a>(state: &mut GameState, destination: Option<Territor
 /// Ally originals are liberated back to their owner when that power's capital is free; otherwise
 /// the active power captures for itself. Liberating a capital immediately reverts that power's
 /// other originals held by friendly powers. Enemy capitals transfer unspent IPCs to the conqueror.
-pub fn capture_territory<'a>(
-    control: &mut BTreeMap<Territory, Power>,
+pub fn capture_territory(
+    control: &mut BTreeMap<TerritoryId, PowerId>,
     ipc: &mut BTreeMap<crate::domain::catalog::PowerId, u16>,
     current: Power,
     territory: Territory,
+    catalogs: &Catalogs,
 ) -> Result<(), CombatError> {
     use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait};
 
@@ -178,7 +179,7 @@ pub fn capture_territory<'a>(
 
     let Some(original) = territory.original_owner else {
         // Neutral original — conquer for the active power (no capital IPC).
-        control.insert(territory, current);
+        control.insert(territory.id, current.id);
         return Ok(());
     };
 
@@ -187,12 +188,12 @@ pub fn capture_territory<'a>(
         // Liberate when taking the capital itself, or when the original controller's capital is free.
         // Otherwise capture for yourself while their capital remains enemy-held (1942 2e p.19).
         if is_capital {
-            control.insert(territory, original);
-            revert_friendly_held_originals(control, original);
-        } else if capital_controlled_by_original_owner(control, original) {
-            control.insert(territory, original);
+            control.insert(territory.id, original.id);
+            revert_friendly_held_originals(control, original, catalogs);
+        } else if capital_controlled_by_original_owner(control, original, catalogs) {
+            control.insert(territory.id, original.id);
         } else {
-            control.insert(territory, current);
+            control.insert(territory.id, current.id);
         }
     } else {
         // Enemy original (including enemy capital): conquer.
@@ -202,28 +203,29 @@ pub fn capture_territory<'a>(
             let wallet = ipc.get_mut(&current.id).expect("valid power has IPC wallet");
             *wallet = wallet.saturating_add(stolen);
         }
-        control.insert(territory, current);
+        control.insert(territory.id, current.id);
     }
     Ok(())
 }
 
-fn capital_controlled_by_original_owner<'a>(control: &BTreeMap<Territory, Power>, power: Power) -> bool {
+fn capital_controlled_by_original_owner(control: &BTreeMap<TerritoryId, PowerId>, power: Power, catalogs: &Catalogs) -> bool {
     use crate::domain::api::openapi_gen::TerritoryTrait;
     let Some(capital) = control
         .keys()
-        .copied()
+        .map(|&id| catalogs.expect_territory(id))
         .find(|territory| territory.has_trait(TerritoryTrait::Capital) && territory.original_owner.is_some_and(|owner| owner.id == power.id))
     else {
         return true;
     };
-    territory_status::owner(control, capital.id) == Some(power)
+    territory_status::owner(control, capital.id) == Some(power.id)
 }
 
 /// When a capital is liberated, originals of that power held by friendly powers revert immediately.
-fn revert_friendly_held_originals<'a>(control: &mut BTreeMap<Territory, Power>, power: Power) {
-    for (territory, controller) in control.iter_mut() {
-        if territory.original_owner.is_some_and(|owner| owner.id == power.id) && controller.alliance == power.alliance {
-            *controller = power;
+fn revert_friendly_held_originals(control: &mut BTreeMap<TerritoryId, PowerId>, power: Power, catalogs: &Catalogs) {
+    for (&territory, controller) in control.iter_mut() {
+        let original_owner = catalogs.expect_territory(territory).original_owner;
+        if original_owner.is_some_and(|owner| owner.id == power.id) && catalogs.expect_power(*controller).alliance == power.alliance {
+            *controller = power.id;
         }
     }
 }

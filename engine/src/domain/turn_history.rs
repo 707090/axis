@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::catalog::{Power, Territory, TerritoryId};
+use super::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
 use super::stack::{BoardPlacements, MoveAction, UnitMove};
 use super::territory_status::is_territory_friendly;
 use crate::domain::api::openapi_gen::TerritoryKind;
@@ -8,7 +8,7 @@ use crate::domain::api::openapi_gen::UnitDomain;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TurnHistory {
-    pub control_at_turn_start: BTreeMap<Territory, Power>,
+    pub control_at_turn_start: BTreeMap<TerritoryId, PowerId>,
     /// Sea zones friendly to the active power at turn start (no enemy surface warships).
     pub sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
     /// Sea zone → hostile land unload events during combat move, with unit count: amphibious
@@ -28,15 +28,16 @@ pub struct TurnHistory {
 impl TurnHistory {
     /// Snapshot start-of-turn land control and sea friendliness for `power`, clearing combat logs.
     pub fn begin_turn(
-        control: &BTreeMap<Territory, Power>,
+        control: &BTreeMap<TerritoryId, PowerId>,
         placements: &BoardPlacements,
         power: Power,
         territories: impl IntoIterator<Item = Territory>,
+        catalogs: &Catalogs,
     ) -> Self {
         let sea_friendly_at_turn_start = territories
             .into_iter()
             .filter(|territory| territory.kind == TerritoryKind::Sea)
-            .filter(|territory| is_territory_friendly(control, placements, *territory, power))
+            .filter(|territory| is_territory_friendly(control, placements, *territory, power, catalogs))
             .map(|territory| territory.id)
             .collect();
         Self {
@@ -109,19 +110,19 @@ impl TurnHistory {
     }
 
     pub fn controlled_at_turn_start(&self, territory: TerritoryId, power: Power) -> bool {
-        self.control_at_turn_start.get(&territory) == Some(&power)
+        self.control_at_turn_start.get(&territory) == Some(&power.id)
     }
 
     /// Whether `territory` was controlled by `power`'s alliance at the start of this turn.
-    pub fn alliance_controlled_at_turn_start(&self, territory: TerritoryId, power: Power) -> bool {
-        self.control_at_turn_start.get(&territory).is_some_and(|start_owner| start_owner.alliance == power.alliance)
+    pub fn alliance_controlled_at_turn_start(&self, territory: TerritoryId, power: Power, catalogs: &Catalogs) -> bool {
+        self.control_at_turn_start.get(&territory).is_some_and(|&start_owner| catalogs.expect_power(start_owner).alliance == power.alliance)
     }
 
-    pub fn alliance_controlled_land_at_turn_start(&self, territory: Territory, power: Power) -> bool {
+    pub fn alliance_controlled_land_at_turn_start(&self, territory: Territory, power: Power, catalogs: &Catalogs) -> bool {
         if territory.kind != TerritoryKind::Land {
             return false;
         }
-        self.control_at_turn_start.get(&territory.id).is_some_and(|start_owner| start_owner.alliance == power.alliance)
+        self.control_at_turn_start.get(&territory.id).is_some_and(|&start_owner| catalogs.expect_power(start_owner).alliance == power.alliance)
     }
 
     pub fn combat_unloaded_between(&self, sea: TerritoryId, land: TerritoryId) -> bool {
@@ -158,6 +159,7 @@ mod tests {
             &state.board,
             state.current_power(),
             catalogs.iter_territories().map(|id| *catalogs.expect_territory(id)),
+            &catalogs,
         );
 
         assert!(state.turn_history.controlled_at_turn_start(TerritoryId::new(EASTLAND), *catalogs.expect_power(PowerId::new(RED))));
@@ -186,7 +188,7 @@ mod tests {
         assert!(!state.turn_history.controlled_at_turn_start(west.id, red));
 
         let mut flipped = state.clone();
-        flipped.control.insert(west, red);
+        flipped.control.insert(west.id, red.id);
         assert!(!flipped.turn_history.controlled_at_turn_start(west.id, red));
     }
 
@@ -206,6 +208,7 @@ mod tests {
             &state.board,
             state.current_power(),
             catalogs.iter_territories().map(|id| *catalogs.expect_territory(id)),
+            &catalogs,
         );
         history.record_combat_unit_move(&unit_move);
 

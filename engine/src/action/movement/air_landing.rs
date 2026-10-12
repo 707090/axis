@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::{MovementError, NeedsContinuation};
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, Territory, TerritoryId, Unit};
+use crate::domain::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId, Unit};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardPlacements, UnitMove, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
 use crate::domain::state::GameState;
@@ -30,10 +30,16 @@ impl AccLandingCapacity {
     }
 }
 
-pub fn is_ally_land_landing_zone(control: &BTreeMap<Territory, Power>, turn_history: &TurnHistory, power: Power, territory: Territory) -> bool {
+pub fn is_ally_land_landing_zone(
+    control: &BTreeMap<TerritoryId, PowerId>,
+    turn_history: &TurnHistory,
+    power: Power,
+    territory: Territory,
+    catalogs: &Catalogs,
+) -> bool {
     territory.kind == TerritoryKind::Land
-        && territory_status::owner(control, territory.id).is_some_and(|owner| owner.alliance == power.alliance)
-        && turn_history.alliance_controlled_land_at_turn_start(territory, power)
+        && territory_status::owner(control, territory.id).is_some_and(|owner| catalogs.expect_power(owner).alliance == power.alliance)
+        && turn_history.alliance_controlled_land_at_turn_start(territory, power, catalogs)
 }
 
 /// Friendly carrier present in a sea zone with cargo capacity for `unit`.
@@ -154,7 +160,7 @@ fn carrier_accepts_aircraft(stack: &UnitStack, power: Power, unit: &Unit, count:
 }
 
 fn is_combat_landing_zone(state: &GameState, power: Power, territory: Territory, count: u16, potential_acc: &AccLandingCapacity) -> bool {
-    is_ally_land_landing_zone(&state.control, &state.turn_history, power, territory)
+    is_ally_land_landing_zone(&state.control, &state.turn_history, power, territory, &state.catalogs)
         || (territory.kind == TerritoryKind::Sea && potential_acc.covers(territory.id, count))
 }
 
@@ -202,12 +208,13 @@ pub fn validate_air_combat_landing_reachable(
 fn is_noncombat_landing_zone(
     power: Power,
     dest: Territory,
-    control: &BTreeMap<Territory, Power>,
+    control: &BTreeMap<TerritoryId, PowerId>,
     turn_history: &TurnHistory,
     actual_acc: &AccLandingCapacity,
     count: u16,
+    catalogs: &Catalogs,
 ) -> bool {
-    is_ally_land_landing_zone(control, turn_history, power, dest) || (dest.kind == TerritoryKind::Sea && actual_acc.covers(dest.id, count))
+    is_ally_land_landing_zone(control, turn_history, power, dest, catalogs) || (dest.kind == TerritoryKind::Sea && actual_acc.covers(dest.id, count))
 }
 
 fn noncombat_landing_reachable_from(
@@ -221,7 +228,7 @@ fn noncombat_landing_reachable_from(
 ) -> bool {
     board
         .territories_within(origin.id, remaining)
-        .any(|(territory, _)| is_noncombat_landing_zone(power, territory, &state.control, &state.turn_history, actual_acc, count))
+        .any(|(territory, _)| is_noncombat_landing_zone(power, territory, &state.control, &state.turn_history, actual_acc, count, &state.catalogs))
 }
 
 pub fn validate_air_noncombat_destination(
@@ -242,7 +249,7 @@ pub fn validate_air_noncombat_destination(
     let count = unit_move.stack.count;
 
     let actual_acc = compute_actual_acc_landing_capacity(state, board, power, unit, noncombat_orders);
-    if is_noncombat_landing_zone(power, dest, &state.control, &state.turn_history, &actual_acc, count) {
+    if is_noncombat_landing_zone(power, dest, &state.control, &state.turn_history, &actual_acc, count, &state.catalogs) {
         Ok(())
     } else if noncombat_landing_reachable_from(state, board, power, dest, remaining, count, &actual_acc) {
         Err(MovementError::NeedsContinuation(NeedsContinuation::AircraftLanding {
@@ -270,7 +277,10 @@ pub fn validate_active_power_aircraft_landed(state: &GameState) -> Result<(), Mo
 
     for (territory, stacks) in state.board.stacks().iter() {
         for stack in stacks.iter() {
-            if stack.fuel().is_some() && stack.power.id == power.id && !is_ally_land_landing_zone(&state.control, &state.turn_history, power, *territory) {
+            if stack.fuel().is_some()
+                && stack.power.id == power.id
+                && !is_ally_land_landing_zone(&state.control, &state.turn_history, power, *territory, &state.catalogs)
+            {
                 return Err(MovementError::AirNotLanded {
                     unit: stack.unit.id,
                     territory: territory.id,

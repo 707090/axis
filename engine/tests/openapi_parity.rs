@@ -77,14 +77,8 @@ fn game_state_with_null_control_converts_to_openapi() {
     let catalogs = game_config.try_catalogs().expect("validated");
     let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
     state.control = BTreeMap::new();
-    state.control.insert(
-        catalogs.expect_territory(TerritoryId::new(0)).clone(),
-        *catalogs.expect_power(PowerId::from_index(0)),
-    );
-    state.control.insert(
-        catalogs.expect_territory(TerritoryId::new(2)).clone(),
-        *catalogs.expect_power(PowerId::from_index(1)),
-    );
+    state.control.insert(TerritoryId::new(0), PowerId::from_index(0));
+    state.control.insert(TerritoryId::new(2), PowerId::from_index(1));
     state.phase = TurnPhase::Purchase;
     state.pending_purchases = Purchases {
         units: UnitStacks::from_wire(&catalogs, &unit_stacks_single(wire_stack_new(0u16, 1u16, 3))).unwrap(),
@@ -115,8 +109,8 @@ fn turn_history_wire_round_trips() {
     let blue = *catalogs.expect_power(PowerId::from_index(1));
 
     let mut control = BTreeMap::new();
-    control.insert(east, red);
-    control.insert(west, blue);
+    control.insert(east.id, red.id);
+    control.insert(west.id, blue.id);
 
     let mut sources = BTreeMap::new();
     sources.insert(west.id, BTreeSet::from([east.id, sea.id]));

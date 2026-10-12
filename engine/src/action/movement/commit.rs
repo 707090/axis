@@ -29,10 +29,18 @@ fn commit_unit_move<'a>(state: &mut GameState, board: &BoardTopology, unit_move:
                 // Blitz: take control of each empty hostile land hopped through (not the final dest).
                 if phase == TurnPhase::CombatMove
                     && dest.id != final_dest
-                    && is_blitzable_territory(&state.control, &state.board, &state.structures, *dest, moving.power, &moving.unit)
+                    && is_blitzable_territory(
+                        &state.control,
+                        &state.board,
+                        &state.structures,
+                        *dest,
+                        moving.power,
+                        &moving.unit,
+                        &state.catalogs,
+                    )
                 {
                     let current = state.current_power();
-                    capture_territory(&mut state.control, &mut state.ipc, current, *dest).map_err(|_| MovementError::InvalidPath)?;
+                    capture_territory(&mut state.control, &mut state.ipc, current, *dest, &state.catalogs).map_err(|_| MovementError::InvalidPath)?;
                 }
             }
             MoveAction::Load { territory, cargo } => {
@@ -46,11 +54,22 @@ fn commit_unit_move<'a>(state: &mut GameState, board: &BoardTopology, unit_move:
                     *territory,
                     cargo,
                     phase,
+                    &state.catalogs,
                 )?;
                 load::apply_load_step(&mut state.board, &mut moving, *territory, cargo)?;
             }
             MoveAction::Unload(territory) => {
-                load::validate_unload_step(&state.control, &state.board, state.current_power(), board, current, &moving, *territory, phase)?;
+                load::validate_unload_step(
+                    &state.control,
+                    &state.board,
+                    state.current_power(),
+                    board,
+                    current,
+                    &moving,
+                    *territory,
+                    phase,
+                    &state.catalogs,
+                )?;
                 let current = state.current_power();
                 load::apply_unload_step(&mut state.board, current, &mut moving, *territory, phase)?;
             }

@@ -41,7 +41,7 @@ fn mobilization_rejects_ic_not_controlled_since_turn_start() {
     state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
 
     state.structures.insert(westland, StructureStack { structure: ic, damage: 0 });
-    state.control.insert(westland, state.current_power());
+    state.control.insert(westland.id, state.current_power().id);
 
     let err = state
         .play_wire(
@@ -84,7 +84,7 @@ fn air_landing_rejects_ally_territory_lost_since_turn_start() {
         )
         .unwrap();
     state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-    state.control.insert(blue_home, state.current_power());
+    state.control.insert(blue_home.id, state.current_power().id);
 
     let err = state
         .play_wire(

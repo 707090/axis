@@ -56,7 +56,7 @@ fn resolve_trivial_land<'a>(state: &mut GameState, territory: Territory) -> Resu
     );
     if stacks.filter_units(BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
         let current = state.current_power();
-        capture_territory(&mut state.control, &mut state.ipc, current, territory)?;
+        capture_territory(&mut state.control, &mut state.ipc, current, territory, &state.catalogs)?;
     }
     Ok(())
 }

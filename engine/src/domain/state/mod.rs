@@ -21,7 +21,7 @@ pub struct GameState {
     /// `&GameState`/`&self` in scope, so it doesn't need `&Catalogs` threaded through its own
     /// signature. Cheap to hold and clone (an `Arc`, not a deep copy).
     pub catalogs: Arc<Catalogs>,
-    pub control: BTreeMap<Territory, Power>,
+    pub control: BTreeMap<TerritoryId, PowerId>,
     /// Unit placements by [`BoardLayer`]. Overlay layers flatten into Default on combat phase exit only.
     pub board: BoardPlacements,
     pub structures: PlacedStructures,
@@ -41,7 +41,7 @@ impl<'a> GameState {
         for territory_id in catalogs.iter_territories() {
             let territory = catalogs.expect_territory(territory_id);
             if let Some(owner) = territory.original_owner {
-                control.insert(*territory, owner);
+                control.insert(territory_id, owner.id);
             }
         }
         let ipc: BTreeMap<PowerId, u16> = {
@@ -63,6 +63,7 @@ impl<'a> GameState {
             &board,
             current_power,
             catalogs.iter_territories().map(|id| *catalogs.expect_territory(id)),
+            catalogs,
         );
 
         Self {
@@ -83,7 +84,7 @@ impl<'a> GameState {
     /// Rebuild live state from catalog-resolved components (OpenAPI wire decode).
     pub fn from_parts(
         catalogs: &Catalogs,
-        control: BTreeMap<Territory, Power>,
+        control: BTreeMap<TerritoryId, PowerId>,
         board: BoardPlacements,
         structures: PlacedStructures,
         ipc: BTreeMap<PowerId, u16>,
@@ -110,7 +111,7 @@ impl<'a> GameState {
     }
 
     pub fn owner(&self, territory: TerritoryId) -> Option<Power> {
-        territory_status::owner(&self.control, territory)
+        territory_status::owner(&self.control, territory).map(|id| *self.catalogs.expect_power(id))
     }
 
     /// Whether `territory` is currently controlled by `power` (exact power, not merely same alliance).
@@ -123,7 +124,7 @@ impl<'a> GameState {
     /// On land, hostile means controlled by a power outside `to_power`'s alliance.
     /// On sea, hostile means the zone contains non-[`Passive`](crate::domain::api::openapi_gen::UnitAbilityTag::Passive) enemy units.
     pub fn is_territory_hostile(&self, territory: Territory, to_power: Power) -> bool {
-        territory_status::is_territory_hostile(&self.control, &self.board, territory, to_power)
+        territory_status::is_territory_hostile(&self.control, &self.board, territory, to_power, &self.catalogs)
     }
 
     /// Whether `territory` is friendly to `to_power`.
@@ -132,7 +133,7 @@ impl<'a> GameState {
     /// On sea, friendly is the complement of [`is_territory_hostile`](Self::is_territory_hostile):
     /// the zone contains no non-[`Passive`](crate::domain::api::openapi_gen::UnitAbilityTag::Passive) enemy units.
     pub fn is_territory_friendly(&self, territory: Territory, to_power: Power) -> bool {
-        territory_status::is_territory_friendly(&self.control, &self.board, territory, to_power)
+        territory_status::is_territory_friendly(&self.control, &self.board, territory, to_power, &self.catalogs)
     }
 
     /// Whether `territory` contains enemy units that `to_power` may attack.
@@ -153,8 +154,9 @@ impl<'a> GameState {
     pub fn capital_of(&self, power: Power) -> Option<Territory> {
         self.control
             .keys()
-            .copied()
+            .map(|&id| self.catalogs.expect_territory(id))
             .find(|territory| territory.has_trait(TerritoryTrait::Capital) && territory.original_owner.is_some_and(|owner| owner.id == power.id))
+            .copied()
     }
 
     /// Whether `power`'s capital is controlled by that power (or no capital exists).
@@ -191,13 +193,12 @@ impl<'a> GameState {
             | TurnPhase::StrategicBombing {
                 step: SbrRaidStep::DefenderCasualties,
             } => self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power),
-            // TODO: This is asking to be a catalog lookup, or power being powerdef
             TurnPhase::CommitInterceptors { power } | TurnPhase::StrandedAircraftLanding { power } => self
                 .control
                 .values()
-                .copied()
-                .chain(self.board.stacks().values().flat_map(|stacks| stacks.iter().map(|stack| stack.power)))
-                .find(|p| p.id == power)
+                .any(|&id| id == power)
+                .then(|| *self.catalogs.expect_power(power))
+                .or_else(|| self.board.stacks().values().flat_map(|stacks| stacks.iter().map(|stack| stack.power)).find(|p| p.id == power))
                 .unwrap_or(self.current_power),
             _ => self.current_power,
         }
@@ -339,9 +340,9 @@ impl<'a> GameState {
             "collect_income must not run while the active power's capital is enemy-held"
         );
         let mut income = 0u16;
-        for (territory, owner) in &self.control {
-            if owner.id == self.current_power.id {
-                income += territory.ipc_value;
+        for (&territory, &owner) in &self.control {
+            if owner == self.current_power.id {
+                income += self.catalogs.expect_territory(territory).ipc_value;
             }
         }
         let power = self.current_power;
@@ -355,9 +356,9 @@ impl<'a> GameState {
     /// One candidate → that alliance. Multiple → highest VC count, then lowest catalog alliance id.
     pub(crate) fn concluding_victor(&self, thresholds: &BTreeMap<AllianceId, u16>) -> Option<AllianceId> {
         let mut tallies = BTreeMap::<AllianceId, u16>::new();
-        for (territory, owner) in &self.control {
-            if territory.has_trait(TerritoryTrait::VictoryCity) {
-                *tallies.entry(owner.alliance).or_insert(0) += 1;
+        for (&territory, &owner) in &self.control {
+            if self.catalogs.expect_territory(territory).has_trait(TerritoryTrait::VictoryCity) {
+                *tallies.entry(self.catalogs.expect_power(owner).alliance).or_insert(0) += 1;
             }
         }
         let mut best: Option<(AllianceId, u16)> = None;

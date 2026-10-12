@@ -9,7 +9,7 @@ use crate::action::movement::load::is_amphbious_hostile_unload_move;
 use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, Territory, TerritoryId};
+use crate::domain::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitMoveInBatch, UnitMoves, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
@@ -46,7 +46,7 @@ pub(super) fn validate_combat_move(
             validate_bombarding_ships_arriving_above_unloaded_land_units(&state.board, ctx, disengaged)?;
             validate_escort_for_move(state, ctx, disengaged)?;
             let amphibious_assault_from_sea =
-                !unit_move.traveled() && is_amphbious_hostile_unload_move(&state.control, &state.board, state.current_power(), unit_move);
+                !unit_move.traveled() && is_amphbious_hostile_unload_move(&state.control, &state.board, state.current_power(), unit_move, &state.catalogs);
             let via_blitz = path_has_blitz_intermediate(state, unit_move);
             let valid_movement = amphibious_assault_from_sea
                 || is_valid_travel_destination(
@@ -58,7 +58,7 @@ pub(super) fn validate_combat_move(
                     via_blitz,
                 )
                 || is_uncontested_bombard_travel(&state.board, unit_move, disengaged)
-                || is_uncontested_amphibious_transport_travel(&state.control, &state.board, state.current_power(), unit_move, disengaged);
+                || is_uncontested_amphibious_transport_travel(&state.control, &state.board, state.current_power(), unit_move, disengaged, &state.catalogs);
             if !valid_movement {
                 return invalid_or_incomplete_combat_destination(state, board, ctx);
             }
@@ -107,17 +107,18 @@ fn is_uncontested_bombard_travel(board: &BoardPlacements, unit_move: &UnitMove, 
 /// seas are ordinary attackable destinations. Mirrors bombard travel; does not open empty seas to
 /// other sea units.
 fn is_uncontested_amphibious_transport_travel(
-    control: &BTreeMap<Territory, Power>,
+    control: &BTreeMap<TerritoryId, PowerId>,
     board: &BoardPlacements,
     current: Power,
     unit_move: &UnitMove,
     disengaged: &BTreeSet<Territory>,
+    catalogs: &Catalogs,
 ) -> bool {
     unit_move.traveled()
         && unit_move.stack.unit.has_ability(UnitAbilityTag::MoveLoading)
         && unit_move.stack.unit.cargo_profile().is_some()
         && !is_territory_contested(board, disengaged, unit_move.destination(), unit_move.stack.power)
-        && is_amphbious_hostile_unload_move(control, board, current, unit_move)
+        && is_amphbious_hostile_unload_move(control, board, current, unit_move, catalogs)
 }
 
 fn unload_counts_by_sea_and_land(movement: &UnitMoves) -> BTreeMap<(TerritoryId, TerritoryId), u16> {
@@ -163,7 +164,7 @@ fn validate_bombarding_ships_arriving_above_unloaded_land_units(
 /// or unmoved warships still present on the live board.
 fn validate_escort_for_move(state: &GameState, ctx: UnitMoveInBatch<'_>, disengaged: &BTreeSet<Territory>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
-    if !is_amphbious_hostile_unload_move(&state.control, &state.board, state.acting_power(), unit_move) {
+    if !is_amphbious_hostile_unload_move(&state.control, &state.board, state.acting_power(), unit_move, &state.catalogs) {
         return Ok(());
     }
     let attacker = state.current_power();
@@ -258,7 +259,7 @@ fn validate_amphibious_ignored_sub_warship(state: &GameState, movement: &UnitMov
             continue;
         }
         // Same combat-amphibious path gate as assault validation / uncontested transport Travel.
-        if !is_amphbious_hostile_unload_move(&state.control, &state.board, state.current_power(), unit_move) {
+        if !is_amphbious_hostile_unload_move(&state.control, &state.board, state.current_power(), unit_move, &state.catalogs) {
             continue;
         }
         for (sea, _) in unit_move.unloads_with_location() {

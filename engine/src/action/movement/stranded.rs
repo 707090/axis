@@ -5,7 +5,7 @@ use super::error::{MovementError, NeedsContinuation};
 use super::path::{validate_destination_passable, validate_unit_move_travel_path};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, Territory, Unit};
+use crate::domain::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId, Unit};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, BoardPlacements, UnitMove, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
 use crate::domain::state::GameState;
@@ -18,15 +18,16 @@ use std::collections::BTreeMap;
 /// Sea capacity is the same check used for stranded landing destinations — carrier presence alone
 /// is not enough; remaining cargo slots across all allied carriers in the zone must cover the stack.
 pub fn aircraft_can_safely_land_here(
-    control: &BTreeMap<Territory, Power>,
+    control: &BTreeMap<TerritoryId, PowerId>,
     board: &BoardPlacements,
     power: Power,
     unit: &Unit,
     territory: Territory,
     count: u16,
+    catalogs: &Catalogs,
 ) -> bool {
     match territory.kind {
-        TerritoryKind::Land => territory_status::owner(control, territory.id).is_some_and(|owner| owner.alliance == power.alliance),
+        TerritoryKind::Land => territory_status::owner(control, territory.id).is_some_and(|owner| catalogs.expect_power(owner).alliance == power.alliance),
         TerritoryKind::Sea => {
             let mut capacity = 0u16;
             for stack in board.stacks_in(territory.id).iter() {
@@ -50,14 +51,14 @@ pub fn aircraft_can_safely_land_here(
 /// friendly (e.g. once SBR interceptors exist: fighters whose home was captured while they were
 /// aloft). Detected from board state via [`aircraft_can_safely_land_here`]. Does not include the
 /// active power's aircraft.
-pub fn stranded_aircraft_owners<'a>(control: &BTreeMap<Territory, Power>, board: &BoardPlacements, active: Power) -> Vec<Power> {
+pub fn stranded_aircraft_owners(control: &BTreeMap<TerritoryId, PowerId>, board: &BoardPlacements, active: Power, catalogs: &Catalogs) -> Vec<Power> {
     let mut owners = Vec::new();
     for (territory, stacks) in board.stacks().iter() {
         for stack in stacks.iter() {
             if stack.unit.domain != UnitDomain::Air || stack.power.id == active.id {
                 continue;
             }
-            if aircraft_can_safely_land_here(control, board, stack.power, &stack.unit, *territory, stack.count) {
+            if aircraft_can_safely_land_here(control, board, stack.power, &stack.unit, *territory, stack.count, catalogs) {
                 continue;
             }
             if !owners.iter().any(|power: &Power| power.id == stack.power.id) {
@@ -91,7 +92,7 @@ pub fn restow_non_active_aircraft_onto_carriers(board: &mut BoardPlacements, act
 fn stranded_landing_reachable_from(state: &GameState, board: &BoardTopology, power: Power, unit: &Unit, origin: Territory, remaining: u16, count: u16) -> bool {
     board
         .territories_within(origin.id, remaining)
-        .any(|(territory, _)| aircraft_can_safely_land_here(&state.control, &state.board, power, unit, territory, count))
+        .any(|(territory, _)| aircraft_can_safely_land_here(&state.control, &state.board, power, unit, territory, count, &state.catalogs))
 }
 
 /// Validate a single stranded-aircraft landing move (no sibling context needed).
@@ -117,7 +118,7 @@ pub(super) fn validate_stranded_move_order<'a>(state: &GameState, board: &BoardT
     let count = unit_move.stack.count;
     let fuel = unit_move.stack.fuel().expect("stranded air landing check requires fuel");
     let remaining = fuel.saturating_sub(unit_move.distance_travelled());
-    if aircraft_can_safely_land_here(&state.control, &state.board, power, unit, dest, count) {
+    if aircraft_can_safely_land_here(&state.control, &state.board, power, unit, dest, count, &state.catalogs) {
         return Ok(());
     }
     if stranded_landing_reachable_from(state, board, power, unit, dest, remaining, count) {
@@ -151,7 +152,7 @@ fn validate_stranded_moves<'a>(state: &GameState, board: &BoardTopology, power: 
 /// Validation runs against live state; relocation, stow, and destroy run on a scratch copy
 /// that replaces live state only when the full sequence succeeds.
 pub fn apply_stranded_aircraft_landing<'a>(state: &mut GameState, board: &BoardTopology, power: Power, movement: &UnitMoves) -> Result<(), MovementError> {
-    if !stranded_aircraft_owners(&state.control, &state.board, state.current_power()).iter().any(|owner| owner.id == power.id) {
+    if !stranded_aircraft_owners(&state.control, &state.board, state.current_power(), &state.catalogs).iter().any(|owner| owner.id == power.id) {
         return Err(MovementError::NoStrandedAircraft);
     }
     validate_stranded_moves(state, board, power, movement)?;
@@ -174,7 +175,7 @@ fn destroy_unlanded_stranded_aircraft(state: &mut GameState, power: Power) {
                 if stack.power.id != power.id || stack.unit.domain != UnitDomain::Air {
                     return None;
                 }
-                if aircraft_can_safely_land_here(&state.control, &state.board, power, &stack.unit, *territory, stack.count) {
+                if aircraft_can_safely_land_here(&state.control, &state.board, power, &stack.unit, *territory, stack.count, &state.catalogs) {
                     return None;
                 }
                 Some((territory.id, stack.clone()))
