@@ -10,9 +10,8 @@ use crate::action::movement::{BombardSelection, CombatMoveOrders};
 use crate::action::{AttackOrder, MobilizationAction, PhaseAction, PurchaseAction};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::GameConfig;
-use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, PowerId, TerritoryId, UnitId};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryId, UnitId};
 use crate::domain::combat::CombatHits;
-use crate::domain::phase::TurnPhase;
 use crate::domain::purchases::Purchases;
 use crate::domain::ruleset::Ruleset;
 use crate::domain::stack::{
@@ -31,48 +30,6 @@ pub(crate) use play_error::movement_error_to_openapi;
 pub use play_error::{next_phase_error_from_openapi, next_phase_error_to_openapi};
 
 pub use error::{ConvertError, TerritoryKeyContext};
-
-fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
-    match phase {
-        TurnPhase::Research { step } => openapi_gen::TurnPhase::TurnPhaseResearch(openapi_gen::TurnPhaseResearch { step: step.into() }),
-        TurnPhase::Purchase => openapi_gen::TurnPhase::TurnPhasePurchase(openapi_gen::TurnPhasePurchase::default()),
-        TurnPhase::CombatMove => openapi_gen::TurnPhase::TurnPhaseCombatMove(openapi_gen::TurnPhaseCombatMove::default()),
-        TurnPhase::CommitInterceptors { power } => {
-            openapi_gen::TurnPhase::TurnPhaseCommitInterceptors(openapi_gen::TurnPhaseCommitInterceptors { power: power.get() })
-        }
-        TurnPhase::CombatSelectBattle => openapi_gen::TurnPhase::TurnPhaseCombatSelectBattle(openapi_gen::TurnPhaseCombatSelectBattle::default()),
-        TurnPhase::Combat { step } => openapi_gen::TurnPhase::TurnPhaseCombat(openapi_gen::TurnPhaseCombat { step: step.into() }),
-        TurnPhase::StrategicBombing { step } => openapi_gen::TurnPhase::TurnPhaseStrategicBombing(openapi_gen::TurnPhaseStrategicBombing { step: step.into() }),
-        TurnPhase::StrandedAircraftLanding { power } => {
-            openapi_gen::TurnPhase::TurnPhaseStrandedAircraftLanding(openapi_gen::TurnPhaseStrandedAircraftLanding { power: power.get() })
-        }
-        TurnPhase::NoncombatMove => openapi_gen::TurnPhase::TurnPhaseNoncombatMove(openapi_gen::TurnPhaseNoncombatMove::default()),
-        TurnPhase::Mobilization => openapi_gen::TurnPhase::TurnPhaseMobilization(openapi_gen::TurnPhaseMobilization::default()),
-        TurnPhase::GameOver { victor } => openapi_gen::TurnPhase::TurnPhaseGameOver(openapi_gen::TurnPhaseGameOver { victor: victor.get() }),
-    }
-}
-
-pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhase {
-    match phase {
-        openapi_gen::TurnPhase::TurnPhaseResearch(research) => TurnPhase::Research { step: research.step.into() },
-        openapi_gen::TurnPhase::TurnPhasePurchase(_) => TurnPhase::Purchase,
-        openapi_gen::TurnPhase::TurnPhaseCombatMove(_) => TurnPhase::CombatMove,
-        openapi_gen::TurnPhase::TurnPhaseCommitInterceptors(commit) => TurnPhase::CommitInterceptors {
-            power: PowerId::new(commit.power),
-        },
-        openapi_gen::TurnPhase::TurnPhaseCombatSelectBattle(_) => TurnPhase::CombatSelectBattle,
-        openapi_gen::TurnPhase::TurnPhaseCombat(combat) => TurnPhase::Combat { step: combat.step.into() },
-        openapi_gen::TurnPhase::TurnPhaseStrategicBombing(sbr) => TurnPhase::StrategicBombing { step: sbr.step.into() },
-        openapi_gen::TurnPhase::TurnPhaseStrandedAircraftLanding(landing) => TurnPhase::StrandedAircraftLanding {
-            power: PowerId::new(landing.power),
-        },
-        openapi_gen::TurnPhase::TurnPhaseNoncombatMove(_) => TurnPhase::NoncombatMove,
-        openapi_gen::TurnPhase::TurnPhaseMobilization(_) => TurnPhase::Mobilization,
-        openapi_gen::TurnPhase::TurnPhaseGameOver(over) => TurnPhase::GameOver {
-            victor: AllianceId::new(over.victor),
-        },
-    }
-}
 
 pub(crate) fn combat_hits_to_openapi(hits: &CombatHits) -> openapi_gen::CombatHits {
     let mut additional_properties = BTreeMap::new();
@@ -244,7 +201,7 @@ pub fn game_state_to_openapi(catalogs: &Catalogs, state: &GameState) -> Result<o
             v
         },
         current_power: state.current_power().id.get(),
-        phase: turn_phase_to_openapi(state.phase),
+        phase: state.phase.into(),
         pending_purchases: Purchases::to_wire(&catalogs, &state.pending_purchases),
         techs: techs_to_openapi(&state.techs),
         active_battle: state.active_battle.as_ref().map(|battle| active_battle_to_openapi(catalogs, battle)),
@@ -407,7 +364,7 @@ pub fn game_state_from_openapi<'a>(catalogs: &Catalogs, wire: &openapi_gen::Game
         structures,
         ipc_map,
         current_power,
-        turn_phase_from_openapi(wire.phase.clone()),
+        wire.phase.clone().into(),
         pending_purchases,
         techs,
         active_battle,
@@ -852,6 +809,7 @@ mod tests {
     use super::test::{unit_stacks_from_wire, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_travel};
     use super::*;
     use crate::domain::api::openapi_gen::GameConfig;
+    use crate::domain::phase::TurnPhase;
     use crate::domain::purchases::Purchases;
     use crate::domain::stack::StackError;
 

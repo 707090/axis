@@ -11,8 +11,6 @@ use crate::domain::catalog::{AllianceId, PowerId, StructureId, TerritoryId, Unit
 use crate::domain::combat::CombatError;
 use crate::domain::structure::StructureRepairReason;
 
-use super::{turn_phase_from_openapi, turn_phase_to_openapi};
-
 fn structure_repair_reason_to_openapi(reason: StructureRepairReason) -> openapi_gen::StructureRepairReason {
     match reason {
         StructureRepairReason::NoStructure => openapi_gen::StructureRepairReason::NoStructure,
@@ -745,9 +743,9 @@ fn convert_error_from_openapi(err: openapi_gen::ConvertError) -> ConvertError {
 
 pub fn next_phase_error_to_openapi(err: NextPhaseError) -> openapi_gen::NextPhaseError {
     match err {
-        NextPhaseError::WrongPhase { expected } => openapi_gen::NextPhaseError::NextPhaseErrorWrongPhase(openapi_gen::NextPhaseErrorWrongPhase {
-            expected: turn_phase_to_openapi(expected),
-        }),
+        NextPhaseError::WrongPhase { expected } => {
+            openapi_gen::NextPhaseError::NextPhaseErrorWrongPhase(openapi_gen::NextPhaseErrorWrongPhase { expected: expected.into() })
+        }
         NextPhaseError::MovementError(err) => openapi_gen::NextPhaseError::NextPhaseErrorMovement(openapi_gen::NextPhaseErrorMovement {
             error: movement_error_to_openapi(err),
         }),
@@ -776,7 +774,7 @@ pub fn next_phase_error_to_openapi(err: NextPhaseError) -> openapi_gen::NextPhas
 pub fn next_phase_error_from_openapi(err: openapi_gen::NextPhaseError) -> NextPhaseError {
     match err {
         openapi_gen::NextPhaseError::NextPhaseErrorWrongPhase(inner) => NextPhaseError::WrongPhase {
-            expected: turn_phase_from_openapi(inner.expected),
+            expected: inner.expected.into(),
         },
         openapi_gen::NextPhaseError::NextPhaseErrorMovement(inner) => NextPhaseError::MovementError(movement_error_from_openapi(inner.error)),
         openapi_gen::NextPhaseError::NextPhaseErrorMobilization(inner) => NextPhaseError::Mobilization(mobilization_error_from_openapi(inner.error)),

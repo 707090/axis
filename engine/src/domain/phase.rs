@@ -1,6 +1,8 @@
 use crate::domain::api::openapi_gen::{
     CombatStep as ApiCombatStep, CombatStepAaaCasualties, CombatStepAttackerDecision, CombatStepBombardCasualties, CombatStepCasualties,
-    CombatStepSelectBombardment, CombatStepSubmerge, ResearchStep as ApiResearchStep, SbrRaidStep as ApiSbrRaidStep,
+    CombatStepSelectBombardment, CombatStepSubmerge, ResearchStep as ApiResearchStep, SbrRaidStep as ApiSbrRaidStep, TurnPhase as ApiTurnPhase,
+    TurnPhaseCombat, TurnPhaseCombatMove, TurnPhaseCombatSelectBattle, TurnPhaseCommitInterceptors, TurnPhaseGameOver, TurnPhaseMobilization,
+    TurnPhaseNoncombatMove, TurnPhasePurchase, TurnPhaseResearch, TurnPhaseStrandedAircraftLanding, TurnPhaseStrategicBombing,
 };
 use crate::domain::catalog::{AllianceId, PowerId};
 use crate::domain::stack::BattleSide;
@@ -78,44 +80,78 @@ pub enum ResearchStep {
     SelectChart,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
+/// Same tuple-variant-wrapping-a-named-struct shape as `CombatStep` (every `TurnPhaseX` wire
+/// struct is its own kind-tagged type), so the derive follows the same `#[pattern]`/`#[into]`
+/// pattern throughout.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize, o2o::o2o)]
+#[from_owned(ApiTurnPhase)]
+#[owned_into(ApiTurnPhase)]
 pub enum TurnPhase {
     /// Research & Development before Purchase when the optional rule is enabled.
+    #[pattern(ApiTurnPhase::TurnPhaseResearch(TurnPhaseResearch { step, .. }))]
+    #[into(ApiTurnPhase::TurnPhaseResearch(TurnPhaseResearch { step: step.into() }))]
     Research {
+        #[from(step.into())]
         step: ResearchStep,
     },
+    #[pattern(ApiTurnPhase::TurnPhasePurchase(_))]
+    #[into(ApiTurnPhase::TurnPhasePurchase(TurnPhasePurchase {}))]
     Purchase,
+    #[pattern(ApiTurnPhase::TurnPhaseCombatMove(_))]
+    #[into(ApiTurnPhase::TurnPhaseCombatMove(TurnPhaseCombatMove {}))]
     CombatMove,
     /// Defender `power` commits fighters as SBR interceptors after Combat Move (optional escorts rule).
+    #[pattern(ApiTurnPhase::TurnPhaseCommitInterceptors(TurnPhaseCommitInterceptors { power, .. }))]
+    #[into(ApiTurnPhase::TurnPhaseCommitInterceptors(TurnPhaseCommitInterceptors { power: power.get() }))]
     CommitInterceptors {
+        #[from(PowerId::new(power))]
         power: PowerId,
     },
+    #[pattern(ApiTurnPhase::TurnPhaseCombatSelectBattle(_))]
+    #[into(ApiTurnPhase::TurnPhaseCombatSelectBattle(TurnPhaseCombatSelectBattle {}))]
     CombatSelectBattle,
     /// Active in-battle combat nest at the given step.
+    #[pattern(ApiTurnPhase::TurnPhaseCombat(TurnPhaseCombat { step, .. }))]
+    #[into(ApiTurnPhase::TurnPhaseCombat(TurnPhaseCombat { step: step.into() }))]
     Combat {
+        #[from(step.into())]
         step: CombatStep,
     },
     /// Active strategic bombing raid at the given casualty step.
+    #[pattern(ApiTurnPhase::TurnPhaseStrategicBombing(TurnPhaseStrategicBombing { step, .. }))]
+    #[into(ApiTurnPhase::TurnPhaseStrategicBombing(TurnPhaseStrategicBombing { step: step.into() }))]
     StrategicBombing {
+        #[from(step.into())]
         step: SbrRaidStep,
     },
     /// Defending fighters stranded after combat (carrier destroyed, or SBR interceptors whose home
     /// was captured) take their one-space landing before the active player's Noncombat Move.
     /// `power` is the owner currently landing — not [`current_power`](crate::domain::state::GameState::current_power).
+    #[pattern(ApiTurnPhase::TurnPhaseStrandedAircraftLanding(TurnPhaseStrandedAircraftLanding { power, .. }))]
+    #[into(ApiTurnPhase::TurnPhaseStrandedAircraftLanding(TurnPhaseStrandedAircraftLanding { power: power.get() }))]
     StrandedAircraftLanding {
+        #[from(PowerId::new(power))]
         power: PowerId,
     },
+    #[pattern(ApiTurnPhase::TurnPhaseNoncombatMove(_))]
+    #[into(ApiTurnPhase::TurnPhaseNoncombatMove(TurnPhaseNoncombatMove {}))]
     NoncombatMove,
+    #[pattern(ApiTurnPhase::TurnPhaseMobilization(_))]
+    #[into(ApiTurnPhase::TurnPhaseMobilization(TurnPhaseMobilization {}))]
     Mobilization,
     /// Terminal phase: an alliance has won. No further phase actions are legal.
+    #[pattern(ApiTurnPhase::TurnPhaseGameOver(TurnPhaseGameOver { victor, .. }))]
+    #[into(ApiTurnPhase::TurnPhaseGameOver(TurnPhaseGameOver { victor: victor.get() }))]
     GameOver {
+        #[from(AllianceId::new(victor))]
         victor: AllianceId,
     },
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ApiCombatStep, CombatStep};
+    use super::{ApiCombatStep, ApiTurnPhase, CombatStep, TurnPhase};
+    use crate::domain::catalog::{AllianceId, PowerId};
     use crate::domain::stack::BattleSide;
 
     #[test]
@@ -136,5 +172,35 @@ mod tests {
             serde_json::to_string(&wire).unwrap(),
             r#"{"kind":"Casualties","battleside":"Defender","firststrike":true}"#
         );
+    }
+
+    #[test]
+    fn turn_phase_wire_round_trips_through_every_variant() {
+        let phases = [
+            TurnPhase::Research {
+                step: super::ResearchStep::BuyDice,
+            },
+            TurnPhase::Purchase,
+            TurnPhase::CombatMove,
+            TurnPhase::CommitInterceptors { power: PowerId::new(1) },
+            TurnPhase::CombatSelectBattle,
+            TurnPhase::Combat {
+                step: CombatStep::AttackerDecision,
+            },
+            TurnPhase::StrategicBombing {
+                step: super::SbrRaidStep::AttackerCasualties,
+            },
+            TurnPhase::StrandedAircraftLanding { power: PowerId::new(2) },
+            TurnPhase::NoncombatMove,
+            TurnPhase::Mobilization,
+            TurnPhase::GameOver { victor: AllianceId::new(3) },
+        ];
+        for phase in phases {
+            let wire: ApiTurnPhase = phase.into();
+            let json = serde_json::to_string(&wire).unwrap();
+            let back: ApiTurnPhase = serde_json::from_str(&json).unwrap();
+            let round_tripped: TurnPhase = back.into();
+            assert_eq!(round_tripped, phase, "round trip through {json}");
+        }
     }
 }

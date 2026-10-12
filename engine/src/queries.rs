@@ -6,8 +6,8 @@ use crate::action::movement::{
     legal_travel_destinations, shortest_travel_path,
 };
 use crate::domain::api::convert::{
-    ConvertError, game_state_from_openapi, move_action_to_openapi, movement_error_to_openapi, next_phase_error_from_openapi, turn_phase_from_openapi,
-    unit_moves_from_openapi, unit_moves_from_openapi_for_search,
+    ConvertError, game_state_from_openapi, move_action_to_openapi, movement_error_to_openapi, next_phase_error_from_openapi, unit_moves_from_openapi,
+    unit_moves_from_openapi_for_search,
 };
 use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
@@ -359,7 +359,7 @@ pub fn action_signing_message_json(game_id: &str, history_len: u64, action_json:
 
 fn decode_move_phase(phase_json: &str) -> Result<TurnPhase, QueryError> {
     let wire: openapi_gen::TurnPhase = serde_json::from_str(phase_json)?;
-    Ok(turn_phase_from_openapi(wire))
+    Ok(wire.into())
 }
 
 fn decode_travel_search_inputs<'a>(
