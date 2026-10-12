@@ -61,32 +61,20 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
-    let ic = catalogs.expect_structure(StructureId::new(0)).clone();
+    let ic = StructureId::new(0);
     let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
     state.structures = PlacedStructures::new();
 
     let purchase = axis_engine::action::PurchaseAction::new(Purchases {
         units: UnitStacks::new(),
-        structures: StructureOrders::from_vec(vec![StructureOrder {
-            structure: ic.clone(),
-            count: 1,
-        }]),
+        structures: StructureOrders::from_vec(vec![StructureOrder { structure: ic, count: 1 }]),
         repairs: Default::default(),
     });
     axis_engine::action::purchase::apply(&mut state, &ruleset.board, purchase).unwrap();
     assert_eq!(state.ipc_of(state.current_power()), 5);
 
     state.phase = TurnPhase::Mobilization;
-    let action = MobilizationAction::new(
-        BTreeMap::new(),
-        BTreeMap::from([(
-            eastland.id,
-            StructureStack {
-                structure: ic.clone(),
-                damage: 0,
-            },
-        )]),
-    );
+    let action = MobilizationAction::new(BTreeMap::new(), BTreeMap::from([(eastland.id, StructureStack { structure: ic, damage: 0 })]));
     axis_engine::action::mobilization::apply(&mut state, &game_config.ruleset().board, action).unwrap();
     assert!(state.pending_purchases.is_empty());
     let placement = state.structure_at(eastland.id).expect("IC placed");

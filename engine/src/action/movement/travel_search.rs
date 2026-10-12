@@ -57,7 +57,7 @@ fn is_valid_strategic_bombing_destination(
     let Some(placement) = structures.get(&dest.id) else {
         return false;
     };
-    placement.is_bombing_target()
+    placement.is_bombing_target(catalogs)
 }
 
 /// BFS over legal Travel edges within an explicit hop `budget`.

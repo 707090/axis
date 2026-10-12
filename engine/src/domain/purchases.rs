@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use educe::Educe;
 
-use super::catalog::{CatalogResolved, Catalogs, Structure, StructureId, TerritoryId};
+use super::catalog::{CatalogResolved, Catalogs, StructureId, TerritoryId};
 use super::ruleset::ValidateError;
 use super::stack::UnitStacks;
 use crate::domain::api::openapi_gen;
@@ -25,9 +25,9 @@ impl Purchases {
     }
 
     /// Combined IPC cost of units, structures, and repairs. `None` on `u16` overflow.
-    pub fn total_cost(&self) -> Option<u16> {
+    pub fn total_cost(&self, catalogs: &Catalogs) -> Option<u16> {
         let units = self.units.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.total_cost()?))?;
-        let structures = self.structures.total_cost()?;
+        let structures = self.structures.total_cost(catalogs)?;
         let repairs = self.repairs.total_cost()?;
         units.checked_add(structures)?.checked_add(repairs)
     }
@@ -56,7 +56,7 @@ impl CatalogResolved for Purchases {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StructureOrder {
-    pub structure: Structure,
+    pub structure: StructureId,
     pub count: u16,
 }
 
@@ -79,20 +79,21 @@ impl StructureOrders {
     }
 
     /// IPC cost of these structure orders. `None` on `u16` overflow.
-    pub fn total_cost(&self) -> Option<u16> {
+    pub fn total_cost(&self, catalogs: &Catalogs) -> Option<u16> {
         self.inner.iter().try_fold(0u16, |acc, order| {
-            order.structure.cost.checked_mul(order.count).and_then(|cost| acc.checked_add(cost))
+            let cost = catalogs.expect_structure(order.structure).cost;
+            cost.checked_mul(order.count).and_then(|cost| acc.checked_add(cost))
         })
     }
 
-    pub fn take(&mut self, structure: &Structure, count: u16) -> Result<(), StructureTakeError> {
+    pub fn take(&mut self, structure: StructureId, count: u16) -> Result<(), StructureTakeError> {
         if count == 0 {
             return Ok(());
         }
         let mut remaining = count;
         let mut idx = 0;
         while idx < self.inner.len() {
-            if self.inner[idx].structure != *structure {
+            if self.inner[idx].structure != structure {
                 idx += 1;
                 continue;
             }
@@ -119,10 +120,9 @@ impl CatalogResolved for StructureOrders {
     fn from_wire(catalogs: &Catalogs, orders: &openapi_gen::StructureOrders) -> Result<StructureOrders, ValidateError> {
         let mut resolved = Vec::with_capacity(orders.len());
         for order in orders {
-            resolved.push(StructureOrder {
-                structure: catalogs.try_structure(StructureId::new(order.structure))?.clone(),
-                count: order.count,
-            });
+            let structure = StructureId::new(order.structure);
+            catalogs.try_structure(structure)?;
+            resolved.push(StructureOrder { structure, count: order.count });
         }
         Ok(StructureOrders::from_vec(resolved))
     }
@@ -131,7 +131,7 @@ impl CatalogResolved for StructureOrders {
         orders
             .iter()
             .map(|order| openapi_gen::StructureOrder {
-                structure: order.structure.id.get(),
+                structure: order.structure.get(),
                 count: order.count,
             })
             .collect()
@@ -218,7 +218,8 @@ mod tests {
             structures: StructureOrders::new(),
             repairs: StructureRepairs::new(),
         };
-        assert_eq!(purchases.total_cost(), None);
+        let catalogs = game_config.try_catalogs().expect("validated");
+        assert_eq!(purchases.total_cost(&catalogs), None);
     }
 
     #[test]

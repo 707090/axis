@@ -678,7 +678,7 @@ mod tests {
         assert_eq!(state.structures.iter().count(), 1);
         let eastland = game_config.try_catalogs().expect("validated").expect_territory(TerritoryId::new(0)).clone();
         let placement = state.structure_at(eastland.id).expect("IC on Eastland");
-        assert_eq!(GameConfig::example_tiny_strings().structure_name(placement.structure.id), "Industrial Complex");
+        assert_eq!(GameConfig::example_tiny_strings().structure_name(placement.structure), "Industrial Complex");
         assert_eq!(placement.damage, 0);
     }
 
