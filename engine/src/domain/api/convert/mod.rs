@@ -41,9 +41,7 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
             openapi_gen::TurnPhase::TurnPhaseCommitInterceptors(openapi_gen::TurnPhaseCommitInterceptors { power: power.get() })
         }
         TurnPhase::CombatSelectBattle => openapi_gen::TurnPhase::TurnPhaseCombatSelectBattle(openapi_gen::TurnPhaseCombatSelectBattle::default()),
-        TurnPhase::Combat { step } => openapi_gen::TurnPhase::TurnPhaseCombat(openapi_gen::TurnPhaseCombat {
-            step: combat_step_to_openapi(step),
-        }),
+        TurnPhase::Combat { step } => openapi_gen::TurnPhase::TurnPhaseCombat(openapi_gen::TurnPhaseCombat { step: step.into() }),
         TurnPhase::StrategicBombing { step } => openapi_gen::TurnPhase::TurnPhaseStrategicBombing(openapi_gen::TurnPhaseStrategicBombing { step: step.into() }),
         TurnPhase::StrandedAircraftLanding { power } => {
             openapi_gen::TurnPhase::TurnPhaseStrandedAircraftLanding(openapi_gen::TurnPhaseStrandedAircraftLanding { power: power.get() })
@@ -63,9 +61,7 @@ pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhas
             power: PowerId::new(commit.power),
         },
         openapi_gen::TurnPhase::TurnPhaseCombatSelectBattle(_) => TurnPhase::CombatSelectBattle,
-        openapi_gen::TurnPhase::TurnPhaseCombat(combat) => TurnPhase::Combat {
-            step: combat_step_from_openapi(combat.step),
-        },
+        openapi_gen::TurnPhase::TurnPhaseCombat(combat) => TurnPhase::Combat { step: combat.step.into() },
         openapi_gen::TurnPhase::TurnPhaseStrategicBombing(sbr) => TurnPhase::StrategicBombing { step: sbr.step.into() },
         openapi_gen::TurnPhase::TurnPhaseStrandedAircraftLanding(landing) => TurnPhase::StrandedAircraftLanding {
             power: PowerId::new(landing.power),
@@ -74,44 +70,6 @@ pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhas
         openapi_gen::TurnPhase::TurnPhaseMobilization(_) => TurnPhase::Mobilization,
         openapi_gen::TurnPhase::TurnPhaseGameOver(over) => TurnPhase::GameOver {
             victor: AllianceId::new(over.victor),
-        },
-    }
-}
-
-fn combat_step_to_openapi(step: crate::domain::phase::CombatStep) -> openapi_gen::CombatStep {
-    match step {
-        crate::domain::phase::CombatStep::SelectBombardment => openapi_gen::CombatStep::CombatStepLive(openapi_gen::CombatStepLive::SelectBombardment),
-        crate::domain::phase::CombatStep::BombardCasualties => openapi_gen::CombatStep::CombatStepLive(openapi_gen::CombatStepLive::BombardCasualties),
-        crate::domain::phase::CombatStep::AaaCasualties => openapi_gen::CombatStep::CombatStepLive(openapi_gen::CombatStepLive::AaaCasualties),
-        crate::domain::phase::CombatStep::AttackerDecision => openapi_gen::CombatStep::CombatStepLive(openapi_gen::CombatStepLive::AttackerDecision),
-        crate::domain::phase::CombatStep::Submerge { battleside } => openapi_gen::CombatStep::CombatStepSubmerge(openapi_gen::CombatStepSubmerge {
-            kind: openapi_gen::CombatStepSubmergeKind::Submerge,
-            battleside: battleside.into(),
-        }),
-        crate::domain::phase::CombatStep::Casualties { battleside, firststrike } => {
-            openapi_gen::CombatStep::CombatStepCasualties(openapi_gen::CombatStepCasualties {
-                kind: openapi_gen::CombatStepCasualtiesKind::Casualties,
-                battleside: battleside.into(),
-                firststrike,
-            })
-        }
-    }
-}
-
-fn combat_step_from_openapi(step: openapi_gen::CombatStep) -> crate::domain::phase::CombatStep {
-    match step {
-        openapi_gen::CombatStep::CombatStepLive(live) => match live {
-            openapi_gen::CombatStepLive::SelectBombardment => crate::domain::phase::CombatStep::SelectBombardment,
-            openapi_gen::CombatStepLive::BombardCasualties => crate::domain::phase::CombatStep::BombardCasualties,
-            openapi_gen::CombatStepLive::AaaCasualties => crate::domain::phase::CombatStep::AaaCasualties,
-            openapi_gen::CombatStepLive::AttackerDecision => crate::domain::phase::CombatStep::AttackerDecision,
-        },
-        openapi_gen::CombatStep::CombatStepSubmerge(submerge) => crate::domain::phase::CombatStep::Submerge {
-            battleside: submerge.battleside.into(),
-        },
-        openapi_gen::CombatStep::CombatStepCasualties(casualties) => crate::domain::phase::CombatStep::Casualties {
-            battleside: casualties.battleside.into(),
-            firststrike: casualties.firststrike,
         },
     }
 }
