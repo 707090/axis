@@ -11,14 +11,13 @@ use crate::action::{AttackOrder, MobilizationAction, PhaseAction, PurchaseAction
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, PowerId, TerritoryId, UnitId};
-use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatHits;
 use crate::domain::phase::TurnPhase;
 use crate::domain::purchases::Purchases;
 use crate::domain::ruleset::Ruleset;
 use crate::domain::stack::{
-    BattleSide, BoardLayer, BoardPlacements, LayeredUnitStacks, MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves,
-    UnitStack, UnitStacks, empty_board_placements,
+    BoardLayer, BoardPlacements, LayeredUnitStacks, MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack,
+    UnitStacks, empty_board_placements,
 };
 use crate::domain::state::GameState;
 use crate::domain::structure::{PlacedStructures, StructureStack};
@@ -35,9 +34,7 @@ pub use error::{ConvertError, TerritoryKeyContext};
 
 fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
     match phase {
-        TurnPhase::Research { step } => openapi_gen::TurnPhase::TurnPhaseResearch(openapi_gen::TurnPhaseResearch {
-            step: research_step_to_openapi(step),
-        }),
+        TurnPhase::Research { step } => openapi_gen::TurnPhase::TurnPhaseResearch(openapi_gen::TurnPhaseResearch { step: step.into() }),
         TurnPhase::Purchase => openapi_gen::TurnPhase::TurnPhasePurchase(openapi_gen::TurnPhasePurchase::default()),
         TurnPhase::CombatMove => openapi_gen::TurnPhase::TurnPhaseCombatMove(openapi_gen::TurnPhaseCombatMove::default()),
         TurnPhase::CommitInterceptors { power } => {
@@ -47,9 +44,7 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
         TurnPhase::Combat { step } => openapi_gen::TurnPhase::TurnPhaseCombat(openapi_gen::TurnPhaseCombat {
             step: combat_step_to_openapi(step),
         }),
-        TurnPhase::StrategicBombing { step } => openapi_gen::TurnPhase::TurnPhaseStrategicBombing(openapi_gen::TurnPhaseStrategicBombing {
-            step: sbr_raid_step_to_openapi(step),
-        }),
+        TurnPhase::StrategicBombing { step } => openapi_gen::TurnPhase::TurnPhaseStrategicBombing(openapi_gen::TurnPhaseStrategicBombing { step: step.into() }),
         TurnPhase::StrandedAircraftLanding { power } => {
             openapi_gen::TurnPhase::TurnPhaseStrandedAircraftLanding(openapi_gen::TurnPhaseStrandedAircraftLanding { power: power.get() })
         }
@@ -61,9 +56,7 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
 
 pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhase {
     match phase {
-        openapi_gen::TurnPhase::TurnPhaseResearch(research) => TurnPhase::Research {
-            step: research_step_from_openapi(research.step),
-        },
+        openapi_gen::TurnPhase::TurnPhaseResearch(research) => TurnPhase::Research { step: research.step.into() },
         openapi_gen::TurnPhase::TurnPhasePurchase(_) => TurnPhase::Purchase,
         openapi_gen::TurnPhase::TurnPhaseCombatMove(_) => TurnPhase::CombatMove,
         openapi_gen::TurnPhase::TurnPhaseCommitInterceptors(commit) => TurnPhase::CommitInterceptors {
@@ -73,9 +66,7 @@ pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhas
         openapi_gen::TurnPhase::TurnPhaseCombat(combat) => TurnPhase::Combat {
             step: combat_step_from_openapi(combat.step),
         },
-        openapi_gen::TurnPhase::TurnPhaseStrategicBombing(sbr) => TurnPhase::StrategicBombing {
-            step: sbr_raid_step_from_openapi(sbr.step),
-        },
+        openapi_gen::TurnPhase::TurnPhaseStrategicBombing(sbr) => TurnPhase::StrategicBombing { step: sbr.step.into() },
         openapi_gen::TurnPhase::TurnPhaseStrandedAircraftLanding(landing) => TurnPhase::StrandedAircraftLanding {
             power: PowerId::new(landing.power),
         },
@@ -87,36 +78,6 @@ pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhas
     }
 }
 
-fn research_step_to_openapi(step: crate::domain::phase::ResearchStep) -> openapi_gen::ResearchStep {
-    match step {
-        crate::domain::phase::ResearchStep::BuyDice => openapi_gen::ResearchStep::BuyDice,
-        crate::domain::phase::ResearchStep::SelectChart => openapi_gen::ResearchStep::SelectChart,
-    }
-}
-
-fn research_step_from_openapi(step: openapi_gen::ResearchStep) -> crate::domain::phase::ResearchStep {
-    match step {
-        openapi_gen::ResearchStep::BuyDice => crate::domain::phase::ResearchStep::BuyDice,
-        openapi_gen::ResearchStep::SelectChart => crate::domain::phase::ResearchStep::SelectChart,
-    }
-}
-
-fn sbr_raid_step_to_openapi(step: crate::domain::phase::SbrRaidStep) -> openapi_gen::SbrRaidStep {
-    match step {
-        crate::domain::phase::SbrRaidStep::DefenderCasualties => openapi_gen::SbrRaidStep::DefenderCasualties,
-        crate::domain::phase::SbrRaidStep::AttackerCasualties => openapi_gen::SbrRaidStep::AttackerCasualties,
-        crate::domain::phase::SbrRaidStep::FacilityAaaCasualties => openapi_gen::SbrRaidStep::FacilityAaaCasualties,
-    }
-}
-
-fn sbr_raid_step_from_openapi(step: openapi_gen::SbrRaidStep) -> crate::domain::phase::SbrRaidStep {
-    match step {
-        openapi_gen::SbrRaidStep::DefenderCasualties => crate::domain::phase::SbrRaidStep::DefenderCasualties,
-        openapi_gen::SbrRaidStep::AttackerCasualties => crate::domain::phase::SbrRaidStep::AttackerCasualties,
-        openapi_gen::SbrRaidStep::FacilityAaaCasualties => crate::domain::phase::SbrRaidStep::FacilityAaaCasualties,
-    }
-}
-
 fn combat_step_to_openapi(step: crate::domain::phase::CombatStep) -> openapi_gen::CombatStep {
     match step {
         crate::domain::phase::CombatStep::SelectBombardment => openapi_gen::CombatStep::CombatStepLive(openapi_gen::CombatStepLive::SelectBombardment),
@@ -125,12 +86,12 @@ fn combat_step_to_openapi(step: crate::domain::phase::CombatStep) -> openapi_gen
         crate::domain::phase::CombatStep::AttackerDecision => openapi_gen::CombatStep::CombatStepLive(openapi_gen::CombatStepLive::AttackerDecision),
         crate::domain::phase::CombatStep::Submerge { battleside } => openapi_gen::CombatStep::CombatStepSubmerge(openapi_gen::CombatStepSubmerge {
             kind: openapi_gen::CombatStepSubmergeKind::Submerge,
-            battleside: battle_side_to_openapi(battleside),
+            battleside: battleside.into(),
         }),
         crate::domain::phase::CombatStep::Casualties { battleside, firststrike } => {
             openapi_gen::CombatStep::CombatStepCasualties(openapi_gen::CombatStepCasualties {
                 kind: openapi_gen::CombatStepCasualtiesKind::Casualties,
-                battleside: battle_side_to_openapi(battleside),
+                battleside: battleside.into(),
                 firststrike,
             })
         }
@@ -146,60 +107,12 @@ fn combat_step_from_openapi(step: openapi_gen::CombatStep) -> crate::domain::pha
             openapi_gen::CombatStepLive::AttackerDecision => crate::domain::phase::CombatStep::AttackerDecision,
         },
         openapi_gen::CombatStep::CombatStepSubmerge(submerge) => crate::domain::phase::CombatStep::Submerge {
-            battleside: battle_side_from_openapi(submerge.battleside),
+            battleside: submerge.battleside.into(),
         },
         openapi_gen::CombatStep::CombatStepCasualties(casualties) => crate::domain::phase::CombatStep::Casualties {
-            battleside: battle_side_from_openapi(casualties.battleside),
+            battleside: casualties.battleside.into(),
             firststrike: casualties.firststrike,
         },
-    }
-}
-
-fn battle_side_to_openapi(side: BattleSide) -> openapi_gen::BattleSide {
-    match side {
-        BattleSide::Attacker => openapi_gen::BattleSide::Attacker,
-        BattleSide::Defender => openapi_gen::BattleSide::Defender,
-    }
-}
-
-fn battle_side_from_openapi(side: openapi_gen::BattleSide) -> BattleSide {
-    match side {
-        openapi_gen::BattleSide::Attacker => BattleSide::Attacker,
-        openapi_gen::BattleSide::Defender => BattleSide::Defender,
-    }
-}
-
-fn battle_kind_from_openapi(kind: openapi_gen::BattleKind) -> BattleKind {
-    match kind {
-        openapi_gen::BattleKind::Amphibious => BattleKind::Amphibious,
-        openapi_gen::BattleKind::StrategicBombing => BattleKind::StrategicBombing,
-        openapi_gen::BattleKind::Regular => BattleKind::Regular,
-    }
-}
-
-fn battle_kind_to_openapi(kind: BattleKind) -> openapi_gen::BattleKind {
-    match kind {
-        BattleKind::Amphibious => openapi_gen::BattleKind::Amphibious,
-        BattleKind::StrategicBombing => openapi_gen::BattleKind::StrategicBombing,
-        BattleKind::Regular => openapi_gen::BattleKind::Regular,
-    }
-}
-
-fn board_layer_from_openapi(layer: &openapi_gen::BoardLayer) -> BoardLayer {
-    match layer {
-        openapi_gen::BoardLayer::Default => BoardLayer::Default,
-        openapi_gen::BoardLayer::StructureAirspace => BoardLayer::StructureAirspace,
-        openapi_gen::BoardLayer::Beaches => BoardLayer::Beaches,
-        openapi_gen::BoardLayer::Retreated => BoardLayer::Retreated,
-    }
-}
-
-fn board_layer_to_openapi(layer: BoardLayer) -> openapi_gen::BoardLayer {
-    match layer {
-        BoardLayer::Default => openapi_gen::BoardLayer::Default,
-        BoardLayer::StructureAirspace => openapi_gen::BoardLayer::StructureAirspace,
-        BoardLayer::Beaches => openapi_gen::BoardLayer::Beaches,
-        BoardLayer::Retreated => openapi_gen::BoardLayer::Retreated,
     }
 }
 
@@ -245,7 +158,7 @@ fn board_to_openapi(catalogs: &Catalogs, board: &BoardPlacements) -> openapi_gen
 fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle) -> openapi_gen::ActiveBattle {
     openapi_gen::ActiveBattle {
         territory: battle.territory.get(),
-        kind: battle_kind_to_openapi(battle.kind),
+        kind: battle.kind.into(),
         attacker_hits: combat_hits_to_openapi(&battle.attacker_hits),
         defender_hits: combat_hits_to_openapi(&battle.defender_hits),
         roll_seed: battle.roll_seed.as_ref().map(RollSeed::to_hex),
@@ -496,7 +409,7 @@ fn active_battle_from_openapi<'a>(catalogs: &Catalogs, battle: &openapi_gen::Act
         .transpose()?;
     Ok(ActiveBattle {
         territory,
-        kind: battle_kind_from_openapi(battle.kind.clone()),
+        kind: battle.kind.clone().into(),
         attacker_hits: combat_hits_from_openapi(&battle.attacker_hits)?,
         defender_hits: combat_hits_from_openapi(&battle.defender_hits)?,
         roll_seed: battle.roll_seed.as_deref().map(parse_roll_seed).transpose()?,
@@ -750,7 +663,7 @@ pub fn unit_move_from_openapi<'a>(catalogs: &Catalogs, mv: &openapi_gen::UnitMov
     for step in &mv.path {
         path.push(move_action_from_openapi(catalogs, step)?);
     }
-    let destination_layer = mv.destination_layer.as_ref().map(board_layer_from_openapi).unwrap_or_default();
+    let destination_layer = mv.destination_layer.as_ref().map(|layer| layer.into()).unwrap_or_default();
     UnitMove::new(origin, path, stack, destination_layer, catalogs).map_err(ConvertError::from_movement_wire)
 }
 
@@ -763,7 +676,7 @@ pub fn unit_move_from_openapi_for_search<'a>(catalogs: &Catalogs, mv: &openapi_g
     for step in &mv.path {
         path.push(move_action_from_openapi(catalogs, step)?);
     }
-    let destination_layer = mv.destination_layer.as_ref().map(board_layer_from_openapi).unwrap_or_default();
+    let destination_layer = mv.destination_layer.as_ref().map(|layer| layer.into()).unwrap_or_default();
     UnitMove::for_search(origin, path, stack, destination_layer, catalogs).map_err(ConvertError::from_movement_wire)
 }
 
@@ -897,7 +810,7 @@ pub fn phase_action_from_openapi<'a>(catalogs: &Catalogs, _ruleset: &Ruleset, ac
         }
         openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => PhaseAction::ResolveCombat {
             territory: catalogs.try_territory(TerritoryId::new(action.resolve_combat.territory)).map(|t| t.clone()).map_err(ConvertError::from_validate)?,
-            kind: battle_kind_from_openapi(action.resolve_combat.kind.clone()),
+            kind: action.resolve_combat.kind.clone().into(),
         },
         openapi_gen::PhaseAction::PhaseActionSelectBombardment(action) => {
             let mut selections = Vec::with_capacity(action.select_bombardment.len());

@@ -11,9 +11,7 @@ use crate::domain::catalog::{AllianceId, PowerId, StructureId, TerritoryId, Unit
 use crate::domain::combat::CombatError;
 use crate::domain::structure::StructureRepairReason;
 
-use super::{
-    battle_kind_from_openapi, battle_kind_to_openapi, board_layer_from_openapi, board_layer_to_openapi, turn_phase_from_openapi, turn_phase_to_openapi,
-};
+use super::{turn_phase_from_openapi, turn_phase_to_openapi};
 
 fn structure_repair_reason_to_openapi(reason: StructureRepairReason) -> openapi_gen::StructureRepairReason {
     match reason {
@@ -166,9 +164,7 @@ pub(crate) fn movement_error_to_openapi(err: MovementError) -> openapi_gen::Move
             })
         }
         MovementError::InvalidDestinationLayer { layer } => {
-            openapi_gen::MovementError::MovementErrorInvalidDestinationLayer(openapi_gen::MovementErrorInvalidDestinationLayer {
-                layer: board_layer_to_openapi(layer),
-            })
+            openapi_gen::MovementError::MovementErrorInvalidDestinationLayer(openapi_gen::MovementErrorInvalidDestinationLayer { layer: layer.into() })
         }
         MovementError::ExceedsMovement { unit, hops, movement_limit } => {
             openapi_gen::MovementError::MovementErrorExceedsMovement(openapi_gen::MovementErrorExceedsMovement {
@@ -332,9 +328,7 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         openapi_gen::MovementError::MovementErrorInvalidMovementDestination(inner) => {
             MovementError::InvalidMovementDestination(TerritoryId::from(inner.territory))
         }
-        openapi_gen::MovementError::MovementErrorInvalidDestinationLayer(inner) => MovementError::InvalidDestinationLayer {
-            layer: board_layer_from_openapi(&inner.layer),
-        },
+        openapi_gen::MovementError::MovementErrorInvalidDestinationLayer(inner) => MovementError::InvalidDestinationLayer { layer: (&inner.layer).into() },
         openapi_gen::MovementError::MovementErrorExceedsMovement(inner) => MovementError::ExceedsMovement {
             unit: UnitId::from(inner.unit),
             hops: inner.hops,
@@ -467,8 +461,8 @@ fn combat_error_to_openapi(err: CombatError) -> openapi_gen::CombatError {
         CombatError::MustResolveFirst { territory, kind, required } => {
             openapi_gen::CombatError::CombatErrorMustResolveFirst(openapi_gen::CombatErrorMustResolveFirst {
                 territory: territory.get(),
-                battle_kind: battle_kind_to_openapi(kind),
-                required: battle_kind_to_openapi(required),
+                battle_kind: kind.into(),
+                required: required.into(),
             })
         }
         CombatError::InvalidBombingTarget(territory) => {
@@ -512,8 +506,8 @@ fn combat_error_from_openapi(err: openapi_gen::CombatError) -> CombatError {
         openapi_gen::CombatError::CombatErrorNotContested(inner) => CombatError::NotContested(TerritoryId::from(inner.territory)),
         openapi_gen::CombatError::CombatErrorMustResolveFirst(inner) => CombatError::MustResolveFirst {
             territory: TerritoryId::from(inner.territory),
-            kind: battle_kind_from_openapi(inner.battle_kind),
-            required: battle_kind_from_openapi(inner.required),
+            kind: inner.battle_kind.into(),
+            required: inner.required.into(),
         },
         openapi_gen::CombatError::CombatErrorInvalidBombingTarget(inner) => CombatError::InvalidBombingTarget(TerritoryId::from(inner.territory)),
         openapi_gen::CombatError::CombatErrorInvalidBombardmentSelection(_) => CombatError::InvalidBombardmentSelection,

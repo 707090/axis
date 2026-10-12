@@ -17,7 +17,8 @@ pub use readout::{CombatDiceSlot, CombatRollGroup, CombatRollPreview, CombatRoll
 
 /// Combat resolve priority is variant declaration order (derived [`Ord`]): strategic bombing,
 /// then amphibious, then regular.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize, o2o::o2o)]
+#[map(crate::domain::api::openapi_gen::BattleKind)]
 pub enum BattleKind {
     StrategicBombing,
     Amphibious,

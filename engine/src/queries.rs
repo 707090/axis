@@ -13,7 +13,6 @@ use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryId};
-use crate::domain::combat::BattleKind;
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitMoves, UnitPred, UnitStack, carrier_can_accept_cargoes, enemy_has_suppressor};
@@ -70,14 +69,6 @@ impl From<Vec<ValidateError>> for QueryError {
     }
 }
 
-fn battle_kind_to_openapi(kind: BattleKind) -> openapi_gen::BattleKind {
-    match kind {
-        BattleKind::Amphibious => openapi_gen::BattleKind::Amphibious,
-        BattleKind::StrategicBombing => openapi_gen::BattleKind::StrategicBombing,
-        BattleKind::Regular => openapi_gen::BattleKind::Regular,
-    }
-}
-
 /// Load catalogs + board from a GameConfig JSON document.
 pub fn load_game_config_json(ruleset_json: &str) -> Result<GameConfig, QueryError> {
     Ok(GameConfig::from_json(ruleset_json)?)
@@ -101,7 +92,7 @@ fn decode_live_state<'a>(catalogs: &Catalogs, state_json: &str) -> Result<crate:
 fn pending_battle_to_openapi(battle: crate::domain::PendingBattle) -> openapi_gen::PendingBattle {
     openapi_gen::PendingBattle {
         territory: battle.territory.get(),
-        kind: battle_kind_to_openapi(battle.kind),
+        kind: battle.kind.into(),
         trivial: battle.trivial,
     }
 }
@@ -171,13 +162,6 @@ pub fn is_territory_attackable_json(game_config: &openapi_gen::GameConfig, state
     })
 }
 
-fn battle_side_from_openapi(side: openapi_gen::BattleSide) -> BattleSide {
-    match side {
-        openapi_gen::BattleSide::Attacker => BattleSide::Attacker,
-        openapi_gen::BattleSide::Defender => BattleSide::Defender,
-    }
-}
-
 #[cfg(any(feature = "wasm", test))]
 #[derive(serde::Serialize)]
 pub(crate) struct CombatRollSegmentWire {
@@ -217,7 +201,7 @@ pub(crate) struct CombatRollPreviewWire {
 fn roll_group_to_wire(catalogs: &crate::domain::catalog::Catalogs, group: crate::domain::combat::CombatRollGroup) -> CombatRollGroupWire {
     CombatRollGroupWire {
         stack: UnitStack::to_wire(&catalogs, &group.stack),
-        side: battle_side_to_openapi(group.side),
+        side: group.side.into(),
         segments: group
             .segments
             .iter()
@@ -244,7 +228,7 @@ pub(crate) fn combat_roll_preview_json(game_config: &openapi_gen::GameConfig, st
             .dice_slots
             .into_iter()
             .map(|slot| CombatDiceSlotWire {
-                side: battle_side_to_openapi(slot.side),
+                side: slot.side.into(),
                 power: slot.power.get(),
                 unit: slot.unit.map(|unit| unit.get()),
                 threshold: slot.threshold,
@@ -272,16 +256,9 @@ pub fn enemy_has_ability_json(game_config: &openapi_gen::GameConfig, state_json:
     let _ = game_config;
     let live = decode_live_state(&catalogs, state_json)?;
     let stacks = live.active_battle_stacks_owned().unwrap_or_default();
-    let side = battle_side_from_openapi(serde_json::from_str(holder_side_json)?);
+    let side: BattleSide = serde_json::from_str::<openapi_gen::BattleSide>(holder_side_json)?.into();
     let ability: openapi_gen::UnitAbilityTag = serde_json::from_str(ability_json)?;
     Ok(enemy_has_suppressor(&stacks, live.current_power(), side)(ability))
-}
-
-fn battle_side_to_openapi(side: crate::domain::BattleSide) -> openapi_gen::BattleSide {
-    match side {
-        crate::domain::BattleSide::Attacker => openapi_gen::BattleSide::Attacker,
-        crate::domain::BattleSide::Defender => openapi_gen::BattleSide::Defender,
-    }
 }
 
 /// Required casualty side/hits plus eligible stacks for the current phase.
@@ -294,7 +271,7 @@ pub fn casualty_selection_json(game_config: &openapi_gen::GameConfig, state_json
     let live = decode_live_state(&catalogs, state_json)?;
     let required = live.active_battle.as_ref().and_then(|battle| required_casualty_selection(live.phase, battle)).map(|selection| {
         openapi_gen::RequiredCasualtySelection {
-            side: battle_side_to_openapi(selection.side),
+            side: selection.side.into(),
             hits: combat_hits_to_openapi(&selection.hits),
             total: selection.hits.total(),
         }

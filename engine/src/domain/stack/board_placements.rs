@@ -20,8 +20,9 @@ pub struct BoardPlacements {
 ///
 /// Overlay layers (`StructureAirspace`, `Beaches`, `Retreated`) flatten into [`Self::Default`]
 /// only on combat phase exit.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash, o2o::o2o)]
 #[repr(u8)]
+#[map(crate::domain::api::openapi_gen::BoardLayer)]
 pub enum BoardLayer {
     #[default]
     Default = 0,

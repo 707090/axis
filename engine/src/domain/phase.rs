@@ -2,7 +2,8 @@ use crate::domain::catalog::{AllianceId, PowerId};
 use crate::domain::stack::BattleSide;
 
 /// Casualty step within an active strategic bombing raid (wire / `TurnPhase` context).
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize, o2o::o2o)]
+#[map(crate::domain::api::openapi_gen::SbrRaidStep)]
 pub enum SbrRaidStep {
     /// Attacker air fire scored hits; defender assigns interceptor casualties.
     DefenderCasualties,
@@ -33,7 +34,8 @@ pub enum CombatStep {
 }
 
 /// Step within an active Research nest (wire / `TurnPhase` context).
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize, o2o::o2o)]
+#[map(crate::domain::api::openapi_gen::ResearchStep)]
 pub enum ResearchStep {
     /// Active power buys research dice (or skips with zero dice).
     BuyDice,

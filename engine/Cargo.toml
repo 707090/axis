@@ -29,6 +29,7 @@ rand_chacha = { version = "0.10.0", default-features = false }
 hkdf = "0.13.0"
 sha2 = "0.11.0"
 tinyvec = "1.13.2"
+o2o = "0.5.5"
 
 [build-dependencies]
 openapi-to-rust = "0.13"
