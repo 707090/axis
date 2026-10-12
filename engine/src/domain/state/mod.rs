@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use super::active_battle::ActiveBattle;
 use super::board::BoardTopology;
@@ -16,6 +17,10 @@ use crate::domain::purchases::Purchases;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GameState {
+    /// Catalogs this state was built from -- ambient access for business logic that only has
+    /// `&GameState`/`&self` in scope, so it doesn't need `&Catalogs` threaded through its own
+    /// signature. Cheap to hold and clone (an `Arc`, not a deep copy).
+    pub catalogs: Arc<Catalogs>,
     pub control: BTreeMap<Territory, Power>,
     /// Unit placements by [`BoardLayer`]. Overlay layers flatten into Default on combat phase exit only.
     pub board: BoardPlacements,
@@ -61,6 +66,7 @@ impl<'a> GameState {
         );
 
         Self {
+            catalogs: Arc::new(catalogs.clone()),
             control,
             board,
             structures,
@@ -76,6 +82,7 @@ impl<'a> GameState {
 
     /// Rebuild live state from catalog-resolved components (OpenAPI wire decode).
     pub fn from_parts(
+        catalogs: &Catalogs,
         control: BTreeMap<Territory, Power>,
         board: BoardPlacements,
         structures: PlacedStructures,
@@ -88,6 +95,7 @@ impl<'a> GameState {
         turn_history: TurnHistory,
     ) -> Self {
         Self {
+            catalogs: Arc::new(catalogs.clone()),
             control,
             board,
             structures,

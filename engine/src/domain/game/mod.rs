@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::catalog::Catalogs;
 use super::ruleset::Ruleset;
 use super::state::GameState;
@@ -20,7 +22,7 @@ use crate::random::{GameRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterR
 /// [`Game::play_wire`] for the typical flow (resolve, play, append wire form).
 #[derive(Clone, Debug)]
 pub struct Game {
-    pub catalogs: Catalogs,
+    pub catalogs: Arc<Catalogs>,
     pub ruleset: Ruleset,
     pub state: GameState,
     pub history: Vec<openapi_gen::PhaseAction>,
@@ -60,7 +62,7 @@ impl<'a> Game {
             };
         }
         Self {
-            catalogs,
+            catalogs: state.catalogs.clone(),
             ruleset,
             state,
             history: Vec::new(),

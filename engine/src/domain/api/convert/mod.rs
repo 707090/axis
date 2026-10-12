@@ -524,6 +524,7 @@ pub fn game_state_from_openapi<'a>(catalogs: &Catalogs, wire: &openapi_gen::Game
     let ipc_map: BTreeMap<PowerId, u16> = wire.ipc.iter().enumerate().map(|(i, &v)| (PowerId::new(i as u16), v)).collect();
 
     let state = GameState::from_parts(
+        catalogs,
         control,
         board,
         structures,

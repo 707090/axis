@@ -10,7 +10,7 @@ use crate::domain::ruleset::{CatalogKind, ValidateError};
 ///
 /// Every catalog kind is converted once into an owned domain entry ([`Alliance`], [`Power`],
 /// [`Territory`], [`Unit`], [`Structure`], [`Tech`]).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Catalogs {
     pub alliances: BTreeMap<AllianceId, Alliance>,
     pub powers: BTreeMap<PowerId, Power>,
