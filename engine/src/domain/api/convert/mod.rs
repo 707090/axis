@@ -874,9 +874,10 @@ pub fn attack_order_from_openapi<'a>(catalogs: &Catalogs, order: &openapi_gen::A
     match attack_order_wire_from_openapi(order) {
         AttackOrderWire::Press => Ok(AttackOrder::Press),
         AttackOrderWire::Retreat(None) => Ok(AttackOrder::Retreat(None)),
-        AttackOrderWire::Retreat(Some(territory)) => Ok(AttackOrder::Retreat(Some(
-            catalogs.try_territory(territory).map(|t| t.clone()).map_err(ConvertError::from_validate)?,
-        ))),
+        AttackOrderWire::Retreat(Some(territory)) => {
+            catalogs.try_territory(territory).map_err(ConvertError::from_validate)?;
+            Ok(AttackOrder::Retreat(Some(territory)))
+        }
     }
 }
 
