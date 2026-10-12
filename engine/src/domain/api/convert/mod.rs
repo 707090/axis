@@ -853,16 +853,16 @@ pub fn mobilization_action_from_openapi<'a>(
     structure_placements: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
 ) -> Result<MobilizationAction, ConvertError> {
     let mut unit_placements = BTreeMap::new();
-    for (factory_id, destinations) in placements {
-        let factory = catalogs.try_territory(*factory_id).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
+    for (&factory_id, destinations) in placements {
+        catalogs.try_territory(factory_id).map_err(ConvertError::from_validate)?;
         let placed = PlacedUnitStacks::from_wire(&catalogs, destinations).map_err(ConvertError::from_validate)?;
-        unit_placements.insert(factory, placed);
+        unit_placements.insert(factory_id, placed);
     }
     let mut resolved_structures = BTreeMap::new();
-    for (territory_id, placement) in structure_placements {
-        let territory = catalogs.try_territory(*territory_id).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
+    for (&territory_id, placement) in structure_placements {
+        catalogs.try_territory(territory_id).map_err(ConvertError::from_validate)?;
         let resolved = StructureStack::from_wire(&catalogs, placement).map_err(ConvertError::from_validate)?;
-        resolved_structures.insert(territory, resolved);
+        resolved_structures.insert(territory_id, resolved);
     }
     Ok(MobilizationAction::new(unit_placements, resolved_structures))
 }

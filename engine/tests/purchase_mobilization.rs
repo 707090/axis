@@ -80,7 +80,7 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
     let action = MobilizationAction::new(
         BTreeMap::new(),
         BTreeMap::from([(
-            eastland,
+            eastland.id,
             StructureStack {
                 structure: ic.clone(),
                 damage: 0,

@@ -108,7 +108,7 @@ impl fmt::Display for StructureRepairReason {
 /// Industrial complex eligible for the current power to mobilize from.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MobilizationSite {
-    pub territory: Territory,
+    pub territory: TerritoryId,
     pub placement: StructureStack,
     pub capacity: u16,
     pub can_mobilize_sea: bool,
@@ -116,23 +116,24 @@ pub struct MobilizationSite {
 
 impl MobilizationSite {
     /// Whether units from this factory territory can be placed into an adjacent sea zone.
-    fn site_can_mobilize_sea(board: &BoardTopology, factory_territory: Territory) -> bool {
-        board.neighbors(factory_territory.id).iter().any(|neighbor| neighbor.kind == TerritoryKind::Sea)
+    fn site_can_mobilize_sea(board: &BoardTopology, factory_territory: TerritoryId) -> bool {
+        board.neighbors(factory_territory).iter().any(|neighbor| neighbor.kind == TerritoryKind::Sea)
     }
 
     /// Resolve a single factory into a mobilize site, or the same errors action validation uses.
-    pub fn at_location<'a>(state: &GameState, board: &BoardTopology, territory: Territory) -> Result<MobilizationSite, MobilizationError> {
-        let Some(placement) = state.structure_at(territory.id) else {
-            return Err(MobilizationError::NoMobilizeStructure(territory.id));
+    pub fn at_location<'a>(state: &GameState, board: &BoardTopology, territory: TerritoryId) -> Result<MobilizationSite, MobilizationError> {
+        let Some(placement) = state.structure_at(territory) else {
+            return Err(MobilizationError::NoMobilizeStructure(territory));
         };
-        let Some(capacity) = placement.mobilize_capacity(territory.ipc_value) else {
-            return Err(MobilizationError::NoMobilizeStructure(territory.id));
+        let ipc_value = state.catalogs.expect_territory(territory).ipc_value;
+        let Some(capacity) = placement.mobilize_capacity(ipc_value) else {
+            return Err(MobilizationError::NoMobilizeStructure(territory));
         };
-        if !state.is_territory_owned_by(territory.id, state.current_power()) {
-            return Err(MobilizationError::UnownedPlacement(territory.id));
+        if !state.is_territory_owned_by(territory, state.current_power()) {
+            return Err(MobilizationError::UnownedPlacement(territory));
         }
-        if !state.turn_history.controlled_at_turn_start(territory.id, state.current_power()) {
-            return Err(MobilizationError::NotControlledSinceTurnStart(territory.id));
+        if !state.turn_history.controlled_at_turn_start(territory, state.current_power()) {
+            return Err(MobilizationError::NotControlledSinceTurnStart(territory));
         }
         Ok(MobilizationSite {
             territory,
@@ -144,7 +145,7 @@ impl MobilizationSite {
 
     /// All factories the current power may mobilize from (shared by action validation and WASM queries).
     pub fn all_mobilization_sites<'a>(state: &GameState, board: &BoardTopology) -> Vec<MobilizationSite> {
-        state.structures.iter().filter_map(|(territory, _)| Self::at_location(state, board, *territory).ok()).collect()
+        state.structures.iter().filter_map(|(territory, _)| Self::at_location(state, board, territory.id).ok()).collect()
     }
 }
 
@@ -158,14 +159,15 @@ pub fn purchase_deploy_caps(state: &GameState, board: &BoardTopology, repairs: &
     for site in MobilizationSite::all_mobilization_sites(state, board) {
         let repair = repairs
             .iter()
-            .find_map(|(&(territory, structure), &points)| (territory == site.territory.id && structure == site.placement.structure.id).then_some(points))
+            .find_map(|(&(territory, structure), &points)| (territory == site.territory && structure == site.placement.structure.id).then_some(points))
             .unwrap_or(0);
         let adjusted = StructureStack {
             structure: site.placement.structure.clone(),
             damage: site.placement.damage.saturating_sub(repair),
         };
         // TODO: unwrap code smell
-        let capacity = adjusted.mobilize_capacity(site.territory.ipc_value).unwrap_or(0);
+        let ipc_value = state.catalogs.expect_territory(site.territory).ipc_value;
+        let capacity = adjusted.mobilize_capacity(ipc_value).unwrap_or(0);
         total = total.saturating_add(capacity);
         if site.can_mobilize_sea {
             sea = sea.saturating_add(capacity);
@@ -174,34 +176,35 @@ pub fn purchase_deploy_caps(state: &GameState, board: &BoardTopology, repairs: &
     (total, sea)
 }
 
-pub fn validate_new_ic_placement<'a>(state: &GameState, structures: &PlacedStructures, territory: Territory) -> Result<(), MobilizationError> {
-    if territory.kind != TerritoryKind::Land {
+pub fn validate_new_ic_placement<'a>(state: &GameState, structures: &PlacedStructures, territory: TerritoryId) -> Result<(), MobilizationError> {
+    let resolved = *state.catalogs.expect_territory(territory);
+    if resolved.kind != TerritoryKind::Land {
         return Err(MobilizationError::InvalidStructurePlacement {
-            territory: territory.id,
+            territory,
             reason: StructurePlacementReason::NotLand.as_str().to_string(),
         });
     }
-    if territory.ipc_value < 1 {
+    if resolved.ipc_value < 1 {
         return Err(MobilizationError::InvalidStructurePlacement {
-            territory: territory.id,
+            territory,
             reason: StructurePlacementReason::InsufficientIpc.as_str().to_string(),
         });
     }
-    if structures.get(&territory.id).is_some() {
+    if structures.get(&territory).is_some() {
         return Err(MobilizationError::InvalidStructurePlacement {
-            territory: territory.id,
+            territory,
             reason: StructurePlacementReason::AlreadyHasStructure.as_str().to_string(),
         });
     }
-    if !state.is_territory_owned_by(territory.id, state.current_power()) {
+    if !state.is_territory_owned_by(territory, state.current_power()) {
         return Err(MobilizationError::InvalidStructurePlacement {
-            territory: territory.id,
+            territory,
             reason: StructurePlacementReason::NotControlled.as_str().to_string(),
         });
     }
-    if !state.turn_history.controlled_at_turn_start(territory.id, state.current_power()) {
+    if !state.turn_history.controlled_at_turn_start(territory, state.current_power()) {
         return Err(MobilizationError::InvalidStructurePlacement {
-            territory: territory.id,
+            territory,
             reason: StructurePlacementReason::NotControlledSinceTurnStart.as_str().to_string(),
         });
     }

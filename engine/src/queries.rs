@@ -128,7 +128,7 @@ pub fn mobilization_sites_json(game_config: &openapi_gen::GameConfig, state_json
     Ok(crate::domain::structure::MobilizationSite::all_mobilization_sites(&live, &ruleset.board)
         .into_iter()
         .map(|site| openapi_gen::MobilizationSite {
-            territory: site.territory.id.get(),
+            territory: site.territory.get(),
             capacity: site.capacity,
             damage: site.placement.damage,
             can_mobilize_sea: site.can_mobilize_sea,

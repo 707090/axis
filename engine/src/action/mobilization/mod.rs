@@ -6,7 +6,7 @@ use crate::action::MovementError;
 use crate::action::movement::air_carrier;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::Territory;
+use crate::domain::catalog::{Territory, TerritoryId};
 use crate::domain::purchases::{Purchases, StructureTakeError};
 use crate::domain::stack::{BoardPlacements, PlacedUnitStacks, UnitStacks};
 use crate::domain::state::GameState;
@@ -18,16 +18,16 @@ pub use error::MobilizationError;
 ///
 /// Each value is destination territory → stacks. Land units go on the complex
 /// territory; sea and carrier-based air go in an adjacent sea zone.
-pub type MobilizationPlacements = BTreeMap<Territory, PlacedUnitStacks>;
+pub type MobilizationPlacements = BTreeMap<TerritoryId, PlacedUnitStacks>;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MobilizationAction {
     pub placements: MobilizationPlacements,
-    pub structure_placements: BTreeMap<Territory, StructureStack>,
+    pub structure_placements: BTreeMap<TerritoryId, StructureStack>,
 }
 
 impl<'a> MobilizationAction {
-    pub fn new(placements: MobilizationPlacements, structure_placements: BTreeMap<Territory, StructureStack>) -> Self {
+    pub fn new(placements: MobilizationPlacements, structure_placements: BTreeMap<TerritoryId, StructureStack>) -> Self {
         Self {
             placements,
             structure_placements,
@@ -42,8 +42,8 @@ fn map_placement_err(err: MovementError) -> MobilizationError {
     }
 }
 
-fn valid_mobilize_destination(board: &BoardTopology, factory: Territory, destination: Territory) -> bool {
-    destination.id == factory.id || (destination.kind == TerritoryKind::Sea && board.is_adjacent(factory.id, destination.id))
+fn valid_mobilize_destination(board: &BoardTopology, factory: TerritoryId, destination: Territory) -> bool {
+    destination.id == factory || (destination.kind == TerritoryKind::Sea && board.is_adjacent(factory, destination.id))
 }
 
 fn validate_sea_air_landing<'a>(board: &BoardPlacements, territory: Territory, planned: &UnitStacks) -> Result<(), MobilizationError> {
@@ -89,7 +89,7 @@ fn plan_unit_placements<'a>(state: &GameState, board: &BoardTopology, action: &M
         for (destination, stacks) in destinations.iter() {
             if !valid_mobilize_destination(board, *factory, *destination) {
                 return Err(MobilizationError::InvalidMobilizeDestination {
-                    factory: factory.id,
+                    factory: *factory,
                     destination: destination.id,
                 });
             }
@@ -102,7 +102,7 @@ fn plan_unit_placements<'a>(state: &GameState, board: &BoardTopology, action: &M
         }
         if count > site.capacity {
             return Err(MobilizationError::ExceedsMobilizeCapacity {
-                territory: factory.id,
+                territory: *factory,
                 count,
                 cap: site.capacity,
             });
@@ -130,14 +130,15 @@ fn plan_structure_placements<'a>(state: &GameState, action: &MobilizationAction)
     for (territory, placement) in action.structure_placements.iter() {
         remaining.take(&placement.structure, 1).map_err(|StructureTakeError| MobilizationError::StructurePurchaseMismatch)?;
         validate_new_ic_placement(state, &state.structures, *territory)?;
-        if state.structures.get(&territory.id).is_some() || planned.get(&territory.id).is_some() {
+        if state.structures.get(territory).is_some() || planned.get(territory).is_some() {
             return Err(MobilizationError::InvalidStructurePlacement {
-                territory: territory.id,
+                territory: *territory,
                 reason: "duplicate structure placement for territory".to_string(),
             });
         }
+        let territory_full = *state.catalogs.expect_territory(*territory);
         planned.insert(
-            *territory,
+            territory_full,
             StructureStack {
                 structure: placement.structure.clone(),
                 damage: 0,
