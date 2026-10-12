@@ -48,6 +48,7 @@ import {
   type TerritoryLabelLayer,
 } from './pixiTerritoryLabels'
 import {
+  boardTapConsumed,
   cancelLongPress,
   clearLongPressFired,
   longPressJustFired,
@@ -174,6 +175,11 @@ type BoardProps = {
   onQueueMoveTo: (destination: TerritoryId) => boolean
   /** Click a drafted travel trail segment to filter the move list. */
   onSelectMoveEdge?: (from: TerritoryId, to: TerritoryId) => void
+  /**
+   * Called on a board tap (not pan/pinch/long-press). Return true to swallow
+   * the tap so territory/stack/edge selection does not run.
+   */
+  onConsumeTap?: () => boolean
 }
 
 type BoardRuntime = {
@@ -214,6 +220,7 @@ export function Board({
   onAdjustSelectedCount,
   onQueueMoveTo,
   onSelectMoveEdge,
+  onConsumeTap,
 }: BoardProps) {
   const { config: gameConfig, queries } = useGame()
   const { geometry } = gameConfig
@@ -225,6 +232,7 @@ export function Board({
   const onAdjustSelectedCountRef = useRef(onAdjustSelectedCount)
   const onQueueMoveToRef = useRef(onQueueMoveTo)
   const onSelectMoveEdgeRef = useRef(onSelectMoveEdge)
+  const onConsumeTapRef = useRef(onConsumeTap)
   const stateRef = useRef(state)
   const selectedRef = useRef(selectedId)
   const selectedStackRef = useRef(selectedStack)
@@ -240,6 +248,7 @@ export function Board({
   onAdjustSelectedCountRef.current = onAdjustSelectedCount
   onQueueMoveToRef.current = onQueueMoveTo
   onSelectMoveEdgeRef.current = onSelectMoveEdge
+  onConsumeTapRef.current = onConsumeTap
   stateRef.current = state
   selectedRef.current = selectedId
   selectedStackRef.current = selectedStack
@@ -287,9 +296,12 @@ export function Board({
     setInfoTerritoryIdRef.current((prev) => (prev === id ? null : id))
   }
 
-  /** A pan or pinch swallows the tap Pixi emits on release. */
-  function tapSuppressed(): boolean {
-    return suppressTapRef.current || longPressJustFired()
+  /** True when the tap should not select — pan/pinch/long-press, or expanded-dock dismiss. */
+  function tapConsumed(): boolean {
+    return boardTapConsumed(
+      suppressTapRef.current || longPressJustFired(),
+      onConsumeTapRef.current,
+    )
   }
 
   function commitTransform(next: ViewTransform) {
@@ -715,7 +727,7 @@ export function Board({
             this.movableStackKeys,
             {
               onSelectStack: (territoryId, layer, stackIndex) => {
-                if (tapSuppressed()) return
+                if (tapConsumed()) return
                 onSelectTerritoryRef.current(territoryId)
                 const stacks = stateRef.current
                   ? stacksAt(stateRef.current, territoryId, layer)
@@ -747,7 +759,7 @@ export function Board({
                 })
               },
               onInspectTerritory: (territoryId) => {
-                if (tapSuppressed()) return
+                if (tapConsumed()) return
                 inspectTerritory(territoryId)
               },
               onQueueMoveTo: (id) => {
@@ -776,6 +788,7 @@ export function Board({
         }
         suppressHoverStackClearRef.current = false
         syncMovePathLayer(this.movePathLayer, this.draftMoves, (from, to) => {
+          if (tapConsumed()) return
           onSelectMoveEdgeRef.current?.(from, to)
         })
         this.app.render()
@@ -823,7 +836,7 @@ export function Board({
       const territoryLayer = buildTerritoryLayer(
         gameConfig,
         (id, event) => {
-          if (tapSuppressed()) return
+          if (tapConsumed()) return
           if (id === null) {
             onSelectTerritoryRef.current(null)
             onSelectStackRef.current(null)

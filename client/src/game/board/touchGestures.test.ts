@@ -1,9 +1,10 @@
 /**
- * Long-press arm/move must share DOM client space. Run:
+ * Touch gestures (long-press, tap-queue, dock tap consume). Run:
  *   npx --yes tsx src/game/board/touchGestures.test.ts
  */
 import {
   beginLongPress,
+  boardTapConsumed,
   cancelLongPress,
   clearLongPressFired,
   longPressJustFired,
@@ -26,6 +27,42 @@ async function main() {
   assert(touchTapQueuesMove('pen', true), 'pen + selection queues like RMB')
   assert(!touchTapQueuesMove('mouse', true), 'mouse LMB never remaps to queue')
   assert(!touchTapQueuesMove('touch', false), 'touch without a selected stack stays LMB')
+
+  {
+    let called = false
+    const consumed = boardTapConsumed(true, () => {
+      called = true
+      return true
+    })
+    assert(consumed, 'pan/pinch/long-press consumes the tap')
+    assert(!called, 'expanded-dock dismiss must not run on pan')
+  }
+
+  {
+    let called = false
+    const consumed = boardTapConsumed(false, () => {
+      called = true
+      return true
+    })
+    assert(consumed, 'consumeTap returning true swallows the tap')
+    assert(called, 'a real tap invokes consumeTap')
+  }
+
+  {
+    let called = false
+    const consumed = boardTapConsumed(false, () => {
+      called = true
+      return false
+    })
+    assert(!consumed, 'consumeTap returning false leaves the tap for selection')
+    assert(called, 'a real tap still invokes consumeTap when it declines')
+  }
+
+  assert(
+    boardTapConsumed(false) === false,
+    'with no consumer, an unsuppressed tap is not consumed',
+  )
+  assert(boardTapConsumed(true) === true, 'a suppressed gesture is consumed without a consumer')
 
   let queued = 0
   beginLongPress(400, 300, () => {
