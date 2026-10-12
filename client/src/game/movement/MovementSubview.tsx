@@ -726,7 +726,8 @@ export function MovementSubview({
                   </>
                 ) : (
                   <p className="muted movement-dock-hint">
-                    Select a stack on the board, peel count, then right-click a destination.
+                    Select a stack on the board, peel count, then{' '}
+                    {compact ? 'tap' : 'right-click'} a destination.
                     Transports can also Load/Unload from the dock.
                   </p>
                 )}

@@ -400,8 +400,8 @@ export function PlayerGameView({
                 moveDraft.adjustSelectedCount(territoryId, layer, stackIndex, delta)
               }}
               onQueueMoveTo={(destination) => {
-                if (!canAct) return
-                moveDraft.queueToDestination(destination)
+                if (!canAct) return false
+                return moveDraft.queueToDestination(destination)
               }}
               onSelectMoveEdge={(from, to) => {
                 if (!isMovePhase(phase)) return

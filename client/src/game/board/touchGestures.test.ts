@@ -7,6 +7,7 @@ import {
   cancelLongPress,
   clearLongPressFired,
   longPressJustFired,
+  touchTapQueuesMove,
   trackLongPressMove,
 } from './touchGestures'
 
@@ -21,6 +22,11 @@ function delay(ms: number): Promise<void> {
 const FIRE_WAIT_MS = 600
 
 async function main() {
+  assert(touchTapQueuesMove('touch', true), 'touch + selection queues like RMB')
+  assert(touchTapQueuesMove('pen', true), 'pen + selection queues like RMB')
+  assert(!touchTapQueuesMove('mouse', true), 'mouse LMB never remaps to queue')
+  assert(!touchTapQueuesMove('touch', false), 'touch without a selected stack stays LMB')
+
   let queued = 0
   beginLongPress(400, 300, () => {
     queued += 1

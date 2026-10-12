@@ -21,7 +21,7 @@ import {
 } from './gameConfig'
 import type { EngineQueries } from '../engine'
 import type { Geometry, UnitSilhouette } from './geometry'
-import { beginLongPress } from './touchGestures'
+import { beginLongPress, touchTapQueuesMove } from './touchGestures'
 
 /** Sizes are in 0–100 board space (height is always 100). */
 const CHIP_H = 2.27
@@ -289,7 +289,7 @@ export type TokenLayerHandlers = {
   ) => void
   /** Ctrl/Cmd+click on a stack chip — territory info, not stack select. */
   onInspectTerritory: (territoryId: TerritoryId) => void
-  onQueueMoveTo: (territoryId: TerritoryId) => void
+  onQueueMoveTo: (territoryId: TerritoryId) => boolean
   onHover: (id: TerritoryId | null) => void
   onHoverStack: (stack: HoveredStack | null) => void
 }
@@ -490,6 +490,17 @@ export function syncTokenLayer(
         event.stopPropagation()
         if (event.ctrlKey || event.metaKey) {
           handlers.onInspectTerritory(id)
+          return
+        }
+        const sameChip =
+          selectedStack?.territoryId === id &&
+          selectedStack.layer === boardLayer &&
+          selectedStack.stackIndex === stackIndex
+        if (
+          touchTapQueuesMove(event.pointerType, selectedStack !== null) &&
+          !sameChip &&
+          handlers.onQueueMoveTo(id)
+        ) {
           return
         }
         handlers.onSelectStack(id, boardLayer, stackIndex)

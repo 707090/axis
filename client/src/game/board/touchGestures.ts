@@ -52,3 +52,11 @@ export function longPressJustFired(): boolean {
 export function clearLongPressFired(): void {
   fired = false
 }
+
+/**
+ * Non-mouse tap acts as RMB queue-to-destination when a stack is already selected.
+ * Mouse LMB/RMB stay unchanged.
+ */
+export function touchTapQueuesMove(pointerType: string, hasSelection: boolean): boolean {
+  return pointerType !== 'mouse' && hasSelection
+}
