@@ -1,6 +1,21 @@
 use std::fmt;
 
 use crate::domain::api::openapi_gen::{
+    MovementError as ApiMovementError, MovementErrorAirNotLanded, MovementErrorAllyCarrierSameTurnLoadUnload, MovementErrorAlreadyMoved,
+    MovementErrorCanalClosed, MovementErrorCargoNotPresent, MovementErrorDisengageNoAttackers, MovementErrorDisengageNoEnemies,
+    MovementErrorDisengageNotEligible, MovementErrorDomainMismatch, MovementErrorEmptyCargo, MovementErrorExceedsMovement, MovementErrorForeignCargo,
+    MovementErrorForeignCarrier, MovementErrorForeignStack, MovementErrorImpassableTerritory, MovementErrorIneligibleForStructureAirspace,
+    MovementErrorInsufficientFuel, MovementErrorInsufficientUnits, MovementErrorInvalidAirLandingDestination, MovementErrorInvalidCargoComposition,
+    MovementErrorInvalidDestinationLayer, MovementErrorInvalidLoadPhase, MovementErrorInvalidMovementDestination, MovementErrorInvalidPath,
+    MovementErrorLandNotAdjacent, MovementErrorLoadInNonFriendlySea, MovementErrorMissingFuelAbility, MovementErrorMultipleUnloadSteps,
+    MovementErrorNeedsCompanion, MovementErrorNeedsContinuation, MovementErrorNoAircraftLandingReachable, MovementErrorNoCombatMovement,
+    MovementErrorNoMoveLoading, MovementErrorNoStrandedAircraft, MovementErrorNonCarrierUnit, MovementErrorNonGenericStack, MovementErrorNotAdjacent,
+    MovementErrorNotBombingTarget, MovementErrorNotCarrierOwner, MovementErrorNotLandTerritory, MovementErrorNotStrandedOwner,
+    MovementErrorPassedHostileTerritory, MovementErrorStackOvercommitted, MovementErrorUnitAlreadyMoved, MovementErrorUnloadNotLast,
+    MovementErrorUnloadToNonFriendlyInNoncombat, MovementErrorUnloadToNonHostileInCombat,
+};
+
+use crate::domain::api::openapi_gen::{
     NeedsCompanion as ApiNeedsCompanion, NeedsCompanionEscortWithoutBomber, NeedsCompanionLoneTransportDisengagingSub, NeedsCompanionTransportUnloadForBombard,
     NeedsContinuation as ApiNeedsContinuation, NeedsContinuationAircraftLanding, NeedsContinuationIncomplete,
 };
@@ -74,138 +89,259 @@ pub enum NeedsCompanion {
     },
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, o2o::o2o)]
+#[from_owned(ApiMovementError)]
+#[owned_into(ApiMovementError)]
 pub enum MovementError {
+    #[pattern(ApiMovementError::MovementErrorDomainMismatch(MovementErrorDomainMismatch { unit, territory }))]
+    #[into(ApiMovementError::MovementErrorDomainMismatch(MovementErrorDomainMismatch { unit: unit.get(), territory: territory.get() }))]
     DomainMismatch {
+        #[from(UnitId::new(unit))]
         unit: UnitId,
+        #[from(TerritoryId::new(territory))]
         territory: TerritoryId,
     },
+    #[pattern(ApiMovementError::MovementErrorInvalidPath(_))]
+    #[into(ApiMovementError::MovementErrorInvalidPath(MovementErrorInvalidPath {}))]
     InvalidPath,
+    #[pattern(ApiMovementError::MovementErrorNotAdjacent(MovementErrorNotAdjacent { from, to }))]
+    #[into(ApiMovementError::MovementErrorNotAdjacent(MovementErrorNotAdjacent { from: from.get(), to: to.get() }))]
     NotAdjacent {
+        #[from(TerritoryId::new(from))]
         from: TerritoryId,
+        #[from(TerritoryId::new(to))]
         to: TerritoryId,
     },
+    #[pattern(ApiMovementError::MovementErrorCanalClosed(MovementErrorCanalClosed { canal, from, to, blocker }))]
+    #[into(ApiMovementError::MovementErrorCanalClosed(MovementErrorCanalClosed { canal: canal, from: from.get(), to: to.get(), blocker: blocker.get() }))]
     CanalClosed {
         canal: String,
+        #[from(TerritoryId::new(from))]
         from: TerritoryId,
+        #[from(TerritoryId::new(to))]
         to: TerritoryId,
+        #[from(TerritoryId::new(blocker))]
         blocker: TerritoryId,
     },
-    PassedHostileTerritory(TerritoryId),
-    InvalidMovementDestination(TerritoryId),
-    /// `UnitMove.destination_layer` is not allowed for this phase / move kind.
+    #[pattern(ApiMovementError::MovementErrorPassedHostileTerritory(MovementErrorPassedHostileTerritory { territory: t }))]
+    #[into(ApiMovementError::MovementErrorPassedHostileTerritory(MovementErrorPassedHostileTerritory { territory: f0.get() }))]
+    PassedHostileTerritory(#[from(TerritoryId::new(t))] TerritoryId),
+    #[pattern(ApiMovementError::MovementErrorInvalidMovementDestination(MovementErrorInvalidMovementDestination { territory: t }))]
+    #[into(ApiMovementError::MovementErrorInvalidMovementDestination(MovementErrorInvalidMovementDestination { territory: f0.get() }))]
+    InvalidMovementDestination(#[from(TerritoryId::new(t))] TerritoryId),
+    #[pattern(ApiMovementError::MovementErrorInvalidDestinationLayer(MovementErrorInvalidDestinationLayer { layer }))]
+    #[into(ApiMovementError::MovementErrorInvalidDestinationLayer(MovementErrorInvalidDestinationLayer { layer: layer.into() }))]
     InvalidDestinationLayer {
+        #[from(layer.into())]
         layer: BoardLayer,
     },
+    #[pattern(ApiMovementError::MovementErrorExceedsMovement(MovementErrorExceedsMovement { unit, hops, movement_limit }))]
+    #[into(ApiMovementError::MovementErrorExceedsMovement(MovementErrorExceedsMovement { unit: unit.get(), hops: hops, movement_limit: movement_limit }))]
     ExceedsMovement {
+        #[from(UnitId::new(unit))]
         unit: UnitId,
         hops: u16,
         movement_limit: u16,
     },
+    #[pattern(ApiMovementError::MovementErrorInsufficientFuel(MovementErrorInsufficientFuel { unit, need, have }))]
+    #[into(ApiMovementError::MovementErrorInsufficientFuel(MovementErrorInsufficientFuel { unit: unit.get(), need: need, have: have }))]
     ExceedsFuel {
+        #[from(UnitId::new(unit))]
         unit: UnitId,
         need: u16,
         have: u16,
     },
-    MissingFuelAbility(UnitId),
+    #[pattern(ApiMovementError::MovementErrorMissingFuelAbility(MovementErrorMissingFuelAbility { unit: t }))]
+    #[into(ApiMovementError::MovementErrorMissingFuelAbility(MovementErrorMissingFuelAbility { unit: f0.get() }))]
+    MissingFuelAbility(#[from(UnitId::new(t))] UnitId),
+    #[pattern(ApiMovementError::MovementErrorNonGenericStack(_))]
+    #[into(ApiMovementError::MovementErrorNonGenericStack(MovementErrorNonGenericStack {}))]
     NonGenericStack,
+    #[pattern(ApiMovementError::MovementErrorAlreadyMoved(MovementErrorAlreadyMoved { territory, unit }))]
+    #[into(ApiMovementError::MovementErrorAlreadyMoved(MovementErrorAlreadyMoved { territory: territory.get(), unit: unit.get() }))]
     AlreadyMoved {
+        #[from(TerritoryId::new(territory))]
         territory: TerritoryId,
+        #[from(UnitId::new(unit))]
         unit: UnitId,
     },
+    #[pattern(ApiMovementError::MovementErrorStackOvercommitted(MovementErrorStackOvercommitted { origin, unit, need, have }))]
+    #[into(ApiMovementError::MovementErrorStackOvercommitted(MovementErrorStackOvercommitted { origin: origin.get(), unit: unit.get(), need: need, have: have }))]
     StackOvercommitted {
+        #[from(TerritoryId::new(origin))]
         origin: TerritoryId,
+        #[from(UnitId::new(unit))]
         unit: UnitId,
         need: u16,
         have: u16,
     },
-    NotBombingTarget(TerritoryId),
-    IneligibleForStructureAirspace(UnitId),
-    /// From this tip, no legal landing is reachable with remaining fuel (impossible — not a continuation).
+    #[pattern(ApiMovementError::MovementErrorNotBombingTarget(MovementErrorNotBombingTarget { territory: t }))]
+    #[into(ApiMovementError::MovementErrorNotBombingTarget(MovementErrorNotBombingTarget { territory: f0.get() }))]
+    NotBombingTarget(#[from(TerritoryId::new(t))] TerritoryId),
+    #[pattern(ApiMovementError::MovementErrorIneligibleForStructureAirspace(MovementErrorIneligibleForStructureAirspace { unit: t }))]
+    #[into(ApiMovementError::MovementErrorIneligibleForStructureAirspace(MovementErrorIneligibleForStructureAirspace { unit: f0.get() }))]
+    IneligibleForStructureAirspace(#[from(UnitId::new(t))] UnitId),
+    #[pattern(ApiMovementError::MovementErrorNoAircraftLandingReachable(MovementErrorNoAircraftLandingReachable { unit, destination, remaining }))]
+    #[into(ApiMovementError::MovementErrorNoAircraftLandingReachable(MovementErrorNoAircraftLandingReachable { unit: unit.get(), destination: destination.get(), remaining: remaining }))]
     NoAircraftLandingReachable {
+        #[from(UnitId::new(unit))]
         unit: UnitId,
+        #[from(TerritoryId::new(destination))]
         destination: TerritoryId,
         remaining: u16,
     },
-    InvalidAirLandingDestination(TerritoryId),
+    #[pattern(ApiMovementError::MovementErrorInvalidAirLandingDestination(MovementErrorInvalidAirLandingDestination { territory: t }))]
+    #[into(ApiMovementError::MovementErrorInvalidAirLandingDestination(MovementErrorInvalidAirLandingDestination { territory: f0.get() }))]
+    InvalidAirLandingDestination(#[from(TerritoryId::new(t))] TerritoryId),
+    #[pattern(ApiMovementError::MovementErrorAirNotLanded(MovementErrorAirNotLanded { unit, territory }))]
+    #[into(ApiMovementError::MovementErrorAirNotLanded(MovementErrorAirNotLanded { unit: unit.get(), territory: territory.get() }))]
     AirNotLanded {
+        #[from(UnitId::new(unit))]
         unit: UnitId,
+        #[from(TerritoryId::new(territory))]
         territory: TerritoryId,
     },
-    NeedsContinuation(NeedsContinuation),
-    /// Stranded-landing moves may only relocate the acting power's stranded aircraft.
+    #[pattern(ApiMovementError::MovementErrorNeedsContinuation(MovementErrorNeedsContinuation { error: t }))]
+    #[into(ApiMovementError::MovementErrorNeedsContinuation(MovementErrorNeedsContinuation { error: f0.into() }))]
+    NeedsContinuation(#[from(t.into())] NeedsContinuation),
+    #[pattern(ApiMovementError::MovementErrorNotStrandedOwner(MovementErrorNotStrandedOwner { unit }))]
+    #[into(ApiMovementError::MovementErrorNotStrandedOwner(MovementErrorNotStrandedOwner { unit: unit.get() }))]
     NotStrandedOwner {
+        #[from(UnitId::new(unit))]
         unit: UnitId,
     },
-    /// Stranded-landing action submitted when no defending aircraft need the one-space landing.
+    #[pattern(ApiMovementError::MovementErrorNoStrandedAircraft(_))]
+    #[into(ApiMovementError::MovementErrorNoStrandedAircraft(MovementErrorNoStrandedAircraft {}))]
     NoStrandedAircraft,
+    #[pattern(ApiMovementError::MovementErrorNoMoveLoading(MovementErrorNoMoveLoading { unit }))]
+    #[into(ApiMovementError::MovementErrorNoMoveLoading(MovementErrorNoMoveLoading { unit: unit.get() }))]
     NoMoveLoading {
+        #[from(UnitId::new(unit))]
         unit: UnitId,
     },
+    #[pattern(ApiMovementError::MovementErrorNonCarrierUnit(MovementErrorNonCarrierUnit { unit }))]
+    #[into(ApiMovementError::MovementErrorNonCarrierUnit(MovementErrorNonCarrierUnit { unit: unit.get() }))]
     NonCarrierUnit {
+        #[from(UnitId::new(unit))]
         unit: UnitId,
     },
+    #[pattern(ApiMovementError::MovementErrorLoadInNonFriendlySea(MovementErrorLoadInNonFriendlySea { territory }))]
+    #[into(ApiMovementError::MovementErrorLoadInNonFriendlySea(MovementErrorLoadInNonFriendlySea { territory: territory.get() }))]
     LoadInNonFriendlySea {
+        #[from(TerritoryId::new(territory))]
         territory: TerritoryId,
     },
+    #[pattern(ApiMovementError::MovementErrorUnloadToNonHostileInCombat(MovementErrorUnloadToNonHostileInCombat { territory }))]
+    #[into(ApiMovementError::MovementErrorUnloadToNonHostileInCombat(MovementErrorUnloadToNonHostileInCombat { territory: territory.get() }))]
     UnloadToNonHostileInCombat {
+        #[from(TerritoryId::new(territory))]
         territory: TerritoryId,
     },
+    #[pattern(ApiMovementError::MovementErrorUnloadToNonFriendlyInNoncombat(MovementErrorUnloadToNonFriendlyInNoncombat { territory }))]
+    #[into(ApiMovementError::MovementErrorUnloadToNonFriendlyInNoncombat(MovementErrorUnloadToNonFriendlyInNoncombat { territory: territory.get() }))]
     UnloadToNonFriendlyInNoncombat {
+        #[from(TerritoryId::new(territory))]
         territory: TerritoryId,
     },
+    #[pattern(ApiMovementError::MovementErrorInvalidCargoComposition(_))]
+    #[into(ApiMovementError::MovementErrorInvalidCargoComposition(MovementErrorInvalidCargoComposition {}))]
     InvalidCargoComposition,
+    #[pattern(ApiMovementError::MovementErrorUnitAlreadyMoved(MovementErrorUnitAlreadyMoved { unit }))]
+    #[into(ApiMovementError::MovementErrorUnitAlreadyMoved(MovementErrorUnitAlreadyMoved { unit: unit.get() }))]
     UnitAlreadyMoved {
+        #[from(UnitId::new(unit))]
         unit: UnitId,
     },
+    #[pattern(ApiMovementError::MovementErrorEmptyCargo(_))]
+    #[into(ApiMovementError::MovementErrorEmptyCargo(MovementErrorEmptyCargo {}))]
     EmptyCargo,
+    #[pattern(ApiMovementError::MovementErrorCargoNotPresent(MovementErrorCargoNotPresent { territory, unit }))]
+    #[into(ApiMovementError::MovementErrorCargoNotPresent(MovementErrorCargoNotPresent { territory: territory.get(), unit: unit.get() }))]
     CargoNotPresent {
+        #[from(TerritoryId::new(territory))]
         territory: TerritoryId,
+        #[from(UnitId::new(unit))]
         unit: UnitId,
     },
+    #[pattern(ApiMovementError::MovementErrorLandNotAdjacent(MovementErrorLandNotAdjacent { at, land }))]
+    #[into(ApiMovementError::MovementErrorLandNotAdjacent(MovementErrorLandNotAdjacent { at: at.get(), land: land.get() }))]
     LandNotAdjacent {
+        #[from(TerritoryId::new(at))]
         at: TerritoryId,
+        #[from(TerritoryId::new(land))]
         land: TerritoryId,
     },
+    #[pattern(ApiMovementError::MovementErrorNotLandTerritory(MovementErrorNotLandTerritory { territory }))]
+    #[into(ApiMovementError::MovementErrorNotLandTerritory(MovementErrorNotLandTerritory { territory: territory.get() }))]
     NotLandTerritory {
+        #[from(TerritoryId::new(territory))]
         territory: TerritoryId,
     },
+    #[pattern(ApiMovementError::MovementErrorForeignCargo(_))]
+    #[into(ApiMovementError::MovementErrorForeignCargo(MovementErrorForeignCargo {}))]
     ForeignCargo,
-    /// Load/unload only on own or same-alliance carriers.
+    #[pattern(ApiMovementError::MovementErrorForeignCarrier(_))]
+    #[into(ApiMovementError::MovementErrorForeignCarrier(MovementErrorForeignCarrier {}))]
     ForeignCarrier,
-    /// Moving stack must belong to the active power (unless an ally-carrier guest exception applies).
+    #[pattern(ApiMovementError::MovementErrorForeignStack(MovementErrorForeignStack { unit }))]
+    #[into(ApiMovementError::MovementErrorForeignStack(MovementErrorForeignStack { unit: unit.get() }))]
     ForeignStack {
+        #[from(UnitId::new(unit))]
         unit: UnitId,
     },
-    /// Travel steps require the carrier to belong to the active power (ally guest use is load/unload only).
+    #[pattern(ApiMovementError::MovementErrorNotCarrierOwner(_))]
+    #[into(ApiMovementError::MovementErrorNotCarrierOwner(MovementErrorNotCarrierOwner {}))]
     NotCarrierOwner,
-    /// Guest land units board an ally transport on one turn and offload on a later turn (not both).
+    #[pattern(ApiMovementError::MovementErrorAllyCarrierSameTurnLoadUnload(_))]
+    #[into(ApiMovementError::MovementErrorAllyCarrierSameTurnLoadUnload(MovementErrorAllyCarrierSameTurnLoadUnload {}))]
     AllyCarrierSameTurnLoadUnload,
+    #[pattern(ApiMovementError::MovementErrorInvalidLoadPhase(_))]
+    #[into(ApiMovementError::MovementErrorInvalidLoadPhase(MovementErrorInvalidLoadPhase {}))]
     InvalidLoadPhase,
+    #[pattern(ApiMovementError::MovementErrorInsufficientUnits(MovementErrorInsufficientUnits { territory, unit, need, have }))]
+    #[into(ApiMovementError::MovementErrorInsufficientUnits(MovementErrorInsufficientUnits { territory: territory.get(), unit: unit.get(), need: need, have: have }))]
     InsufficientUnits {
+        #[from(TerritoryId::new(territory))]
         territory: TerritoryId,
+        #[from(UnitId::new(unit))]
         unit: UnitId,
         need: u16,
         have: u16,
     },
+    #[pattern(ApiMovementError::MovementErrorMultipleUnloadSteps(_))]
+    #[into(ApiMovementError::MovementErrorMultipleUnloadSteps(MovementErrorMultipleUnloadSteps {}))]
     MultipleUnloadSteps,
-    /// An unload step must be the final [`MoveAction`] in the path (no travel/load after unload).
+    #[pattern(ApiMovementError::MovementErrorUnloadNotLast(_))]
+    #[into(ApiMovementError::MovementErrorUnloadNotLast(MovementErrorUnloadNotLast {}))]
     UnloadNotLast,
+    #[pattern(ApiMovementError::MovementErrorNoCombatMovement(MovementErrorNoCombatMovement { unit }))]
+    #[into(ApiMovementError::MovementErrorNoCombatMovement(MovementErrorNoCombatMovement { unit: unit.get() }))]
     NoCombatMovement {
+        #[from(UnitId::new(unit))]
         unit: UnitId,
     },
-    ImpassableTerritory(TerritoryId),
-    NeedsCompanion(NeedsCompanion),
-    /// Disengage listed a territory with no enemy units present after Combat Move.
+    #[pattern(ApiMovementError::MovementErrorImpassableTerritory(MovementErrorImpassableTerritory { territory: t }))]
+    #[into(ApiMovementError::MovementErrorImpassableTerritory(MovementErrorImpassableTerritory { territory: f0.get() }))]
+    ImpassableTerritory(#[from(TerritoryId::new(t))] TerritoryId),
+    #[pattern(ApiMovementError::MovementErrorNeedsCompanion(MovementErrorNeedsCompanion { error: t }))]
+    #[into(ApiMovementError::MovementErrorNeedsCompanion(MovementErrorNeedsCompanion { error: f0.into() }))]
+    NeedsCompanion(#[from(t.into())] NeedsCompanion),
+    #[pattern(ApiMovementError::MovementErrorDisengageNoEnemies(MovementErrorDisengageNoEnemies { territory }))]
+    #[into(ApiMovementError::MovementErrorDisengageNoEnemies(MovementErrorDisengageNoEnemies { territory: territory.get() }))]
     DisengageNoEnemies {
+        #[from(TerritoryId::new(territory))]
         territory: TerritoryId,
     },
-    /// Disengage listed a territory that still has non-Passive enemy units.
+    #[pattern(ApiMovementError::MovementErrorDisengageNotEligible(MovementErrorDisengageNotEligible { territory }))]
+    #[into(ApiMovementError::MovementErrorDisengageNotEligible(MovementErrorDisengageNotEligible { territory: territory.get() }))]
     DisengageNotEligible {
+        #[from(TerritoryId::new(territory))]
         territory: TerritoryId,
     },
-    /// Disengage listed a territory with no attacking units of the active power present.
+    #[pattern(ApiMovementError::MovementErrorDisengageNoAttackers(MovementErrorDisengageNoAttackers { territory }))]
+    #[into(ApiMovementError::MovementErrorDisengageNoAttackers(MovementErrorDisengageNoAttackers { territory: territory.get() }))]
     DisengageNoAttackers {
+        #[from(TerritoryId::new(territory))]
         territory: TerritoryId,
     },
 }
@@ -454,6 +590,125 @@ impl std::error::Error for MovementError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn movement_error_wire_round_trips_through_every_variant() {
+        let cases = [
+            MovementError::DomainMismatch {
+                unit: UnitId::new(2),
+                territory: TerritoryId::new(5),
+            },
+            MovementError::InvalidPath,
+            MovementError::NotAdjacent {
+                from: TerritoryId::new(5),
+                to: TerritoryId::new(5),
+            },
+            MovementError::CanalClosed {
+                canal: "Test Canal".to_string(),
+                from: TerritoryId::new(5),
+                to: TerritoryId::new(5),
+                blocker: TerritoryId::new(5),
+            },
+            MovementError::PassedHostileTerritory(TerritoryId::new(5)),
+            MovementError::InvalidMovementDestination(TerritoryId::new(5)),
+            MovementError::InvalidDestinationLayer { layer: BoardLayer::Beaches },
+            MovementError::ExceedsMovement {
+                unit: UnitId::new(2),
+                hops: 7,
+                movement_limit: 7,
+            },
+            MovementError::ExceedsFuel {
+                unit: UnitId::new(2),
+                need: 7,
+                have: 7,
+            },
+            MovementError::MissingFuelAbility(UnitId::new(2)),
+            MovementError::NonGenericStack,
+            MovementError::AlreadyMoved {
+                territory: TerritoryId::new(5),
+                unit: UnitId::new(2),
+            },
+            MovementError::StackOvercommitted {
+                origin: TerritoryId::new(5),
+                unit: UnitId::new(2),
+                need: 7,
+                have: 7,
+            },
+            MovementError::NotBombingTarget(TerritoryId::new(5)),
+            MovementError::IneligibleForStructureAirspace(UnitId::new(2)),
+            MovementError::NoAircraftLandingReachable {
+                unit: UnitId::new(2),
+                destination: TerritoryId::new(5),
+                remaining: 7,
+            },
+            MovementError::InvalidAirLandingDestination(TerritoryId::new(5)),
+            MovementError::AirNotLanded {
+                unit: UnitId::new(2),
+                territory: TerritoryId::new(5),
+            },
+            MovementError::NeedsContinuation(NeedsContinuation::HostileUnload),
+            MovementError::NotStrandedOwner { unit: UnitId::new(2) },
+            MovementError::NoStrandedAircraft,
+            MovementError::NoMoveLoading { unit: UnitId::new(2) },
+            MovementError::NonCarrierUnit { unit: UnitId::new(2) },
+            MovementError::LoadInNonFriendlySea {
+                territory: TerritoryId::new(5),
+            },
+            MovementError::UnloadToNonHostileInCombat {
+                territory: TerritoryId::new(5),
+            },
+            MovementError::UnloadToNonFriendlyInNoncombat {
+                territory: TerritoryId::new(5),
+            },
+            MovementError::InvalidCargoComposition,
+            MovementError::UnitAlreadyMoved { unit: UnitId::new(2) },
+            MovementError::EmptyCargo,
+            MovementError::CargoNotPresent {
+                territory: TerritoryId::new(5),
+                unit: UnitId::new(2),
+            },
+            MovementError::LandNotAdjacent {
+                at: TerritoryId::new(5),
+                land: TerritoryId::new(5),
+            },
+            MovementError::NotLandTerritory {
+                territory: TerritoryId::new(5),
+            },
+            MovementError::ForeignCargo,
+            MovementError::ForeignCarrier,
+            MovementError::ForeignStack { unit: UnitId::new(2) },
+            MovementError::NotCarrierOwner,
+            MovementError::AllyCarrierSameTurnLoadUnload,
+            MovementError::InvalidLoadPhase,
+            MovementError::InsufficientUnits {
+                territory: TerritoryId::new(5),
+                unit: UnitId::new(2),
+                need: 7,
+                have: 7,
+            },
+            MovementError::MultipleUnloadSteps,
+            MovementError::UnloadNotLast,
+            MovementError::NoCombatMovement { unit: UnitId::new(2) },
+            MovementError::ImpassableTerritory(TerritoryId::new(5)),
+            MovementError::NeedsCompanion(NeedsCompanion::LoneTransportDisengagingSub { sea: TerritoryId::new(9) }),
+            MovementError::DisengageNoEnemies {
+                territory: TerritoryId::new(5),
+            },
+            MovementError::DisengageNotEligible {
+                territory: TerritoryId::new(5),
+            },
+            MovementError::DisengageNoAttackers {
+                territory: TerritoryId::new(5),
+            },
+        ];
+        for case in cases {
+            let wire: ApiMovementError = case.clone().into();
+            let json = serde_json::to_string(&wire).unwrap();
+            let back: ApiMovementError = serde_json::from_str(&json).unwrap();
+            let round_tripped: MovementError = back.into();
+            assert_eq!(round_tripped, case, "round trip through {json}");
+        }
+    }
 
     #[test]
     fn needs_continuation_wire_round_trips_through_every_variant() {

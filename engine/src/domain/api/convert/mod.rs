@@ -26,7 +26,6 @@ use crate::random::RollSeed;
 mod error;
 mod play_error;
 
-pub(crate) use play_error::movement_error_to_openapi;
 pub use play_error::{next_phase_error_from_openapi, next_phase_error_to_openapi};
 
 pub use error::{ConvertError, TerritoryKeyContext};

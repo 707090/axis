@@ -6,8 +6,7 @@ use crate::action::movement::{
     legal_travel_destinations, shortest_travel_path,
 };
 use crate::domain::api::convert::{
-    ConvertError, game_state_from_openapi, move_action_to_openapi, movement_error_to_openapi, next_phase_error_from_openapi, unit_moves_from_openapi,
-    unit_moves_from_openapi_for_search,
+    ConvertError, game_state_from_openapi, move_action_to_openapi, next_phase_error_from_openapi, unit_moves_from_openapi, unit_moves_from_openapi_for_search,
 };
 use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
@@ -396,7 +395,7 @@ fn graded_to_wire(catalogs: &Catalogs, graded: Vec<GradedDestination>) -> Vec<Gr
         .into_iter()
         .map(|entry| GradedDestinationWire {
             path: entry.path.iter().map(|step| move_action_to_openapi(catalogs, step)).collect(),
-            error: entry.error.map(movement_error_to_openapi),
+            error: entry.error.map(Into::into),
         })
         .collect()
 }
@@ -551,9 +550,7 @@ pub fn grade_unit_move_json(
         escorts_allowed(game_config),
     ) {
         Ok(()) => Ok(GradeUnitMoveWire { error: None }),
-        Err(error) => Ok(GradeUnitMoveWire {
-            error: Some(movement_error_to_openapi(error)),
-        }),
+        Err(error) => Ok(GradeUnitMoveWire { error: Some(error.into()) }),
     }
 }
 
