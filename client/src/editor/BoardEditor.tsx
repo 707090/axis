@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react'
+import clsx from 'clsx'
 import boardMap from '../assets/aa_1942_board.jpg'
 import {
   BOARD_HEIGHT,
@@ -1311,9 +1312,7 @@ function BoardEditorInner({
             <div className="mode-controls" role="group" aria-label="Editor mode">
               <button
                 type="button"
-                className={
-                  mode === 'create' ? 'mode-btn mode-btn--active' : 'mode-btn'
-                }
+                className={clsx('mode-btn', { 'mode-btn--active': mode === 'create' })}
                 onClick={() => {
                   setMode('create')
                   setPathDraft(EMPTY_PATH_DRAFT)
@@ -1324,9 +1323,7 @@ function BoardEditorInner({
               </button>
               <button
                 type="button"
-                className={
-                  mode === 'select' ? 'mode-btn mode-btn--active' : 'mode-btn'
-                }
+                className={clsx('mode-btn', { 'mode-btn--active': mode === 'select' })}
                 onClick={() => {
                   setMode('select')
                   setPathDraft(EMPTY_PATH_DRAFT)
@@ -1338,9 +1335,7 @@ function BoardEditorInner({
               </button>
               <button
                 type="button"
-                className={
-                  mode === 'path' ? 'mode-btn mode-btn--active' : 'mode-btn'
-                }
+                className={clsx('mode-btn', { 'mode-btn--active': mode === 'path' })}
                 onClick={() => {
                   setMode('path')
                   setOrthoPreview(null)
@@ -1397,11 +1392,9 @@ function BoardEditorInner({
 
         <div
           ref={viewportRef}
-          className={
-            mode === 'select'
-              ? 'board-editor-viewport board-editor-viewport--select'
-              : 'board-editor-viewport'
-          }
+          className={clsx('board-editor-viewport', {
+            'board-editor-viewport--select': mode === 'select',
+          })}
           onContextMenu={(e) => e.preventDefault()}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -1432,11 +1425,9 @@ function BoardEditorInner({
               {borderSectionList.map((section) => (
                 <path
                   key={section.id}
-                  className={
-                    section.id === selectedPathId
-                      ? 'editor-border-path editor-border-path--selected'
-                      : 'editor-border-path'
-                  }
+                  className={clsx('editor-border-path', {
+                    'editor-border-path--selected': section.id === selectedPathId,
+                  })}
                   d={section.pathD}
                   fill="none"
                   style={{
@@ -1463,11 +1454,9 @@ function BoardEditorInner({
               {Object.entries(hitzones).map(([key, d]) => (
                 <path
                   key={`hitzone-${key}`}
-                  className={
-                    Number(key) === selectedTerritoryId
-                      ? 'editor-hitzone-path editor-hitzone-path--selected'
-                      : 'editor-hitzone-path'
-                  }
+                  className={clsx('editor-hitzone-path', {
+                    'editor-hitzone-path--selected': Number(key) === selectedTerritoryId,
+                  })}
                   d={d}
                   fill="none"
                   style={{ strokeWidth: HITZONE_STROKE_WIDTH * invZoom }}
@@ -1539,22 +1528,23 @@ function BoardEditorInner({
                 const orderIndex = inTerritory
                   ? activeTerritoryDotIds.indexOf(dot.id)
                   : -1
-                let className = 'editor-dot'
                 let radius = DOT_RADIUS_DEFAULT
-                if (isStart || isEnd) {
-                  className += ' editor-dot--endpoint'
-                  radius = DOT_RADIUS_EMPHASIS
-                } else if (selected) {
-                  className += ' editor-dot--selected'
+                if (isStart || isEnd || selected) {
                   radius = DOT_RADIUS_EMPHASIS
                 } else if (inTerritory) {
-                  className += ' editor-dot--territory'
                   radius = DOT_RADIUS_TERRITORY
                 }
                 return (
                   <g key={dot.id}>
                     <circle
-                      className={className}
+                      className={clsx(
+                        'editor-dot',
+                        isStart || isEnd
+                          ? 'editor-dot--endpoint'
+                          : selected
+                            ? 'editor-dot--selected'
+                            : inTerritory && 'editor-dot--territory',
+                      )}
                       cx={dot.x}
                       cy={dot.y}
                       r={radius * invZoom}
@@ -1585,11 +1575,9 @@ function BoardEditorInner({
                 return (
                   <g
                     key={`label-${territoryId}`}
-                    className={
-                      selected
-                        ? 'editor-label-marker editor-label-marker--selected'
-                        : 'editor-label-marker'
-                    }
+                    className={clsx('editor-label-marker', {
+                      'editor-label-marker--selected': selected,
+                    })}
                     style={{
                       strokeWidth: (selected ? 1.75 : 1.35) * invZoom,
                     }}
@@ -1749,11 +1737,7 @@ function BoardEditorInner({
                 {[...dots].reverse().map((dot) => (
                   <li
                     key={dot.id}
-                    className={
-                      dot.id === selectedDotId
-                        ? 'log-item log-item--selected'
-                        : 'log-item'
-                    }
+                    className={clsx('log-item', { 'log-item--selected': dot.id === selectedDotId })}
                   >
                     <button
                       type="button"

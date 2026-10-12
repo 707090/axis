@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import clsx from 'clsx'
 import type { GameState, PhaseAction, UnitId } from '../api/types'
 import type { GameConfig } from '../board/gameConfig'
 import { bombardSelection } from '../engine'
@@ -287,7 +288,7 @@ function BombardSeaBlock({
         percent={cap > 0 ? Math.min(100, (100 * assigned) / cap) : 100}
       />
 
-      <div className={compact ? 'bombard-trays is-stacked' : 'bombard-trays'}>
+      <div className={clsx('bombard-trays', { 'is-stacked': compact })}>
         <div className="bombard-tray">
           <div className="bombard-tray-label">Currently at sea</div>
           <div className="bombard-tray-chips">

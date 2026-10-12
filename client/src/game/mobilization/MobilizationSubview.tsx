@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import clsx from 'clsx'
 import type { GameState, MobilizationAction, TerritoryId, UnitStack } from '../api/types'
 import { MOVE_HIGHLIGHT, paintsForIds, type Highlight } from '../board/boardHighlights'
 import type { GameConfig } from '../board/gameConfig'
@@ -368,7 +369,7 @@ export function MobilizationSubview({
         <div className="mobilization-dock-categories">
           <button
             type="button"
-            className={uiMode === 'units' ? 'mobilization-dock-pill is-active' : 'mobilization-dock-pill'}
+            className={clsx('mobilization-dock-pill', { 'is-active': uiMode === 'units' })}
             disabled={busy}
             onClick={() => setUiMode('units')}
           >
@@ -376,9 +377,7 @@ export function MobilizationSubview({
           </button>
           <button
             type="button"
-            className={
-              uiMode === 'facilities' ? 'mobilization-dock-pill is-active' : 'mobilization-dock-pill'
-            }
+            className={clsx('mobilization-dock-pill', { 'is-active': uiMode === 'facilities' })}
             disabled={busy || structureSlotCount === 0}
             onClick={() => setUiMode('facilities')}
           >
@@ -403,11 +402,7 @@ export function MobilizationSubview({
                 <button
                   key={index}
                   type="button"
-                  className={
-                    tid !== undefined
-                      ? 'mobilization-dock-pill is-active'
-                      : 'mobilization-dock-pill'
-                  }
+                  className={clsx('mobilization-dock-pill', { 'is-active': tid !== undefined })}
                   disabled={busy || tid === undefined}
                   onClick={() => {
                     if (tid === undefined) return
@@ -436,11 +431,9 @@ export function MobilizationSubview({
                 <button
                   key={s.territory}
                   type="button"
-                  className={
-                    siteId === s.territory
-                      ? 'mobilization-dock-pill is-active'
-                      : 'mobilization-dock-pill'
-                  }
+                  className={clsx('mobilization-dock-pill', {
+                    'is-active': siteId === s.territory,
+                  })}
                   disabled={busy}
                   onClick={() => selectSite(s.territory)}
                 >
@@ -452,9 +445,7 @@ export function MobilizationSubview({
           </div>
 
           <div
-            className={
-              stackTrays ? 'mobilization-dock-trays is-stacked' : 'mobilization-dock-trays'
-            }
+            className={clsx('mobilization-dock-trays', { 'is-stacked': stackTrays })}
           >
             <div className="mobilization-dock-tray">
               <div className="mobilization-dock-section-label">Pending</div>

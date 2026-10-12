@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import clsx from 'clsx'
 import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId } from '../api/types'
 import type { GameConfig } from '../board/gameConfig'
 import { pendingBattles, resolvableBattles } from '../engine'
@@ -150,13 +151,9 @@ export function CombatSelectBattleSubview({
           <button
             key={battleKey(battle)}
             type="button"
-            className={[
-              'combat-dock-chip',
-              choosable ? 'is-choosable' : 'is-queued',
-              selected ? 'is-selected' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
+            className={clsx('combat-dock-chip', choosable ? 'is-choosable' : 'is-queued', {
+              'is-selected': selected,
+            })}
             aria-pressed={selected}
             onClick={(e) => {
               e.stopPropagation()

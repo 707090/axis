@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import clsx from 'clsx'
 import type { GameState, MobilizationAction, PhaseAction, Purchases, TerritoryId } from '../api/types'
 import { CombatBombardSubview } from '../combat/CombatBombardSubview'
 import { CombatCasualtiesSubview } from '../combat/CombatCasualtiesSubview'
@@ -222,7 +223,7 @@ export function Dock({
 
   return (
     <div
-      className={collapsed ? 'dock dock-collapsed' : 'dock'}
+      className={clsx('dock', { 'dock-collapsed': collapsed })}
       data-dock-subview={subview}
       role={collapsed ? 'button' : undefined}
       tabIndex={collapsed ? 0 : undefined}
