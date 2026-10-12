@@ -3,7 +3,7 @@ use crate::domain::catalog::test::RED;
 use crate::domain::catalog::{Power, PowerId, TerritoryId, Unit};
 use crate::domain::state::GameState;
 
-use super::{AbilityState, UnitStack, UnitStacks};
+use super::UnitStack;
 
 pub fn red_fighter_fuel(state: &GameState, territory: u16) -> Option<u16> {
     state
@@ -11,62 +11,35 @@ pub fn red_fighter_fuel(state: &GameState, territory: u16) -> Option<u16> {
         .stacks_in(TerritoryId::new(territory))
         .iter()
         .find(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air)
-        .and_then(|s| s.abilities.fuel)
+        .and_then(UnitStack::remaining_fuel)
 }
 
 pub fn air_fuel_in_carrier_cargo(state: &GameState, territory: u16) -> Option<u16> {
-    state.board.stacks_in(TerritoryId::new(territory)).iter().find_map(|stack| {
-        stack.abilities.cargo.as_ref().and_then(|cargo| cargo.iter().find(|unit| unit.unit.domain == UnitDomain::Air).and_then(|unit| unit.abilities.fuel))
-    })
+    state
+        .board
+        .stacks_in(TerritoryId::new(territory))
+        .iter()
+        .find_map(|stack| stack.cargo().and_then(|cargo| cargo.iter().find(|unit| unit.unit.domain == UnitDomain::Air).and_then(UnitStack::remaining_fuel)))
 }
 
 pub fn air_fuel_on_map(state: &GameState, territory: u16) -> Option<u16> {
-    state.board.stacks_in(TerritoryId::new(territory)).iter().find(|stack| stack.unit.domain == UnitDomain::Air).and_then(|stack| stack.abilities.fuel)
+    state.board.stacks_in(TerritoryId::new(territory)).iter().find(|stack| stack.unit.domain == UnitDomain::Air).and_then(UnitStack::remaining_fuel)
 }
 
 impl UnitStack {
     pub fn new(power: Power, unit: Unit, count: u16) -> Self {
-        let abilities = AbilityState::for_unit(&unit);
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities,
-        }
+        Self::seeded(power, unit, count)
     }
 
-    pub fn with_abilities(power: Power, unit: Unit, count: u16, abilities: AbilityState) -> Self {
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities,
-        }
-    }
-
-    pub fn with_cargo(power: Power, unit: Unit, count: u16, cargo: UnitStacks) -> Self {
-        let mut abilities = AbilityState::for_unit(&unit);
-        abilities.cargo = Some(cargo);
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities,
-        }
+    pub fn with_cargo(power: Power, unit: Unit, count: u16, cargo: super::UnitStacks) -> Self {
+        let mut stack = Self::seeded(power, unit, count);
+        stack.set_cargo(cargo);
+        stack
     }
 
     pub fn with_fuel(power: Power, unit: Unit, count: u16, fuel: u16) -> Self {
-        let mut abilities = AbilityState::for_unit(&unit);
-        abilities.fuel = Some(fuel);
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities,
-        }
+        let mut stack = Self::seeded(power, unit, count);
+        stack.set_remaining_fuel(fuel);
+        stack
     }
 }

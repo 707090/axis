@@ -31,7 +31,7 @@ fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &Purchase
         if !state.current_power().matches(stack) {
             return Err(PurchaseError::ForeignPlacement);
         }
-        if stack.abilities.cargo.as_ref().is_some_and(|cargo| !cargo.is_empty()) {
+        if stack.cargo().is_some_and(|cargo| !cargo.is_empty()) {
             return Err(PurchaseError::NonEmptyCargo);
         }
     }

@@ -80,7 +80,7 @@ mod tests {
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::UnitId;
     use crate::domain::catalog::test::{HIT, MISS, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
-    use crate::domain::stack::{AbilityState, UnitStack};
+    use crate::domain::stack::UnitStack;
     use crate::domain::structure::test::industrial_complex;
     use crate::random::test::TestGameRng;
 
@@ -92,13 +92,11 @@ mod tests {
 
     fn bomber_stack(game_config: &GameConfig, count: u16) -> UnitStack {
         let catalogs = game_config.try_catalogs().expect("validated");
-        UnitStack {
-            power: *catalogs.expect_power(crate::domain::catalog::PowerId::new(RED)),
-            unit: catalogs.expect_unit(UnitId::new(BOMBER)).clone(),
+        UnitStack::new(
+            *catalogs.expect_power(crate::domain::catalog::PowerId::new(RED)),
+            catalogs.expect_unit(UnitId::new(BOMBER)).clone(),
             count,
-            moved: false,
-            abilities: AbilityState::default(),
-        }
+        )
     }
 
     fn sbr_config() -> GameConfig {

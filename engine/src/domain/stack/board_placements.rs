@@ -243,8 +243,8 @@ impl<'a> BoardPlacements {
         for layer in BoardLayer::ALL {
             for stacks in self.layer_mut(layer).values_mut() {
                 for stack in stacks.iter_mut() {
-                    if stack.abilities.sustain_damage == Some(true) {
-                        stack.abilities.sustain_damage = Some(false);
+                    if stack.is_sustain_damaged() == Some(true) {
+                        stack.set_sustain_damaged(false);
                     }
                 }
                 stacks.consolidate();
@@ -288,7 +288,7 @@ impl<'a> BoardPlacements {
 
         match stacks.take(stack) {
             Ok(taken) => {
-                if mode == TakeMode::Generic && taken.abilities.fuel.is_some() {
+                if mode == TakeMode::Generic && taken.spends_fuel() {
                     stacks.merge(taken);
                     return Err(MovementError::NonGenericStack);
                 }
@@ -305,9 +305,9 @@ impl<'a> BoardPlacements {
             }
             Err(StackError::Incompatible) => {
                 let has_already_moved = !stack.moved
-                    && stacks.iter().any(|existing| {
-                        existing.abilities.fuel.is_none() && existing.power.id == stack.power.id && existing.unit.id == unit.id && existing.moved
-                    });
+                    && stacks
+                        .iter()
+                        .any(|existing| !existing.spends_fuel() && existing.power.id == stack.power.id && existing.unit.id == unit.id && existing.moved);
                 if has_already_moved {
                     return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
                 }

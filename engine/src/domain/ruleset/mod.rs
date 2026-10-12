@@ -192,10 +192,6 @@ pub enum ValidateError {
         territory: TerritoryId,
         carrier_unit: UnitId,
     },
-    UnexpectedStackAbility {
-        unit: UnitId,
-        ability: &'static str,
-    },
     InvalidStructureRepairKey(String),
     EmptyVictoryCitiesToWin,
     ZeroVictoryCitiesToWin {
@@ -345,9 +341,6 @@ impl fmt::Display for ValidateError {
                     f,
                     "setup cargo on carrier unit `{carrier_unit}` in territory `{territory}` does not match Cargo profile"
                 )
-            }
-            ValidateError::UnexpectedStackAbility { unit, ability } => {
-                write!(f, "unit `{unit}` does not support stack ability `{ability}`")
             }
             ValidateError::InvalidStructureRepairKey(key) => {
                 write!(f, "invalid structure repair key `{key}`")

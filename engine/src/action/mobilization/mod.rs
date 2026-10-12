@@ -471,7 +471,7 @@ mod tests {
             )
             .unwrap();
 
-        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.abilities.cargo.as_ref()).expect("carrier cargo");
+        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.cargo()).expect("carrier cargo");
         assert!(cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
         assert!(!state.board.stacks_in(TerritoryId::new(1)).iter().any(|stack| stack.unit.domain == UnitDomain::Air));
     }
@@ -554,7 +554,7 @@ mod tests {
             )
             .unwrap();
 
-        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.abilities.cargo.as_ref()).expect("carrier cargo");
+        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.cargo()).expect("carrier cargo");
         assert!(cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
     }
 
@@ -642,7 +642,7 @@ mod tests {
             .iter_mut()
             .find(|s| s.power.id == PowerId::new(RED) && s.unit.cargo_profile().is_some())
             .expect("red carrier");
-        *carrier.abilities.cargo.as_mut().expect("cargo") = UnitStacks::single(UnitStack::new(red, fighter.clone(), 2));
+        *carrier.cargo_mut().expect("cargo") = UnitStacks::single(UnitStack::new(red, fighter.clone(), 2));
 
         state.pending_purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(red, fighter.clone(), 1)),
@@ -700,9 +700,9 @@ mod tests {
         let sea = state.board.stacks_in(TerritoryId::new(1));
         let red_carrier = sea.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.cargo_profile().is_some()).expect("red carrier");
         let green_carrier = sea.iter().find(|s| s.power.id == PowerId::new(1) && s.unit.cargo_profile().is_some()).expect("green carrier");
-        let red_cargo = red_carrier.abilities.cargo.as_ref().expect("red cargo");
+        let red_cargo = red_carrier.cargo().expect("red cargo");
         assert!(red_cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
-        let green_cargo = green_carrier.abilities.cargo.as_ref().expect("green cargo");
+        let green_cargo = green_carrier.cargo().expect("green cargo");
         assert!(!green_cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air));
     }
 

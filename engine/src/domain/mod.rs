@@ -28,10 +28,10 @@ pub use pending_battle::{PendingBattle, validate_battle_order};
 pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 pub use research::ResearchRules;
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};
-pub use stack::{
-    AbilityState, LayeredUnitStacks, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoveInBatch, UnitMoves, UnitStack, UnitStacks, UnloadsWithLocation,
-};
 pub use stack::{BattleSide, BattleSidePred};
+pub use stack::{
+    LayeredUnitStacks, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoveInBatch, UnitMoves, UnitStack, UnitStacks, UnloadsWithLocation,
+};
 pub use state::GameState;
 pub use structure::{MobilizationSite, PlacedStructures, StructureStack, purchase_deploy_caps};
 pub use territory_status::{is_territory_attackable, is_territory_friendly, is_territory_hostile, is_territory_owned_by, owner};

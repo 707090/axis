@@ -824,7 +824,7 @@ mod tests {
 
         let after_damage: Vec<_> = state.board.stacks_in(sea.id).iter().filter(|s| s.power.id == blue.id).cloned().collect();
         assert_eq!(after_damage.len(), 1);
-        assert_eq!(after_damage[0].abilities.sustain_damage, Some(true));
+        assert_eq!(after_damage[0].is_sustain_damaged(), Some(true));
         assert_eq!(after_damage[0].count, 1);
 
         state.active_battle.as_mut().unwrap().attacker_hits = hits_any(1);

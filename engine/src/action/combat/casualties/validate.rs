@@ -14,7 +14,7 @@ use super::query::eligible_casualties;
 fn take_casualty_intent(eligible: &mut UnitStacks, casualty: &UnitStack) -> Result<(UnitStack, u16), CombatError> {
     match eligible.take_unit(casualty) {
         Ok(taken) => Ok((taken, 1)),
-        Err(_) if casualty.abilities.sustain_damage == Some(true) => {
+        Err(_) if casualty.is_sustain_damaged() == Some(true) => {
             let undamaged = casualty.with_sustain_damage(false);
             let taken = eligible.take_unit(&undamaged).map_err(|_| CombatError::BadCasualties)?;
             Ok((taken, 2))

@@ -145,7 +145,7 @@ fn carrier_remaining_capacity_for_unit(stack: &UnitStack, power: Power, unit: &U
     let Some(profile) = stack.unit.cargo_profile() else {
         return 0;
     };
-    let cargo = stack.abilities.cargo.as_ref().map_or_else(UnitStacks::new, |cargo| cargo.clone());
+    let cargo = stack.cargo().map_or_else(UnitStacks::new, |cargo| cargo.clone());
     cargo_remaining_capacity_for_unit(profile, &cargo, unit.id)
 }
 
@@ -176,7 +176,7 @@ pub fn validate_air_combat_landing_reachable(
     combat_assault_orders: &UnitMoves,
     unit_move: &UnitMove,
 ) -> Result<(), MovementError> {
-    let fuel = unit_move.stack.abilities.fuel.expect("air combat landing check requires fuel");
+    let fuel = unit_move.stack.remaining_fuel().expect("air combat landing check requires fuel");
     let hops = unit_move.distance_travelled();
     let remaining = fuel - hops;
     if !unit_move.traveled() {
@@ -233,7 +233,7 @@ pub fn validate_air_noncombat_destination(
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
     }
-    let fuel = unit_move.stack.abilities.fuel.expect("air noncombat landing check requires fuel");
+    let fuel = unit_move.stack.remaining_fuel().expect("air noncombat landing check requires fuel");
     let hops = unit_move.distance_travelled();
     let remaining = fuel - hops;
     let dest = unit_move.destination();

@@ -405,7 +405,7 @@ mod tests {
         assert_eq!(west[0].power.id, PowerId::new(BLUE));
         assert_eq!(west[0].unit.id, UnitId::new(INFANTRY));
         assert_eq!(west[0].count, 2);
-        assert!(west[0].abilities.fuel.is_none());
+        assert!(west[0].remaining_fuel().is_none());
 
         let sea = state.board.stacks_in(TerritoryId::new(NARROW_SEA));
         assert_eq!(sea.len(), 1);
@@ -547,8 +547,8 @@ mod tests {
         let state = GameState::from_game_config(&catalogs, &ruleset);
         assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 1);
         assert_eq!(state.board.stacks_in(TerritoryId::new(1)).len(), 1);
-        assert!(state.board.stacks_in(TerritoryId::new(0))[0].abilities.fuel.is_none());
-        assert!(state.board.stacks_in(TerritoryId::new(1))[0].abilities.cargo.is_some());
+        assert!(state.board.stacks_in(TerritoryId::new(0))[0].remaining_fuel().is_none());
+        assert!(state.board.stacks_in(TerritoryId::new(1))[0].cargo().is_some());
     }
 
     #[test]
@@ -575,7 +575,7 @@ mod tests {
         let stacks = state.board.stacks_in(TerritoryId::new(0));
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count, 2);
-        assert_eq!(stacks[0].abilities.sustain_damage, Some(false));
+        assert_eq!(stacks[0].is_sustain_damaged(), Some(false));
     }
 }
 

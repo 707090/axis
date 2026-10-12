@@ -41,7 +41,7 @@ fn launch_from_territory_carriers<'a>(
         if !carrier_filter(carrier) {
             continue;
         }
-        let Some(cargo) = carrier.abilities.cargo.as_mut() else {
+        let Some(cargo) = carrier.cargo_mut() else {
             continue;
         };
         let extracted = extract_aircraft_from_cargo(cargo, &aircraft_filter, &mut transform);
@@ -81,7 +81,7 @@ pub fn launch_defender_aircraft_from_carriers(board: &mut BoardPlacements, attac
         |carrier| BattleSide::defending(attacker).matches(carrier),
         |aircraft| BattleSide::defending(attacker).matches(aircraft),
         |mut aircraft| {
-            aircraft.abilities.fuel = Some(DEFENDER_COMBAT_TAKEOFF_FUEL);
+            aircraft.set_remaining_fuel(DEFENDER_COMBAT_TAKEOFF_FUEL);
             aircraft
         },
     );
@@ -113,7 +113,7 @@ fn carrier_remaining<'a>(carrier: &UnitStack, aircraft: &UnitStack, policy: Carr
     if !cargo_accepts_unit(profile, aircraft.unit.id) {
         return 0;
     }
-    let cargo = carrier.abilities.cargo.as_ref().map_or_else(UnitStacks::new, Clone::clone);
+    let cargo = carrier.cargo().map_or_else(UnitStacks::new, Clone::clone);
     cargo_remaining_capacity_for_unit(profile, &cargo, aircraft.unit.id)
 }
 
@@ -122,10 +122,7 @@ fn try_stow_on_carrier<'a>(stacks: &mut UnitStacks, aircraft: &UnitStack, policy
         if carrier_remaining(carrier, aircraft, policy) < aircraft.count {
             continue;
         }
-        let Some(profile) = carrier.unit.cargo_profile() else {
-            continue;
-        };
-        let Some(cargo) = carrier.abilities.cargo.as_mut() else {
+        let Some((profile, cargo)) = carrier.cargo_mut_with_profile() else {
             continue;
         };
         if !cargo_has_capacity_for_unit(profile, cargo, aircraft.unit.id, aircraft.count) {
@@ -151,7 +148,7 @@ pub(crate) fn split_stacked_cargo_units(stacks: &mut UnitStacks) {
         one.count = 1;
         expanded.push(one.clone());
         let mut empty = one;
-        empty.abilities.cargo = Some(UnitStacks::new());
+        empty.set_cargo(UnitStacks::new());
         for _ in 1..total {
             expanded.push(empty.clone());
         }

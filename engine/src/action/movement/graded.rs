@@ -23,10 +23,9 @@ use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 /// Carrier hold after applying Load/Unload steps on the selected move's path (tip stack for load/unload search).
 fn stack_after_path<'a>(unit_move: &UnitMove) -> UnitStack {
     let mut stack = unit_move.stack.clone();
-    if stack.abilities.cargo.is_none() {
+    let Some(mut cargo) = stack.cargo().cloned() else {
         return stack;
-    }
-    let mut cargo = stack.abilities.cargo.take().unwrap_or_else(UnitStacks::new);
+    };
     for step in unit_move.path() {
         match step {
             MoveAction::Load { cargo: incoming, .. } => cargo.merge(incoming.clone()),
@@ -34,7 +33,7 @@ fn stack_after_path<'a>(unit_move: &UnitMove) -> UnitStack {
             MoveAction::Travel(_) => {}
         }
     }
-    stack.abilities.cargo = Some(cargo);
+    stack.set_cargo(cargo);
     stack
 }
 

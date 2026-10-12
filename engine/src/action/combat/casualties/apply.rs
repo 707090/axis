@@ -29,7 +29,7 @@ fn apply_casualty_in_active_battle_at_layer(
     if casualty.is_sustain_damage_intent() {
         let taken = stacks.take_unit(casualty).map_err(|_| CombatError::BadCasualties)?;
         stacks.merge(taken.with_sustain_damage(true));
-    } else if casualty.abilities.sustain_damage == Some(true) {
+    } else if casualty.is_sustain_damaged() == Some(true) {
         match stacks.take_unit(casualty) {
             Ok(_) => {}
             Err(_) => {

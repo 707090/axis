@@ -7,47 +7,30 @@ use crate::domain::api::openapi_gen::{self, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::{CatalogResolved, Catalogs, Power, PowerId, Unit, UnitId};
 use crate::domain::ruleset::ValidateError;
 
-/// Runtime state for catalog abilities that carry per-stack data.
+/// Per-stack runtime payload for catalog abilities that carry stack-specific data.
 ///
-/// Prefer this struct over `BTreeMap<StatefulAbilityKind, _>` while the set of
-/// stateful abilities stays small (Cargo, Fuel, SustainDamage, …). Each `Option`
-/// field is one discriminant slot — at most one runtime entry per kind. Switch
-/// to a map when many heterogeneous payloads make new fields unwieldy.
-///
-/// Marker abilities (`FirstStrike`, etc.) stay on [`Unit::abilities`] only,
-/// except [`Self::sustain_damage`] which pairs the `SustainDamage` marker with
-/// a per-stack damaged bool, and [`Self::bombarded`] which pairs `Bombard` with
-/// a per-stack already-fired bool.
+/// Whether a field actually *applies* to a stack is answered exactly once, by asking
+/// [`UnitStack::unit`] (`cargo_profile()`, `domain == Air`, `has_ability(SustainDamage)`,
+/// `bombard_attack()`) -- never by this struct. A field here is simply unused when the unit
+/// doesn't have the matching ability, so "unit has ability" and "stack carries ability state"
+/// can't disagree: only the unit is ever asked. Reach these fields only through
+/// [`UnitStack`]'s accessor/setter methods, which do that gating.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct AbilityState {
-    /// Present when the unit has the Cargo catalog ability. An empty hold is
-    /// `Some` with no stacks, not `None`.
-    pub cargo: Option<UnitStacks>,
-    pub fuel: Option<u16>,
-    /// Present when the unit has [`UnitAbilityTag::SustainDamage`].
-    /// `false` = undamaged; `true` = damaged.
-    pub sustain_damage: Option<bool>,
-    /// Present when the unit has catalog `Bombard`.
-    /// `false` = has not bombarded this turn; `true` = already bombarded.
-    pub bombarded: Option<bool>,
+struct AbilityState {
+    cargo: UnitStacks,
+    fuel: u16,
+    sustain_damage: bool,
+    bombarded: bool,
 }
 
 impl AbilityState {
-    pub fn for_unit(unit: &Unit) -> Self {
-        let mut abilities = Self::default();
-        if unit.cargo_profile().is_some() {
-            abilities.cargo = Some(UnitStacks::new());
+    fn for_unit(unit: &Unit) -> Self {
+        Self {
+            cargo: UnitStacks::new(),
+            fuel: if unit.domain == UnitDomain::Air { unit.stats.movement } else { 0 },
+            sustain_damage: false,
+            bombarded: false,
         }
-        if unit.domain == UnitDomain::Air {
-            abilities.fuel = Some(unit.stats.movement);
-        }
-        if unit.has_ability(UnitAbilityTag::SustainDamage) {
-            abilities.sustain_damage = Some(false);
-        }
-        if unit.bombard_attack().is_some() {
-            abilities.bombarded = Some(false);
-        }
-        abilities
     }
 }
 
@@ -58,7 +41,7 @@ pub struct UnitStack {
     pub count: u16,
     /// Spent combat or noncombat movement this turn. Part of merge identity.
     pub moved: bool,
-    pub abilities: AbilityState,
+    abilities: AbilityState,
 }
 
 impl UnitStack {
@@ -75,16 +58,28 @@ impl UnitStack {
         self
     }
 
-    /// Whether this stack spends [`AbilityState::fuel`] per hop instead of using [`Self::moved`].
+    /// Whether this stack spends fuel per hop instead of using [`Self::moved`].
     pub fn spends_fuel(&self) -> bool {
-        self.abilities.fuel.is_some()
+        self.unit.domain == UnitDomain::Air
+    }
+
+    /// Remaining movement fuel, or `None` if this unit has no fuel ability.
+    pub fn remaining_fuel(&self) -> Option<u16> {
+        self.spends_fuel().then_some(self.abilities.fuel)
+    }
+
+    /// Set remaining fuel directly (search/graded-move seeding). Meaningful only when
+    /// [`Self::spends_fuel`]; harmless no-op data otherwise.
+    pub fn set_remaining_fuel(&mut self, fuel: u16) {
+        self.abilities.fuel = fuel;
     }
 
     /// Decrement remaining fuel by `hops` for stacks with a fuel ability.
     pub fn spend_fuel(self, hops: u16) -> Result<Self, MovementError> {
-        let Some(fuel) = self.abilities.fuel else {
+        if !self.spends_fuel() {
             return Err(MovementError::MissingFuelAbility(self.unit.id));
-        };
+        }
+        let fuel = self.abilities.fuel;
         if hops > fuel {
             return Err(MovementError::ExceedsFuel {
                 unit: self.unit.id,
@@ -93,46 +88,98 @@ impl UnitStack {
             });
         }
         let mut stack = self;
-        stack.abilities.fuel = Some(fuel - hops);
+        stack.abilities.fuel = fuel - hops;
         Ok(stack)
     }
 
     /// Reset remaining movement fuel to the unit's movement stat.
     pub fn refresh_fuel(&mut self) {
-        if let Some(fuel) = self.abilities.fuel.as_mut() {
-            *fuel = self.unit.stats.movement;
+        if self.spends_fuel() {
+            self.abilities.fuel = self.unit.stats.movement;
         }
     }
 
-    /// Clear spent-movement flags (recurses into cargo). Also resets [`AbilityState::bombarded`].
+    /// Clear spent-movement flags (recurses into cargo). Also resets bombarded-this-turn.
     pub fn clear_moved(&mut self) {
         self.moved = false;
-        if self.abilities.bombarded.is_some() {
-            self.abilities.bombarded = Some(false);
+        if self.is_bombarded().is_some() {
+            self.abilities.bombarded = false;
         }
-        if let Some(cargo) = &mut self.abilities.cargo {
+        if let Some(cargo) = self.cargo_mut() {
             cargo.clear_moved();
         }
     }
 
     /// Hits one ship in this stack can still absorb (undamaged sustain = 2).
     pub fn absorb_capacity(&self) -> u16 {
-        match self.abilities.sustain_damage {
+        match self.is_sustain_damaged() {
             Some(false) => 2,
             _ => 1,
         }
     }
 
-    /// Clone with [`AbilityState::sustain_damage`] set (for damage/destroy intents).
+    /// Whether this unit sustains damage, and whether it's currently damaged -- `None` if the
+    /// unit has no `SustainDamage` ability.
+    pub fn is_sustain_damaged(&self) -> Option<bool> {
+        self.unit.has_ability(UnitAbilityTag::SustainDamage).then_some(self.abilities.sustain_damage)
+    }
+
+    /// Clone with sustain-damage state set (for damage/destroy intents).
     pub fn with_sustain_damage(&self, damaged: bool) -> Self {
         let mut stack = self.clone();
-        stack.abilities.sustain_damage = Some(damaged);
+        stack.set_sustain_damaged(damaged);
         stack
+    }
+
+    pub fn set_sustain_damaged(&mut self, damaged: bool) {
+        self.abilities.sustain_damage = damaged;
     }
 
     /// Casualty intent that damages an undamaged sustain unit (1 hit).
     pub fn is_sustain_damage_intent(&self) -> bool {
-        self.abilities.sustain_damage == Some(false)
+        self.is_sustain_damaged() == Some(false)
+    }
+
+    /// Whether this unit has already bombarded this turn -- `None` if it has no bombard attack.
+    pub fn is_bombarded(&self) -> Option<bool> {
+        self.unit.bombard_attack().is_some().then_some(self.abilities.bombarded)
+    }
+
+    /// Set the bombarded-this-turn flag directly. Meaningful only when [`Self::is_bombarded`]
+    /// is `Some`; harmless no-op data otherwise.
+    pub fn set_bombarded(&mut self, bombarded: bool) {
+        self.abilities.bombarded = bombarded;
+    }
+
+    /// Cargo hold contents, or `None` if this unit has no Cargo ability.
+    pub fn cargo(&self) -> Option<&UnitStacks> {
+        self.unit.cargo_profile().is_some().then_some(&self.abilities.cargo)
+    }
+
+    /// Mutable cargo hold, or `None` if this unit has no Cargo ability.
+    pub fn cargo_mut(&mut self) -> Option<&mut UnitStacks> {
+        if self.unit.cargo_profile().is_some() {
+            Some(&mut self.abilities.cargo)
+        } else {
+            None
+        }
+    }
+
+    /// Replace the cargo hold directly. Meaningful only when the unit has a Cargo ability;
+    /// harmless no-op data otherwise.
+    pub fn set_cargo(&mut self, cargo: UnitStacks) {
+        self.abilities.cargo = cargo;
+    }
+
+    /// Cargo profile and mutable hold together, or `None` if this unit has no Cargo ability.
+    ///
+    /// Split out from [`Self::cargo_mut`] for callers that also need the profile alongside a
+    /// mutable hold borrow -- going through two separate accessor calls would hold two
+    /// conflicting borrows of `self`.
+    pub fn cargo_mut_with_profile(&mut self) -> Option<(&openapi_gen::UnitAbilityCargo, &mut UnitStacks)> {
+        let Self { unit, abilities, .. } = self;
+        let profile = unit.cargo_profile()?;
+        Some((profile, &mut abilities.cargo))
     }
 
     pub(crate) fn same_identity(&self, other: &Self) -> bool {
@@ -153,6 +200,19 @@ impl UnitStack {
             abilities: self.abilities.clone(),
         }
     }
+
+    /// Construct a fresh stack with ability defaults derived from `unit` (fuel seeded to its
+    /// movement stat when applicable; everything else starts at its empty/false default).
+    pub(crate) fn seeded(power: Power, unit: Unit, count: u16) -> Self {
+        let abilities = AbilityState::for_unit(&unit);
+        Self {
+            power,
+            unit,
+            count,
+            moved: false,
+            abilities,
+        }
+    }
 }
 
 impl<'a> CatalogResolved for UnitStack {
@@ -162,53 +222,20 @@ impl<'a> CatalogResolved for UnitStack {
     fn from_wire(catalogs: &Catalogs, stack: &openapi_gen::UnitStack) -> Result<UnitStack, ValidateError> {
         let power = *catalogs.try_power(PowerId::new(stack.power))?;
         let unit = catalogs.try_unit(UnitId::new(stack.unit))?.clone();
-        let expected = AbilityState::for_unit(&unit);
         let wire = stack.abilities.as_ref();
 
-        if wire.cargo.is_some() && expected.cargo.is_none() {
-            return Err(ValidateError::UnexpectedStackAbility {
-                unit: unit.id,
-                ability: "cargo",
-            });
-        }
-        if wire.fuel.is_some() && expected.fuel.is_none() {
-            return Err(ValidateError::UnexpectedStackAbility {
-                unit: unit.id,
-                ability: "fuel",
-            });
-        }
-        if wire.sustain_damage.is_some() && expected.sustain_damage.is_none() {
-            return Err(ValidateError::UnexpectedStackAbility {
-                unit: unit.id,
-                ability: "sustain_damage",
-            });
-        }
-        if wire.bombarded.is_some() && expected.bombarded.is_none() {
-            return Err(ValidateError::UnexpectedStackAbility {
-                unit: unit.id,
-                ability: "bombarded",
-            });
-        }
-
-        let cargo = if let Some(cargo) = &wire.cargo {
-            Some(UnitStacks::from_wire(&catalogs, cargo.as_ref())?)
-        } else if expected.cargo.is_some() {
-            Some(UnitStacks::new())
-        } else {
-            None
+        let cargo = match &wire.cargo {
+            Some(cargo) => UnitStacks::from_wire(&catalogs, cargo.as_ref())?,
+            None => UnitStacks::new(),
         };
-
-        let fuel = if let Some(fuel) = wire.fuel {
-            Some(u16::try_from(fuel).map_err(|_| ValidateError::ValueOutOfRange {
+        let fuel = match wire.fuel {
+            Some(fuel) => u16::try_from(fuel).map_err(|_| ValidateError::ValueOutOfRange {
                 field: "abilities.fuel",
                 value: u16::MAX,
-            })?)
-        } else {
-            expected.fuel
+            })?,
+            None if unit.domain == UnitDomain::Air => unit.stats.movement,
+            None => 0,
         };
-
-        let sustain_damage = wire.sustain_damage.or(expected.sustain_damage);
-        let bombarded = wire.bombarded.or(expected.bombarded);
 
         Ok(UnitStack {
             power,
@@ -218,8 +245,8 @@ impl<'a> CatalogResolved for UnitStack {
             abilities: AbilityState {
                 cargo,
                 fuel,
-                sustain_damage,
-                bombarded,
+                sustain_damage: wire.sustain_damage.unwrap_or(false),
+                bombarded: wire.bombarded.unwrap_or(false),
             },
         })
     }
@@ -231,16 +258,10 @@ impl<'a> CatalogResolved for UnitStack {
             count: stack.count,
             moved: Some(stack.moved),
             abilities: Box::new(openapi_gen::AbilityState {
-                cargo: if let Some(cargo) = &stack.abilities.cargo {
-                    Some(Box::new(UnitStacks::to_wire(&catalogs, cargo)))
-                } else if stack.unit.cargo_profile().is_some() {
-                    Some(Box::new(openapi_gen::UnitStacks::new()))
-                } else {
-                    None
-                },
-                fuel: stack.abilities.fuel.map(i64::from),
-                sustain_damage: stack.abilities.sustain_damage,
-                bombarded: stack.abilities.bombarded,
+                cargo: stack.cargo().map(|cargo| Box::new(UnitStacks::to_wire(&catalogs, cargo))),
+                fuel: stack.remaining_fuel().map(i64::from),
+                sustain_damage: stack.is_sustain_damaged(),
+                bombarded: stack.is_bombarded(),
             }),
         }
     }
@@ -316,8 +337,8 @@ mod tests {
         let cruiser = catalogs.expect_unit(UnitId::new(1));
         assert!(battleship.has_ability(UnitAbilityTag::SustainDamage));
         assert!(!cruiser.has_ability(UnitAbilityTag::SustainDamage));
-        assert_eq!(UnitStack::new(power, battleship.clone(), 1).abilities.sustain_damage, Some(false));
-        assert_eq!(UnitStack::new(power, cruiser.clone(), 1).abilities.sustain_damage, None);
+        assert_eq!(UnitStack::new(power, battleship.clone(), 1).is_sustain_damaged(), Some(false));
+        assert_eq!(UnitStack::new(power, cruiser.clone(), 1).is_sustain_damaged(), None);
     }
 
     #[test]
@@ -328,8 +349,8 @@ mod tests {
         let battleship = catalogs.expect_unit(UnitId::new(0));
         let cruiser = catalogs.expect_unit(UnitId::new(1));
         let infantry = catalogs.expect_unit(UnitId::new(2));
-        assert_eq!(UnitStack::new(power, battleship.clone(), 1).abilities.bombarded, Some(false));
-        assert_eq!(UnitStack::new(power, cruiser.clone(), 1).abilities.bombarded, Some(false));
-        assert_eq!(UnitStack::new(power, infantry.clone(), 1).abilities.bombarded, None);
+        assert_eq!(UnitStack::new(power, battleship.clone(), 1).is_bombarded(), Some(false));
+        assert_eq!(UnitStack::new(power, cruiser.clone(), 1).is_bombarded(), Some(false));
+        assert_eq!(UnitStack::new(power, infantry.clone(), 1).is_bombarded(), None);
     }
 }

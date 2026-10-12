@@ -63,7 +63,8 @@ pub fn validate_in_combat_any_loads_or_unloads_must_result_in_attack<'a>(
 
 pub fn apply_load_step<'a>(board: &mut BoardPlacements, carrier: &mut UnitStack, land_from: Territory, cargo: &UnitStack) -> Result<(), MovementError> {
     board.take_stack(land_from.id, cargo)?;
-    let hold = carrier.abilities.cargo.as_mut().ok_or(MovementError::NonCarrierUnit { unit: carrier.unit.id })?;
+    let carrier_unit = carrier.unit.id;
+    let hold = carrier.cargo_mut().ok_or(MovementError::NonCarrierUnit { unit: carrier_unit })?;
     hold.merge(cargo.clone());
     Ok(())
 }
@@ -75,7 +76,7 @@ pub fn apply_unload_step<'a>(
     land_to: Territory,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
-    let hold = carrier.abilities.cargo.as_mut().ok_or(MovementError::EmptyCargo)?;
+    let hold = carrier.cargo_mut().ok_or(MovementError::EmptyCargo)?;
     if hold.is_empty() {
         return Err(MovementError::EmptyCargo);
     }
@@ -167,7 +168,7 @@ pub fn legal_load_cargo<'a>(
     let Some(profile) = carrier.unit.cargo_profile() else {
         return Vec::new();
     };
-    let Some(hold) = carrier.abilities.cargo.as_ref() else {
+    let Some(hold) = carrier.cargo() else {
         return Vec::new();
     };
     if !board.has_territory(at) || !board.has_territory(land) {
@@ -307,7 +308,7 @@ pub fn validate_unload_step<'a>(
     if carrier.power.alliance != current.alliance {
         return Err(MovementError::ForeignCarrier);
     }
-    let cargo = carrier.abilities.cargo.as_ref().ok_or(MovementError::EmptyCargo)?;
+    let cargo = carrier.cargo().ok_or(MovementError::EmptyCargo)?;
     if !cargo.filter_units(current).has_any() {
         return Err(MovementError::ForeignCargo);
     }
@@ -335,7 +336,7 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, board: &BoardTopo
     if state.phase == TurnPhase::CombatMove {
         validate_in_combat_any_loads_or_unloads_must_result_in_attack(&state.control, &state.board, state.current_power(), unit_move.path())?;
     }
-    let mut cargo_though_trip = unit_move.stack.abilities.cargo.as_ref().map_or_else(UnitStacks::new, |cargo| cargo.clone());
+    let mut cargo_though_trip = unit_move.stack.cargo().map_or_else(UnitStacks::new, |cargo| cargo.clone());
     let mut carrier_through_trip = unit_move.stack.clone();
     let mut current_territory = unit_move.origin;
     for move_action in unit_move.path() {
@@ -356,7 +357,7 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, board: &BoardTopo
                     state.phase,
                 )?;
                 cargo_though_trip.merge(cargo.clone());
-                carrier_through_trip.abilities.cargo = Some(cargo_though_trip.clone());
+                carrier_through_trip.set_cargo(cargo_though_trip.clone());
             }
             MoveAction::Unload(territory) => {
                 validate_unload_step(
@@ -369,13 +370,13 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, board: &BoardTopo
                     *territory,
                     state.phase,
                 )?;
-                let hold = carrier_through_trip.abilities.cargo.as_mut().ok_or(MovementError::NonCarrierUnit { unit: unit_move.stack.unit.id })?;
+                let hold = carrier_through_trip.cargo_mut().ok_or(MovementError::NonCarrierUnit { unit: unit_move.stack.unit.id })?;
                 let unloading_stacks = hold.filter_units(state.current_power()).collect_stacks();
                 if unloading_stacks.is_empty() {
                     return Err(MovementError::ForeignCargo);
                 }
                 cargo_though_trip = hold.filter_units(!state.current_power()).collect_stacks();
-                carrier_through_trip.abilities.cargo = Some(cargo_though_trip.clone());
+                carrier_through_trip.set_cargo(cargo_though_trip.clone());
             }
         }
     }
@@ -630,13 +631,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-        let hold = state
-            .board
-            .stacks_in(TerritoryId::new(1))
-            .iter()
-            .find(|s| s.unit.id.get() == TRANSPORT)
-            .and_then(|s| s.abilities.cargo.as_ref())
-            .expect("transport cargo");
+        let hold = state.board.stacks_in(TerritoryId::new(1)).iter().find(|s| s.unit.id.get() == TRANSPORT).and_then(|s| s.cargo()).expect("transport cargo");
         assert!(hold.iter().any(|s| s.unit.id.get() == AAA), "AAA stays aboard");
     }
 

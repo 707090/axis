@@ -80,7 +80,7 @@ fn invalid_or_incomplete_combat_destination(state: &GameState, board: &BoardTopo
     let remaining = travel_budget(&unit_move.stack).saturating_sub(unit_move.distance_travelled());
     let mut search_stack = unit_move.stack.clone();
     if search_stack.spends_fuel() {
-        search_stack.abilities.fuel = Some(remaining);
+        search_stack.set_remaining_fuel(remaining);
     }
     let other = UnitMoves::new(ctx.others().cloned().collect());
     if !legal_travel_destinations_with_budget(state, board, tip, &search_stack, TurnPhase::CombatMove, &other, remaining).is_empty() {
@@ -909,7 +909,7 @@ mod tests {
             .find(|s| s.unit.id == UnitId::new(ARRIVAL_TRANSPORT))
             .expect("transport ends in the assault sea");
         assert!(transport.moved);
-        assert!(transport.abilities.cargo.as_ref().is_some_and(|c| c.is_empty()));
+        assert!(transport.cargo().is_some_and(|c| c.is_empty()));
         assert_eq!(state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>(), 1);
     }
 
