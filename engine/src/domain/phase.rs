@@ -1,6 +1,6 @@
 use crate::domain::api::openapi_gen::{
-    CombatStep as ApiCombatStep, CombatStepCasualties, CombatStepCasualtiesKind, CombatStepLive, CombatStepSubmerge, CombatStepSubmergeKind,
-    ResearchStep as ApiResearchStep, SbrRaidStep as ApiSbrRaidStep,
+    CombatStep as ApiCombatStep, CombatStepAaaCasualties, CombatStepAttackerDecision, CombatStepBombardCasualties, CombatStepCasualties,
+    CombatStepSelectBombardment, CombatStepSubmerge, ResearchStep as ApiResearchStep, SbrRaidStep as ApiSbrRaidStep,
 };
 use crate::domain::catalog::{AllianceId, PowerId};
 use crate::domain::stack::BattleSide;
@@ -18,29 +18,33 @@ pub enum SbrRaidStep {
 }
 
 /// Step within an active in-battle combat nest (wire / `TurnPhase` context).
+///
+/// Every wire variant is its own kind-tagged object now (even the dataless ones), but each
+/// still wraps its own empty struct as a single tuple field (e.g.
+/// `CombatStepSelectBombardment(CombatStepSelectBombardment)`), so this side's bare unit
+/// variants still need an explicit pattern/construction rather than a plain `#[map(...)]`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize, o2o::o2o)]
-#[from_owned(ApiCombatStep| _ => unreachable!())]
+#[from_owned(ApiCombatStep)]
 #[owned_into(ApiCombatStep)]
 pub enum CombatStep {
     /// Attacker assigns shore-bombardment firers for the land step of an amphibious assault
     /// (Conduct Combat step 2), before opening-fire rolls.
-    #[pattern(ApiCombatStep::CombatStepLive(CombatStepLive::SelectBombardment))]
-    #[into(ApiCombatStep::CombatStepLive(CombatStepLive::SelectBombardment))]
+    #[pattern(ApiCombatStep::CombatStepSelectBombardment(_))]
+    #[into(ApiCombatStep::CombatStepSelectBombardment(CombatStepSelectBombardment {}))]
     SelectBombardment,
     /// Defender assigns land casualties from attacker shore-bombardment opening fire (before AAA
     /// and before round 1 combat). Reached after a successful `SelectBombardment` that scored hits.
-    #[pattern(ApiCombatStep::CombatStepLive(CombatStepLive::BombardCasualties))]
-    #[into(ApiCombatStep::CombatStepLive(CombatStepLive::BombardCasualties))]
+    #[pattern(ApiCombatStep::CombatStepBombardCasualties(_))]
+    #[into(ApiCombatStep::CombatStepBombardCasualties(CombatStepBombardCasualties {}))]
     BombardCasualties,
     /// Attacker assigns air casualties from defending AAA opening fire (before round 1 combat).
-    #[pattern(ApiCombatStep::CombatStepLive(CombatStepLive::AaaCasualties))]
-    #[into(ApiCombatStep::CombatStepLive(CombatStepLive::AaaCasualties))]
+    #[pattern(ApiCombatStep::CombatStepAaaCasualties(_))]
+    #[into(ApiCombatStep::CombatStepAaaCasualties(CombatStepAaaCasualties {}))]
     AaaCasualties,
     /// Submersible submerge pause for `battleside` (attacker then defender before first strike).
     #[pattern(ApiCombatStep::CombatStepSubmerge(CombatStepSubmerge { battleside, .. }))]
     #[into(ApiCombatStep::CombatStepSubmerge(CombatStepSubmerge {
         battleside: battleside.into(),
-        kind: CombatStepSubmergeKind::Submerge,
     }))]
     Submerge {
         #[from(battleside.into())]
@@ -52,7 +56,6 @@ pub enum CombatStep {
     #[into(ApiCombatStep::CombatStepCasualties(CombatStepCasualties {
         battleside: battleside.into(),
         firststrike,
-        kind: CombatStepCasualtiesKind::Casualties,
     }))]
     Casualties {
         #[from(battleside.into())]
@@ -60,8 +63,8 @@ pub enum CombatStep {
         firststrike: bool,
     },
     /// Attacker chooses press or retreat after casualties; only reached while both sides remain.
-    #[pattern(ApiCombatStep::CombatStepLive(CombatStepLive::AttackerDecision))]
-    #[into(ApiCombatStep::CombatStepLive(CombatStepLive::AttackerDecision))]
+    #[pattern(ApiCombatStep::CombatStepAttackerDecision(_))]
+    #[into(ApiCombatStep::CombatStepAttackerDecision(CombatStepAttackerDecision {}))]
     AttackerDecision,
 }
 
@@ -108,4 +111,30 @@ pub enum TurnPhase {
     GameOver {
         victor: AllianceId,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ApiCombatStep, CombatStep};
+    use crate::domain::stack::BattleSide;
+
+    #[test]
+    fn combat_step_wire_shape_is_kind_tagged_throughout() {
+        let wire: ApiCombatStep = CombatStep::SelectBombardment.into();
+        assert_eq!(serde_json::to_string(&wire).unwrap(), r#"{"kind":"SelectBombardment"}"#);
+        let wire: ApiCombatStep = CombatStep::Submerge {
+            battleside: BattleSide::Attacker,
+        }
+        .into();
+        assert_eq!(serde_json::to_string(&wire).unwrap(), r#"{"kind":"Submerge","battleside":"Attacker"}"#);
+        let wire: ApiCombatStep = CombatStep::Casualties {
+            battleside: BattleSide::Defender,
+            firststrike: true,
+        }
+        .into();
+        assert_eq!(
+            serde_json::to_string(&wire).unwrap(),
+            r#"{"kind":"Casualties","battleside":"Defender","firststrike":true}"#
+        );
+    }
 }
