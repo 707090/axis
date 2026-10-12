@@ -1,10 +1,12 @@
 use std::fmt;
 
 use crate::action::MovementError;
+use crate::domain::api::openapi_gen::TerritoryKeyContext as ApiTerritoryKeyContext;
 use crate::domain::catalog::{CatalogStrings, PowerId, StructureId, TerritoryId, UnitId};
 use crate::domain::ruleset::ValidateError;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, o2o::o2o)]
+#[map(ApiTerritoryKeyContext)]
 pub enum TerritoryKeyContext {
     UnitSetup,
     StructureSetup,

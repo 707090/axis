@@ -2,135 +2,13 @@
 
 use crate::action::error::NextPhaseError;
 use crate::action::mobilization::MobilizationError;
-use crate::action::movement::{MovementError, NeedsCompanion, NeedsContinuation};
+use crate::action::movement::MovementError;
 use crate::action::purchase::PurchaseError;
 use crate::action::research::ResearchError;
-use crate::domain::api::convert::error::{ConvertError, TerritoryKeyContext};
+use crate::domain::api::convert::error::ConvertError;
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
 use crate::domain::combat::CombatError;
-use crate::domain::structure::StructureRepairReason;
-
-fn structure_repair_reason_to_openapi(reason: StructureRepairReason) -> openapi_gen::StructureRepairReason {
-    match reason {
-        StructureRepairReason::NoStructure => openapi_gen::StructureRepairReason::NoStructure,
-        StructureRepairReason::StructureMismatch => openapi_gen::StructureRepairReason::StructureMismatch,
-        StructureRepairReason::NoDamage => openapi_gen::StructureRepairReason::NoDamage,
-        StructureRepairReason::OverRepair => openapi_gen::StructureRepairReason::OverRepair,
-        StructureRepairReason::NotControlled => openapi_gen::StructureRepairReason::NotControlled,
-    }
-}
-
-fn structure_repair_reason_from_openapi(reason: openapi_gen::StructureRepairReason) -> StructureRepairReason {
-    match reason {
-        openapi_gen::StructureRepairReason::NoStructure => StructureRepairReason::NoStructure,
-        openapi_gen::StructureRepairReason::StructureMismatch => StructureRepairReason::StructureMismatch,
-        openapi_gen::StructureRepairReason::NoDamage => StructureRepairReason::NoDamage,
-        openapi_gen::StructureRepairReason::OverRepair => StructureRepairReason::OverRepair,
-        openapi_gen::StructureRepairReason::NotControlled => StructureRepairReason::NotControlled,
-    }
-}
-
-fn territory_key_context_to_openapi(ctx: TerritoryKeyContext) -> openapi_gen::TerritoryKeyContext {
-    use TerritoryKeyContext::*;
-    match ctx {
-        UnitSetup => openapi_gen::TerritoryKeyContext::UnitSetup,
-        StructureSetup => openapi_gen::TerritoryKeyContext::StructureSetup,
-        UnitStackPlacements => openapi_gen::TerritoryKeyContext::UnitStackPlacements,
-        StructureMobilizationPlacements => openapi_gen::TerritoryKeyContext::StructureMobilizationPlacements,
-        TurnHistoryControl => openapi_gen::TerritoryKeyContext::TurnHistoryControl,
-        TurnHistoryAttackSources => openapi_gen::TerritoryKeyContext::TurnHistoryAttackSources,
-        GameStateControl => openapi_gen::TerritoryKeyContext::GameStateControl,
-        GameStateBoardDefault => openapi_gen::TerritoryKeyContext::GameStateBoardDefault,
-        GameStateBoardAirspace => openapi_gen::TerritoryKeyContext::GameStateBoardAirspace,
-        GameStateBoardBeaches => openapi_gen::TerritoryKeyContext::GameStateBoardBeaches,
-        GameStateBoardRetreated => openapi_gen::TerritoryKeyContext::GameStateBoardRetreated,
-        GameStateStructures => openapi_gen::TerritoryKeyContext::GameStateStructures,
-    }
-}
-
-fn territory_key_context_from_openapi(ctx: openapi_gen::TerritoryKeyContext) -> TerritoryKeyContext {
-    use TerritoryKeyContext::*;
-    use openapi_gen::TerritoryKeyContext as W;
-    match ctx {
-        W::UnitSetup => UnitSetup,
-        W::StructureSetup => StructureSetup,
-        W::UnitStackPlacements => UnitStackPlacements,
-        W::StructureMobilizationPlacements => StructureMobilizationPlacements,
-        W::TurnHistoryControl => TurnHistoryControl,
-        W::TurnHistoryAttackSources => TurnHistoryAttackSources,
-        W::GameStateControl => GameStateControl,
-        W::GameStateBoardDefault => GameStateBoardDefault,
-        W::GameStateBoardAirspace => GameStateBoardAirspace,
-        W::GameStateBoardBeaches => GameStateBoardBeaches,
-        W::GameStateBoardRetreated => GameStateBoardRetreated,
-        W::GameStateStructures => GameStateStructures,
-    }
-}
-
-fn needs_continuation_to_openapi(err: NeedsContinuation) -> openapi_gen::NeedsContinuation {
-    match err {
-        NeedsContinuation::Incomplete(territory) => {
-            openapi_gen::NeedsContinuation::NeedsContinuationIncomplete(openapi_gen::NeedsContinuationIncomplete { territory: territory.get() })
-        }
-        NeedsContinuation::AircraftLanding { unit, destination, remaining } => {
-            openapi_gen::NeedsContinuation::NeedsContinuationAircraftLanding(openapi_gen::NeedsContinuationAircraftLanding {
-                unit: unit.get(),
-                destination: destination.get(),
-                remaining,
-            })
-        }
-        NeedsContinuation::HostileUnload => openapi_gen::NeedsContinuation::NeedsContinuationHostileUnload(openapi_gen::NeedsContinuationHostileUnload {}),
-    }
-}
-
-fn needs_continuation_from_openapi(err: openapi_gen::NeedsContinuation) -> NeedsContinuation {
-    match err {
-        openapi_gen::NeedsContinuation::NeedsContinuationIncomplete(inner) => NeedsContinuation::Incomplete(TerritoryId::from(inner.territory)),
-        openapi_gen::NeedsContinuation::NeedsContinuationAircraftLanding(inner) => NeedsContinuation::AircraftLanding {
-            unit: UnitId::from(inner.unit),
-            destination: TerritoryId::from(inner.destination),
-            remaining: inner.remaining,
-        },
-        openapi_gen::NeedsContinuation::NeedsContinuationHostileUnload(_) => NeedsContinuation::HostileUnload,
-    }
-}
-
-fn needs_companion_to_openapi(err: NeedsCompanion) -> openapi_gen::NeedsCompanion {
-    match err {
-        NeedsCompanion::TransportUnloadForBombard { sea, arriving, cap } => {
-            openapi_gen::NeedsCompanion::NeedsCompanionTransportUnloadForBombard(openapi_gen::NeedsCompanionTransportUnloadForBombard {
-                sea: sea.get(),
-                arriving,
-                cap,
-            })
-        }
-        NeedsCompanion::LoneTransportDisengagingSub { sea } => {
-            openapi_gen::NeedsCompanion::NeedsCompanionLoneTransportDisengagingSub(openapi_gen::NeedsCompanionLoneTransportDisengagingSub { sea: sea.get() })
-        }
-        NeedsCompanion::EscortWithoutBomber { destination } => {
-            openapi_gen::NeedsCompanion::NeedsCompanionEscortWithoutBomber(openapi_gen::NeedsCompanionEscortWithoutBomber {
-                destination: destination.get(),
-            })
-        }
-    }
-}
-
-fn needs_companion_from_openapi(err: openapi_gen::NeedsCompanion) -> NeedsCompanion {
-    match err {
-        openapi_gen::NeedsCompanion::NeedsCompanionTransportUnloadForBombard(inner) => NeedsCompanion::TransportUnloadForBombard {
-            sea: TerritoryId::from(inner.sea),
-            arriving: inner.arriving,
-            cap: inner.cap,
-        },
-        openapi_gen::NeedsCompanion::NeedsCompanionLoneTransportDisengagingSub(inner) => NeedsCompanion::LoneTransportDisengagingSub {
-            sea: TerritoryId::from(inner.sea),
-        },
-        openapi_gen::NeedsCompanion::NeedsCompanionEscortWithoutBomber(inner) => NeedsCompanion::EscortWithoutBomber {
-            destination: TerritoryId::from(inner.destination),
-        },
-    }
-}
 
 pub(crate) fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
     match err {
@@ -296,12 +174,12 @@ pub(crate) fn movement_error_to_openapi(err: MovementError) -> openapi_gen::Move
         MovementError::DisengageNoAttackers { territory } => {
             openapi_gen::MovementError::MovementErrorDisengageNoAttackers(openapi_gen::MovementErrorDisengageNoAttackers { territory: territory.get() })
         }
-        MovementError::NeedsContinuation(err) => openapi_gen::MovementError::MovementErrorNeedsContinuation(openapi_gen::MovementErrorNeedsContinuation {
-            error: needs_continuation_to_openapi(err),
-        }),
-        MovementError::NeedsCompanion(err) => openapi_gen::MovementError::MovementErrorNeedsCompanion(openapi_gen::MovementErrorNeedsCompanion {
-            error: needs_companion_to_openapi(err),
-        }),
+        MovementError::NeedsContinuation(err) => {
+            openapi_gen::MovementError::MovementErrorNeedsContinuation(openapi_gen::MovementErrorNeedsContinuation { error: err.into() })
+        }
+        MovementError::NeedsCompanion(err) => {
+            openapi_gen::MovementError::MovementErrorNeedsCompanion(openapi_gen::MovementErrorNeedsCompanion { error: err.into() })
+        }
     }
 }
 
@@ -429,8 +307,8 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         openapi_gen::MovementError::MovementErrorDisengageNoAttackers(inner) => MovementError::DisengageNoAttackers {
             territory: TerritoryId::from(inner.territory),
         },
-        openapi_gen::MovementError::MovementErrorNeedsContinuation(inner) => MovementError::NeedsContinuation(needs_continuation_from_openapi(inner.error)),
-        openapi_gen::MovementError::MovementErrorNeedsCompanion(inner) => MovementError::NeedsCompanion(needs_companion_from_openapi(inner.error)),
+        openapi_gen::MovementError::MovementErrorNeedsContinuation(inner) => MovementError::NeedsContinuation(inner.error.into()),
+        openapi_gen::MovementError::MovementErrorNeedsCompanion(inner) => MovementError::NeedsCompanion(inner.error.into()),
     }
 }
 
@@ -536,7 +414,7 @@ fn purchase_error_to_openapi(err: PurchaseError) -> openapi_gen::PurchaseError {
             openapi_gen::PurchaseError::PurchaseErrorInvalidStructureRepair(openapi_gen::PurchaseErrorInvalidStructureRepair {
                 territory: territory.get(),
                 structure: structure.get(),
-                reason: structure_repair_reason_to_openapi(reason),
+                reason: reason.into(),
             })
         }
         PurchaseError::ExceedsDeployCapacity { count, cap } => {
@@ -561,7 +439,7 @@ fn purchase_error_from_openapi(err: openapi_gen::PurchaseError) -> PurchaseError
         openapi_gen::PurchaseError::PurchaseErrorInvalidStructureRepair(inner) => PurchaseError::InvalidStructureRepair {
             territory: TerritoryId::from(inner.territory),
             structure: StructureId::from(inner.structure),
-            reason: structure_repair_reason_from_openapi(inner.reason),
+            reason: inner.reason.into(),
         },
         openapi_gen::PurchaseError::PurchaseErrorExceedsDeployCapacity(inner) => PurchaseError::ExceedsDeployCapacity {
             count: inner.count,
@@ -711,7 +589,7 @@ fn convert_error_to_openapi(err: ConvertError) -> openapi_gen::ConvertError {
         ConvertError::InvalidTerritoryKey { key, context } => {
             openapi_gen::ConvertError::ConvertErrorInvalidTerritoryKey(openapi_gen::ConvertErrorInvalidTerritoryKey {
                 key: key,
-                context: territory_key_context_to_openapi(context),
+                context: context.into(),
             })
         }
         ConvertError::NonCarrierLoadUnload { unit } => {
@@ -732,7 +610,7 @@ fn convert_error_from_openapi(err: openapi_gen::ConvertError) -> ConvertError {
         openapi_gen::ConvertError::ConvertErrorMovementPathTooLong(_) => ConvertError::MovementPathTooLong,
         openapi_gen::ConvertError::ConvertErrorInvalidTerritoryKey(inner) => ConvertError::InvalidTerritoryKey {
             key: inner.key,
-            context: territory_key_context_from_openapi(inner.context),
+            context: inner.context.into(),
         },
         openapi_gen::ConvertError::ConvertErrorNonCarrierLoadUnload(inner) => ConvertError::NonCarrierLoadUnload {
             unit: UnitId::from(inner.unit),

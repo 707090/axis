@@ -8,7 +8,7 @@ use super::catalog::{CatalogResolved, Catalogs, StructureId, Territory, Territor
 use super::purchases::StructureRepairs;
 use super::ruleset::ValidateError;
 use crate::action::MobilizationError;
-use crate::domain::api::openapi_gen::{StructureAbility, StructurePlacement, TerritoryKind};
+use crate::domain::api::openapi_gen::{StructureAbility, StructurePlacement, StructureRepairReason as ApiStructureRepairReason, TerritoryKind};
 use crate::domain::state::GameState;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -86,7 +86,8 @@ impl StructurePlacementReason {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, o2o::o2o)]
+#[map(ApiStructureRepairReason)]
 pub enum StructureRepairReason {
     NoStructure,
     StructureMismatch,

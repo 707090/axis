@@ -1,28 +1,77 @@
 use std::fmt;
 
+use crate::domain::api::openapi_gen::{
+    NeedsCompanion as ApiNeedsCompanion, NeedsCompanionEscortWithoutBomber, NeedsCompanionLoneTransportDisengagingSub, NeedsCompanionTransportUnloadForBombard,
+    NeedsContinuation as ApiNeedsContinuation, NeedsContinuationAircraftLanding, NeedsContinuationIncomplete,
+};
 use crate::domain::catalog::{CatalogStrings, TerritoryId, UnitId};
 use crate::domain::stack::BoardLayer;
 
 /// Path-local obligations: resolvable by extending or editing this move’s path.
-#[derive(Clone, Debug, Eq, PartialEq)]
+///
+/// Same tuple-variant-wrapping-a-named-struct wire shape as `CombatStep`/`TurnPhase`.
+#[derive(Clone, Debug, Eq, PartialEq, o2o::o2o)]
+#[from_owned(ApiNeedsContinuation)]
+#[owned_into(ApiNeedsContinuation)]
 pub enum NeedsContinuation {
     /// Mid-path / incomplete finalization — destination is only valid if the move continues.
-    Incomplete(TerritoryId),
+    #[pattern(ApiNeedsContinuation::NeedsContinuationIncomplete(NeedsContinuationIncomplete { territory: t }))]
+    #[into(ApiNeedsContinuation::NeedsContinuationIncomplete(NeedsContinuationIncomplete { territory: f0.get() }))]
+    Incomplete(#[from(TerritoryId::new(t))] TerritoryId),
     /// Current tip is not a landing, but a legal landing is still in fuel range.
-    AircraftLanding { unit: UnitId, destination: TerritoryId, remaining: u16 },
+    #[pattern(ApiNeedsContinuation::NeedsContinuationAircraftLanding(NeedsContinuationAircraftLanding { unit, destination, remaining }))]
+    #[into(ApiNeedsContinuation::NeedsContinuationAircraftLanding(NeedsContinuationAircraftLanding {
+        unit: unit.get(),
+        destination: destination.get(),
+        remaining,
+    }))]
+    AircraftLanding {
+        #[from(UnitId::new(unit))]
+        unit: UnitId,
+        #[from(TerritoryId::new(destination))]
+        destination: TerritoryId,
+        remaining: u16,
+    },
     /// Combat move load/unload requires a hostile or neutral unload in the path.
+    #[pattern(ApiNeedsContinuation::NeedsContinuationHostileUnload(_))]
+    #[into(ApiNeedsContinuation::NeedsContinuationHostileUnload(crate::domain::api::openapi_gen::NeedsContinuationHostileUnload {}))]
     HostileUnload,
 }
 
 /// Batch-local obligations: resolvable by adding or changing a companion move in the draft.
-#[derive(Clone, Debug, Eq, PartialEq)]
+///
+/// Same tuple-variant-wrapping-a-named-struct wire shape as `CombatStep`/`TurnPhase`.
+#[derive(Clone, Debug, Eq, PartialEq, o2o::o2o)]
+#[from_owned(ApiNeedsCompanion)]
+#[owned_into(ApiNeedsCompanion)]
 pub enum NeedsCompanion {
     /// Bombard-capable arrivals into a sea exceed the amphibious unload cap from that sea.
-    TransportUnloadForBombard { sea: TerritoryId, arriving: u16, cap: u16 },
+    #[pattern(ApiNeedsCompanion::NeedsCompanionTransportUnloadForBombard(NeedsCompanionTransportUnloadForBombard { sea, arriving, cap }))]
+    #[into(ApiNeedsCompanion::NeedsCompanionTransportUnloadForBombard(NeedsCompanionTransportUnloadForBombard {
+        sea: sea.get(),
+        arriving,
+        cap,
+    }))]
+    TransportUnloadForBombard {
+        #[from(TerritoryId::new(sea))]
+        sea: TerritoryId,
+        arriving: u16,
+        cap: u16,
+    },
     /// Amphibious unload from a disengaged sea with ignored enemy subs needs an attacking warship (1942 2e p.13).
-    LoneTransportDisengagingSub { sea: TerritoryId },
+    #[pattern(ApiNeedsCompanion::NeedsCompanionLoneTransportDisengagingSub(NeedsCompanionLoneTransportDisengagingSub { sea }))]
+    #[into(ApiNeedsCompanion::NeedsCompanionLoneTransportDisengagingSub(NeedsCompanionLoneTransportDisengagingSub { sea: sea.get() }))]
+    LoneTransportDisengagingSub {
+        #[from(TerritoryId::new(sea))]
+        sea: TerritoryId,
+    },
     /// SBR escort ends at a dest with no strategic bomber in this batch — needs a bomber companion.
-    EscortWithoutBomber { destination: TerritoryId },
+    #[pattern(ApiNeedsCompanion::NeedsCompanionEscortWithoutBomber(NeedsCompanionEscortWithoutBomber { destination }))]
+    #[into(ApiNeedsCompanion::NeedsCompanionEscortWithoutBomber(NeedsCompanionEscortWithoutBomber { destination: destination.get() }))]
+    EscortWithoutBomber {
+        #[from(TerritoryId::new(destination))]
+        destination: TerritoryId,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -405,6 +454,48 @@ impl std::error::Error for MovementError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn needs_continuation_wire_round_trips_through_every_variant() {
+        let cases = [
+            NeedsContinuation::Incomplete(TerritoryId::new(5)),
+            NeedsContinuation::AircraftLanding {
+                unit: UnitId::new(1),
+                destination: TerritoryId::new(2),
+                remaining: 3,
+            },
+            NeedsContinuation::HostileUnload,
+        ];
+        for case in cases {
+            let wire: ApiNeedsContinuation = case.clone().into();
+            let json = serde_json::to_string(&wire).unwrap();
+            let back: ApiNeedsContinuation = serde_json::from_str(&json).unwrap();
+            let round_tripped: NeedsContinuation = back.into();
+            assert_eq!(round_tripped, case, "round trip through {json}");
+        }
+    }
+
+    #[test]
+    fn needs_companion_wire_round_trips_through_every_variant() {
+        let cases = [
+            NeedsCompanion::TransportUnloadForBombard {
+                sea: TerritoryId::new(1),
+                arriving: 4,
+                cap: 2,
+            },
+            NeedsCompanion::LoneTransportDisengagingSub { sea: TerritoryId::new(3) },
+            NeedsCompanion::EscortWithoutBomber {
+                destination: TerritoryId::new(4),
+            },
+        ];
+        for case in cases {
+            let wire: ApiNeedsCompanion = case.clone().into();
+            let json = serde_json::to_string(&wire).unwrap();
+            let back: ApiNeedsCompanion = serde_json::from_str(&json).unwrap();
+            let round_tripped: NeedsCompanion = back.into();
+            assert_eq!(round_tripped, case, "round trip through {json}");
+        }
+    }
 
     #[test]
     fn nested_grades_are_structural() {
