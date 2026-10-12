@@ -1,0 +1,65 @@
+.unit-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.unit-transfer-trays {
+  display: flex;
+  flex-direction: row;
+  gap: 1rem;
+  align-items: stretch;
+  margin-bottom: 0.5rem;
+}
+
+.unit-transfer-trays.is-stacked {
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.unit-transfer-tray {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.unit-transfer-tray-divider {
+  width: 1px;
+  background: #b8c4d0;
+  flex-shrink: 0;
+  align-self: stretch;
+}
+
+.unit-transfer-trays.is-stacked .unit-transfer-tray-divider {
+  width: auto;
+  height: 1px;
+}
+
+.unit-transfer-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #5a6a7a;
+  margin-bottom: 0.25rem;
+}
+
+.unit-transfer-label-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.unit-transfer-label-row .unit-transfer-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.unit-transfer-chips {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.65rem;
+  min-height: 2.75rem;
+  align-items: flex-start;
+}
