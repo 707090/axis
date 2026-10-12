@@ -243,8 +243,8 @@ impl<'a> BoardPlacements {
         for layer in BoardLayer::ALL {
             for stacks in self.layer_mut(layer).values_mut() {
                 for stack in stacks.iter_mut() {
-                    if stack.is_sustain_damaged() == Some(true) {
-                        stack.set_sustain_damaged(false);
+                    if let Some(damaged) = stack.sustain_damage_mut() {
+                        *damaged = false;
                     }
                 }
                 stacks.consolidate();
@@ -288,13 +288,13 @@ impl<'a> BoardPlacements {
 
         match stacks.take(stack) {
             Ok(taken) => {
-                if mode == TakeMode::Generic && taken.spends_fuel() {
+                if mode == TakeMode::Generic && taken.fuel().is_some() {
                     stacks.merge(taken);
                     return Err(MovementError::NonGenericStack);
                 }
                 // Clients echo board `moved: true` on noncombat orders; reject those stacks
                 // even when take identity matches. Aircraft use fuel instead of `moved`.
-                if mode == TakeMode::ForMove && taken.moved && !taken.spends_fuel() {
+                if mode == TakeMode::ForMove && taken.moved && !taken.fuel().is_some() {
                     stacks.merge(taken);
                     return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
                 }
@@ -307,7 +307,7 @@ impl<'a> BoardPlacements {
                 let has_already_moved = !stack.moved
                     && stacks
                         .iter()
-                        .any(|existing| !existing.spends_fuel() && existing.power.id == stack.power.id && existing.unit.id == unit.id && existing.moved);
+                        .any(|existing| !existing.fuel().is_some() && existing.power.id == stack.power.id && existing.unit.id == unit.id && existing.moved);
                 if has_already_moved {
                     return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
                 }

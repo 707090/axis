@@ -14,8 +14,11 @@ use super::query::eligible_casualties;
 fn take_casualty_intent(eligible: &mut UnitStacks, casualty: &UnitStack) -> Result<(UnitStack, u16), CombatError> {
     match eligible.take_unit(casualty) {
         Ok(taken) => Ok((taken, 1)),
-        Err(_) if casualty.is_sustain_damaged() == Some(true) => {
-            let undamaged = casualty.with_sustain_damage(false);
+        Err(_) if casualty.sustain_damage() == Some(true) => {
+            let mut undamaged = casualty.clone();
+            if let Some(damaged) = undamaged.sustain_damage_mut() {
+                *damaged = false;
+            }
             let taken = eligible.take_unit(&undamaged).map_err(|_| CombatError::BadCasualties)?;
             Ok((taken, 2))
         }
@@ -27,7 +30,7 @@ fn take_casualty_intent(eligible: &mut UnitStacks, casualty: &UnitStack) -> Resu
 ///
 /// Returns hit slots (one [`Unit`] per hit cost) for assignment / overkill checks.
 fn consume_casualty_intent(eligible: &mut UnitStacks, casualty: &UnitStack) -> Result<Vec<Unit>, CombatError> {
-    let (taken, cost_per) = take_casualty_intent(eligible, casualty)?;
+    let (mut taken, cost_per) = take_casualty_intent(eligible, casualty)?;
     let mut slots = Vec::with_capacity(taken.count as usize * cost_per as usize);
     for _ in 0..taken.count {
         for _ in 0..cost_per {
@@ -35,8 +38,11 @@ fn consume_casualty_intent(eligible: &mut UnitStacks, casualty: &UnitStack) -> R
         }
     }
     // Damaged ships remain on the board and can still absorb further hits this phase.
-    if casualty.is_sustain_damage_intent() {
-        eligible.merge(taken.with_sustain_damage(true));
+    if casualty.sustain_damage() == Some(false) {
+        if let Some(damaged) = taken.sustain_damage_mut() {
+            *damaged = true;
+        }
+        eligible.merge(taken);
     }
     Ok(slots)
 }
@@ -45,7 +51,11 @@ fn expand_absorb_slots(stacks: &UnitStacks) -> Vec<Unit> {
     stacks
         .iter()
         .flat_map(|stack| {
-            let per = stack.absorb_capacity() as usize;
+            // Hits one ship in this stack can still absorb (undamaged sustain = 2).
+            let per = match stack.sustain_damage() {
+                Some(false) => 2,
+                _ => 1,
+            };
             std::iter::repeat_n(stack.unit.clone(), stack.count as usize * per)
         })
         .collect()

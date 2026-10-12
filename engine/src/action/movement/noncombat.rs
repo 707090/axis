@@ -28,7 +28,7 @@ pub(super) fn validate_noncombat_move_order(state: &GameState, board: &BoardTopo
     ) {
         return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
     }
-    if unit_move.stack.spends_fuel() {
+    if unit_move.stack.fuel().is_some() {
         validate_air_noncombat_destination(state, board, ctx.batch(), unit_move)?;
     }
     Ok(())

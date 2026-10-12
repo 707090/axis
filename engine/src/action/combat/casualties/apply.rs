@@ -26,14 +26,21 @@ fn apply_casualty_in_active_battle_at_layer(
         return Err(CombatError::BadCasualties);
     };
 
-    if casualty.is_sustain_damage_intent() {
-        let taken = stacks.take_unit(casualty).map_err(|_| CombatError::BadCasualties)?;
-        stacks.merge(taken.with_sustain_damage(true));
-    } else if casualty.is_sustain_damaged() == Some(true) {
+    // Damage (not destroy) intent: flip an undamaged sustain unit to damaged (1 hit).
+    if casualty.sustain_damage() == Some(false) {
+        let mut taken = stacks.take_unit(casualty).map_err(|_| CombatError::BadCasualties)?;
+        if let Some(damaged) = taken.sustain_damage_mut() {
+            *damaged = true;
+        }
+        stacks.merge(taken);
+    } else if casualty.sustain_damage() == Some(true) {
         match stacks.take_unit(casualty) {
             Ok(_) => {}
             Err(_) => {
-                let undamaged = casualty.with_sustain_damage(false);
+                let mut undamaged = casualty.clone();
+                if let Some(damaged) = undamaged.sustain_damage_mut() {
+                    *damaged = false;
+                }
                 stacks.take_unit(&undamaged).map_err(|_| CombatError::BadCasualties)?;
             }
         }

@@ -135,7 +135,9 @@ fn mark_fired<'a>(board: &mut BoardPlacements, selections: &[BombardSelection]) 
     for selection in selections {
         board.take_stack(selection.sea.id, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
         let mut fired = selection.stack.clone().with_moved(true);
-        fired.set_bombarded(true);
+        if let Some(bombarded) = fired.bombarded_mut() {
+            *bombarded = true;
+        }
         board.add_stack(selection.sea, fired).map_err(|_| CombatError::InvalidBombardmentSelection)?;
     }
     board.consolidate_stacks();
@@ -168,7 +170,7 @@ pub(crate) fn eligible_ships_in_sea<'a>(board: &'a BoardPlacements, current: Pow
 }
 
 fn is_eligible_firer(current: Power, stack: &UnitStack) -> bool {
-    stack.power.id == current.id && stack.unit.bombard_attack().is_some() && stack.is_bombarded() != Some(true)
+    stack.power.id == current.id && stack.unit.bombard_attack().is_some() && stack.bombarded() != Some(true)
 }
 
 #[cfg(test)]
@@ -326,7 +328,7 @@ mod tests {
         );
         let staying = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP)).unwrap();
         assert!(!staying.moved);
-        assert_eq!(staying.is_bombarded(), Some(false));
+        assert_eq!(staying.bombarded(), Some(false));
     }
 
     #[test]
@@ -363,7 +365,7 @@ mod tests {
             .unwrap();
         let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP)).unwrap();
         assert!(fired.moved);
-        assert_eq!(fired.is_bombarded(), Some(true));
+        assert_eq!(fired.bombarded(), Some(true));
         assert_eq!(
             state.phase,
             TurnPhase::Combat {
@@ -641,8 +643,8 @@ mod tests {
                 &mut rng,
             )
             .unwrap();
-        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.is_bombarded() == Some(true)).unwrap();
-        let unfired = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.is_bombarded() != Some(true)).unwrap();
+        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.bombarded() == Some(true)).unwrap();
+        let unfired = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.bombarded() != Some(true)).unwrap();
         assert_eq!(fired.count, 1);
         assert!(fired.moved);
         assert_eq!(unfired.count, 1);
@@ -723,7 +725,7 @@ mod tests {
                 .board
                 .stacks_in(channel.id)
                 .iter()
-                .filter(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.is_bombarded() == Some(true))
+                .filter(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.bombarded() == Some(true))
                 .map(|s| s.count)
                 .sum::<u16>(),
             1
@@ -733,7 +735,7 @@ mod tests {
                 .board
                 .stacks_in(channel.id)
                 .iter()
-                .filter(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.is_bombarded() != Some(true))
+                .filter(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.bombarded() != Some(true))
                 .map(|s| s.count)
                 .sum::<u16>(),
             1
@@ -768,7 +770,7 @@ mod tests {
             }
         );
 
-        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.is_bombarded() == Some(true)).unwrap();
+        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.bombarded() == Some(true)).unwrap();
         let fired_err = state
             .play_wire(
                 &catalogs,
@@ -780,7 +782,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(fired_err, NextPhaseError::Combat(CombatError::InvalidBombardmentSelection));
 
-        let remaining = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.is_bombarded() != Some(true)).unwrap();
+        let remaining = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.bombarded() != Some(true)).unwrap();
         rng.constant(HIT);
         state
             .play_wire(
@@ -797,6 +799,6 @@ mod tests {
                 step: CombatStep::BombardCasualties
             }
         );
-        assert!(state.board.stacks_in(channel.id).iter().all(|s| s.unit.id != UnitId::new(BATTLESHIP) || s.is_bombarded() == Some(true)));
+        assert!(state.board.stacks_in(channel.id).iter().all(|s| s.unit.id != UnitId::new(BATTLESHIP) || s.bombarded() == Some(true)));
     }
 }

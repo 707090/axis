@@ -753,10 +753,10 @@ mod tests {
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let battleship = catalogs.expect_unit(UnitId::new(0));
         let stacks = vec![UnitStack::new(red, battleship.clone(), 1), UnitStack::new(blue, battleship.clone(), 1)];
-        let casualties = crate::domain::LayeredUnitStacks::from_layer(
-            crate::domain::stack::BoardLayer::Default,
-            UnitStacks::from_vec(vec![UnitStack::new(blue, battleship.clone(), 1).with_sustain_damage(true)]),
-        );
+        let mut damaged_battleship = UnitStack::new(blue, battleship.clone(), 1);
+        *damaged_battleship.sustain_damage_mut().expect("battleship sustains damage") = true;
+        let casualties =
+            crate::domain::LayeredUnitStacks::from_layer(crate::domain::stack::BoardLayer::Default, UnitStacks::from_vec(vec![damaged_battleship]));
         validate(&stacks, red, &hits_any(2), &casualties, BattleSide::Defender).unwrap();
     }
 
@@ -767,14 +767,11 @@ mod tests {
         let red = *catalogs.expect_power(PowerId::new(RED));
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let battleship = catalogs.expect_unit(UnitId::new(0));
-        let stacks = vec![
-            UnitStack::new(red, battleship.clone(), 1),
-            UnitStack::new(blue, battleship.clone(), 1).with_sustain_damage(true),
-        ];
-        let casualties = crate::domain::LayeredUnitStacks::from_layer(
-            crate::domain::stack::BoardLayer::Default,
-            UnitStacks::from_vec(vec![UnitStack::new(blue, battleship.clone(), 1).with_sustain_damage(true)]),
-        );
+        let mut damaged_battleship = UnitStack::new(blue, battleship.clone(), 1);
+        *damaged_battleship.sustain_damage_mut().expect("battleship sustains damage") = true;
+        let stacks = vec![UnitStack::new(red, battleship.clone(), 1), damaged_battleship.clone()];
+        let casualties =
+            crate::domain::LayeredUnitStacks::from_layer(crate::domain::stack::BoardLayer::Default, UnitStacks::from_vec(vec![damaged_battleship]));
         validate(&stacks, red, &hits_any(1), &casualties, BattleSide::Defender).unwrap();
     }
 
@@ -785,9 +782,22 @@ mod tests {
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let battleship = catalogs.expect_unit(UnitId::new(0));
         let undamaged = UnitStack::new(blue, battleship.clone(), 1);
-        let damaged = undamaged.with_sustain_damage(true);
-        assert_eq!(undamaged.absorb_capacity(), 2);
-        assert_eq!(damaged.absorb_capacity(), 1);
+        let mut damaged = undamaged.clone();
+        *damaged.sustain_damage_mut().expect("battleship sustains damage") = true;
+        assert_eq!(
+            match undamaged.sustain_damage() {
+                Some(false) => 2,
+                _ => 1,
+            },
+            2
+        );
+        assert_eq!(
+            match damaged.sustain_damage() {
+                Some(false) => 2,
+                _ => 1,
+            },
+            1
+        );
     }
 
     #[test]
@@ -824,14 +834,13 @@ mod tests {
 
         let after_damage: Vec<_> = state.board.stacks_in(sea.id).iter().filter(|s| s.power.id == blue.id).cloned().collect();
         assert_eq!(after_damage.len(), 1);
-        assert_eq!(after_damage[0].is_sustain_damaged(), Some(true));
+        assert_eq!(after_damage[0].sustain_damage(), Some(true));
         assert_eq!(after_damage[0].count, 1);
 
         state.active_battle.as_mut().unwrap().attacker_hits = hits_any(1);
-        let destroy = LayeredUnitStacks::from_layer(
-            BoardLayer::Default,
-            UnitStacks::single(UnitStack::new(blue, battleship.clone(), 1).with_sustain_damage(true)),
-        );
+        let mut damaged_battleship = UnitStack::new(blue, battleship.clone(), 1);
+        *damaged_battleship.sustain_damage_mut().expect("battleship sustains damage") = true;
+        let destroy = LayeredUnitStacks::from_layer(BoardLayer::Default, UnitStacks::single(damaged_battleship));
         let destroy = crate::action::combat::ValidatedCasualties::new(destroy);
         let stacks = state.active_battle_stacks_owned().unwrap();
         let current = state.current_power();

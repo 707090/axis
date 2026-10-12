@@ -81,7 +81,9 @@ pub fn launch_defender_aircraft_from_carriers(board: &mut BoardPlacements, attac
         |carrier| BattleSide::defending(attacker).matches(carrier),
         |aircraft| BattleSide::defending(attacker).matches(aircraft),
         |mut aircraft| {
-            aircraft.set_remaining_fuel(DEFENDER_COMBAT_TAKEOFF_FUEL);
+            if let Some(fuel) = aircraft.fuel_mut() {
+                *fuel = DEFENDER_COMBAT_TAKEOFF_FUEL;
+            }
             aircraft
         },
     );
@@ -148,7 +150,9 @@ pub(crate) fn split_stacked_cargo_units(stacks: &mut UnitStacks) {
         one.count = 1;
         expanded.push(one.clone());
         let mut empty = one;
-        empty.set_cargo(UnitStacks::new());
+        if let Some(cargo) = empty.cargo_mut() {
+            *cargo = UnitStacks::new();
+        }
         for _ in 1..total {
             expanded.push(empty.clone());
         }

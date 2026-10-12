@@ -33,7 +33,9 @@ fn stack_after_path<'a>(unit_move: &UnitMove) -> UnitStack {
             MoveAction::Travel(_) => {}
         }
     }
-    stack.set_cargo(cargo);
+    if let Some(hold) = stack.cargo_mut() {
+        *hold = cargo;
+    }
     stack
 }
 

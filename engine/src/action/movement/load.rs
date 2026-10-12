@@ -357,7 +357,9 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, board: &BoardTopo
                     state.phase,
                 )?;
                 cargo_though_trip.merge(cargo.clone());
-                carrier_through_trip.set_cargo(cargo_though_trip.clone());
+                if let Some(hold) = carrier_through_trip.cargo_mut() {
+                    *hold = cargo_though_trip.clone();
+                }
             }
             MoveAction::Unload(territory) => {
                 validate_unload_step(
@@ -376,7 +378,9 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, board: &BoardTopo
                     return Err(MovementError::ForeignCargo);
                 }
                 cargo_though_trip = hold.filter_units(!state.current_power()).collect_stacks();
-                carrier_through_trip.set_cargo(cargo_though_trip.clone());
+                if let Some(hold) = carrier_through_trip.cargo_mut() {
+                    *hold = cargo_though_trip.clone();
+                }
             }
         }
     }

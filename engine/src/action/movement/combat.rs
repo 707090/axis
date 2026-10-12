@@ -38,7 +38,7 @@ pub(super) fn validate_combat_move(
     validate_unit_move_travel_path(state, board, unit_move, true)?;
     validate_unit_move_cargo_path(state, board, unit_move)?;
     validate_destination_passable(unit_move)?;
-    if unit_move.stack.spends_fuel() {
+    if unit_move.stack.fuel().is_some() {
         validate_air_combat_landing_reachable(state, board, ctx.batch(), unit_move)?;
     }
     match unit_move.destination_layer {
@@ -79,8 +79,8 @@ fn invalid_or_incomplete_combat_destination(state: &GameState, board: &BoardTopo
     let tip = unit_move.destination().id;
     let remaining = travel_budget(&unit_move.stack).saturating_sub(unit_move.distance_travelled());
     let mut search_stack = unit_move.stack.clone();
-    if search_stack.spends_fuel() {
-        search_stack.set_remaining_fuel(remaining);
+    if let Some(fuel) = search_stack.fuel_mut() {
+        *fuel = remaining;
     }
     let other = UnitMoves::new(ctx.others().cloned().collect());
     if !legal_travel_destinations_with_budget(state, board, tip, &search_stack, TurnPhase::CombatMove, &other, remaining).is_empty() {

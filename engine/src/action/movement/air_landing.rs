@@ -176,7 +176,7 @@ pub fn validate_air_combat_landing_reachable(
     combat_assault_orders: &UnitMoves,
     unit_move: &UnitMove,
 ) -> Result<(), MovementError> {
-    let fuel = unit_move.stack.remaining_fuel().expect("air combat landing check requires fuel");
+    let fuel = unit_move.stack.fuel().expect("air combat landing check requires fuel");
     let hops = unit_move.distance_travelled();
     let remaining = fuel - hops;
     if !unit_move.traveled() {
@@ -233,7 +233,7 @@ pub fn validate_air_noncombat_destination(
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
     }
-    let fuel = unit_move.stack.remaining_fuel().expect("air noncombat landing check requires fuel");
+    let fuel = unit_move.stack.fuel().expect("air noncombat landing check requires fuel");
     let hops = unit_move.distance_travelled();
     let remaining = fuel - hops;
     let dest = unit_move.destination();
@@ -270,7 +270,7 @@ pub fn validate_active_power_aircraft_landed(state: &GameState) -> Result<(), Mo
 
     for (territory, stacks) in state.board.stacks().iter() {
         for stack in stacks.iter() {
-            if stack.spends_fuel() && stack.power.id == power.id && !is_ally_land_landing_zone(&state.control, &state.turn_history, power, *territory) {
+            if stack.fuel().is_some() && stack.power.id == power.id && !is_ally_land_landing_zone(&state.control, &state.turn_history, power, *territory) {
                 return Err(MovementError::AirNotLanded {
                     unit: stack.unit.id,
                     territory: territory.id,

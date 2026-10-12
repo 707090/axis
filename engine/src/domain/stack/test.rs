@@ -11,7 +11,7 @@ pub fn red_fighter_fuel(state: &GameState, territory: u16) -> Option<u16> {
         .stacks_in(TerritoryId::new(territory))
         .iter()
         .find(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air)
-        .and_then(UnitStack::remaining_fuel)
+        .and_then(UnitStack::fuel)
 }
 
 pub fn air_fuel_in_carrier_cargo(state: &GameState, territory: u16) -> Option<u16> {
@@ -19,11 +19,11 @@ pub fn air_fuel_in_carrier_cargo(state: &GameState, territory: u16) -> Option<u1
         .board
         .stacks_in(TerritoryId::new(territory))
         .iter()
-        .find_map(|stack| stack.cargo().and_then(|cargo| cargo.iter().find(|unit| unit.unit.domain == UnitDomain::Air).and_then(UnitStack::remaining_fuel)))
+        .find_map(|stack| stack.cargo().and_then(|cargo| cargo.iter().find(|unit| unit.unit.domain == UnitDomain::Air).and_then(UnitStack::fuel)))
 }
 
 pub fn air_fuel_on_map(state: &GameState, territory: u16) -> Option<u16> {
-    state.board.stacks_in(TerritoryId::new(territory)).iter().find(|stack| stack.unit.domain == UnitDomain::Air).and_then(UnitStack::remaining_fuel)
+    state.board.stacks_in(TerritoryId::new(territory)).iter().find(|stack| stack.unit.domain == UnitDomain::Air).and_then(UnitStack::fuel)
 }
 
 impl UnitStack {
@@ -33,13 +33,13 @@ impl UnitStack {
 
     pub fn with_cargo(power: Power, unit: Unit, count: u16, cargo: super::UnitStacks) -> Self {
         let mut stack = Self::seeded(power, unit, count);
-        stack.set_cargo(cargo);
+        *stack.cargo_mut().expect("cargo-capable unit") = cargo;
         stack
     }
 
     pub fn with_fuel(power: Power, unit: Unit, count: u16, fuel: u16) -> Self {
         let mut stack = Self::seeded(power, unit, count);
-        stack.set_remaining_fuel(fuel);
+        *stack.fuel_mut().expect("fuel-capable unit") = fuel;
         stack
     }
 }
