@@ -15,13 +15,13 @@ assert(
   'select battle routes to combat-select-battle',
 )
 assert(
-  subviewForPhase({ kind: 'Combat', step: 'SelectBombardment' }) === 'combat-bombard',
+  subviewForPhase({ kind: 'Combat', step: { kind: 'SelectBombardment' } }) === 'combat-bombard',
   'shore bombardment routes to combat-bombard',
 )
-for (const step of ['BombardCasualties', 'AaaCasualties', 'AttackerDecision'] as const) {
+for (const kind of ['BombardCasualties', 'AaaCasualties', 'AttackerDecision'] as const) {
   assert(
-    subviewForPhase({ kind: 'Combat', step }) === 'combat-casualties',
-    `Combat ${step} routes to combat-casualties`,
+    subviewForPhase({ kind: 'Combat', step: { kind } }) === 'combat-casualties',
+    `Combat ${kind} routes to combat-casualties`,
   )
 }
 for (const battleside of ['Attacker', 'Defender'] as const) {

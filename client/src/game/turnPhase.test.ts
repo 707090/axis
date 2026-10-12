@@ -33,7 +33,7 @@ assert(
   'SBR AA step label',
 )
 assert(
-  formatTurnPhase({ kind: 'Combat', step: 'SelectBombardment' }) === 'Select Bombardment',
+  formatTurnPhase({ kind: 'Combat', step: { kind: 'SelectBombardment' } }) === 'Select Bombardment',
   'combat select bombardment label',
 )
 assert(

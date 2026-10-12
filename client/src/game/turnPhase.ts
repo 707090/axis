@@ -34,13 +34,13 @@ export function isCombatPhase(
 export function isCombatSubmergeStep(
   step: CombatStep,
 ): step is Extract<CombatStep, { kind: 'Submerge' }> {
-  return typeof step !== 'string' && step.kind === 'Submerge'
+  return step.kind === 'Submerge'
 }
 
 export function isCombatCasualtiesStep(
   step: CombatStep,
 ): step is Extract<CombatStep, { kind: 'Casualties' }> {
-  return typeof step !== 'string' && step.kind === 'Casualties'
+  return step.kind === 'Casualties'
 }
 
 /** Active Combat nest paused on a Submerge step. */
@@ -58,19 +58,19 @@ export function isCombatCasualtiesPhase(
 }
 
 export function isCombatAttackerDecisionPhase(phase: TurnPhase): boolean {
-  return isCombatPhase(phase) && phase.step === 'AttackerDecision'
+  return isCombatPhase(phase) && phase.step.kind === 'AttackerDecision'
 }
 
 export function isCombatSelectBombardmentPhase(phase: TurnPhase): boolean {
-  return isCombatPhase(phase) && phase.step === 'SelectBombardment'
+  return isCombatPhase(phase) && phase.step.kind === 'SelectBombardment'
 }
 
 export function isCombatBombardCasualtiesPhase(phase: TurnPhase): boolean {
-  return isCombatPhase(phase) && phase.step === 'BombardCasualties'
+  return isCombatPhase(phase) && phase.step.kind === 'BombardCasualties'
 }
 
 export function isCombatAaaCasualtiesPhase(phase: TurnPhase): boolean {
-  return isCombatPhase(phase) && phase.step === 'AaaCasualties'
+  return isCombatPhase(phase) && phase.step.kind === 'AaaCasualties'
 }
 
 const PHASE_LABELS: Record<string, string> = {
@@ -109,7 +109,7 @@ export function formatTurnPhase(phase: TurnPhase): string {
       const side = step.battleside === 'Attacker' ? 'Attacker' : 'Defender'
       return step.firststrike ? `${side} First Strike` : `${side} Casualties`
     }
-    return COMBAT_LIVE_STEP_LABELS[step] ?? 'Combat'
+    return COMBAT_LIVE_STEP_LABELS[step.kind] ?? 'Combat'
   }
   return PHASE_LABELS[phase.kind] ?? phase.kind
 }
