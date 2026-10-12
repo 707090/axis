@@ -502,7 +502,7 @@ export function syncTokenLayer(
       hit.on('pointerdown', (event: FederatedPointerEvent) => {
         if (event.pointerType === 'mouse') return
         event.stopPropagation()
-        beginLongPress(event.global.x, event.global.y, () => handlers.onQueueMoveTo(id))
+        beginLongPress(event.clientX, event.clientY, () => handlers.onQueueMoveTo(id))
       })
       hit.on('pointerover', () => {
         handlers.onHover(id)
