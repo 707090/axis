@@ -376,16 +376,18 @@ export function MovementSubview({
           return (
             <li key={group.key}>
               <div
-                className={clsx(
-                  'movement-dock-row',
-                  isRowSel && 'is-selected',
-                  rowGrade !== null &&
-                    (rowGrade.error === null
-                      ? 'is-legal'
-                      : rowGrade.error.kind === 'NeedsCompanion'
-                        ? 'is-needs-companion'
-                        : 'is-needs-continuation'),
-                )}
+                className={clsx('movement-dock-row', {
+                  'is-selected': isRowSel,
+                  'is-legal': rowGrade !== null && rowGrade.error === null,
+                  'is-needs-companion':
+                    rowGrade !== null &&
+                    rowGrade.error !== null &&
+                    rowGrade.error.kind === 'NeedsCompanion',
+                  'is-needs-continuation':
+                    rowGrade !== null &&
+                    rowGrade.error !== null &&
+                    rowGrade.error.kind !== 'NeedsCompanion',
+                })}
                 role={canAct ? 'button' : undefined}
                 tabIndex={canAct ? 0 : undefined}
                 title={canAct ? 'Select a stack on this path' : undefined}

@@ -151,7 +151,9 @@ export function CombatSelectBattleSubview({
           <button
             key={battleKey(battle)}
             type="button"
-            className={clsx('combat-dock-chip', choosable ? 'is-choosable' : 'is-queued', {
+            className={clsx('combat-dock-chip', {
+              'is-choosable': choosable,
+              'is-queued': !choosable,
               'is-selected': selected,
             })}
             aria-pressed={selected}

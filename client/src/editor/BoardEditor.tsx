@@ -1537,14 +1537,11 @@ function BoardEditorInner({
                 return (
                   <g key={dot.id}>
                     <circle
-                      className={clsx(
-                        'editor-dot',
-                        isStart || isEnd
-                          ? 'editor-dot--endpoint'
-                          : selected
-                            ? 'editor-dot--selected'
-                            : inTerritory && 'editor-dot--territory',
-                      )}
+                      className={clsx('editor-dot', {
+                        'editor-dot--endpoint': isStart || isEnd,
+                        'editor-dot--selected': !isStart && !isEnd && selected,
+                        'editor-dot--territory': !isStart && !isEnd && !selected && inTerritory,
+                      })}
                       cx={dot.x}
                       cy={dot.y}
                       r={radius * invZoom}
