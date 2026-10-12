@@ -51,6 +51,7 @@ import {
   cancelLongPress,
   clearLongPressFired,
   longPressJustFired,
+  touchTapQueuesMove,
   trackLongPressMove,
 } from './touchGestures'
 import './Board.css'
@@ -170,7 +171,7 @@ type BoardProps = {
     stackIndex: number,
     delta: number,
   ) => void
-  onQueueMoveTo: (destination: TerritoryId) => void
+  onQueueMoveTo: (destination: TerritoryId) => boolean
   /** Click a drafted travel trail segment to filter the move list. */
   onSelectMoveEdge?: (from: TerritoryId, to: TerritoryId) => void
 }
@@ -750,8 +751,8 @@ export function Board({
                 inspectTerritory(territoryId)
               },
               onQueueMoveTo: (id) => {
-                if (suppressQueueRef.current) return
-                onQueueMoveToRef.current(id)
+                if (suppressQueueRef.current) return false
+                return onQueueMoveToRef.current(id)
               },
               onHover: (id) => {
                 const current = runtimeRef.current
@@ -830,6 +831,14 @@ export function Board({
           }
           if (event.ctrlKey || event.metaKey) {
             inspectTerritory(id)
+            return
+          }
+          // Touch tap on a destination queues like RMB; illegal dests fall through to LMB.
+          if (
+            touchTapQueuesMove(event.pointerType, selectedStackRef.current !== null) &&
+            !suppressQueueRef.current &&
+            onQueueMoveToRef.current(id)
+          ) {
             return
           }
           onSelectTerritoryRef.current(id)
