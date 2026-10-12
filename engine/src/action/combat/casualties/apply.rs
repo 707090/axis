@@ -57,7 +57,7 @@ fn apply_casualty_in_active_battle_at_layer(
 
 /// Apply validated casualties (damage or destroy) and clear hits scored against `side`.
 fn remove_casualties(board: &mut BoardPlacements, battle: &mut ActiveBattle, casualties: &ValidatedCasualties, side: BattleSide) -> Result<(), CombatError> {
-    let territory = battle.territory.id;
+    let territory = battle.territory;
     for (layer, stacks) in casualties.iter() {
         for stack in stacks.iter() {
             apply_casualty_in_active_battle_at_layer(board, territory, *layer, stack)?;
@@ -135,7 +135,7 @@ pub fn stage_casualties(
 ///
 /// Caller must ensure an active battle exists.
 pub fn resolve_staged_casualties(board: &mut BoardPlacements, battle: &mut ActiveBattle) -> Result<(), CombatError> {
-    let territory = battle.territory.id;
+    let territory = battle.territory;
     let staged = std::mem::take(&mut battle.staged_casualties);
     for (layer, stacks) in staged.into_iter_layers() {
         for stack in stacks.iter() {

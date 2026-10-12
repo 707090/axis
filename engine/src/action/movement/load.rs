@@ -40,10 +40,9 @@ pub fn is_amphbious_hostile_unload_move(
     unit_move: &UnitMove,
     catalogs: &Catalogs,
 ) -> bool {
-    unit_move
-        .path()
-        .iter()
-        .any(|step| matches!(step, MoveAction::Unload(territory) if territory_status::is_territory_hostile(control, placements, *territory, current, catalogs)))
+    unit_move.path().iter().any(|step| {
+        matches!(step, MoveAction::Unload(territory) if territory_status::is_territory_hostile(control, placements, *catalogs.expect_territory(*territory), current, catalogs))
+    })
 }
 
 /// During combat move, load/unload steps are only valid on an amphibious assault path
@@ -63,13 +62,13 @@ pub fn validate_in_combat_any_loads_or_unloads_must_result_in_attack(
             MoveAction::Unload(territory) => Some(*territory),
             _ => None,
         })
-        .any(|territory| territory_status::is_territory_hostile(control, placements, territory, current, catalogs))
+        .any(|territory| territory_status::is_territory_hostile(control, placements, *catalogs.expect_territory(territory), current, catalogs))
         .then_some(())
         .ok_or(MovementError::NeedsContinuation(NeedsContinuation::HostileUnload))
 }
 
-pub fn apply_load_step<'a>(board: &mut BoardPlacements, carrier: &mut UnitStack, land_from: Territory, cargo: &UnitStack) -> Result<(), MovementError> {
-    board.take_stack(land_from.id, cargo)?;
+pub fn apply_load_step<'a>(board: &mut BoardPlacements, carrier: &mut UnitStack, land_from: TerritoryId, cargo: &UnitStack) -> Result<(), MovementError> {
+    board.take_stack(land_from, cargo)?;
     let carrier_unit = carrier.unit.id;
     let hold = carrier.cargo_mut().ok_or(MovementError::NonCarrierUnit { unit: carrier_unit })?;
     hold.merge(cargo.clone());
@@ -384,9 +383,9 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, board: &BoardTopo
                     &state.board,
                     state.current_power(),
                     board,
-                    current_territory,
+                    *state.catalogs.expect_territory(current_territory),
                     &carrier_through_trip,
-                    *territory,
+                    *state.catalogs.expect_territory(*territory),
                     cargo,
                     state.phase,
                     &state.catalogs,
@@ -402,9 +401,9 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, board: &BoardTopo
                     &state.board,
                     state.current_power(),
                     board,
-                    current_territory,
+                    *state.catalogs.expect_territory(current_territory),
                     &carrier_through_trip,
-                    *territory,
+                    *state.catalogs.expect_territory(*territory),
                     state.phase,
                     &state.catalogs,
                 )?;

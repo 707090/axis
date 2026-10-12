@@ -70,8 +70,12 @@ fn answer_defender_casualties<'a>(state: &mut GameState, catalogs: &Catalogs, ru
     );
     let battle = state.active_battle.as_ref().expect("defender casualties phase implies an active battle");
     let hits = battle.attacker_hits.total();
-    let territory = battle.territory.id;
-    let defender_unit = if battle.territory.kind == TerritoryKind::Sea { DESTROYER } else { INFANTRY };
+    let territory = battle.territory;
+    let defender_unit = if catalogs.expect_territory(battle.territory).kind == TerritoryKind::Sea {
+        DESTROYER
+    } else {
+        INFANTRY
+    };
     let available =
         state.board.stacks_in(territory).iter().filter(|s| s.power.id.get() == BLUE && s.unit.id.get() == defender_unit).map(|s| s.count).sum::<u16>();
     state
@@ -145,7 +149,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
         )
         .unwrap();
     assert_eq!(
-        state.active_battle.as_ref().unwrap().territory.id,
+        state.active_battle.as_ref().unwrap().territory,
         TerritoryId::new(1),
         "opens the Channel sea battle first"
     );
@@ -165,7 +169,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
     answer_defender_casualties(&mut state, &catalogs, &ruleset, &mut rng);
 
     let battle = state.active_battle.as_ref().expect("auto-chained straight into the land battle");
-    assert_eq!(battle.territory.id, TerritoryId::new(2));
+    assert_eq!(battle.territory, TerritoryId::new(2));
     assert_eq!(battle.kind, BattleKind::Amphibious);
     assert_eq!(
         battle.amphibious_target, None,
@@ -260,21 +264,21 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
             &mut rng,
         )
         .unwrap();
-    let first_sea = state.active_battle.as_ref().unwrap().territory.id;
+    let first_sea = state.active_battle.as_ref().unwrap().territory;
     assert_eq!(first_sea, TerritoryId::new(1), "lowest territory id resolves first (TODO: player choice)");
 
     // Answering Channel A's defender casualties auto-chains straight into Channel B, not back to
     // `CombatSelectBattle`.
     answer_defender_casualties(&mut state, &catalogs, &ruleset, &mut rng);
     let second_battle = state.active_battle.as_ref().expect("auto-chained into Channel B");
-    assert_eq!(second_battle.territory.id, TerritoryId::new(2));
+    assert_eq!(second_battle.territory, TerritoryId::new(2));
     assert_eq!(second_battle.kind, BattleKind::Amphibious);
 
     // Both sea zones clear — now auto-chained into the land battle itself (4 infantry vs 1).
     rng.force_rolls_cycling([HIT, HIT, HIT, HIT, MISS]);
     answer_defender_casualties(&mut state, &catalogs, &ruleset, &mut rng);
     let land_battle = state.active_battle.as_ref().expect("auto-chained into the land battle");
-    assert_eq!(land_battle.territory.id, TerritoryId::new(3));
+    assert_eq!(land_battle.territory, TerritoryId::new(3));
     assert_eq!(land_battle.kind, BattleKind::Amphibious);
     assert_eq!(
         land_battle.amphibious_target, None,
@@ -350,14 +354,14 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.active_battle.as_ref().unwrap().territory.id, TerritoryId::new(1));
+    assert_eq!(state.active_battle.as_ref().unwrap().territory, TerritoryId::new(1));
     // Land A is 2 infantry vs 1; those dice are rolled as this answer auto-chains.
     rng.force_rolls_cycling([HIT, MISS, MISS]);
     answer_defender_casualties(&mut state, &catalogs, &ruleset, &mut rng);
 
     // Land A auto-continues into its own land battle...
     let battle = state.active_battle.as_ref().expect("auto-chained into land A");
-    assert_eq!(battle.territory.id, TerritoryId::new(2));
+    assert_eq!(battle.territory, TerritoryId::new(2));
     assert_eq!(battle.kind, BattleKind::Amphibious);
     assert_eq!(
         battle.amphibious_target, None,
@@ -449,7 +453,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
         )
         .unwrap();
     assert_eq!(
-        state.active_battle.as_ref().unwrap().territory.id,
+        state.active_battle.as_ref().unwrap().territory,
         TerritoryId::new(1),
         "Channel is the only contested invading sea zone"
     );
@@ -457,7 +461,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
     answer_defender_casualties(&mut state, &catalogs, &ruleset, &mut rng);
 
     let battle = state.active_battle.as_ref().expect("auto-chained into the land battle");
-    assert_eq!(battle.territory.id, TerritoryId::new(3));
+    assert_eq!(battle.territory, TerritoryId::new(3));
     assert_eq!(battle.kind, BattleKind::Amphibious);
     assert_eq!(
         battle.amphibious_target, None,
@@ -536,7 +540,7 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
         )
         .unwrap();
     let battle = state.active_battle.as_ref().unwrap();
-    assert_eq!(battle.territory.id, TerritoryId::new(2));
+    assert_eq!(battle.territory, TerritoryId::new(2));
     assert_eq!(battle.kind, BattleKind::Amphibious);
     assert_eq!(
         battle.amphibious_target, None,

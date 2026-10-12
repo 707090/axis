@@ -112,8 +112,8 @@ pub(super) fn validate_stranded_move_order<'a>(state: &GameState, board: &BoardT
         return Err(MovementError::InvalidPath);
     }
     validate_unit_move_travel_path(state, board, unit_move, false)?;
-    validate_destination_passable(unit_move)?;
-    let dest = unit_move.destination();
+    validate_destination_passable(unit_move, &state.catalogs)?;
+    let dest = *state.catalogs.expect_territory(unit_move.destination());
     let unit = &unit_move.stack.unit;
     let count = unit_move.stack.count;
     let fuel = unit_move.stack.fuel().expect("stranded air landing check requires fuel");
@@ -141,7 +141,7 @@ fn validate_stranded_moves<'a>(state: &GameState, board: &BoardTopology, power: 
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {
-        scratch.board.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
+        scratch.board.take_stack_for_move(unit_move.origin, &unit_move.stack)?;
     }
     Ok(())
 }

@@ -79,7 +79,7 @@ fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
         }
     );
     assert!(state.active_battle.is_some());
-    assert_eq!(state.active_battle.as_ref().unwrap().territory.id, TerritoryId::new(HOME_A));
+    assert_eq!(state.active_battle.as_ref().unwrap().territory, TerritoryId::new(HOME_A));
 }
 
 #[test]

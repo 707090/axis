@@ -5,26 +5,26 @@ use super::board_placements::BoardLayer;
 use super::unit_stack::UnitStack;
 use crate::action::MovementError;
 use crate::domain::api::openapi_gen::TerritoryKind;
-use crate::domain::catalog::Territory;
+use crate::domain::catalog::{Catalogs, TerritoryId};
 
 pub(crate) const MAX_UNIT_MOVE_PATH_LEN: usize = u16::MAX as usize + 1;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MoveAction {
-    Travel(Territory),
-    Load { territory: Territory, cargo: UnitStack },
-    Unload(Territory),
+    Travel(TerritoryId),
+    Load { territory: TerritoryId, cargo: UnitStack },
+    Unload(TerritoryId),
 }
 
-impl From<Territory> for MoveAction {
-    fn from(territory: Territory) -> Self {
+impl From<TerritoryId> for MoveAction {
+    fn from(territory: TerritoryId) -> Self {
         MoveAction::Travel(territory)
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnitMove {
-    pub origin: Territory,
+    pub origin: TerritoryId,
     path: Vec<MoveAction>,
     pub stack: UnitStack,
     /// Board layer where the stack is placed after the path completes.
@@ -51,11 +51,11 @@ impl UnitMove {
         Ok(())
     }
 
-    fn validate_carrier_loads_and_unloads_only_with_land(path: &[MoveAction]) -> Result<(), MovementError> {
+    fn validate_carrier_loads_and_unloads_only_with_land(path: &[MoveAction], catalogs: &Catalogs) -> Result<(), MovementError> {
         for step in path {
             match step {
                 MoveAction::Load { territory, .. } | MoveAction::Unload(territory) => {
-                    if territory.kind != TerritoryKind::Land {
+                    if catalogs.expect_territory(*territory).kind != TerritoryKind::Land {
                         return Err(MovementError::InvalidPath);
                     }
                 }
@@ -65,10 +65,16 @@ impl UnitMove {
         Ok(())
     }
 
-    pub(crate) fn new(origin: Territory, path: Vec<MoveAction>, stack: UnitStack, destination_layer: BoardLayer) -> Result<Self, MovementError> {
+    pub(crate) fn new(
+        origin: TerritoryId,
+        path: Vec<MoveAction>,
+        stack: UnitStack,
+        destination_layer: BoardLayer,
+        catalogs: &Catalogs,
+    ) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len(), destination_layer)?;
         Self::validate_carrier_actions_only_on_carrier_units(&path, &stack)?;
-        Self::validate_carrier_loads_and_unloads_only_with_land(&path)?;
+        Self::validate_carrier_loads_and_unloads_only_with_land(&path, catalogs)?;
         Ok(Self {
             origin,
             path,
@@ -81,12 +87,18 @@ impl UnitMove {
     ///
     /// Used by graded destination search seeds (tip = origin, not yet committed). Submit still
     /// goes through [`Self::new`] / validators that reject empty default-layer moves.
-    pub(crate) fn for_search(origin: Territory, path: Vec<MoveAction>, stack: UnitStack, destination_layer: BoardLayer) -> Result<Self, MovementError> {
+    pub(crate) fn for_search(
+        origin: TerritoryId,
+        path: Vec<MoveAction>,
+        stack: UnitStack,
+        destination_layer: BoardLayer,
+        catalogs: &Catalogs,
+    ) -> Result<Self, MovementError> {
         if path.len() > MAX_UNIT_MOVE_PATH_LEN {
             return Err(MovementError::InvalidPath);
         }
         Self::validate_carrier_actions_only_on_carrier_units(&path, &stack)?;
-        Self::validate_carrier_loads_and_unloads_only_with_land(&path)?;
+        Self::validate_carrier_loads_and_unloads_only_with_land(&path, catalogs)?;
         Ok(Self {
             origin,
             path,
@@ -103,7 +115,7 @@ impl UnitMove {
         self.path.is_empty()
     }
 
-    pub fn travel_steps(&self) -> impl DoubleEndedIterator<Item = Territory> + '_ {
+    pub fn travel_steps(&self) -> impl DoubleEndedIterator<Item = TerritoryId> + '_ {
         self.path.iter().filter_map(|step| match step {
             MoveAction::Travel(territory) => Some(*territory),
             _ => None,
@@ -118,7 +130,7 @@ impl UnitMove {
         self.travel_steps().count() as u16
     }
 
-    pub fn destination(&self) -> Territory {
+    pub fn destination(&self) -> TerritoryId {
         self.travel_steps().rev().next().unwrap_or(self.origin)
     }
 
@@ -143,7 +155,7 @@ impl UnitMove {
 #[derive(Clone, Debug)]
 pub struct UnloadsWithLocation<'m> {
     rest: slice::Iter<'m, UnitMove>,
-    current: Option<Territory>,
+    current: Option<TerritoryId>,
     steps: Option<slice::Iter<'m, MoveAction>>,
 }
 
@@ -158,7 +170,7 @@ impl<'m> UnloadsWithLocation<'m> {
 }
 
 impl<'m> Iterator for UnloadsWithLocation<'m> {
-    type Item = (Territory, Territory);
+    type Item = (TerritoryId, TerritoryId);
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
@@ -189,7 +201,7 @@ impl FusedIterator for UnloadsWithLocation<'_> {}
 #[derive(Clone, Debug)]
 pub struct LoadsWithLocation<'m> {
     rest: slice::Iter<'m, UnitMove>,
-    current: Option<Territory>,
+    current: Option<TerritoryId>,
     steps: Option<slice::Iter<'m, MoveAction>>,
 }
 
@@ -204,7 +216,7 @@ impl<'m> LoadsWithLocation<'m> {
 }
 
 impl<'m> Iterator for LoadsWithLocation<'m> {
-    type Item = (Territory, Territory, UnitStack);
+    type Item = (TerritoryId, TerritoryId, UnitStack);
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
@@ -312,7 +324,7 @@ mod tests {
         mv.destination_layer = Some(crate::domain::api::openapi_gen::BoardLayer::Retreated);
         let resolved = convert::unit_move_from_openapi(&catalogs, &mv).unwrap();
         assert!(resolved.empty_path());
-        assert_eq!(resolved.destination().id, TerritoryId::new(0));
+        assert_eq!(resolved.destination(), TerritoryId::new(0));
         assert_eq!(resolved.destination_layer, BoardLayer::Retreated);
     }
 
@@ -347,7 +359,7 @@ mod tests {
         )
         .expect("travel then unload");
         assert_eq!(
-            mv.unloads_with_location().map(|(at, land)| (at.id, land.id)).collect::<Vec<_>>(),
+            mv.unloads_with_location().map(|(at, land)| (at, land)).collect::<Vec<_>>(),
             vec![(TerritoryId::new(NARROW_SEA), TerritoryId::new(WESTLAND))]
         );
     }
@@ -366,7 +378,7 @@ mod tests {
         )
         .expect("load then unload");
         assert_eq!(
-            mv.unloads_with_location().map(|(at, land)| (at.id, land.id)).collect::<Vec<_>>(),
+            mv.unloads_with_location().map(|(at, land)| (at, land)).collect::<Vec<_>>(),
             vec![(TerritoryId::new(NARROW_SEA), TerritoryId::new(WESTLAND))]
         );
     }
@@ -420,7 +432,7 @@ mod tests {
             convert::unit_move_from_openapi(&catalogs, &wire_move_with_actions(NARROW_SEA, [wire_unload(WESTLAND)], second_stack)).expect("second unload");
         let movement = UnitMoves::new(vec![first, second]);
         assert_eq!(
-            movement.unloads_with_location().map(|(at, land)| (at.id, land.id)).collect::<Vec<_>>(),
+            movement.unloads_with_location().map(|(at, land)| (at, land)).collect::<Vec<_>>(),
             vec![
                 (TerritoryId::new(NARROW_SEA), TerritoryId::new(EASTLAND)),
                 (TerritoryId::new(NARROW_SEA), TerritoryId::new(WESTLAND)),

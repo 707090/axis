@@ -244,14 +244,14 @@ fn board_to_openapi(catalogs: &Catalogs, board: &BoardPlacements) -> openapi_gen
 
 fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle) -> openapi_gen::ActiveBattle {
     openapi_gen::ActiveBattle {
-        territory: battle.territory.id.get(),
+        territory: battle.territory.get(),
         kind: battle_kind_to_openapi(battle.kind),
         attacker_hits: combat_hits_to_openapi(&battle.attacker_hits),
         defender_hits: combat_hits_to_openapi(&battle.defender_hits),
         roll_seed: battle.roll_seed.as_ref().map(RollSeed::to_hex),
-        defender_actor: battle.defender_actor.id.get(),
+        defender_actor: battle.defender_actor.get(),
         staged_casualties: layered_unit_stacks_to_openapi(catalogs, &battle.staged_casualties),
-        amphibious_target: battle.amphibious_target.map(|territory| territory.id.get()),
+        amphibious_target: battle.amphibious_target.map(|territory| territory.get()),
     }
 }
 
@@ -483,8 +483,17 @@ fn parse_roll_seed(hex: &str) -> Result<RollSeed, ConvertError> {
 }
 
 fn active_battle_from_openapi<'a>(catalogs: &Catalogs, battle: &openapi_gen::ActiveBattle) -> Result<ActiveBattle, ConvertError> {
-    let territory = catalogs.try_territory(TerritoryId::new(battle.territory)).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
-    let defender_actor = *catalogs.try_power(PowerId::new(battle.defender_actor)).map_err(ConvertError::from_validate)?;
+    let territory = TerritoryId::new(battle.territory);
+    catalogs.try_territory(territory).map_err(ConvertError::from_validate)?;
+    let defender_actor = catalogs.try_power(PowerId::new(battle.defender_actor)).map_err(ConvertError::from_validate)?.id;
+    let amphibious_target = battle
+        .amphibious_target
+        .map(|id| {
+            let id = TerritoryId::new(id);
+            catalogs.try_territory(id).map_err(ConvertError::from_validate)?;
+            Ok(id)
+        })
+        .transpose()?;
     Ok(ActiveBattle {
         territory,
         kind: battle_kind_from_openapi(battle.kind.clone()),
@@ -493,10 +502,7 @@ fn active_battle_from_openapi<'a>(catalogs: &Catalogs, battle: &openapi_gen::Act
         roll_seed: battle.roll_seed.as_deref().map(parse_roll_seed).transpose()?,
         defender_actor,
         staged_casualties: layered_unit_stacks_from_openapi(catalogs, &battle.staged_casualties)?,
-        amphibious_target: battle
-            .amphibious_target
-            .map(|id| catalogs.try_territory(TerritoryId::new(id)).map(|t| t.clone()).map_err(ConvertError::from_validate))
-            .transpose()?,
+        amphibious_target,
     })
 }
 
@@ -738,31 +744,37 @@ pub fn mobilization_placements_to_openapi(placements: &WireMobilizationPlacement
 /// Resolve a wire unit move into catalog borrows from `catalogs`.
 pub fn unit_move_from_openapi<'a>(catalogs: &Catalogs, mv: &openapi_gen::UnitMove) -> Result<UnitMove, ConvertError> {
     let stack = UnitStack::from_wire(&catalogs, mv.stack.as_ref()).map_err(ConvertError::from_validate)?;
-    let origin = catalogs.try_territory(TerritoryId::new(mv.origin)).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
+    let origin = TerritoryId::new(mv.origin);
+    catalogs.try_territory(origin).map_err(ConvertError::from_validate)?;
     let mut path = Vec::with_capacity(mv.path.len());
     for step in &mv.path {
         path.push(move_action_from_openapi(catalogs, step)?);
     }
     let destination_layer = mv.destination_layer.as_ref().map(board_layer_from_openapi).unwrap_or_default();
-    UnitMove::new(origin, path, stack, destination_layer).map_err(ConvertError::from_movement_wire)
+    UnitMove::new(origin, path, stack, destination_layer, catalogs).map_err(ConvertError::from_movement_wire)
 }
 
 /// Like [`unit_move_from_openapi`] but allows empty path + default layer (graded search seeds).
 pub fn unit_move_from_openapi_for_search<'a>(catalogs: &Catalogs, mv: &openapi_gen::UnitMove) -> Result<UnitMove, ConvertError> {
     let stack = UnitStack::from_wire(&catalogs, mv.stack.as_ref()).map_err(ConvertError::from_validate)?;
-    let origin = catalogs.try_territory(TerritoryId::new(mv.origin)).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
+    let origin = TerritoryId::new(mv.origin);
+    catalogs.try_territory(origin).map_err(ConvertError::from_validate)?;
     let mut path = Vec::with_capacity(mv.path.len());
     for step in &mv.path {
         path.push(move_action_from_openapi(catalogs, step)?);
     }
     let destination_layer = mv.destination_layer.as_ref().map(board_layer_from_openapi).unwrap_or_default();
-    UnitMove::for_search(origin, path, stack, destination_layer).map_err(ConvertError::from_movement_wire)
+    UnitMove::for_search(origin, path, stack, destination_layer, catalogs).map_err(ConvertError::from_movement_wire)
 }
 
 fn bombard_selection_from_openapi<'a>(catalogs: &Catalogs, selection: &openapi_gen::BombardSelection) -> Result<BombardSelection, ConvertError> {
+    let sea = TerritoryId::new(selection.sea);
+    let land = TerritoryId::new(selection.land);
+    catalogs.try_territory(sea).map_err(ConvertError::from_validate)?;
+    catalogs.try_territory(land).map_err(ConvertError::from_validate)?;
     Ok(BombardSelection {
-        sea: catalogs.try_territory(TerritoryId::new(selection.sea)).map(|t| t.clone()).map_err(ConvertError::from_validate)?,
-        land: catalogs.try_territory(TerritoryId::new(selection.land)).map(|t| t.clone()).map_err(ConvertError::from_validate)?,
+        sea,
+        land,
         stack: UnitStack::from_wire(&catalogs, selection.stack.as_ref()).map_err(ConvertError::from_validate)?,
     })
 }
@@ -770,24 +782,32 @@ fn bombard_selection_from_openapi<'a>(catalogs: &Catalogs, selection: &openapi_g
 fn move_action_from_openapi<'a>(catalogs: &Catalogs, step: &openapi_gen::MoveAction) -> Result<MoveAction, ConvertError> {
     Ok(match step {
         openapi_gen::MoveAction::MoveActionTravel(travel) => {
-            MoveAction::Travel(catalogs.try_territory(TerritoryId::new(travel.territory)).map(|t| t.clone()).map_err(ConvertError::from_validate)?)
+            let territory = TerritoryId::new(travel.territory);
+            catalogs.try_territory(territory).map_err(ConvertError::from_validate)?;
+            MoveAction::Travel(territory)
         }
-        openapi_gen::MoveAction::MoveActionLoad(load) => MoveAction::Load {
-            territory: catalogs.try_territory(TerritoryId::new(load.territory)).map(|t| t.clone()).map_err(ConvertError::from_validate)?,
-            cargo: UnitStack::from_wire(&catalogs, load.cargo.as_ref()).map_err(ConvertError::from_validate)?,
-        },
+        openapi_gen::MoveAction::MoveActionLoad(load) => {
+            let territory = TerritoryId::new(load.territory);
+            catalogs.try_territory(territory).map_err(ConvertError::from_validate)?;
+            MoveAction::Load {
+                territory,
+                cargo: UnitStack::from_wire(&catalogs, load.cargo.as_ref()).map_err(ConvertError::from_validate)?,
+            }
+        }
         openapi_gen::MoveAction::MoveActionUnload(unload) => {
-            MoveAction::Unload(catalogs.try_territory(TerritoryId::new(unload.territory)).map(|t| t.clone()).map_err(ConvertError::from_validate)?)
+            let territory = TerritoryId::new(unload.territory);
+            catalogs.try_territory(territory).map_err(ConvertError::from_validate)?;
+            MoveAction::Unload(territory)
         }
     })
 }
 
 pub(crate) fn move_action_to_openapi(catalogs: &Catalogs, step: &MoveAction) -> openapi_gen::MoveAction {
     match step {
-        MoveAction::Travel(territory) => openapi_gen::MoveAction::MoveActionTravel(openapi_gen::MoveActionTravel { territory: territory.id.get() }),
-        MoveAction::Unload(territory) => openapi_gen::MoveAction::MoveActionUnload(openapi_gen::MoveActionUnload { territory: territory.id.get() }),
+        MoveAction::Travel(territory) => openapi_gen::MoveAction::MoveActionTravel(openapi_gen::MoveActionTravel { territory: territory.get() }),
+        MoveAction::Unload(territory) => openapi_gen::MoveAction::MoveActionUnload(openapi_gen::MoveActionUnload { territory: territory.get() }),
         MoveAction::Load { territory, cargo } => openapi_gen::MoveAction::MoveActionLoad(openapi_gen::MoveActionLoad {
-            territory: territory.id.get(),
+            territory: territory.get(),
             cargo: Box::new(UnitStack::to_wire(catalogs, cargo)),
         }),
     }

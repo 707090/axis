@@ -17,8 +17,8 @@ use crate::domain::state::GameState;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Determines whether a territory is contested by enemy units. Expects disengaged array to be valid (cannot disengage a territory with non-passive enemy units).
-fn is_territory_contested(placements: &BoardPlacements, disengaged: &BTreeSet<Territory>, territory: Territory, power: Power) -> bool {
-    placements.stacks_in(territory.id).filter_units(BattleSide::defending(power)).has_any() && !disengaged.contains(&territory)
+fn is_territory_contested(placements: &BoardPlacements, disengaged: &BTreeSet<Territory>, territory: TerritoryId, power: Power) -> bool {
+    placements.stacks_in(territory).filter_units(BattleSide::defending(power)).has_any() && !disengaged.contains(&territory)
 }
 
 /// Validate a single combat-move order with its batch as sibling context (no error laundering).
@@ -37,7 +37,7 @@ pub(super) fn validate_combat_move(
     }
     validate_unit_move_travel_path(state, board, unit_move, true)?;
     validate_unit_move_cargo_path(state, board, unit_move)?;
-    validate_destination_passable(unit_move)?;
+    validate_destination_passable(unit_move, &state.catalogs)?;
     if unit_move.stack.fuel().is_some() {
         validate_air_combat_landing_reachable(state, board, ctx.batch(), unit_move)?;
     }
@@ -76,7 +76,7 @@ pub(super) fn validate_combat_move(
 /// remaining hops, else [`MovementError::InvalidMovementDestination`].
 fn invalid_or_incomplete_combat_destination(state: &GameState, board: &BoardTopology, ctx: UnitMoveInBatch<'_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
-    let tip = unit_move.destination().id;
+    let tip = unit_move.destination();
     let remaining = travel_budget(&unit_move.stack).saturating_sub(unit_move.distance_travelled());
     let mut search_stack = unit_move.stack.clone();
     if let Some(fuel) = search_stack.fuel_mut() {
@@ -122,7 +122,7 @@ fn is_uncontested_amphibious_transport_travel(
 }
 
 fn unload_counts_by_sea_and_land(movement: &UnitMoves) -> BTreeMap<(TerritoryId, TerritoryId), u16> {
-    movement.moves.iter().flat_map(|unit_move| unit_move.unloads_with_location().map(move |(sea, land)| ((sea.id, land.id), unit_move.stack.count))).fold(
+    movement.moves.iter().flat_map(|unit_move| unit_move.unloads_with_location().map(move |(sea, land)| ((sea, land), unit_move.stack.count))).fold(
         BTreeMap::new(),
         |mut counts, (key, n)| {
             let count = counts.entry(key).or_insert(0u16);
@@ -142,14 +142,14 @@ fn validate_bombarding_ships_arriving_above_unloaded_land_units(
     if !is_uncontested_bombard_travel(board, unit_move, disengaged) {
         return Ok(());
     }
-    let sea = unit_move.destination().id;
+    let sea = unit_move.destination();
     let unload_counts = unload_counts_by_sea_and_land(ctx.batch());
     let cap = unload_counts.iter().filter(|((s, _), _)| *s == sea).map(|(_, count)| *count).fold(0u16, u16::saturating_add);
     let arriving = ctx
         .batch()
         .moves
         .iter()
-        .filter(|m| is_uncontested_bombard_travel(board, m, disengaged) && m.destination().id == sea)
+        .filter(|m| is_uncontested_bombard_travel(board, m, disengaged) && m.destination() == sea)
         .map(|m| m.stack.count)
         .fold(0u16, u16::saturating_add);
     if arriving > cap {
@@ -170,15 +170,15 @@ fn validate_escort_for_move(state: &GameState, ctx: UnitMoveInBatch<'_>, disenga
     let attacker = state.current_power();
     let mut checked = BTreeSet::new();
     for (sea, _) in unit_move.unloads_with_location() {
-        if !disengaged.contains(&sea) || !checked.insert(sea.id) {
+        if !disengaged.contains(&sea) || !checked.insert(sea) {
             continue;
         }
-        let stacks = state.board.stacks_in(sea.id);
+        let stacks = state.board.stacks_in(sea);
         if !stacks.filter_units(BattleSide::defending(attacker) & UnitAbilityTag::Submersible).has_any() {
             continue;
         }
         let mut remaining = UnitStacks::from(stacks.to_vec());
-        let take_ok = ctx.batch().moves.iter().filter(|m| m.origin.id == sea.id && m.destination().id != sea.id).all(|m| remaining.take(&m.stack).is_ok());
+        let take_ok = ctx.batch().moves.iter().filter(|m| m.origin == sea && m.destination() != sea).all(|m| remaining.take(&m.stack).is_ok());
         let staying = if take_ok {
             remaining
                 .filter_units(BattleSide::attacking(attacker) & UnitDomain::Sea)
@@ -193,15 +193,12 @@ fn validate_escort_for_move(state: &GameState, ctx: UnitMoveInBatch<'_>, disenga
             .moves
             .iter()
             .filter(|m| {
-                m.destination().id == sea.id
-                    && m.stack.unit.domain == UnitDomain::Sea
-                    && !m.stack.unit.is_1942_transport()
-                    && (m.origin.id != sea.id || m.traveled())
+                m.destination() == sea && m.stack.unit.domain == UnitDomain::Sea && !m.stack.unit.is_1942_transport() && (m.origin != sea || m.traveled())
             })
             .map(|m| m.stack.count)
             .fold(0u16, u16::saturating_add);
         if staying.saturating_add(arriving) == 0 {
-            return Err(MovementError::NeedsCompanion(NeedsCompanion::LoneTransportDisengagingSub { sea: sea.id }));
+            return Err(MovementError::NeedsCompanion(NeedsCompanion::LoneTransportDisengagingSub { sea }));
         }
     }
     Ok(())
@@ -218,7 +215,7 @@ pub(super) fn validate_combat_move_orders(
     }
     let mut scratch = state.clone();
     for unit_move in &orders.moves.moves {
-        scratch.board.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
+        scratch.board.take_stack_for_move(unit_move.origin, &unit_move.stack)?;
     }
     // Dry-run the full relocation (assault + SBR) so commit-time load/unload and layer
     // failures are caught before any live mutation. Disengage checks use post-move positions.
@@ -266,16 +263,16 @@ fn validate_amphibious_ignored_sub_warship(state: &GameState, movement: &UnitMov
             if !disengaged.contains(&sea) {
                 continue;
             }
-            if !checked_seas.insert(sea.id) {
+            if !checked_seas.insert(sea) {
                 continue;
             }
-            let stacks = state.board.stacks_in(sea.id);
+            let stacks = state.board.stacks_in(sea);
             if !stacks.filter_units(BattleSide::defending(attacker) & UnitAbilityTag::Submersible).has_any() {
                 continue;
             }
             let has_warship = stacks.filter_units(BattleSide::attacking(attacker) & UnitDomain::Sea).any(|stack| !stack.unit.is_1942_transport());
             if !has_warship {
-                return Err(MovementError::NeedsCompanion(NeedsCompanion::LoneTransportDisengagingSub { sea: sea.id }));
+                return Err(MovementError::NeedsCompanion(NeedsCompanion::LoneTransportDisengagingSub { sea }));
             }
         }
     }

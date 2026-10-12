@@ -192,7 +192,7 @@ impl<'a> GameState {
             }
             | TurnPhase::StrategicBombing {
                 step: SbrRaidStep::DefenderCasualties,
-            } => self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power),
+            } => self.active_battle.as_ref().map(|battle| *self.catalogs.expect_power(battle.defender_actor)).unwrap_or(self.current_power),
             TurnPhase::CommitInterceptors { power } | TurnPhase::StrandedAircraftLanding { power } => self
                 .control
                 .values()
@@ -226,26 +226,26 @@ impl<'a> GameState {
     pub fn active_battle_stacks(&self) -> Option<&[UnitStack]> {
         let battle = self.active_battle.as_ref()?;
         Some(if battle.kind == BattleKind::StrategicBombing {
-            self.board.stacks_in_airspace(battle.territory.id)
+            self.board.stacks_in_airspace(battle.territory)
         } else {
             // Prefer owned merge via active_battle_stacks_owned for Default∪Beaches.
             // Borrowed view is Default-only; callers that need beaches must use owned.
-            self.board.stacks_in(battle.territory.id)
+            self.board.stacks_in(battle.territory)
         })
     }
 
     pub(crate) fn active_battle_stacks_owned(&self) -> Result<Vec<UnitStack>, CombatError> {
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         Ok(if battle.kind == BattleKind::StrategicBombing {
-            self.board.stacks_in_airspace(battle.territory.id).to_vec()
+            self.board.stacks_in_airspace(battle.territory).to_vec()
         } else {
-            self.board.fighting_stacks_at(battle.territory.id)
+            self.board.fighting_stacks_at(battle.territory)
         })
     }
 
     /// Overland (Default-layer) attackers in the active battle territory.
     pub(crate) fn active_battle_default_attacker_stacks(&self) -> impl Iterator<Item = &UnitStack> + '_ {
-        let territory = self.active_battle.as_ref().map(|battle| battle.territory.id);
+        let territory = self.active_battle.as_ref().map(|battle| battle.territory);
         territory.into_iter().flat_map(|territory| self.board.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)))
     }
 
@@ -329,7 +329,7 @@ impl<'a> GameState {
 
     pub(crate) fn remove_matching_in_active_battle_at_layer(&mut self, layer: BoardLayer, stack: &UnitStack) -> Result<(), CombatError> {
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-        let territory = battle.territory.id;
+        let territory = battle.territory;
         self.board.remove_matching_in_layer(layer, territory, stack).map_err(|_| CombatError::BadCasualties)
     }
 

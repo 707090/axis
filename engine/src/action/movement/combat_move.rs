@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::domain::catalog::Territory;
+use crate::domain::catalog::{Territory, TerritoryId};
 use crate::domain::stack::{UnitMoves, UnitStack};
 
 /// Ships selected to bombard `land` from `sea` during amphibious Conduct Combat.
@@ -9,8 +9,8 @@ use crate::domain::stack::{UnitMoves, UnitStack};
 /// [`crate::action::PhaseAction::SelectBombardment`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BombardSelection {
-    pub sea: Territory,
-    pub land: Territory,
+    pub sea: TerritoryId,
+    pub land: TerritoryId,
     pub stack: UnitStack,
 }
 

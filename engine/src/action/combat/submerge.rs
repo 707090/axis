@@ -25,7 +25,7 @@ pub fn validate_for_submerge<'a>(state: &GameState, movement: &UnitMoves) -> Res
         if !unit_move.empty_path() {
             return Err(CombatError::InvalidSubmerge);
         }
-        if unit_move.origin.id != territory.id {
+        if unit_move.origin != territory {
             return Err(CombatError::InvalidSubmerge);
         }
         submersibles.take_unit(&unit_move.stack).map_err(|_| CombatError::InvalidSubmerge)?;
@@ -107,9 +107,9 @@ mod tests {
 
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let sub = catalogs.expect_unit(UnitId::new(SUB));
-        let sea = catalogs.expect_territory(TerritoryId::new(SEA)).clone();
+        let sea = TerritoryId::new(SEA);
         let movement = UnitMoves::new(vec![
-            UnitMove::new(sea, vec![], UnitStack::new(blue, sub.clone(), 1), BoardLayer::StructureAirspace).expect("empty path ok"),
+            UnitMove::new(sea, vec![], UnitStack::new(blue, sub.clone(), 1), BoardLayer::StructureAirspace, &catalogs).expect("empty path ok"),
         ]);
 
         assert_eq!(validate_for_submerge(&state, &movement), Err(CombatError::InvalidSubmerge));

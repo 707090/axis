@@ -1,7 +1,7 @@
 use std::debug_assert;
 
 use super::board::BoardTopology;
-use super::catalog::{Power, Territory};
+use super::catalog::{Power, PowerId, Territory, TerritoryId};
 use super::combat::CombatHits;
 use super::pending_battle::{PendingBattle, validate_battle_order};
 use super::stack::{BattleSide, LayeredUnitStacks, UnitStack, UnitStackSlice};
@@ -14,7 +14,7 @@ use crate::random::RollSeed;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ActiveBattle {
-    pub territory: Territory,
+    pub territory: TerritoryId,
     pub kind: BattleKind,
     pub attacker_hits: CombatHits,
     pub defender_hits: CombatHits,
@@ -23,7 +23,7 @@ pub struct ActiveBattle {
     /// about the next batch, so the attacker cannot preview a press before deciding.
     pub roll_seed: Option<RollSeed>,
     /// Sole defending seat for defender-controlled phases of this battle.
-    pub defender_actor: Power,
+    pub defender_actor: PowerId,
     /// Casualties chosen but not yet removed from the board.
     ///
     /// A staged casualty stays a live participant — still present for `active_battle_stacks_owned`
@@ -39,20 +39,20 @@ pub struct ActiveBattle {
     /// zero-sea-combat case where the land battle *is* the first and only step) —
     /// the land territory the assault is ultimately for. `attempt_resolve_combat`
     /// (bombard-in-sequence) and `end_battle` (auto-chaining) key off this.
-    pub amphibious_target: Option<Territory>,
+    pub amphibious_target: Option<TerritoryId>,
 }
 
 impl<'a> ActiveBattle {
     pub fn new(territory: Territory, kind: BattleKind, defender_actor: Power, amphibious_target: Option<Territory>) -> Self {
         Self {
-            territory,
+            territory: territory.id,
             kind,
             attacker_hits: CombatHits::default(),
             defender_hits: CombatHits::default(),
             roll_seed: None,
-            defender_actor,
+            defender_actor: defender_actor.id,
             staged_casualties: LayeredUnitStacks::default(),
-            amphibious_target,
+            amphibious_target: amphibious_target.map(|t| t.id),
         }
     }
 

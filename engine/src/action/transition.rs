@@ -294,7 +294,7 @@ impl<'a> GameState {
         let opened = ActiveBattle::create(self, board, territory, kind)?;
         let land_step = opened.kind == BattleKind::Amphibious && opened.amphibious_target.is_none();
         let land = opened.territory;
-        let battle_territory = opened.territory.id;
+        let battle_territory = opened.territory;
         self.active_battle = Some(opened);
         let power = self.current_power();
         combat::mark_participating_stacks_moved(&mut self.board, power, battle_territory);
@@ -773,15 +773,17 @@ impl<'a> GameState {
         }
 
         let battle = self.active_battle.take().ok_or(CombatError::NoActiveBattle)?;
-        let territory = battle.territory;
-        self.turn_history.record_concluded_combat(territory.id);
+        let territory_id = battle.territory;
+        let territory = *self.catalogs.expect_territory(territory_id);
+        self.turn_history.record_concluded_combat(territory_id);
 
         // If the active battle has an amphibious target, it means the battle is part of an amphibious assault and we need to resolve the next step of that assault.
         if let Some(land) = battle.amphibious_target {
+            let land = *self.catalogs.expect_territory(land);
             return self.attempt_resolve_combat(board, land, BattleKind::Amphibious, dice_mode, escorts_allowed, rng);
         }
 
-        let stacks = self.board.fighting_stacks_at(territory.id);
+        let stacks = self.board.fighting_stacks_at(territory_id);
         // Territory capture
         if stacks.filter_units(BattleSide::attacking(self.current_power) & UnitDomain::Land).has_any() && territory.kind == TerritoryKind::Land {
             // end_battle should not be called if there are still defending units left.

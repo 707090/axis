@@ -28,8 +28,8 @@ pub fn validate_for_commit_interceptors<'a>(state: &GameState, board: &BoardTopo
         if !unit_move.empty_path() {
             return Err(CombatError::InvalidUnitMovement);
         }
-        if !pending_sbr.contains(&unit_move.origin.id) {
-            return Err(CombatError::NotContested(unit_move.origin.id));
+        if !pending_sbr.contains(&unit_move.origin) {
+            return Err(CombatError::NotContested(unit_move.origin));
         }
         if unit_move.stack.power.id != acting.id {
             return Err(CombatError::NonActingPowerUnits);
@@ -37,7 +37,7 @@ pub fn validate_for_commit_interceptors<'a>(state: &GameState, board: &BoardTopo
         if !unit_move.stack.unit.has_ability(UnitAbilityTag::BomberInterceptor) {
             return Err(CombatError::InvalidUnitMovement);
         }
-        let Some(default_stacks) = scratch.get_mut(&unit_move.origin.id) else {
+        let Some(default_stacks) = scratch.get_mut(&unit_move.origin) else {
             return Err(CombatError::InvalidUnitMovement);
         };
         default_stacks.take_unit(&unit_move.stack).map_err(|_| CombatError::InvalidUnitMovement)?;
@@ -47,23 +47,24 @@ pub fn validate_for_commit_interceptors<'a>(state: &GameState, board: &BoardTopo
 
 /// StructureAirspace combat-move destination: bomber/escort eligibility and a hostile bombing target.
 pub(super) fn validate_strategic_bombing_destination(state: &GameState, unit_move: &UnitMove, escorts_allowed: bool) -> Result<(), MovementError> {
-    let dest = unit_move.destination();
+    let dest_id = unit_move.destination();
+    let dest = *state.catalogs.expect_territory(dest_id);
     if !unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber)
         && !(escorts_allowed && unit_move.stack.unit.has_ability(UnitAbilityTag::BomberEscort))
     {
         return Err(MovementError::IneligibleForStructureAirspace(unit_move.stack.unit.id));
     }
     if dest.kind != TerritoryKind::Land {
-        return Err(MovementError::NotBombingTarget(dest.id));
+        return Err(MovementError::NotBombingTarget(dest_id));
     }
     if !state.is_territory_hostile(dest, unit_move.stack.power) {
-        return Err(MovementError::NotBombingTarget(dest.id));
+        return Err(MovementError::NotBombingTarget(dest_id));
     }
-    let Some(placement) = state.structure_at(dest.id) else {
-        return Err(MovementError::NotBombingTarget(dest.id));
+    let Some(placement) = state.structure_at(dest_id) else {
+        return Err(MovementError::NotBombingTarget(dest_id));
     };
     if !placement.is_bombing_target() {
-        return Err(MovementError::NotBombingTarget(dest.id));
+        return Err(MovementError::NotBombingTarget(dest_id));
     }
     Ok(())
 }
@@ -80,14 +81,14 @@ pub(super) fn validate_no_lone_escorts_without_bomber(ctx: UnitMoveInBatch<'_>, 
     }
     let has_bomber = ctx.others().any(|m| {
         m.destination_layer == BoardLayer::StructureAirspace
-            && m.destination().id == unit_move.destination().id
+            && m.destination() == unit_move.destination()
             && m.stack.unit.has_ability(UnitAbilityTag::StrategicBomber)
     });
     if has_bomber {
         Ok(())
     } else {
         Err(MovementError::NeedsCompanion(NeedsCompanion::EscortWithoutBomber {
-            destination: unit_move.destination().id,
+            destination: unit_move.destination(),
         }))
     }
 }

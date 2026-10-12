@@ -228,7 +228,7 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
             step: CombatStep::SelectBombardment
         }
     );
-    assert_eq!(state.active_battle.as_ref().map(|b| b.territory.id), Some(TerritoryId::new(2)));
+    assert_eq!(state.active_battle.as_ref().map(|b| b.territory), Some(TerritoryId::new(2)));
 }
 
 #[test]
@@ -285,7 +285,7 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.active_battle.as_ref().map(|b| b.territory.id), Some(TerritoryId::new(1)));
+    assert_eq!(state.active_battle.as_ref().map(|b| b.territory), Some(TerritoryId::new(1)));
     // Concluded only after the sea battle ends (`end_battle`), not when it opens.
     assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
     assert_ne!(

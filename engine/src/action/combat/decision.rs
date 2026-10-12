@@ -22,7 +22,7 @@ pub fn validate(state: &GameState, board: &BoardTopology, order: AttackOrder) ->
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
 
     if let AttackOrder::Retreat(destination) = order {
-        let territory = battle.territory.id;
+        let territory = battle.territory;
         // Land/sea on Default only — air does not retreat with them (1942 2e Condition B).
         let attackers: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
         let nonair: Vec<_> = attackers.filter_units(!UnitDomain::Air).cloned().collect();
@@ -107,7 +107,7 @@ pub fn legal_retreat_destinations(state: &GameState, board: &BoardTopology) -> V
         return Vec::new();
     }
 
-    let territory = battle.territory.id;
+    let territory = battle.territory;
     let mut destinations = Vec::new();
     for &destination in board.neighbors(territory) {
         if validate_retreat_location(state, board, territory, destination, nonair.iter()).is_ok() {
@@ -150,6 +150,7 @@ pub fn retreat_attackers<'a>(state: &mut GameState, destination: Option<Territor
             }
         }
     }
+    let battle_territory = *state.catalogs.expect_territory(battle_territory);
     for stack in air_to_retreat {
         state
             .board

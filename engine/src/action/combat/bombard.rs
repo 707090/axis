@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::action::movement::BombardSelection;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, Territory, TerritoryId};
+use crate::domain::catalog::{Catalogs, Power, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::phase::{CombatStep, TurnPhase};
@@ -24,7 +24,7 @@ pub struct BombardSeaOption<'a> {
 /// Per-sea eligible firers, unload caps, and min-arrived for `CombatSelectBombardment`.
 ///
 /// Returns `None` outside that phase or when there is no amphibious land battle open.
-pub fn bombard_selection_options<'a>(state: &'a GameState, board: &BoardTopology) -> Option<(Territory, Vec<BombardSeaOption<'a>>)> {
+pub fn bombard_selection_options<'a>(state: &'a GameState, board: &BoardTopology) -> Option<(TerritoryId, Vec<BombardSeaOption<'a>>)> {
     if state.phase
         != (TurnPhase::Combat {
             step: CombatStep::SelectBombardment,
@@ -37,14 +37,15 @@ pub fn bombard_selection_options<'a>(state: &'a GameState, board: &BoardTopology
         return None;
     }
     let land = battle.territory;
+    let land_territory = *state.catalogs.expect_territory(land);
     let mut seas = Vec::new();
-    for sea in state.invading_sea_zones(&land, board) {
+    for sea in state.invading_sea_zones(&land_territory, board) {
         if state.turn_history.has_combat_concluded(sea) {
             continue;
         }
         seas.push(BombardSeaOption {
             sea,
-            unload_cap: state.turn_history.combat_unload_count(sea, land.id),
+            unload_cap: state.turn_history.combat_unload_count(sea, land),
             min_arrived: min_arrived(state, board, sea, land),
             eligible: eligible_ships_in_sea(&state.board, state.current_power(), sea).collect(),
         });
@@ -53,9 +54,15 @@ pub fn bombard_selection_options<'a>(state: &'a GameState, board: &BoardTopology
 }
 
 /// Whether the attacker must choose firers before this land battle's opening fire.
-pub fn land_needs_bombardment_select(turn_history: &TurnHistory, placements: &BoardPlacements, current: Power, board: &BoardTopology, land: Territory) -> bool {
-    board.neighbors(land.id).iter().copied().map(|sea| sea.id).any(|sea| {
-        turn_history.combat_unloaded_between(sea, land.id)
+pub fn land_needs_bombardment_select(
+    turn_history: &TurnHistory,
+    placements: &BoardPlacements,
+    current: Power,
+    board: &BoardTopology,
+    land: TerritoryId,
+) -> bool {
+    board.neighbors(land).iter().copied().map(|sea| sea.id).any(|sea| {
+        turn_history.combat_unloaded_between(sea, land)
             && !turn_history.has_combat_concluded(sea)
             && eligible_ships_in_sea(placements, current, sea).next().is_some()
     })
@@ -68,18 +75,18 @@ pub fn apply_selection<'a>(state: &mut GameState, board: &BoardTopology, selecti
     }
     let land = battle.territory;
     validate_selection(state, board, land, selections)?;
-    mark_fired(&mut state.board, selections)
+    mark_fired(&state.catalogs, &mut state.board, selections)
 }
 
-fn validate_selection<'a>(state: &GameState, board: &BoardTopology, land: Territory, selections: &[BombardSelection]) -> Result<(), CombatError> {
+fn validate_selection<'a>(state: &GameState, board: &BoardTopology, land: TerritoryId, selections: &[BombardSelection]) -> Result<(), CombatError> {
     for selection in selections {
-        if selection.land.id != land.id {
+        if selection.land != land {
             return Err(CombatError::InvalidBombardmentSelection);
         }
-        if !state.turn_history.combat_unloaded_between(selection.sea.id, land.id) {
+        if !state.turn_history.combat_unloaded_between(selection.sea, land) {
             return Err(CombatError::InvalidBombardmentSelection);
         }
-        if state.turn_history.has_combat_concluded(selection.sea.id) {
+        if state.turn_history.has_combat_concluded(selection.sea) {
             return Err(CombatError::InvalidBombardmentSelection);
         }
         if !is_eligible_firer(state.current_power(), &selection.stack) {
@@ -89,40 +96,36 @@ fn validate_selection<'a>(state: &GameState, board: &BoardTopology, land: Territ
 
     let mut scratch = state.board.clone();
     for selection in selections {
-        scratch.take_stack(selection.sea.id, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
+        scratch.take_stack(selection.sea, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
     }
 
     let mut selected_total: BTreeMap<TerritoryId, u16> = BTreeMap::new();
     let mut selected_arrived: BTreeMap<TerritoryId, u16> = BTreeMap::new();
     for selection in selections {
-        let total = selected_total.entry(selection.sea.id).or_insert(0u16);
+        let total = selected_total.entry(selection.sea).or_insert(0u16);
         *total = total.saturating_add(selection.stack.count);
         if selection.stack.moved {
-            let arrived = selected_arrived.entry(selection.sea.id).or_insert(0u16);
+            let arrived = selected_arrived.entry(selection.sea).or_insert(0u16);
             *arrived = arrived.saturating_add(selection.stack.count);
         }
     }
 
-    for sea in state.invading_sea_zones(&land, board) {
+    let land_territory = *state.catalogs.expect_territory(land);
+    for sea in state.invading_sea_zones(&land_territory, board) {
         if state.turn_history.has_combat_concluded(sea) {
             continue;
         }
-        let cap = state.turn_history.combat_unload_count(sea, land.id);
+        let cap = state.turn_history.combat_unload_count(sea, land);
         let selected = selected_total.get(&sea).copied().unwrap_or(0);
         if selected > cap {
-            return Err(CombatError::BombardOverCap {
-                sea,
-                land: land.id,
-                selected,
-                cap,
-            });
+            return Err(CombatError::BombardOverCap { sea, land, selected, cap });
         }
         let min_arrived = min_arrived(state, board, sea, land);
         let arrived = selected_arrived.get(&sea).copied().unwrap_or(0);
         if arrived < min_arrived {
             return Err(CombatError::BombardBelowMinArrived {
                 sea,
-                land: land.id,
+                land,
                 selected: arrived,
                 min: min_arrived,
             });
@@ -131,23 +134,24 @@ fn validate_selection<'a>(state: &GameState, board: &BoardTopology, land: Territ
     Ok(())
 }
 
-fn mark_fired<'a>(board: &mut BoardPlacements, selections: &[BombardSelection]) -> Result<(), CombatError> {
+fn mark_fired<'a>(catalogs: &Catalogs, board: &mut BoardPlacements, selections: &[BombardSelection]) -> Result<(), CombatError> {
     for selection in selections {
-        board.take_stack(selection.sea.id, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
+        board.take_stack(selection.sea, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
         let mut fired = selection.stack.clone().with_moved(true);
         if let Some(bombarded) = fired.bombarded_mut() {
             *bombarded = true;
         }
-        board.add_stack(selection.sea, fired).map_err(|_| CombatError::InvalidBombardmentSelection)?;
+        let sea = *catalogs.expect_territory(selection.sea);
+        board.add_stack(sea, fired).map_err(|_| CombatError::InvalidBombardmentSelection)?;
     }
     board.consolidate_stacks();
     Ok(())
 }
 
-pub(crate) fn min_arrived(state: &GameState, board: &BoardTopology, sea: TerritoryId, land: Territory) -> u16 {
+pub(crate) fn min_arrived(state: &GameState, board: &BoardTopology, sea: TerritoryId, land: TerritoryId) -> u16 {
     let arrived =
         eligible_ships_in_sea(&state.board, state.current_power(), sea).filter(|stack| stack.moved).map(|stack| stack.count).fold(0u16, u16::saturating_add);
-    let other_cap = remaining_other_unload_cap(state, board, sea, land.id);
+    let other_cap = remaining_other_unload_cap(state, board, sea, land);
     arrived.saturating_sub(other_cap)
 }
 
@@ -514,10 +518,10 @@ mod tests {
                 &mut rng,
             )
             .unwrap();
-        assert_eq!(state.active_battle.as_ref().unwrap().territory.id, TerritoryId::new(CHANNEL));
+        assert_eq!(state.active_battle.as_ref().unwrap().territory, TerritoryId::new(CHANNEL));
         assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(CHANNEL)));
 
-        while state.active_battle.as_ref().map(|b| b.territory.id) == Some(TerritoryId::new(CHANNEL)) {
+        while state.active_battle.as_ref().map(|b| b.territory) == Some(TerritoryId::new(CHANNEL)) {
             match state.phase {
                 TurnPhase::Combat {
                     step:

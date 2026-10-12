@@ -14,13 +14,14 @@ fn commit_unit_move<'a>(state: &mut GameState, board: &BoardTopology, unit_move:
     // Same-territory layer transfer (submerge → retreated, interceptors → airspace, …).
     // Uses combat-style take (ignores `moved`) so battle participants can still relocate layers.
     if unit_move.empty_path() {
-        return state.board.transfer_stack_board_layer(unit_move.origin, BoardLayer::Default, unit_move.destination_layer, unit_move.stack.clone());
+        let origin = *state.catalogs.expect_territory(unit_move.origin);
+        return state.board.transfer_stack_board_layer(origin, BoardLayer::Default, unit_move.destination_layer, unit_move.stack.clone());
     }
     let origin = unit_move.origin;
-    let final_dest = unit_move.destination().id;
+    let final_dest = unit_move.destination();
     let mut current = origin;
     let mut moving = unit_move.stack.clone();
-    state.board.take_stack_for_move(origin.id, &unit_move.stack)?;
+    state.board.take_stack_for_move(origin, &unit_move.stack)?;
 
     for step in unit_move.path() {
         match step {
@@ -28,30 +29,33 @@ fn commit_unit_move<'a>(state: &mut GameState, board: &BoardTopology, unit_move:
                 current = *dest;
                 // Blitz: take control of each empty hostile land hopped through (not the final dest).
                 if phase == TurnPhase::CombatMove
-                    && dest.id != final_dest
+                    && *dest != final_dest
                     && is_blitzable_territory(
                         &state.control,
                         &state.board,
                         &state.structures,
-                        *dest,
+                        *state.catalogs.expect_territory(*dest),
                         moving.power,
                         &moving.unit,
                         &state.catalogs,
                     )
                 {
                     let current = state.current_power();
-                    capture_territory(&mut state.control, &mut state.ipc, current, *dest, &state.catalogs).map_err(|_| MovementError::InvalidPath)?;
+                    let dest_territory = *state.catalogs.expect_territory(*dest);
+                    capture_territory(&mut state.control, &mut state.ipc, current, dest_territory, &state.catalogs).map_err(|_| MovementError::InvalidPath)?;
                 }
             }
             MoveAction::Load { territory, cargo } => {
+                let at = *state.catalogs.expect_territory(current);
+                let land_from = *state.catalogs.expect_territory(*territory);
                 load::validate_load_step(
                     &state.control,
                     &state.board,
                     state.current_power(),
                     board,
-                    current,
+                    at,
                     &moving,
-                    *territory,
+                    land_from,
                     cargo,
                     phase,
                     &state.catalogs,
@@ -59,19 +63,21 @@ fn commit_unit_move<'a>(state: &mut GameState, board: &BoardTopology, unit_move:
                 load::apply_load_step(&mut state.board, &mut moving, *territory, cargo)?;
             }
             MoveAction::Unload(territory) => {
+                let at = *state.catalogs.expect_territory(current);
+                let land_to = *state.catalogs.expect_territory(*territory);
                 load::validate_unload_step(
                     &state.control,
                     &state.board,
                     state.current_power(),
                     board,
-                    current,
+                    at,
                     &moving,
-                    *territory,
+                    land_to,
                     phase,
                     &state.catalogs,
                 )?;
                 let current = state.current_power();
-                load::apply_unload_step(&mut state.board, current, &mut moving, *territory, phase)?;
+                load::apply_unload_step(&mut state.board, current, &mut moving, land_to, phase)?;
             }
         }
     }
@@ -83,7 +89,8 @@ fn commit_unit_move<'a>(state: &mut GameState, board: &BoardTopology, unit_move:
     } else {
         moving
     };
-    state.board.add_stack_to_layer(unit_move.destination_layer, current, placed)?;
+    let destination = *state.catalogs.expect_territory(current);
+    state.board.add_stack_to_layer(unit_move.destination_layer, destination, placed)?;
     Ok(())
 }
 

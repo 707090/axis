@@ -17,7 +17,7 @@ pub(super) fn validate_noncombat_move_order(state: &GameState, board: &BoardTopo
     }
     validate_unit_move_travel_path(state, board, unit_move, false)?;
     validate_unit_move_cargo_path(state, board, unit_move)?;
-    validate_destination_passable(unit_move)?;
+    validate_destination_passable(unit_move, &state.catalogs)?;
     if !is_valid_travel_destination(
         state,
         unit_move.origin,
@@ -26,7 +26,7 @@ pub(super) fn validate_noncombat_move_order(state: &GameState, board: &BoardTopo
         TurnPhase::NoncombatMove,
         false,
     ) {
-        return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
+        return Err(MovementError::InvalidMovementDestination(unit_move.destination()));
     }
     if unit_move.stack.fuel().is_some() {
         validate_air_noncombat_destination(state, board, ctx.batch(), unit_move)?;
@@ -40,7 +40,7 @@ pub(super) fn validate_noncombat_moves(state: &GameState, board: &BoardTopology,
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {
-        scratch.board.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
+        scratch.board.take_stack_for_move(unit_move.origin, &unit_move.stack)?;
     }
     Ok(())
 }

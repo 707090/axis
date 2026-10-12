@@ -89,12 +89,12 @@ impl TurnHistory {
         for step in unit_move.path() {
             match step {
                 MoveAction::Travel(dest) => {
-                    self.record_attack_source(dest.id, current.id);
+                    self.record_attack_source(*dest, current);
                     current = *dest;
                 }
                 MoveAction::Unload(land) => {
-                    self.record_combat_unload(current.id, land.id, unit_move.stack.count);
-                    self.record_attack_source(land.id, current.id);
+                    self.record_combat_unload(current, *land, unit_move.stack.count);
+                    self.record_attack_source(*land, current);
                 }
                 MoveAction::Load { .. } => {}
             }
@@ -201,7 +201,7 @@ mod tests {
         let east = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
         let west = catalogs.expect_territory(TerritoryId::new(WESTLAND)).clone();
         let stack = state.board.stacks_in(east.id)[0].clone();
-        let unit_move = UnitMove::new(east, vec![MoveAction::Travel(west)], stack, Default::default()).expect("move");
+        let unit_move = UnitMove::new(east.id, vec![MoveAction::Travel(west.id)], stack, Default::default(), &catalogs).expect("move");
 
         let mut history = TurnHistory::begin_turn(
             &state.control,

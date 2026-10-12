@@ -350,7 +350,7 @@ pub(crate) fn bombard_selection_json(game_config: &openapi_gen::GameConfig, stat
         return Ok(BombardSelectionQueryWire { land: 0, seas: Vec::new() });
     };
     Ok(BombardSelectionQueryWire {
-        land: land.id.get(),
+        land: land.get(),
         seas: seas
             .into_iter()
             .map(|option| BombardSeaOptionWire {

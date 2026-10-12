@@ -149,13 +149,11 @@ fn bfs_assault_travel<'a>(
     phase: TurnPhase,
     budget: u16,
 ) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
-    let origin_def = if board.has_territory(origin) {
-        board.territory(origin)
-    } else {
+    if !board.has_territory(origin) {
         return (Vec::new(), HashMap::new());
-    };
+    }
     bfs_travel(state, board, origin, stack, phase, budget, |dest| {
-        is_valid_travel_destination(state, origin_def, dest, stack, phase, false)
+        is_valid_travel_destination(state, origin, dest.id, stack, phase, false)
     })
 }
 
@@ -187,13 +185,13 @@ fn bfs_reachability<'a>(
     bfs_travel(state, board, origin, stack, phase, travel_budget(stack), |_| false).1
 }
 
-fn travel_unit_move<'a>(board: &BoardTopology, path: &[TerritoryId], stack: &UnitStack) -> Option<UnitMove> {
+fn travel_unit_move<'a>(path: &[TerritoryId], stack: &UnitStack, catalogs: &Catalogs) -> Option<UnitMove> {
     if path.len() < 2 {
         return None;
     }
-    let origin = board.territory(path[0]);
-    let actions: Vec<_> = path[1..].iter().map(|&id| MoveAction::Travel(board.territory(id))).collect();
-    UnitMove::new(origin, actions, stack.clone(), Default::default()).ok()
+    let origin = path[0];
+    let actions: Vec<_> = path[1..].iter().map(|&id| MoveAction::Travel(id)).collect();
+    UnitMove::new(origin, actions, stack.clone(), Default::default(), catalogs).ok()
 }
 
 fn needs_air_landing_check(stack: &UnitStack, phase: TurnPhase) -> bool {
@@ -207,13 +205,13 @@ fn needs_air_landing_check(stack: &UnitStack, phase: TurnPhase) -> bool {
 fn air_landing_ok<'a>(state: &GameState, board: &BoardTopology, stack: &UnitStack, phase: TurnPhase, other_moves: &UnitMoves, path: &[TerritoryId]) -> bool {
     match phase {
         TurnPhase::CombatMove if stack.fuel().is_some() => {
-            let Some(unit_move) = travel_unit_move(board, path, stack) else {
+            let Some(unit_move) = travel_unit_move(path, stack, &state.catalogs) else {
                 return false;
             };
             validate_air_combat_landing_reachable(state, board, other_moves, &unit_move).is_ok()
         }
         TurnPhase::NoncombatMove if stack.fuel().is_some() => {
-            let Some(unit_move) = travel_unit_move(board, path, stack) else {
+            let Some(unit_move) = travel_unit_move(path, stack, &state.catalogs) else {
                 return false;
             };
             validate_air_noncombat_destination(state, board, other_moves, &unit_move).is_ok()

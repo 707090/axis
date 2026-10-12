@@ -114,7 +114,7 @@ fn fired_bombard_groups<'a>(
     }
     let land = battle.territory;
     let mut groups = Vec::new();
-    for sea in board.neighbors(land.id).iter().copied().map(|sea| sea.id).filter(|&sea| turn_history.combat_unloaded_between(sea, land.id)) {
+    for sea in board.neighbors(land).iter().copied().map(|sea| sea.id).filter(|&sea| turn_history.combat_unloaded_between(sea, land)) {
         for stack in placements.stacks_in(sea) {
             if stack.bombarded() != Some(true) {
                 continue;
@@ -152,7 +152,7 @@ fn dice_slots_for_phase(
             step: crate::domain::phase::SbrRaidStep::FacilityAaaCasualties,
         } => {
             let bombers = stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber).count_units();
-            let power = state.active_battle.as_ref().map(|battle| battle.defender_actor.id).unwrap_or(attacker.id);
+            let power = state.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(attacker.id);
             (0..bombers)
                 .map(|_| CombatDiceSlot {
                     side: BattleSide::Defender,
@@ -207,7 +207,7 @@ pub fn combat_roll_preview<'a>(state: &'a GameState, board: &BoardTopology) -> C
     }
     let bombard = fired_bombard_groups(battle, &state.turn_history, &state.board, board, &stacks, attacker);
     let dice_slots = dice_slots_for_phase(state, &stacks, attacker, &groups, &bombard);
-    let facility_aa = battle.kind == BattleKind::StrategicBombing && state.structure_at(battle.territory.id).is_some();
+    let facility_aa = battle.kind == BattleKind::StrategicBombing && state.structure_at(battle.territory).is_some();
     CombatRollPreview {
         groups,
         bombard,

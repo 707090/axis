@@ -14,16 +14,17 @@ use crate::domain::combat::CombatError;
 pub fn begin_raid(state: &mut GameState, escorts_allowed: bool, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     if escorts_allowed {
         let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-        let battle_stacks = state.board.stacks_in_airspace(battle.territory.id);
+        let battle_stacks = state.board.stacks_in_airspace(battle.territory);
         let attacker = state.current_power();
         let interceptor_count = battle_stacks.filter_units(BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor).count_units();
         if interceptor_count > 0 {
             return start_air_duel_attacker_fire(state, dice_mode, rng);
         }
-        let escorts: Vec<_> = state.board.stacks_in_airspace(battle.territory.id).filter_units(attacker & UnitAbilityTag::BomberEscort).cloned().collect();
+        let territory = *state.catalogs.expect_territory(battle.territory);
+        let escorts: Vec<_> = state.board.stacks_in_airspace(territory.id).filter_units(attacker & UnitAbilityTag::BomberEscort).cloned().collect();
         state
             .board
-            .transfer_stacks_board_layer(battle.territory, BoardLayer::StructureAirspace, BoardLayer::Retreated, escorts)
+            .transfer_stacks_board_layer(territory, BoardLayer::StructureAirspace, BoardLayer::Retreated, escorts)
             .map_err(|_| CombatError::InvalidUnitMovement)?;
     }
     facility_aaa_or_complete(state, dice_mode, rng)
@@ -32,7 +33,7 @@ pub fn begin_raid(state: &mut GameState, escorts_allowed: bool, dice_mode: &Dice
 /// After defender intercept casualties: roll interceptor return fire @2, then withdraw/AA.
 pub fn after_defender_intercept_casualties(state: &mut GameState, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-    let territory = battle.territory;
+    let territory = *state.catalogs.expect_territory(battle.territory);
     let battle_stacks = state.board.stacks_in_airspace(territory.id);
     let attacker = state.current_power();
     let interceptor_count = battle_stacks.filter_units(BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor).count_units();
@@ -68,7 +69,7 @@ pub fn after_defender_intercept_casualties(state: &mut GameState, dice_mode: &Di
 /// After attacker intercept casualties: withdraw escorts and continue to facility AA.
 pub fn after_attacker_intercept_casualties(state: &mut GameState, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-    let territory = battle.territory;
+    let territory = *state.catalogs.expect_territory(battle.territory);
     let attacker = state.current_power();
     let escorts: Vec<_> = state.board.stacks_in_airspace(territory.id).filter_units(attacker & UnitAbilityTag::BomberEscort).cloned().collect();
     state
@@ -80,7 +81,7 @@ pub fn after_attacker_intercept_casualties(state: &mut GameState, dice_mode: &Di
 
 fn start_air_duel_attacker_fire(state: &mut GameState, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-    let battle_stacks = state.board.stacks_in_airspace(battle.territory.id);
+    let battle_stacks = state.board.stacks_in_airspace(battle.territory);
     let attacker = state.current_power();
     // Abilities already gated which units may enter structure airspace as raiders.
     let raider_count = battle_stacks.filter_units(attacker).count_units();
@@ -102,7 +103,7 @@ fn start_air_duel_attacker_fire(state: &mut GameState, dice_mode: &DiceMode, rng
 
 fn facility_aaa_or_complete(state: &mut GameState, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-    let battle_stacks = state.board.stacks_in_airspace(battle.territory.id);
+    let battle_stacks = state.board.stacks_in_airspace(battle.territory);
     let current_power = state.current_power();
     let num_bombers = battle_stacks.filter_units(current_power & UnitAbilityTag::StrategicBomber).count_units();
     if num_bombers > 0 {
@@ -125,16 +126,17 @@ fn facility_aaa_or_complete(state: &mut GameState, dice_mode: &DiceMode, rng: &m
 
 /// Roll industrial damage from surviving bombers, then move them to Retreated.
 pub fn apply_structure_damage(state: &mut GameState, rng: &mut dyn GameRng) -> Result<(), CombatError> {
-    let (territory, battle_stacks) = {
+    let (territory_id, battle_stacks) = {
         let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-        (battle.territory, state.board.stacks_in_airspace(battle.territory.id).to_vec())
+        (battle.territory, state.board.stacks_in_airspace(battle.territory).to_vec())
     };
+    let territory = *state.catalogs.expect_territory(territory_id);
 
-    let Some(mut placement) = state.structure_at(territory.id) else {
-        return Err(CombatError::InvalidBombingTarget(territory.id));
+    let Some(mut placement) = state.structure_at(territory_id) else {
+        return Err(CombatError::InvalidBombingTarget(territory_id));
     };
     let Some(cap) = placement.bombing_damage_cap(territory.ipc_value) else {
-        return Err(CombatError::InvalidBombingTarget(territory.id));
+        return Err(CombatError::InvalidBombingTarget(territory_id));
     };
 
     let current_power = state.current_power();
@@ -143,7 +145,7 @@ pub fn apply_structure_damage(state: &mut GameState, rng: &mut dyn GameRng) -> R
     state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?.roll_seed = Some(seed);
     placement.apply_bombing_damage(hits, cap);
     state.structures.insert(territory, placement);
-    let bombers: Vec<_> = state.board.stacks_in_airspace(territory.id).filter_units(current_power & UnitAbilityTag::StrategicBomber).cloned().collect();
+    let bombers: Vec<_> = state.board.stacks_in_airspace(territory_id).filter_units(current_power & UnitAbilityTag::StrategicBomber).cloned().collect();
     state
         .board
         .transfer_stacks_board_layer(territory, BoardLayer::StructureAirspace, BoardLayer::Retreated, bombers)

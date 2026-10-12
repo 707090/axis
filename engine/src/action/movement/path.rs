@@ -57,11 +57,11 @@ pub(super) fn validate_canal_edge(
     Ok(())
 }
 
-fn validate_unit_domain_on_path(unit_move: &UnitMove) -> Result<(), MovementError> {
+fn validate_unit_domain_on_path(unit_move: &UnitMove, catalogs: &Catalogs) -> Result<(), MovementError> {
     let unit = &unit_move.stack.unit;
-    validate_domain_on_territory(unit, unit_move.origin)?;
+    validate_domain_on_territory(unit, *catalogs.expect_territory(unit_move.origin))?;
     for territory in unit_move.travel_steps() {
-        validate_domain_on_territory(unit, territory)?;
+        validate_domain_on_territory(unit, *catalogs.expect_territory(territory))?;
     }
     Ok(())
 }
@@ -72,8 +72,8 @@ fn validate_path_adjacency(board: &BoardTopology, unit_move: &UnitMove) -> Resul
         let MoveAction::Travel(dest) = step else {
             continue;
         };
-        if dest.id != current.id && !board.is_adjacent(current.id, dest.id) {
-            return Err(MovementError::NotAdjacent { from: current.id, to: dest.id });
+        if *dest != current && !board.is_adjacent(current, *dest) {
+            return Err(MovementError::NotAdjacent { from: current, to: *dest });
         }
         current = *dest;
     }
@@ -86,7 +86,7 @@ fn validate_canal_passages(turn_history: &TurnHistory, board: &BoardTopology, un
         let MoveAction::Travel(dest) = step else {
             continue;
         };
-        validate_canal_edge(turn_history, board, current.id, dest.id, &unit_move.stack.unit, unit_move.stack.power, catalogs)?;
+        validate_canal_edge(turn_history, board, current, *dest, &unit_move.stack.unit, unit_move.stack.power, catalogs)?;
         current = *dest;
     }
     Ok(())
@@ -137,7 +137,7 @@ pub(super) fn path_has_blitz_intermediate(state: &GameState, unit_move: &UnitMov
             &state.control,
             &state.board,
             &state.structures,
-            territory,
+            *state.catalogs.expect_territory(territory),
             unit_move.stack.power,
             &unit_move.stack.unit,
             &state.catalogs,
@@ -180,7 +180,13 @@ pub(super) fn validate_territory_passable(state: &GameState, territory: Territor
 pub(super) fn validate_path_intermediates_passable(state: &GameState, unit_move: &UnitMove, allow_blitz: bool) -> Result<(), MovementError> {
     let mut travels = unit_move.travel_steps().peekable();
     while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
-        validate_territory_passable(state, territory, unit_move.stack.power, &unit_move.stack.unit, allow_blitz)?;
+        validate_territory_passable(
+            state,
+            *state.catalogs.expect_territory(territory),
+            unit_move.stack.power,
+            &unit_move.stack.unit,
+            allow_blitz,
+        )?;
     }
     Ok(())
 }
@@ -189,7 +195,16 @@ pub(super) fn validate_path_intermediates_passable(state: &GameState, unit_move:
 ///
 /// `via_blitz` is true when the path includes a blitzable intermediate; Combat Move then allows
 /// ending in a friendly territory (including returning to the origin).
-pub(super) fn is_valid_travel_destination(state: &GameState, origin: Territory, dest: Territory, stack: &UnitStack, phase: TurnPhase, via_blitz: bool) -> bool {
+pub(super) fn is_valid_travel_destination(
+    state: &GameState,
+    origin: TerritoryId,
+    dest: TerritoryId,
+    stack: &UnitStack,
+    phase: TurnPhase,
+    via_blitz: bool,
+) -> bool {
+    let origin = *state.catalogs.expect_territory(origin);
+    let dest = *state.catalogs.expect_territory(dest);
     if dest.has_trait(TerritoryTrait::Impassable) {
         return false;
     }
@@ -237,10 +252,10 @@ pub(super) fn is_valid_travel_destination(state: &GameState, origin: Territory, 
 }
 
 /// Reject moves whose destination is impassable.
-pub(super) fn validate_destination_passable(unit_move: &UnitMove) -> Result<(), MovementError> {
+pub(super) fn validate_destination_passable(unit_move: &UnitMove, catalogs: &Catalogs) -> Result<(), MovementError> {
     let dest = unit_move.destination();
-    if dest.has_trait(TerritoryTrait::Impassable) {
-        return Err(MovementError::ImpassableTerritory(dest.id));
+    if catalogs.expect_territory(dest).has_trait(TerritoryTrait::Impassable) {
+        return Err(MovementError::ImpassableTerritory(dest));
     }
     Ok(())
 }
@@ -259,12 +274,12 @@ pub(super) fn validate_stack_ownership(current: Power, unit_move: &UnitMove) -> 
 pub(super) fn validate_unit_move_travel_path(state: &GameState, board: &BoardTopology, unit_move: &UnitMove, allow_blitz: bool) -> Result<(), MovementError> {
     if unit_move.stack.moved {
         return Err(MovementError::AlreadyMoved {
-            territory: unit_move.origin.id,
+            territory: unit_move.origin,
             unit: unit_move.stack.unit.id,
         });
     }
     validate_stack_ownership(state.acting_power(), unit_move)?;
-    validate_unit_domain_on_path(unit_move)?;
+    validate_unit_domain_on_path(unit_move, &state.catalogs)?;
     validate_path_adjacency(board, unit_move)?;
     validate_canal_passages(&state.turn_history, board, unit_move, &state.catalogs)?;
     validate_path_intermediates_passable(state, unit_move, allow_blitz)?;
