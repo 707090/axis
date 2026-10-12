@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import clsx from 'clsx'
 import type { GameState, PhaseAction, UnitId } from '../api/types'
 import type { GameConfig } from '../board/gameConfig'
 import { bombardSelection } from '../engine'
 import { useGame } from '../GameContext'
-import { ChipStepper } from '../ui/ChipStepper'
-import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
+import { chipFromUnit, type ChipItem } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
+import { UnitTransfer, type UnitTransferChipPair } from '../ui/UnitTransfer'
 import { BattleReadoutView } from './BattleReadoutView'
 import {
   BOMBARD_MOVED_LOCK_TOOLTIP,
@@ -150,7 +149,6 @@ export function CombatBombardSubview({
   const selectedTotal = totalSelected(sections, counts)
   const valid = bombardSelectionValid(sections, counts)
   const title = 'Shore bombardment'
-  const chipMode = compact ? 'mobile' : 'desktop'
   const controlsLocked = busy || !canAct
   const confirmLabel = bombardConfirmLabel(selectedTotal)
 
@@ -223,7 +221,6 @@ export function CombatBombardSubview({
               counts={counts}
               canAct={canAct}
               controlsLocked={controlsLocked}
-              chipMode={chipMode}
               compact={compact}
               focusedId={focusedId}
               setFocusedId={setFocusedId}
@@ -243,7 +240,6 @@ type BombardSeaBlockProps = {
   counts: Record<string, number>
   canAct: boolean
   controlsLocked: boolean
-  chipMode: 'desktop' | 'mobile'
   compact: boolean
   focusedId: string | null
   setFocusedId: (id: string | null) => void
@@ -255,7 +251,6 @@ function BombardSeaBlock({
   counts,
   canAct,
   controlsLocked,
-  chipMode,
   compact,
   focusedId,
   setFocusedId,
@@ -265,16 +260,37 @@ function BombardSeaBlock({
   const assigned = seaSelectedTotal(section, counts)
   const cap = section.unloadCap
   const seaName = gameConfig.describeTerritory(section.sea).name
-  const showTicker = compact && focusedId !== null && section.stacks.some((row) => row.key === focusedId)
   const focusRow = section.stacks.find((row) => row.key === focusedId) ?? null
   const focusItem = focusRow ? chipItem(gameConfig, focusRow) : null
   const focusSelected = focusRow ? selectedOnRow(counts, focusRow.key) : 0
-  const focusCanPlace = focusRow
-    ? canPlaceBombard(section, focusRow, counts, 'sea')
-    : false
-  const focusCanUndeploy = focusRow
-    ? canUndeployBombard(focusRow, counts, 'battlefield')
-    : false
+  const stepperTitle = focusRow
+    ? `${focusItem?.name ?? ''} · ${seaName} · at sea ${atSeaRemaining(focusRow, counts)} · battlefield ${focusSelected}`
+    : undefined
+
+  const pairs: UnitTransferChipPair[] = section.stacks.map((row) => {
+    const rem = atSeaRemaining(row, counts)
+    const here = selectedOnRow(counts, row.key)
+    const seaEnabled = canAct && bombardChipEnabled(row, counts, 'sea')
+    const bfEnabled = canAct && bombardChipEnabled(row, counts, 'battlefield')
+    return {
+      id: row.key,
+      item: chipItem(gameConfig, row),
+      fromQty: rem,
+      toQty: here,
+      from: {
+        canAdd: canPlaceBombard(section, row, counts, 'sea'),
+        canRemove: canUndeployBombard(row, counts, 'sea'),
+        enabled: seaEnabled,
+        title: row.moved && rem === 0 ? BOMBARD_MOVED_LOCK_TOOLTIP : undefined,
+      },
+      to: {
+        canAdd: canPlaceBombard(section, row, counts, 'battlefield'),
+        canRemove: canUndeployBombard(row, counts, 'battlefield'),
+        enabled: bfEnabled,
+        title: row.moved ? BOMBARD_MOVED_LOCK_TOOLTIP : undefined,
+      },
+    }
+  })
 
   return (
     <div className="bombard-sea-section">
@@ -288,100 +304,18 @@ function BombardSeaBlock({
         percent={cap > 0 ? Math.min(100, (100 * assigned) / cap) : 100}
       />
 
-      <div className={clsx('bombard-trays', { 'is-stacked': compact })}>
-        <div className="bombard-tray">
-          <div className="bombard-tray-label">Currently at sea</div>
-          <div className="bombard-tray-chips">
-            {section.stacks.map((row) => {
-              const rem = atSeaRemaining(row, counts)
-              const enabled = canAct && bombardChipEnabled(row, counts, 'sea')
-              const locked = row.moved && rem === 0
-              const item = chipItem(gameConfig, row)
-              return (
-                <Chip
-                  key={`sea-${row.key}`}
-                  item={item}
-                  qty={rem}
-                  canAdd={canPlaceBombard(section, row, counts, 'sea')}
-                  canRemove={canUndeployBombard(row, counts, 'sea')}
-                  enabled={enabled}
-                  busy={controlsLocked}
-                  mode={chipMode}
-                  focused={enabled && focusedId === row.key}
-                  title={locked ? BOMBARD_MOVED_LOCK_TOOLTIP : undefined}
-                  onAdjust={chipMode === 'desktop' ? (delta) => onAdjust(row.key, delta) : undefined}
-                  onFocus={
-                    chipMode === 'mobile'
-                      ? () => setFocusedId(focusedId === row.key ? null : row.key)
-                      : undefined
-                  }
-                />
-              )
-            })}
-          </div>
-        </div>
-
-        <div className="bombard-tray-divider" aria-hidden="true" />
-
-        <div className="bombard-tray">
-          <div className="bombard-tray-label-row">
-            <span className="bombard-tray-label">Battlefield</span>
-            <span className="dock-meta">
-              {assigned}/{cap} firers
-            </span>
-          </div>
-          <div className="bombard-tray-chips">
-            {section.stacks
-              .filter((row) => selectedOnRow(counts, row.key) > 0)
-              .map((row) => {
-                const here = selectedOnRow(counts, row.key)
-                const enabled = canAct && bombardChipEnabled(row, counts, 'battlefield')
-                const item = chipItem(gameConfig, row)
-                return (
-                  <Chip
-                    key={`bf-${row.key}`}
-                    item={item}
-                    qty={here}
-                    canAdd={canPlaceBombard(section, row, counts, 'battlefield')}
-                    canRemove={canUndeployBombard(row, counts, 'battlefield')}
-                    enabled={enabled}
-                    busy={controlsLocked}
-                    mode={chipMode}
-                    focused={enabled && focusedId === row.key}
-                    title={row.moved ? BOMBARD_MOVED_LOCK_TOOLTIP : undefined}
-                    onAdjust={
-                      chipMode === 'desktop' ? (delta) => onAdjust(row.key, delta) : undefined
-                    }
-                    onFocus={
-                      chipMode === 'mobile'
-                        ? () => setFocusedId(focusedId === row.key ? null : row.key)
-                        : undefined
-                    }
-                  />
-                )
-              })}
-          </div>
-        </div>
-      </div>
-
-      {showTicker ? (
-        <ChipStepper
-          item={focusItem}
-          title={
-            focusRow
-              ? `${focusItem?.name ?? ''} · ${seaName} · at sea ${atSeaRemaining(focusRow, counts)} · battlefield ${focusSelected}`
-              : undefined
-          }
-          qty={focusSelected}
-          canAdd={focusCanPlace}
-          canRemove={focusCanUndeploy}
-          busy={controlsLocked || (focusRow?.moved === true && focusSelected > 0)}
-          onAdjust={(delta) => {
-            if (!focusRow) return
-            onAdjust(focusRow.key, delta)
-          }}
-        />
-      ) : null}
+      <UnitTransfer
+        fromLabel="Currently at sea"
+        toLabel="Battlefield"
+        toMeta={`${assigned}/${cap} firers`}
+        pairs={pairs}
+        compact={compact}
+        busy={controlsLocked}
+        focusedId={focusedId}
+        onFocusedIdChange={setFocusedId}
+        onAdjust={onAdjust}
+        stepperTitle={stepperTitle}
+      />
     </div>
   )
 }
