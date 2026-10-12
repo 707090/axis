@@ -1,15 +1,14 @@
 ---
-name: cloud-phone-preview
+name: cloud-public-link
 description: >-
   Expose the Cloud Agent Vite + axis-server stack on a public HTTPS URL
-  (Cloudflare quick tunnel) so the user can open it on a phone or any
-  browser. Use when they ask for a non-localhost link, phone testing, or a
-  URL they can open outside this VM.
+  (Cloudflare quick tunnel) so the user can open it in any browser. Use when
+  they ask for a non-localhost or public-facing link.
 ---
 
-# Cloud Agent phone preview (public URL)
+# Cloud Agent public-facing link
 
-Cursor Cloud port forwarding (`environment.json` `ports`, Agents Window plug menu) maps VM ports to **desktop `localhost` only**. A phone cannot open that. Do not give the user `http://localhost:5173` or the VM’s public IP.
+Cursor Cloud port forwarding (`environment.json` `ports`, Agents Window plug menu) maps VM ports to **desktop `localhost` only**. Do not give the user `http://localhost:5173` or the VM’s public IP.
 
 Pattern that works: run Vite + `axis-server` on the VM, then a **Cloudflare quick tunnel to Vite** so the SPA and `/games` `/lobby` `/debug` `/configs` proxy stay same-origin.
 
@@ -36,7 +35,7 @@ Tunnel to **Vite** (`127.0.0.1:5173`), not `:3000`. Lobby cookies need the brows
 
 **tmux:** try `/exec-daemon/tmux -f /exec-daemon/tmux.portal.conf`. If that binary fails (`GLIBC_2.38` not found on this image), background the processes (`block_until_ms: 0` / `nohup`). Do not block the whole task on tmux. Stop leftover servers by **PID**, never `pkill -f`.
 
-## 2. Vite must allow the tunnel Host header
+## 2. Vite Host header (local, do not commit)
 
 Vite 8 rejects unknown `Host` values with **403**:
 
@@ -45,13 +44,18 @@ Blocked request. This host ("….trycloudflare.com") is not allowed.
 To allow this host, add "….trycloudflare.com" to `server.allowedHosts` in vite.config.js.
 ```
 
-[`client/vite.config.ts`](client/vite.config.ts) must include:
+The Vite **CLI has no `--allowedHosts`** flag (unknown option). Edit [`client/vite.config.ts`](client/vite.config.ts) **in the working tree only**:
 
 ```ts
-allowedHosts: ['.trycloudflare.com'],
+server: {
+  host: 'localhost',
+  port: 5173,
+  allowedHosts: ['.trycloudflare.com'],
+  proxy: { /* unchanged */ },
+}
 ```
 
-The Vite **CLI has no `--allowedHosts`** flag (unknown option). Edit the config. After changing it, **restart Vite** (a running process may not pick this up). Kill the listener PID, then start `npx vite` again.
+Do **not** commit this. It is a session-local patch so the tunnel `Host` is accepted. Leave it unstaged; restore the file before any commit (`git restore client/vite.config.ts`). After changing it, **restart Vite** (a running process may not pick this up). Kill the listener PID, then start `npx vite` again.
 
 ## 3. Quick tunnel
 
@@ -83,7 +87,7 @@ curl -sI "https://<subdomain>.trycloudflare.com/"          # 200, text/html
 curl -fsS "https://<subdomain>.trycloudflare.com/configs"  # JSON, 1942 profile
 ```
 
-If you still see the Vite 403 Host message, Vite was not restarted after `allowedHosts`. If `/configs` fails but `/` works, `axis-server` is down.
+If you still see the Vite 403 Host message, Vite was not restarted after the local `allowedHosts` patch. If `/configs` fails but `/` works, `axis-server` is down.
 
 Give the user the **https://….trycloudflare.com/** URL (path `/` unless they already have a `/game/{id}`). First load can take a few seconds; tell them to refresh once if the page is blank.
 
@@ -98,4 +102,5 @@ Give the user the **https://….trycloudflare.com/** URL (path `/` unless they a
 - Send `localhost`, `127.0.0.1`, or `http://<vm-public-ip>:5173`
 - Tunnel `:3000` instead of Vite (breaks same-origin cookies and the SPA)
 - Use `npx trycloudflare` (not a reliable package); use the `cloudflared` binary above
+- Commit `allowedHosts` (or any other tunnel-only Vite config). Restore `client/vite.config.ts` before committing other work.
 - Leave a second Vite on 5173; reuse the existing listener after a config restart
