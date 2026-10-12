@@ -60,15 +60,3 @@ export function clearLongPressFired(): void {
 export function touchTapQueuesMove(pointerType: string, hasSelection: boolean): boolean {
   return pointerType !== 'mouse' && hasSelection
 }
-
-/**
- * Whether a board pointer-up should skip selection.
- * Pans/pinches/long-presses never invoke `consumeTap` (expanded-dock dismiss).
- */
-export function boardTapConsumed(
-  gestureSuppressed: boolean,
-  consumeTap?: () => boolean,
-): boolean {
-  if (gestureSuppressed) return true
-  return consumeTap?.() === true
-}

@@ -194,7 +194,7 @@ export function CombatBombardSubview({
   return (
     <>
       {compact ? (
-        <DockHeader title={title} meta={landName} onDone={() => onExpandedChange(false)} />
+        <DockHeader title={title} meta={landName} onCollapse={() => onExpandedChange(false)} />
       ) : (
         <div className="dock-toolbar">
           <strong className="dock-title">{title}</strong>

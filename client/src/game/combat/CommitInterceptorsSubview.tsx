@@ -153,7 +153,7 @@ export function CommitInterceptorsSubview({
   return (
     <>
       {compact ? (
-        <DockHeader title={title} meta={phaseLabel} onDone={() => onExpandedChange(false)} />
+        <DockHeader title={title} meta={phaseLabel} onCollapse={() => onExpandedChange(false)} />
       ) : (
         <div className="dock-toolbar">
           <strong className="dock-title">{title}</strong>

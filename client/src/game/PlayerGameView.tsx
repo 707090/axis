@@ -84,8 +84,6 @@ export function PlayerGameView({
 }: PlayerGameViewProps) {
   const { config: gameConfig, queries } = useGame()
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
-  /** Mobile dock expanded — a board tap (not a pan) dismisses it. */
-  const [dockExpanded, setDockExpanded] = useState(false)
   /** Mobilization board overlay (updated by local updateDraft and inbound setDraft). */
   const [mobilizationDraft, setMobilizationDraft] = useState<MobilizationAction | null>(null)
   const [mobilizationChrome, setMobilizationChrome] = useState<MobilizationBoardChrome | null>(
@@ -338,14 +336,6 @@ export function PlayerGameView({
               mobilizationDraft={
                 inMobilization && canAct ? mobilizationDraft : null
               }
-              onConsumeTap={
-                dockExpanded
-                  ? () => {
-                      setDockExpanded(false)
-                      return true
-                    }
-                  : undefined
-              }
               onSelectTerritory={(id) => {
                 if (id === null) {
                   setSelectedTerritoryId(null)
@@ -424,7 +414,6 @@ export function PlayerGameView({
             syncedMobilizationDraft={syncedMobilizationDraft}
             onCombatDraftChange={updateCombatDraft}
             syncedCombatDraft={syncedCombatDraft}
-            onExpandedChange={setDockExpanded}
             onSelectTerritory={setSelectedTerritoryId}
             mobilizeInstanceKey={`${game.id}:${game.history.length}:mobilize`}
             onBoardChromeChange={setMobilizationChrome}

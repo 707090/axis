@@ -2,20 +2,30 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.45rem;
+  box-sizing: border-box;
+  width: calc(100% + 1.5rem);
+  margin: -0.5rem -0.75rem 0.45rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dock-header:active {
+  background: rgba(36, 52, 71, 0.06);
 }
 
 .dock-header strong {
   font-size: 0.85rem;
 }
 
-.dock-done {
-  font: inherit;
-  font-size: 0.8rem;
-  padding: 0.15rem 0.45rem;
-  border: 1px solid transparent;
-  background: transparent;
-  color: #3a6ea5;
-  cursor: pointer;
+.dock-header-caret {
   margin-left: auto;
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  line-height: 1;
+  opacity: 0.8;
 }
