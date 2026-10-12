@@ -98,11 +98,11 @@ fn bfs_travel<'a>(
         if dist >= budget {
             continue;
         }
-        for &next_def in board.neighbors(current) {
-            let next = next_def.id;
+        for &next in board.neighbors(current) {
             if visited.contains(&next) {
                 continue;
             }
+            let next_def = board.territory(next);
             if validate_domain_on_territory(&stack.unit, next_def).is_err() {
                 continue;
             }

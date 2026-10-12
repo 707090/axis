@@ -114,12 +114,9 @@ mod tests {
         assert_eq!(canals[0].id, "fixture_straits");
         assert_eq!(canals[0].name, "Fixture Straits");
         let (a, b) = canals[0].endpoints();
-        assert_eq!(a.id, TerritoryId::new(2));
-        assert_eq!(b.id, TerritoryId::new(3));
-        assert_eq!(
-            canals[0].controllers.iter().map(|territory| territory.id).collect::<Vec<_>>(),
-            vec![TerritoryId::new(0)]
-        );
+        assert_eq!(a, TerritoryId::new(2));
+        assert_eq!(b, TerritoryId::new(3));
+        assert_eq!(canals[0].controllers, vec![TerritoryId::new(0)]);
     }
 
     #[test]

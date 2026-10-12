@@ -111,8 +111,8 @@ pub fn legal_retreat_destinations(state: &GameState, board: &BoardTopology) -> V
     let territory = battle.territory;
     let mut destinations = Vec::new();
     for &destination in board.neighbors(territory) {
-        if validate_retreat_location(state, board, territory, destination.id, nonair.iter()).is_ok() {
-            destinations.push(Some(destination.id));
+        if validate_retreat_location(state, board, territory, destination, nonair.iter()).is_ok() {
+            destinations.push(Some(destination));
         }
     }
     destinations

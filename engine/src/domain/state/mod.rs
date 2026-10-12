@@ -272,7 +272,7 @@ impl<'a> GameState {
     /// still needs a sea battle fought is a separate question (see `next_contested_invading_sea`).
     pub(crate) fn invading_sea_zones<'b>(&'b self, land: &'b Territory, board: &'b BoardTopology) -> impl Iterator<Item = TerritoryId> + 'b {
         let land_id = land.id;
-        board.neighbors(land_id).iter().copied().map(|sea| sea.id).filter(move |&sea| self.turn_history.combat_unloaded_between(sea, land_id))
+        board.neighbors(land_id).iter().copied().filter(move |&sea| self.turn_history.combat_unloaded_between(sea, land_id))
     }
 
     pub(crate) fn was_amphibious_assault_target(&self, land: &Territory, board: &BoardTopology) -> bool {

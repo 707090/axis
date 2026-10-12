@@ -44,13 +44,13 @@ pub(super) fn validate_canal_edge(
     }
     if let Some(canal) = board.canal_between(from, to) {
         if let Some(blocker) =
-            canal.controllers.iter().copied().find(|&controller| !turn_history.alliance_controlled_at_turn_start(controller.id, power, catalogs))
+            canal.controllers.iter().copied().find(|&controller| !turn_history.alliance_controlled_at_turn_start(controller, power, catalogs))
         {
             return Err(MovementError::CanalClosed {
                 canal: canal.name.clone(),
                 from,
                 to,
-                blocker: blocker.id,
+                blocker,
             });
         }
     }

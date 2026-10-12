@@ -119,7 +119,7 @@ pub struct MobilizationSite {
 impl MobilizationSite {
     /// Whether units from this factory territory can be placed into an adjacent sea zone.
     fn site_can_mobilize_sea(board: &BoardTopology, factory_territory: TerritoryId) -> bool {
-        board.neighbors(factory_territory).iter().any(|neighbor| neighbor.kind == TerritoryKind::Sea)
+        board.neighbors(factory_territory).iter().any(|&neighbor| board.territory(neighbor).kind == TerritoryKind::Sea)
     }
 
     /// Resolve a single factory into a mobilize site, or the same errors action validation uses.
