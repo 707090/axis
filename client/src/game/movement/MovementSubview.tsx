@@ -45,7 +45,7 @@ export type MovementSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onMove: (action: PhaseAction) => boolean | Promise<boolean>
+  onMove: (action: PhaseAction) => Promise<boolean>
 } & DockMovementProps
 
 /** Props Dock needs for the move subview (everything except state/busy/canAct/chrome). */

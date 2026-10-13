@@ -38,7 +38,7 @@ export type PurchaseSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onPurchase: (orders: Purchases) => boolean | Promise<boolean>
+  onPurchase: (orders: Purchases) => Promise<boolean>
   /** Local editor emit only (does not run on inbound setDraft). */
   updateDraft?: (orders: Purchases | null) => void
   /** Opponent purchase draft while observing (read-only). */

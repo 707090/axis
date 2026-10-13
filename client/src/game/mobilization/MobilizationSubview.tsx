@@ -50,7 +50,7 @@ export type MobilizationSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onMobilize: (action: MobilizationAction) => boolean | Promise<boolean>
+  onMobilize: (action: MobilizationAction) => Promise<boolean>
   /** Local editor emit only (does not run on inbound setDraft). */
   updateDraft?: (action: MobilizationAction | null) => void
   /** Inbound hydrate when this seat can act (no emit). */

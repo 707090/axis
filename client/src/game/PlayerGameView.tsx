@@ -64,7 +64,7 @@ export type PlayerGameViewProps = {
   /** Local editor emit → SeatApp mint+send. */
   onDraftChange?: (action: PhaseAction | null) => void
   /** Resolves true when the action was accepted; callers clear local drafts only then. */
-  onAction: (action: PhaseAction) => boolean | Promise<boolean>
+  onAction: (action: PhaseAction) => Promise<boolean>
 }
 
 /**

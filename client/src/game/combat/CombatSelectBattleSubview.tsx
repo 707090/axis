@@ -19,7 +19,7 @@ export type CombatSelectBattleSubviewProps = {
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
   onSelectTerritory: (id: TerritoryId) => void
-  onResolveCombat: (action: PhaseAction) => boolean | Promise<boolean>
+  onResolveCombat: (action: PhaseAction) => Promise<boolean>
 }
 
 function battleKindLabel(

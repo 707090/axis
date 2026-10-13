@@ -294,48 +294,50 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
     }
   }, [game, ownedPowers, playConfig])
 
-  async function onAction(action: PhaseAction): Promise<boolean> {
-    if (!game || !playConfig) return false
-    if (isGameOverPhase(game.state.phase)) return false
+  function onAction(action: PhaseAction): Promise<boolean> {
+    if (!game || !playConfig) return Promise.resolve(false)
+    if (isGameOverPhase(game.state.phase)) return Promise.resolve(false)
     const acting = actingSeatPower(playConfig.queries, game.state)
     const privateKey = seatKeys[acting]
-    if (!privateKey) return false
-    setBusy(true)
-    setError(null)
-    try {
-      const historyLen = game.history.length
-      const signature = await signPhaseAction(
-        playConfig.queries,
-        gameId,
-        historyLen,
-        action,
-        privateKey,
-      )
-      const next = await playAction(gameId, {
-        action,
-        history_len: historyLen,
-        signature,
-      })
-      applyGame(next)
-      return true
-    } catch (err) {
-      if (err instanceof ApiError && err.playError && playConfig) {
-        try {
-          // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-          setError(playConfig.queries.format_next_phase_error(JSON.stringify(err.playError), 'en'))
-        } catch {
-          setError(err.message)
-        }
-      } else {
-        setError(
-          err instanceof ApiError || err instanceof Error ? err.message : String(err),
+    if (!privateKey) return Promise.resolve(false)
+    return (async () => {
+      setBusy(true)
+      setError(null)
+      try {
+        const historyLen = game.history.length
+        const signature = await signPhaseAction(
+          playConfig.queries,
+          gameId,
+          historyLen,
+          action,
+          privateKey,
         )
+        const next = await playAction(gameId, {
+          action,
+          history_len: historyLen,
+          signature,
+        })
+        applyGame(next)
+        return true
+      } catch (err) {
+        if (err instanceof ApiError && err.playError && playConfig) {
+          try {
+            // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+            setError(playConfig.queries.format_next_phase_error(JSON.stringify(err.playError), 'en'))
+          } catch {
+            setError(err.message)
+          }
+        } else {
+          setError(
+            err instanceof ApiError || err instanceof Error ? err.message : String(err),
+          )
+        }
+        await refresh().catch(() => {})
+        return false
+      } finally {
+        setBusy(false)
       }
-      await refresh().catch(() => {})
-      return false
-    } finally {
-      setBusy(false)
-    }
+    })()
   }
 
   if (!keysValid) {

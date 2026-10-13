@@ -22,7 +22,7 @@ export type DockProps = {
   selectedTerritoryId: TerritoryId | null
   busy: boolean
   canAct: boolean
-  onAction: (action: PhaseAction) => boolean | Promise<boolean>
+  onAction: (action: PhaseAction) => Promise<boolean>
   onPurchaseDraftChange?: (orders: Purchases | null) => void
   /** Opponent purchase draft while observing (read-only dock). */
   observerPurchaseDraft?: Purchases | null
@@ -78,11 +78,11 @@ export function Dock({
   const subview = subviewForPhase(state.phase)
   const collapsed = isMobile && !expanded
 
-  function onPurchase(orders: Purchases): boolean | Promise<boolean> {
+  function onPurchase(orders: Purchases): Promise<boolean> {
     return onAction({ kind: 'Purchase', orders })
   }
 
-  function onMobilize(action: MobilizationAction): boolean | Promise<boolean> {
+  function onMobilize(action: MobilizationAction): Promise<boolean> {
     return onAction({ kind: 'Mobilization', ...action })
   }
 
