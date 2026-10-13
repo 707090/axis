@@ -114,6 +114,29 @@ export function PlayerGameView({
     setListFilter(NO_LIST_FILTER)
   }, [phase])
 
+  // Escape clears board selection the same way an empty-board click does.
+  // Overlay Escape handlers (capture + preventDefault) win when open.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      setSelectedTerritoryId(null)
+      moveDraft.selectStack(null)
+      setListFilter(NO_LIST_FILTER)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [moveDraft.selectStack])
+
   const remoteMoves = useMemo(
     () => (canAct ? [] : movesFromPhaseAction(remoteDraft)),
     [canAct, remoteDraft],
