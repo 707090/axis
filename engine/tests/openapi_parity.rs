@@ -207,7 +207,8 @@ fn tiny_ruleset_json_deserializes_as_openapi_file() {
     assert_eq!(file.ruleset.name, "tiny");
     assert_eq!(file.catalogs.alliances.additional_properties.len(), 2);
     assert_eq!(file.catalogs.powers.additional_properties.len(), 2);
-    assert_eq!(file.catalogs.units.additional_properties.len(), 4);
+    assert_eq!(file.catalogs.units.additional_properties.len(), 6);
+    assert_eq!(file.catalogs.techs.additional_properties.len(), 5);
     assert_eq!(file.catalogs.territories.additional_properties.len(), 3);
     assert_eq!(file.ruleset.unit_setup.additional_properties.len(), 3);
     let stack_count: usize = file.ruleset.unit_setup.additional_properties.values().map(|stacks| stacks.len()).sum();

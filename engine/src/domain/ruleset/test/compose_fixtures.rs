@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use crate::domain::api::compose::{ComponentLibrary, ComposeError};
-use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::api::openapi_gen::{
     GameConfigLayerReference, GameConfigProfile, GameConfigProfileLayer, GameConfigProfileLayerSlot, GameConfigProfileOption, GameConfigProfileOptionChoice,
     GameConfigProfileOptionChoices, GameConfigProfileOptions,
@@ -27,17 +26,28 @@ fn ref_profile_layer(component: &str) -> GameConfigProfileLayer {
     GameConfigProfileLayer::GameConfigLayerReference(GameConfigLayerReference { component: component.into() })
 }
 
-/// Tiny profile + components (`tiny/base`, optional `tiny/solo`) with embedded `strings.en`.
+/// Tiny profile + components (`tiny/base`, optional `tiny/solo` / research) from `test_config/`.
 pub fn tiny_profile_library() -> ComponentLibrary {
     let mut library = ComponentLibrary::default();
-    let base = serde_json::to_value(GameConfig::example_tiny()).expect("serialize tiny base");
-    library.insert_component("tiny/base", base).expect("insert tiny/base");
+    library
+        .insert_component(
+            "tiny/base",
+            serde_json::from_str::<Value>(include_str!("../../../../../test_config/components/tiny/base.json")).expect("tiny/base.json"),
+        )
+        .expect("insert tiny/base");
     library
         .insert_component(
             "tiny/solo",
             serde_json::from_str::<Value>(include_str!("../../../../../test_config/components/tiny/solo.json")).expect("tiny/solo.json"),
         )
         .expect("insert tiny/solo");
+    library
+        .insert_component(
+            "tiny/research_and_development",
+            serde_json::from_str::<Value>(include_str!("../../../../../test_config/components/tiny/research_and_development.json"))
+                .expect("tiny/research_and_development.json"),
+        )
+        .expect("insert tiny/research_and_development");
     library.insert_profile(tiny_profile()).expect("insert tiny profile");
     library
 }
@@ -129,22 +139,41 @@ pub fn lobby_test_library() -> Result<ComponentLibrary, ComposeError> {
 }
 
 fn tiny_profile() -> GameConfigProfile {
+    let null_choice = None::<GameConfigProfileOptionChoice>;
     GameConfigProfile {
         id: "tiny".into(),
         name: "Tiny test map".into(),
-        layers: vec![GameConfigProfileLayer::GameConfigProfileLayerSlot(GameConfigProfileLayerSlot {
-            slot: "force".into(),
-        })],
+        layers: vec![
+            GameConfigProfileLayer::GameConfigProfileLayerSlot(GameConfigProfileLayerSlot { slot: "force".into() }),
+            GameConfigProfileLayer::GameConfigProfileLayerSlot(GameConfigProfileLayerSlot { slot: "research".into() }),
+        ],
         options: GameConfigProfileOptions {
-            additional_properties: BTreeMap::from([(
-                "force".into(),
-                GameConfigProfileOption {
-                    default: "dual".into(),
-                    choices: GameConfigProfileOptionChoices {
-                        additional_properties: BTreeMap::from([("dual".into(), Some(ref_choice("tiny/base"))), ("solo".into(), Some(ref_choice("tiny/solo")))]),
+            additional_properties: BTreeMap::from([
+                (
+                    "force".into(),
+                    GameConfigProfileOption {
+                        default: "dual".into(),
+                        choices: GameConfigProfileOptionChoices {
+                            additional_properties: BTreeMap::from([
+                                ("dual".into(), Some(ref_choice("tiny/base"))),
+                                ("solo".into(), Some(ref_choice("tiny/solo"))),
+                            ]),
+                        },
                     },
-                },
-            )]),
+                ),
+                (
+                    "research".into(),
+                    GameConfigProfileOption {
+                        default: "off".into(),
+                        choices: GameConfigProfileOptionChoices {
+                            additional_properties: BTreeMap::from([
+                                ("off".into(), null_choice),
+                                ("on".into(), Some(ref_choice("tiny/research_and_development"))),
+                            ]),
+                        },
+                    },
+                ),
+            ]),
         },
     }
 }

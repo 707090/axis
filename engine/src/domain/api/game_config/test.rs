@@ -92,7 +92,12 @@ impl GameConfig {
             .collect();
         let units: BTreeMap<_, _> = [
             Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-            Unit::new(UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
+            Unit::new(
+                UnitDomain::Air,
+                CombatStats::new(3, 4, 4, 10),
+                HitConstraint::Any,
+                [UnitAbility::named(UnitAbilityTag::JetUpgradable)],
+            ),
             Unit::new(
                 UnitDomain::Sea,
                 CombatStats::new(0, 0, 2, 7),
@@ -118,6 +123,23 @@ impl GameConfig {
                 ],
             ),
             Unit::new(UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, []),
+            Unit::new(
+                UnitDomain::Air,
+                CombatStats::new(4, 1, 6, 12),
+                HitConstraint::Any,
+                [UnitAbility::named(UnitAbilityTag::StrategicBomber)],
+            ),
+            Unit::new(
+                UnitDomain::Sea,
+                CombatStats::new(2, 1, 2, 6),
+                HitConstraint::Sea,
+                [
+                    UnitAbility::named(UnitAbilityTag::Submersible).suppressed(UnitAbilityTag::AntiSubmarine),
+                    UnitAbility::named(UnitAbilityTag::FirstStrike).suppressed(UnitAbilityTag::AntiSubmarine),
+                    UnitAbility::named(UnitAbilityTag::Passive),
+                    UnitAbility::named(UnitAbilityTag::SubnauticalMovement).suppressed(UnitAbilityTag::AntiSubmarine),
+                ],
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -149,9 +171,9 @@ impl GameConfig {
         .enumerate()
         .map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
         .collect();
+        let techs: BTreeMap<_, _> = (0..5u16).map(|id| (crate::domain::catalog::TechId::new(id), openapi_gen::Tech {})).collect();
 
-        let catalogs =
-            Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("example catalogs must be valid");
+        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, &techs).expect("example catalogs must be valid");
 
         let stacks = [
             (EASTLAND, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),
@@ -198,10 +220,17 @@ impl GameConfig {
         strings.insert_unit(1, "Fighter");
         strings.insert_unit(2, "Transport");
         strings.insert_unit(3, "Destroyer");
+        strings.insert_unit(4, "Bomber");
+        strings.insert_unit(5, "Submarine");
         strings.insert_territory(0, "Eastland");
         strings.insert_territory(1, "Westland");
         strings.insert_territory(2, "Narrow Sea");
         strings.insert_structure(0, "Industrial Complex");
+        strings.insert_tech(0, "Jet Fighters");
+        strings.insert_tech(1, "Super Submarines");
+        strings.insert_tech(2, "Long-Range Aircraft");
+        strings.insert_tech(3, "Improved Shipyards");
+        strings.insert_tech(4, "Heavy Bombers");
         strings
     }
 }
