@@ -1,4 +1,4 @@
-//! Validation for OpenAPI board / ruleset wire types.
+//! Validation for OpenAPI board / rules / setup wire types.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -6,7 +6,7 @@ use super::super::openapi_gen::{self, TerritoryKind};
 use crate::domain::catalog::{AllianceId, Catalogs, StructureId, TerritoryId};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
-impl openapi_gen::BoardTopology {
+impl openapi_gen::Board {
     /// Validate edges and canals against `catalogs` (unknown ids, shape, adjacency, kinds).
     pub fn validate(&self, catalogs: &Catalogs) -> Vec<ValidateError> {
         let mut errors = Vec::new();
@@ -124,13 +124,12 @@ impl openapi_gen::BoardTopology {
     }
 }
 
-impl openapi_gen::Ruleset {
-    /// Validate board, victory thresholds, and unit/structure setup against `catalogs`.
+impl openapi_gen::Rules {
+    /// Validate board topology and victory thresholds against `catalogs`.
     pub fn validate(&self, catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
         errors.extend(self.board.validate(catalogs));
         errors.extend(self.validate_victory_cities(catalogs));
-        errors.extend(self.validate_setup(catalogs));
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
@@ -163,12 +162,14 @@ impl openapi_gen::Ruleset {
         }
         errors
     }
+}
 
+impl openapi_gen::Setup {
     /// Wire-form setup checks (mergible stacks, unknown ids, domain, structure placement).
-    fn validate_setup(&self, catalogs: &Catalogs) -> Vec<ValidateError> {
+    pub fn validate(&self, catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
         let mut unit_setup = BTreeMap::new();
-        for (key, stacks) in &self.unit_setup.additional_properties {
+        for (key, stacks) in &self.units.additional_properties {
             let Ok(raw) = key.parse::<u16>() else {
                 errors.push(ValidateError::InvalidCatalogKey {
                     kind: CatalogKind::Territory,
@@ -181,7 +182,7 @@ impl openapi_gen::Ruleset {
             }
         }
         let mut structure_setup = BTreeMap::new();
-        for (key, placement) in &self.structure_setup.additional_properties {
+        for (key, placement) in &self.structures.additional_properties {
             let Ok(raw) = key.parse::<u16>() else {
                 errors.push(ValidateError::InvalidCatalogKey {
                     kind: CatalogKind::Territory,
@@ -246,7 +247,7 @@ impl openapi_gen::Ruleset {
             }
         }
 
-        errors
+        if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 }
 

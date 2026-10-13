@@ -299,7 +299,7 @@ fn validate_amphibious_ignored_sub_warship(state: &GameState, movement: &UnitMov
 #[cfg(test)]
 mod tests {
 
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+    use crate::domain::api::openapi_gen::Options;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use crate::action::{MovementError, NeedsCompanion, NeedsContinuation, NextPhaseError};
@@ -342,7 +342,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, AAA, 1))]),
                 &mut rng,
             )
@@ -388,7 +388,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, MOVER, 1))]),
                 &mut rng,
             )
@@ -400,7 +400,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BLOCKED, 1))]),
                 &mut rng,
             )
@@ -427,14 +427,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, AAA, 1))]),
                 &mut rng,
             )
@@ -456,7 +456,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
                 &mut rng,
             )
@@ -490,7 +490,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
             )
@@ -524,7 +524,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
             )
@@ -549,7 +549,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
                 &mut rng,
             )
@@ -573,7 +573,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 1))]),
                 &mut rng,
             )
@@ -601,7 +601,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![
                     wire_move_new([EASTLAND, NARROW_SEA], wire_stack_aircraft(RED, FIGHTER, 1, 4)),
                     wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 4)),
@@ -634,7 +634,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([0u16, 1, 2], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 2))]),
                 &mut rng,
             )
@@ -663,7 +663,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([0u16, 1, 2], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 3))]),
                 &mut rng,
             )
@@ -692,7 +692,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([0u16, 1, 2], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
                 &mut rng,
             )
@@ -721,7 +721,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -756,7 +756,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, TRANSPORT_UNIT, 1))]),
                 &mut rng,
             )
@@ -795,7 +795,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER_UNIT, 1))]),
                 &mut rng,
             )
@@ -833,7 +833,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER_UNIT, 1))]),
                 &mut rng,
             )
@@ -899,7 +899,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_with_actions(
                     RED_SEA,
                     [
@@ -948,7 +948,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_with_actions(
                     RED_SEA,
                     [wire_travel(CHANNEL), wire_unload(BEACH)],
@@ -979,7 +979,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new(
                     [RED_SEA, CHANNEL],
                     wire_stack_carrier(RED, ARRIVAL_TRANSPORT, unit_stacks_single(wire_stack_new(RED, ARRIVAL_INFANTRY, 1))),
@@ -1010,7 +1010,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![
                     channel_unload(1),
                     wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
@@ -1047,7 +1047,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![
                     channel_unload(1),
                     channel_unload(1),
@@ -1091,7 +1091,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![
                     channel_unload(1),
                     wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2)),
@@ -1127,7 +1127,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1))]),
                 &mut rng,
             )
@@ -1158,7 +1158,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move_disengaged(
                     vec![channel_unload(1), wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1))],
                     vec![CHANNEL],
@@ -1193,7 +1193,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move_disengaged(
                     vec![channel_unload(1), wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2))],
                     vec![CHANNEL],
@@ -1232,7 +1232,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move_disengaged(
                     vec![wire_move_with_actions(
                         RED_SEA,
@@ -1278,7 +1278,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![
                     channel_unload(1),
                     wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_DESTROYER, 1)),
@@ -1309,7 +1309,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![
                     channel_unload(1),
                     wire_move_new([RED_SEA, CHANNEL], wire_stack_carrier(RED, ARRIVAL_CARRIER, Vec::new())),
@@ -1340,7 +1340,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![
                     channel_unload(1),
                     wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
@@ -1356,7 +1356,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &noncombat_move(vec![wire_move_new([CHANNEL, RED_SEA], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1))]),
                 &mut rng,
             )
@@ -1385,7 +1385,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![
                     wire_move_new([EASTLAND, NARROW_SEA], wire_stack_aircraft(RED, FIGHTER, 1, 4)),
                     wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 4)),

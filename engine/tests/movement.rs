@@ -4,7 +4,7 @@ use axis_engine::domain::api::convert::test::{combat_move, empty_mobilization, n
 use axis_engine::domain::api::convert::test::{
     wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
 };
-use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
+use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit as ApiUnit, UnitAbility, UnitAbilityTag, UnitDomain};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, Resolve, TerritoryId, UnitId};
@@ -34,7 +34,7 @@ fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
             &mut rng,
         )
@@ -46,7 +46,7 @@ fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &noncombat_move(vec![wire_move_new([HOME_B, HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 1))]),
             &mut rng,
         )
@@ -64,7 +64,7 @@ fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &noncombat_move(vec![wire_move_new([HOME_B, HOME_A], wire_stack_aircraft(RED, FIGHTER, 1, 3))]),
             &mut rng,
         )
@@ -91,7 +91,7 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
             &mut rng,
         )
@@ -101,7 +101,7 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &noncombat_move(vec![wire_move_new([HOME_A, HOME_C], wire_stack_new(RED, INFANTRY, 1))]),
             &mut rng,
         )
@@ -146,7 +146,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_noncombat_merge_up() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
             &mut rng,
         )
@@ -166,7 +166,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_noncombat_merge_up() {
         ]),
     );
     state.phase = TurnPhase::Mobilization;
-    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_mobilization(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &Options::default(), &empty_mobilization(), &mut rng).unwrap();
 
     let stacks = state.board.stacks_in(home_a);
     assert_eq!(stacks.len(), 1);
@@ -198,7 +198,7 @@ fn combat_move_merges_infantry_from_different_origins() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![
                 wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2)),
                 wire_move_new([HOME_C, HOME_B], wire_stack_new(RED, INFANTRY, 3)),
@@ -237,7 +237,7 @@ fn noncombat_move_merges_infantry_from_different_origins() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &noncombat_move(vec![
                 wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2)),
                 wire_move_new([HOME_C, HOME_B], wire_stack_new(RED, INFANTRY, 3)),
@@ -282,7 +282,7 @@ fn allows_contested_sea_escape() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, SUBMARINE_UNIT, 1))]),
             &mut rng,
         )
@@ -314,7 +314,7 @@ fn allows_destroyer_contested_sea_escape() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER_UNIT, 1))]),
             &mut rng,
         )
@@ -347,7 +347,7 @@ fn allows_contested_sea_escape_from_destroyer() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, TRANSPORT_UNIT, 1))]),
             &mut rng,
         )
@@ -379,7 +379,7 @@ fn allows_hostile_sea_leave_and_return_to_fight() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_new([0u16, 1u16, 0u16], wire_stack_new(RED, DESTROYER_UNIT, 1))]),
             &mut rng,
         )
@@ -424,7 +424,7 @@ fn allows_combat_load_unload_in_friendly_passive_only_sea() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, INFANTRY, 1)), wire_unload(2u16)],
@@ -465,7 +465,7 @@ fn rejects_combat_load_in_hostile_sea() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, INFANTRY, 1)), wire_unload(2u16)],
@@ -508,7 +508,7 @@ fn rejects_surface_combat_escape_through_hostile_intermediate() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, DESTROYER, 1))]),
             &mut rng,
         )
@@ -541,7 +541,7 @@ fn rejects_passive_only_sea_escape_to_empty_friendly() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER, 1))]),
             &mut rng,
         )

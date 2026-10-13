@@ -175,19 +175,19 @@ mod tests {
 
     #[test]
     fn shipyards_apply_configured_discount() {
-        use crate::domain::api::openapi_gen::{GameConfigOptionalRules, ResearchRules as WireResearchRules};
+        use crate::domain::api::openapi_gen::{Options, ResearchRules as WireResearchRules};
         use crate::domain::catalog::CatalogResolved;
         use crate::domain::catalog::test::{UNIT_DESTROYER, UNIT_TRANSPORT};
 
         let mut game_config =
             GameConfigBuilder::new("shipyards").alliance().power(0, 40).units([&UNIT_DESTROYER, &UNIT_TRANSPORT]).land(2, 0).expect_build("shipyards");
-        game_config.catalogs.techs = openapi_gen::CatalogsTechs {
+        game_config.rules.techs = openapi_gen::RulesOverlayTechs {
             additional_properties: BTreeMap::from([("3".into(), openapi_gen::Tech {})]),
         };
         if let Some(en) = game_config.strings.as_mut().and_then(|s| s.additional_properties.get_mut("en")) {
             en.insert_tech(3, "Improved Shipyards");
         }
-        game_config.optional_rules = Some(GameConfigOptionalRules {
+        game_config.rules.options = Some(Options {
             research: Some(WireResearchRules {
                 dice_cost: 5,
                 success_threshold: 1,
@@ -200,7 +200,7 @@ mod tests {
         });
         game_config.validate().expect("valid");
         let catalogs = game_config.try_catalogs().expect("validated");
-        let research = ResearchRules::expect_from_wire(&catalogs, game_config.optional_rules.as_ref().unwrap().research.as_ref().unwrap());
+        let research = ResearchRules::expect_from_wire(&catalogs, game_config.rules.options.as_ref().unwrap().research.as_ref().unwrap());
         let destroyer = unit(&catalogs, 0);
         let owned = BTreeSet::from([ids::IMPROVED_SHIPYARDS]);
         assert_eq!(effective_cost(destroyer, &owned, Some(&research)), destroyer.stats.cost - 2);

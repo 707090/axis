@@ -466,7 +466,7 @@ pub fn attack_order_wire_from_openapi(order: &openapi_gen::AttackOrder) -> Attac
     }
 }
 
-pub fn parse_ruleset_unit_setup(setup: &openapi_gen::RulesetOverlayUnitSetup) -> Result<BTreeMap<TerritoryId, openapi_gen::UnitStacks>, ConvertError> {
+pub fn parse_setup_units(setup: &openapi_gen::SetupOverlayUnits) -> Result<BTreeMap<TerritoryId, openapi_gen::UnitStacks>, ConvertError> {
     let mut out = BTreeMap::new();
     for (key, stacks) in &setup.additional_properties {
         let territory = key.parse::<u16>().map_err(|_| ConvertError::InvalidTerritoryKey {
@@ -480,19 +480,17 @@ pub fn parse_ruleset_unit_setup(setup: &openapi_gen::RulesetOverlayUnitSetup) ->
     Ok(out)
 }
 
-pub fn ruleset_unit_setup_to_wire(setup: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> openapi_gen::RulesetOverlayUnitSetup {
+pub fn setup_units_to_wire(setup: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> openapi_gen::SetupOverlayUnits {
     let mut additional_properties = BTreeMap::new();
     for (territory, stacks) in setup {
         if !stacks.is_empty() {
             additional_properties.insert(territory.get().to_string(), Box::new(stacks.clone()));
         }
     }
-    openapi_gen::RulesetOverlayUnitSetup { additional_properties }
+    openapi_gen::SetupOverlayUnits { additional_properties }
 }
 
-pub fn parse_ruleset_structure_setup(
-    setup: &openapi_gen::RulesetOverlayStructureSetup,
-) -> Result<BTreeMap<TerritoryId, openapi_gen::StructurePlacement>, ConvertError> {
+pub fn parse_setup_structures(setup: &openapi_gen::SetupOverlayStructures) -> Result<BTreeMap<TerritoryId, openapi_gen::StructurePlacement>, ConvertError> {
     let mut out = BTreeMap::new();
     for (key, placement) in &setup.additional_properties {
         let territory = key.parse::<u16>().map_err(|_| ConvertError::InvalidTerritoryKey {
@@ -504,12 +502,12 @@ pub fn parse_ruleset_structure_setup(
     Ok(out)
 }
 
-pub fn ruleset_structure_setup_to_wire(setup: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>) -> openapi_gen::RulesetOverlayStructureSetup {
+pub fn setup_structures_to_wire(setup: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>) -> openapi_gen::SetupOverlayStructures {
     let mut additional_properties = BTreeMap::new();
     for (territory, placement) in setup {
         additional_properties.insert(territory.get().to_string(), placement.clone());
     }
-    openapi_gen::RulesetOverlayStructureSetup { additional_properties }
+    openapi_gen::SetupOverlayStructures { additional_properties }
 }
 
 /// Wire mobilization placements: industrial-complex territory → destination territory → stacks.
@@ -860,7 +858,7 @@ mod tests {
             .unit(crate::domain::catalog::test::UNIT_INFANTRY.clone())
             .land(2, 0)
             .expect_build("techs wire");
-        game_config.catalogs.techs = openapi_gen::CatalogsTechs {
+        game_config.rules.techs = openapi_gen::RulesOverlayTechs {
             additional_properties: BTreeMap::from([
                 (ids::JET_FIGHTERS.get().to_string(), openapi_gen::Tech {}),
                 (ids::HEAVY_BOMBERS.get().to_string(), openapi_gen::Tech {}),

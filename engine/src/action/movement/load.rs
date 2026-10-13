@@ -444,8 +444,8 @@ mod tests {
         wire_stack_carrier, wire_stack_new, wire_unload,
     };
     use crate::domain::api::openapi_gen::{
-        CargoLayout, CargoSlot, CombatStats, GameConfigOptionalRules, HitConstraint, Territory as ApiTerritory, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
-        UnitFilter, UnitFilterInclude,
+        CargoLayout, CargoSlot, CombatStats, HitConstraint, Options, Territory as ApiTerritory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
+        UnitFilterInclude,
     };
     use crate::domain::catalog::CatalogResolved;
     use crate::domain::catalog::test::{
@@ -523,7 +523,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_with_actions(
                     SEA,
                     [
@@ -555,7 +555,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_with_actions(
                     SEA,
                     [wire_unload(SHORE), wire_unload(BEACH)],
@@ -584,7 +584,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_with_actions(
                     SEA,
                     [wire_load(SHORE, wire_stack_new(RED, AAA, 1)), wire_unload(BEACH)],
@@ -612,7 +612,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_with_actions(
                     SEA,
                     [wire_unload(BEACH)],
@@ -638,7 +638,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_with_actions(
                     SEA,
                     [wire_unload(BEACH)],
@@ -673,7 +673,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new(
                     [0u16, 1u16],
                     wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, AAA, 1))),
@@ -708,14 +708,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &noncombat_move(vec![wire_move_with_actions(
                     SEA,
                     [wire_load(SHORE, wire_stack_new(RED, AAA, 1)), wire_unload(BEACH)],

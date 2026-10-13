@@ -7,7 +7,7 @@ use axis_engine::domain::PendingBattle;
 use axis_engine::domain::api::convert::test::{combat_move, combat_move_with_sbr, empty_combat_move};
 use axis_engine::domain::api::convert::test::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
-use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
+use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{Catalogs, TerritoryId};
@@ -43,7 +43,7 @@ fn regular_contested_pending_survives_wire_round_trip() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &Options::default(), &empty_combat_move(), &mut rng).unwrap();
 
     assert_eq!(state.pending_battles(&ruleset.board), vec![PendingBattle::new(HOME_A, BattleKind::Regular)]);
     assert_pending_battles_parity(&catalogs, &ruleset, &state);
@@ -73,7 +73,7 @@ fn amphibious_pending_survives_wire_round_trip() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_with_actions(
                 3u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_travel(1u16), wire_unload(2u16)],
@@ -107,7 +107,7 @@ fn sbr_pending_survives_wire_round_trip() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
             &mut rng,
         )
@@ -134,7 +134,7 @@ fn split_sbr_and_regular_pending_survives_wire_round_trip() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move_with_sbr(vec![wire_move_new(path, stack.clone())], vec![wire_move_new(path, stack)]),
             &mut rng,
         )
@@ -206,7 +206,7 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![
                 // Genuine amphibious assault: Channel -> Green Isle, contested by the Blue destroyer.
                 wire_move_with_actions(
@@ -270,7 +270,7 @@ fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_new([RED_SHORE, BLUE_BEACH], wire_stack_new(RED, INFANTRY, 2))]),
             &mut rng,
         )

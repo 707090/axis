@@ -84,7 +84,7 @@ fn grant_unowned_from_chart(state: &mut GameState, chart: &[Tech], rng: &mut dyn
 mod tests {
     use super::*;
     use crate::action::{NextPhaseError, PhaseAction};
-    use crate::domain::api::openapi_gen::{self, GameConfigOptionalRules, ResearchRules as WireResearchRules};
+    use crate::domain::api::openapi_gen::{self, Options, ResearchRules as WireResearchRules};
     use crate::domain::catalog::TechId;
     use crate::domain::catalog::test::*;
     use crate::domain::phase::{ResearchStep, TurnPhase};
@@ -105,7 +105,7 @@ mod tests {
             .edge(0, 1)
             .victory_cities_to_win([(0, 1)])
             .expect_build("research fixture");
-        game_config.catalogs.techs = openapi_gen::CatalogsTechs {
+        game_config.rules.techs = openapi_gen::RulesOverlayTechs {
             additional_properties: BTreeMap::from([
                 ("0".into(), openapi_gen::Tech {}),
                 ("1".into(), openapi_gen::Tech {}),
@@ -117,7 +117,7 @@ mod tests {
             en.insert_tech(1, "Beta");
             en.insert_tech(2, "Gamma");
         }
-        game_config.optional_rules = Some(GameConfigOptionalRules {
+        game_config.rules.options = Some(Options {
             research: Some(WireResearchRules {
                 dice_cost: 5,
                 success_threshold: 1,
@@ -135,7 +135,7 @@ mod tests {
         let game_config = research_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let optional = game_config.optional_rules.clone().unwrap();
+        let optional = game_config.rules.options.clone().unwrap();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
         let mut rng = TestGameRng::new();
@@ -150,7 +150,7 @@ mod tests {
         let game_config = research_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let optional = game_config.optional_rules.clone().unwrap();
+        let optional = game_config.rules.options.clone().unwrap();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
         let mut rng = TestGameRng::new();
@@ -166,7 +166,7 @@ mod tests {
         let game_config = research_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let optional = game_config.optional_rules.clone().unwrap();
+        let optional = game_config.rules.options.clone().unwrap();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
         let mut rng = TestGameRng::new();
@@ -186,7 +186,7 @@ mod tests {
         let game_config = research_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let optional = game_config.optional_rules.clone().unwrap();
+        let optional = game_config.rules.options.clone().unwrap();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::Research {
             step: ResearchStep::SelectChart,
@@ -205,7 +205,7 @@ mod tests {
         let game_config = research_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let optional = game_config.optional_rules.clone().unwrap();
+        let optional = game_config.rules.options.clone().unwrap();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
         *state.ipc_mut_of(state.current_power) = 4;
@@ -217,12 +217,12 @@ mod tests {
     #[test]
     fn single_chart_success_grants_immediately() {
         let mut game_config = research_config();
-        if let Some(rules) = game_config.optional_rules.as_mut().and_then(|r| r.research.as_mut()) {
+        if let Some(rules) = game_config.rules.options.as_mut().and_then(|r| r.research.as_mut()) {
             rules.charts = vec![vec![0, 1, 2]];
         }
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let optional = game_config.optional_rules.clone().unwrap();
+        let optional = game_config.rules.options.clone().unwrap();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
         let mut rng = TestGameRng::new();

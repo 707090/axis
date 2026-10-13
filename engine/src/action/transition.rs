@@ -3,7 +3,7 @@ use crate::action::movement::{CombatMoveOrders, MovementError, air_carrier, air_
 use crate::action::{AttackOrder, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, combat, mobilization, movement, purchase, research};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::convert;
-use crate::domain::api::openapi_gen::{self, DiceMode, GameConfigOptionalRules, TerritoryKind, UnitDomain};
+use crate::domain::api::openapi_gen::{self, DiceMode, Options, TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::CatalogResolved;
 use crate::domain::catalog::Resolve;
@@ -27,7 +27,7 @@ impl<'a> GameState {
         &mut self,
         catalogs: &Catalogs,
         ruleset: &Ruleset,
-        optional_rules: &GameConfigOptionalRules,
+        optional_rules: &Options,
         action: PhaseAction,
         rng: &mut dyn GameRng,
     ) -> Result<(), NextPhaseError> {
@@ -107,7 +107,7 @@ impl<'a> GameState {
         &mut self,
         catalogs: &Catalogs,
         ruleset: &Ruleset,
-        optional_rules: &GameConfigOptionalRules,
+        optional_rules: &Options,
         wire: &openapi_gen::PhaseAction,
         rng: &mut dyn GameRng,
     ) -> Result<(), NextPhaseError> {

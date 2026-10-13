@@ -188,7 +188,7 @@ fn is_eligible_firer(catalogs: &Catalogs, current: PowerId, stack: &UnitStack) -
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+    use crate::domain::api::openapi_gen::Options;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use super::*;
@@ -285,7 +285,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
                 &mut rng,
             )
@@ -313,21 +313,13 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
                 &mut rng,
             )
             .unwrap();
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(Vec::new()),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &select_bombardment(Vec::new()), &mut rng).unwrap();
         assert_ne!(
             state.phase,
             TurnPhase::Combat {
@@ -361,7 +353,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
                 &mut rng,
             )
@@ -372,7 +364,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]),
                 &mut rng,
             )
@@ -402,21 +394,13 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
                 &mut rng,
             )
             .unwrap();
 
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(Vec::new()),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&catalogs, &ruleset, &Options::default(), &select_bombardment(Vec::new()), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::Combat(CombatError::BombardBelowMinArrived {
@@ -443,7 +427,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
                 &mut rng,
             )
@@ -454,7 +438,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]),
                 &mut rng,
             )
@@ -487,7 +471,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
                 &mut rng,
             )
@@ -523,7 +507,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
                 &mut rng,
             )
@@ -547,7 +531,7 @@ mod tests {
                         .play_wire(
                             &catalogs,
                             &ruleset,
-                            &GameConfigOptionalRules::default(),
+                            &Options::default(),
                             &select_defender_casualties(if hits > 0 && blue_left > 0 {
                                 unit_stacks_single(wire_stack_new(BLUE, DESTROYER, hits.min(blue_left)))
                             } else {
@@ -571,7 +555,7 @@ mod tests {
                         .play_wire(
                             &catalogs,
                             &ruleset,
-                            &GameConfigOptionalRules::default(),
+                            &Options::default(),
                             &select_attacker_casualties(if hits > 0 && red_left > 0 {
                                 unit_stacks_single(wire_stack_new(RED, BATTLESHIP, hits.min(red_left)))
                             } else {
@@ -584,7 +568,7 @@ mod tests {
                 TurnPhase::Combat {
                     step: CombatStep::AttackerDecision,
                 } => {
-                    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &press(), &mut rng).unwrap();
+                    state.play_wire(&catalogs, &ruleset, &Options::default(), &press(), &mut rng).unwrap();
                 }
                 other => panic!("unexpected sea-battle phase {other:?}"),
             }
@@ -607,15 +591,7 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(Vec::new()),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&catalogs, &ruleset, &Options::default(), &select_bombardment(Vec::new()), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {
@@ -640,7 +616,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
                 &mut rng,
             )
@@ -652,7 +628,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]),
                 &mut rng,
             )
@@ -701,20 +677,12 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
                 &mut rng,
             )
             .unwrap();
-        let empty = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(Vec::new()),
-                &mut rng,
-            )
-            .unwrap_err();
+        let empty = state.play_wire(&catalogs, &ruleset, &Options::default(), &select_bombardment(Vec::new()), &mut rng).unwrap_err();
         assert_eq!(
             empty,
             NextPhaseError::Combat(CombatError::BombardBelowMinArrived {
@@ -731,7 +699,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]),
                 &mut rng,
             )
@@ -758,15 +726,7 @@ mod tests {
         );
 
         rng.constant(MISS);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombard_casualty(BLUE, INFANTRY, 1),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
         assert!(state.active_battle.is_none());
 
         state.phase = TurnPhase::CombatSelectBattle;
@@ -774,7 +734,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &resolve_combat_kind(TerritoryId::new(SECOND), BattleKind::Amphibious),
                 &mut rng,
             )
@@ -792,7 +752,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &select_bombardment(vec![bombard_selection(channel.id, second.id, UnitStack::to_wire(&catalogs, fired))]),
                 &mut rng,
             )
@@ -806,7 +766,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &select_bombardment(vec![bombard_selection(channel.id, second.id, UnitStack::to_wire(&catalogs, remaining))]),
                 &mut rng,
             )

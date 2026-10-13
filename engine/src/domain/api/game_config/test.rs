@@ -40,22 +40,33 @@ pub(crate) fn assemble_game_config(
         if additional_properties.is_empty() {
             None
         } else {
-            Some(openapi_gen::BoardTopologyOverlayCanals { additional_properties })
+            Some(openapi_gen::BoardOverlayCanals { additional_properties })
         }
     };
+    let maps = catalogs.to_wire_maps();
     GameConfig {
-        catalogs: catalogs.to_openapi_maps(),
-        ruleset: openapi_gen::Ruleset {
-            name: name.into(),
-            board: openapi_gen::BoardTopology { edges: wire_edges, canals },
-            unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(unit_setup),
-            structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(structure_setup),
-            victory_cities_to_win: openapi_gen::RulesetOverlayVictoryCitiesToWin {
+        name: name.into(),
+        rules: openapi_gen::Rules {
+            alliances: maps.alliances,
+            powers: maps.powers,
+            units: maps.units,
+            structures: maps.structures,
+            techs: maps.techs,
+            board: openapi_gen::Board {
+                territories: maps.territories,
+                edges: wire_edges,
+                canals,
+            },
+            victory_cities_to_win: openapi_gen::RulesOverlayVictoryCitiesToWin {
                 additional_properties: victory_cities_to_win.iter().map(|(alliance, threshold)| (alliance.get().to_string(), *threshold)).collect(),
             },
+            options: None,
+        },
+        setup: openapi_gen::Setup {
+            units: crate::domain::api::convert::setup_units_to_wire(unit_setup),
+            structures: crate::domain::api::convert::setup_structures_to_wire(structure_setup),
         },
         geometry: None,
-        optional_rules: None,
         strings: None,
     }
 }

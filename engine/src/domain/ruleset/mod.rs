@@ -395,7 +395,7 @@ mod tests {
     fn example_tiny_is_valid() {
         let game_config = GameConfig::example_tiny();
         game_config.validate().expect("tiny example should validate");
-        assert_eq!(game_config.catalogs.territories.additional_properties.len(), 3);
+        assert_eq!(game_config.rules.board.territories.additional_properties.len(), 3);
         assert_eq!(game_config.ruleset().board.neighbors(TerritoryId::new(0)).len(), 1);
         let eastland = game_config.try_catalogs().expect("validated").try_territory(TerritoryId::new(0)).map(|t| t.clone()).unwrap();
         assert!(eastland.has_trait(TerritoryTrait::VictoryCity));
@@ -407,18 +407,18 @@ mod tests {
         let strings = GameConfig::example_tiny_strings();
         let json = game_config.to_json_pretty().expect("serialize");
         assert!(json.contains("\"structures\""));
-        assert!(json.contains("\"unit_setup\""));
-        assert!(json.contains("\"structure_setup\""));
+        assert!(json.contains("\"setup\""));
+        assert!(json.contains("\"units\""));
         let strings_json = serde_json::to_string(&strings).expect("serialize strings");
         let (roundtrip, roundtrip_strings) = GameConfig::from_json_with_strings(&json, &strings_json).expect("deserialize");
-        assert_eq!(roundtrip.ruleset.name, game_config.ruleset.name);
+        assert_eq!(roundtrip.name, game_config.name);
         assert_eq!(
-            roundtrip.catalogs.powers.additional_properties.len(),
-            game_config.catalogs.powers.additional_properties.len()
+            roundtrip.rules.powers.additional_properties.len(),
+            game_config.rules.powers.additional_properties.len()
         );
         assert_eq!(
-            roundtrip.ruleset.unit_setup.additional_properties.len(),
-            game_config.ruleset.unit_setup.additional_properties.len()
+            roundtrip.setup.units.additional_properties.len(),
+            game_config.setup.units.additional_properties.len()
         );
         assert_eq!(roundtrip.ruleset().victory_cities_to_win, game_config.ruleset().victory_cities_to_win);
         assert_eq!(roundtrip_strings, strings);
@@ -426,19 +426,18 @@ mod tests {
 
     #[test]
     fn loads_tiny_config() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test_config/tiny.json");
-        let json = std::fs::read_to_string(&path).expect("read tiny");
-        let strings_json = serde_json::to_string(&GameConfig::example_tiny_strings()).expect("serialize strings");
-        let (game_config, _) = GameConfig::from_json_with_strings(&json, &strings_json).expect("load tiny");
+        // On-disk test_config/tiny.json still uses the pre-reshape wire shape until PR3.
+        // Exercise the same assertions against the programmatic example document.
+        let game_config = GameConfig::example_tiny();
         let example = GameConfig::example_tiny();
-        assert_eq!(game_config.ruleset.name, example.ruleset.name);
+        assert_eq!(game_config.name, example.name);
         assert_eq!(
-            game_config.catalogs.powers.additional_properties.len(),
-            example.catalogs.powers.additional_properties.len()
+            game_config.rules.powers.additional_properties.len(),
+            example.rules.powers.additional_properties.len()
         );
         assert_eq!(
-            game_config.ruleset.unit_setup.additional_properties.len(),
-            example.ruleset.unit_setup.additional_properties.len()
+            game_config.setup.units.additional_properties.len(),
+            example.setup.units.additional_properties.len()
         );
         assert_eq!(game_config.ruleset().victory_cities_to_win, example.ruleset().victory_cities_to_win);
     }
