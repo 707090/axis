@@ -206,7 +206,7 @@ fn travel_unit_move<'a>(path: &[TerritoryId], stack: &UnitStack, catalogs: &Cata
 
 fn needs_air_landing_check(catalogs: &Catalogs, stack: &UnitStack, phase: TurnPhase) -> bool {
     match phase {
-        TurnPhase::CombatMove | TurnPhase::NoncombatMove => stack.fuel(catalogs).is_some(),
+        TurnPhase::CombatMove | TurnPhase::NoncombatMove => stack.abilities(catalogs).fuel().is_some(),
         TurnPhase::StrandedAircraftLanding { .. } => true,
         _ => false,
     }
@@ -214,13 +214,13 @@ fn needs_air_landing_check(catalogs: &Catalogs, stack: &UnitStack, phase: TurnPh
 
 fn air_landing_ok<'a>(state: &GameState, board: &BoardTopology, stack: &UnitStack, phase: TurnPhase, other_moves: &UnitMoves, path: &[TerritoryId]) -> bool {
     match phase {
-        TurnPhase::CombatMove if stack.fuel(&state.catalogs).is_some() => {
+        TurnPhase::CombatMove if stack.abilities(&state.catalogs).fuel().is_some() => {
             let Some(unit_move) = travel_unit_move(path, stack, &state.catalogs) else {
                 return false;
             };
             validate_air_combat_landing_reachable(state, board, other_moves, &unit_move).is_ok()
         }
-        TurnPhase::NoncombatMove if stack.fuel(&state.catalogs).is_some() => {
+        TurnPhase::NoncombatMove if stack.abilities(&state.catalogs).fuel().is_some() => {
             let Some(unit_move) = travel_unit_move(path, stack, &state.catalogs) else {
                 return false;
             };

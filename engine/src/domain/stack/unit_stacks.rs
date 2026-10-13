@@ -129,7 +129,7 @@ impl UnitStacks {
         for stack in &mut self.inner {
             if stack.power == power.id {
                 stack.clear_moved(catalogs);
-            } else if let Some(cargo) = stack.cargo_mut(catalogs) {
+            } else if let Some(cargo) = stack.abilities_mut(catalogs).cargo_mut() {
                 cargo.merge_up_for(catalogs, power);
             }
         }
@@ -142,7 +142,7 @@ impl UnitStacks {
             if stack.power == power.id {
                 stack.refresh_fuel(catalogs);
             }
-            if let Some(cargo) = stack.cargo_mut(catalogs) {
+            if let Some(cargo) = stack.abilities_mut(catalogs).cargo_mut() {
                 cargo.refresh_fuel_for(catalogs, power);
             }
         }
@@ -152,7 +152,7 @@ impl UnitStacks {
     pub fn consolidate(&mut self, catalogs: &Catalogs) {
         let old = std::mem::take(&mut self.inner);
         for mut stack in old {
-            if let Some(cargo) = stack.cargo_mut(catalogs) {
+            if let Some(cargo) = stack.abilities_mut(catalogs).cargo_mut() {
                 cargo.consolidate(catalogs);
             }
             self.merge(stack);

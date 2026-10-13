@@ -28,18 +28,18 @@ fn apply_casualty_in_active_battle_at_layer(
     };
 
     // Damage (not destroy) intent: flip an undamaged sustain unit to damaged (1 hit).
-    if casualty.sustain_damage(catalogs) == Some(false) {
+    if casualty.abilities(catalogs).sustain_damage() == Some(false) {
         let mut taken = stacks.take_unit(casualty).map_err(|_| CombatError::BadCasualties)?;
-        if let Some(damaged) = taken.sustain_damage_mut(catalogs) {
+        if let Some(damaged) = taken.abilities_mut(catalogs).sustain_damage_mut() {
             *damaged = true;
         }
         stacks.merge(taken);
-    } else if casualty.sustain_damage(catalogs) == Some(true) {
+    } else if casualty.abilities(catalogs).sustain_damage() == Some(true) {
         match stacks.take_unit(casualty) {
             Ok(_) => {}
             Err(_) => {
                 let mut undamaged = casualty.clone();
-                if let Some(damaged) = undamaged.sustain_damage_mut(catalogs) {
+                if let Some(damaged) = undamaged.abilities_mut(catalogs).sustain_damage_mut() {
                     *damaged = false;
                 }
                 stacks.take_unit(&undamaged).map_err(|_| CombatError::BadCasualties)?;

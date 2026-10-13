@@ -14,9 +14,9 @@ use super::query::eligible_casualties;
 fn take_casualty_intent(catalogs: &Catalogs, eligible: &mut UnitStacks, casualty: &UnitStack) -> Result<(UnitStack, u16), CombatError> {
     match eligible.take_unit(casualty) {
         Ok(taken) => Ok((taken, 1)),
-        Err(_) if casualty.sustain_damage(catalogs) == Some(true) => {
+        Err(_) if casualty.abilities(catalogs).sustain_damage() == Some(true) => {
             let mut undamaged = casualty.clone();
-            if let Some(damaged) = undamaged.sustain_damage_mut(catalogs) {
+            if let Some(damaged) = undamaged.abilities_mut(catalogs).sustain_damage_mut() {
                 *damaged = false;
             }
             let taken = eligible.take_unit(&undamaged).map_err(|_| CombatError::BadCasualties)?;
@@ -38,8 +38,8 @@ fn consume_casualty_intent(catalogs: &Catalogs, eligible: &mut UnitStacks, casua
         }
     }
     // Damaged ships remain on the board and can still absorb further hits this phase.
-    if casualty.sustain_damage(catalogs) == Some(false) {
-        if let Some(damaged) = taken.sustain_damage_mut(catalogs) {
+    if casualty.abilities(catalogs).sustain_damage() == Some(false) {
+        if let Some(damaged) = taken.abilities_mut(catalogs).sustain_damage_mut() {
             *damaged = true;
         }
         eligible.merge(taken);
@@ -52,7 +52,7 @@ fn expand_absorb_slots(catalogs: &Catalogs, stacks: &UnitStacks) -> Vec<UnitId> 
         .iter()
         .flat_map(|stack| {
             // Hits one ship in this stack can still absorb (undamaged sustain = 2).
-            let per = match stack.sustain_damage(catalogs) {
+            let per = match stack.abilities(catalogs).sustain_damage() {
                 Some(false) => 2,
                 _ => 1,
             };

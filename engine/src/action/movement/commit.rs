@@ -88,7 +88,7 @@ fn commit_unit_move<'a>(state: &mut GameState, board: &BoardTopology, unit_move:
         }
     }
 
-    let placed = if moving.fuel(&state.catalogs).is_some() {
+    let placed = if moving.abilities(&state.catalogs).fuel().is_some() {
         moving.spend_fuel(&state.catalogs, unit_move.distance_travelled())?
     } else if unit_move.traveled() {
         moving.with_moved(&state.catalogs, true)

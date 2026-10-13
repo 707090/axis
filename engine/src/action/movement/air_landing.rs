@@ -153,7 +153,7 @@ fn carrier_remaining_capacity_for_unit(catalogs: &Catalogs, stack: &UnitStack, p
     let Some(profile) = catalogs.expect_unit(stack.unit).cargo_profile() else {
         return 0;
     };
-    let cargo = stack.cargo(catalogs).map_or_else(UnitStacks::new, |cargo| cargo.clone());
+    let cargo = stack.abilities(catalogs).cargo().map_or_else(UnitStacks::new, |cargo| cargo.clone());
     cargo_remaining_capacity_for_unit(profile, &cargo, unit.id)
 }
 
@@ -184,7 +184,7 @@ pub fn validate_air_combat_landing_reachable(
     combat_assault_orders: &UnitMoves,
     unit_move: &UnitMove,
 ) -> Result<(), MovementError> {
-    let fuel = unit_move.stack.fuel(&state.catalogs).expect("air combat landing check requires fuel");
+    let fuel = unit_move.stack.abilities(&state.catalogs).fuel().expect("air combat landing check requires fuel");
     let hops = unit_move.distance_travelled();
     let remaining = fuel - hops;
     if !unit_move.traveled() {
@@ -242,7 +242,7 @@ pub fn validate_air_noncombat_destination(
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
     }
-    let fuel = unit_move.stack.fuel(&state.catalogs).expect("air noncombat landing check requires fuel");
+    let fuel = unit_move.stack.abilities(&state.catalogs).fuel().expect("air noncombat landing check requires fuel");
     let hops = unit_move.distance_travelled();
     let remaining = fuel - hops;
     let dest = *state.catalogs.expect_territory(unit_move.destination());
@@ -279,7 +279,7 @@ pub fn validate_active_power_aircraft_landed(state: &GameState) -> Result<(), Mo
 
     for (territory, stacks) in state.board.stacks().iter() {
         for stack in stacks.iter() {
-            if stack.fuel(&state.catalogs).is_some()
+            if stack.abilities(&state.catalogs).fuel().is_some()
                 && stack.power == power.id
                 && !is_ally_land_landing_zone(&state.control, &state.turn_history, power, *territory, &state.catalogs)
             {

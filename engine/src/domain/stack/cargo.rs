@@ -45,7 +45,7 @@ pub fn carrier_can_accept_cargoes(catalogs: &Catalogs, carrier: &UnitStack, addi
     let Some(profile) = catalogs.expect_unit(carrier.unit).cargo_profile() else {
         return false;
     };
-    let Some(hold) = carrier.cargo(catalogs) else {
+    let Some(hold) = carrier.abilities(catalogs).cargo() else {
         return false;
     };
     let mut merged = hold.clone();

@@ -43,7 +43,7 @@ fn launch_from_territory_carriers(
         if !carrier_filter(carrier) {
             continue;
         }
-        let Some(cargo) = carrier.cargo_mut(catalogs) else {
+        let Some(cargo) = carrier.abilities_mut(catalogs).cargo_mut() else {
             continue;
         };
         let extracted = extract_aircraft_from_cargo(catalogs, cargo, &aircraft_filter, &mut transform);
@@ -85,7 +85,7 @@ pub fn launch_defender_aircraft_from_carriers(catalogs: &Catalogs, board: &mut B
         |carrier| BattleSide::defending(attacker).matches(catalogs, carrier),
         |aircraft| BattleSide::defending(attacker).matches(catalogs, aircraft),
         |catalogs, mut aircraft| {
-            if let Some(fuel) = aircraft.fuel_mut(catalogs) {
+            if let Some(fuel) = aircraft.abilities_mut(catalogs).fuel_mut() {
                 *fuel = DEFENDER_COMBAT_TAKEOFF_FUEL;
             }
             aircraft
@@ -119,7 +119,7 @@ fn carrier_remaining(catalogs: &Catalogs, carrier: &UnitStack, aircraft: &UnitSt
     if !cargo_accepts_unit(profile, aircraft.unit) {
         return 0;
     }
-    let cargo = carrier.cargo(catalogs).map_or_else(UnitStacks::new, Clone::clone);
+    let cargo = carrier.abilities(catalogs).cargo().map_or_else(UnitStacks::new, Clone::clone);
     cargo_remaining_capacity_for_unit(profile, &cargo, aircraft.unit)
 }
 
@@ -128,7 +128,7 @@ fn try_stow_on_carrier(catalogs: &Catalogs, stacks: &mut UnitStacks, aircraft: &
         if carrier_remaining(catalogs, carrier, aircraft, policy) < aircraft.count {
             continue;
         }
-        let Some((profile, cargo)) = carrier.cargo_mut_with_profile(catalogs) else {
+        let Some((profile, cargo)) = carrier.abilities_mut(catalogs).cargo_mut_with_profile() else {
             continue;
         };
         if !cargo_has_capacity_for_unit(profile, cargo, aircraft.unit, aircraft.count) {
@@ -154,7 +154,7 @@ pub(crate) fn split_stacked_cargo_units(catalogs: &Catalogs, stacks: &mut UnitSt
         one.count = 1;
         expanded.push(one.clone());
         let mut empty = one;
-        if let Some(cargo) = empty.cargo_mut(catalogs) {
+        if let Some(cargo) = empty.abilities_mut(catalogs).cargo_mut() {
             *cargo = UnitStacks::new();
         }
         for _ in 1..total {

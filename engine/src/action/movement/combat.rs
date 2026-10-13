@@ -38,7 +38,7 @@ pub(super) fn validate_combat_move(
     validate_unit_move_travel_path(state, board, unit_move, true)?;
     validate_unit_move_cargo_path(state, board, unit_move)?;
     validate_destination_passable(unit_move, &state.catalogs)?;
-    if unit_move.stack.fuel(&state.catalogs).is_some() {
+    if unit_move.stack.abilities(&state.catalogs).fuel().is_some() {
         validate_air_combat_landing_reachable(state, board, ctx.batch(), unit_move)?;
     }
     match unit_move.destination_layer {
@@ -79,7 +79,7 @@ fn invalid_or_incomplete_combat_destination(state: &GameState, board: &BoardTopo
     let tip = unit_move.destination();
     let remaining = travel_budget(&state.catalogs, &unit_move.stack).saturating_sub(unit_move.distance_travelled());
     let mut search_stack = unit_move.stack.clone();
-    if let Some(fuel) = search_stack.fuel_mut(&state.catalogs) {
+    if let Some(fuel) = search_stack.abilities_mut(&state.catalogs).fuel_mut() {
         *fuel = remaining;
     }
     let other = UnitMoves::new(ctx.others().cloned().collect());
@@ -929,7 +929,7 @@ mod tests {
             .find(|s| s.unit == UnitId::new(ARRIVAL_TRANSPORT))
             .expect("transport ends in the assault sea");
         assert!(transport.moved);
-        assert!(transport.cargo(&catalogs).is_some_and(|c| c.is_empty()));
+        assert!(transport.abilities(&catalogs).cargo().is_some_and(|c| c.is_empty()));
         assert_eq!(state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>(), 1);
     }
 

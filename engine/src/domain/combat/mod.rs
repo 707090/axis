@@ -769,7 +769,7 @@ mod tests {
         let battleship = catalogs.expect_unit(UnitId::new(0));
         let stacks = vec![UnitStack::new(red, battleship.clone(), 1), UnitStack::new(blue, battleship.clone(), 1)];
         let mut damaged_battleship = UnitStack::new(blue, battleship.clone(), 1);
-        *damaged_battleship.sustain_damage_mut(&catalogs).expect("battleship sustains damage") = true;
+        *damaged_battleship.abilities_mut(&catalogs).sustain_damage_mut().expect("battleship sustains damage") = true;
         let casualties =
             crate::domain::LayeredUnitStacks::from_layer(crate::domain::stack::BoardLayer::Default, UnitStacks::from_vec(vec![damaged_battleship]));
         validate(&catalogs, &stacks, red, &hits_any(2), &casualties, BattleSide::Defender).unwrap();
@@ -783,7 +783,7 @@ mod tests {
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let battleship = catalogs.expect_unit(UnitId::new(0));
         let mut damaged_battleship = UnitStack::new(blue, battleship.clone(), 1);
-        *damaged_battleship.sustain_damage_mut(&catalogs).expect("battleship sustains damage") = true;
+        *damaged_battleship.abilities_mut(&catalogs).sustain_damage_mut().expect("battleship sustains damage") = true;
         let stacks = vec![UnitStack::new(red, battleship.clone(), 1), damaged_battleship.clone()];
         let casualties =
             crate::domain::LayeredUnitStacks::from_layer(crate::domain::stack::BoardLayer::Default, UnitStacks::from_vec(vec![damaged_battleship]));
@@ -798,16 +798,16 @@ mod tests {
         let battleship = catalogs.expect_unit(UnitId::new(0));
         let undamaged = UnitStack::new(blue, battleship.clone(), 1);
         let mut damaged = undamaged.clone();
-        *damaged.sustain_damage_mut(&catalogs).expect("battleship sustains damage") = true;
+        *damaged.abilities_mut(&catalogs).sustain_damage_mut().expect("battleship sustains damage") = true;
         assert_eq!(
-            match undamaged.sustain_damage(&catalogs) {
+            match undamaged.abilities(&catalogs).sustain_damage() {
                 Some(false) => 2,
                 _ => 1,
             },
             2
         );
         assert_eq!(
-            match damaged.sustain_damage(&catalogs) {
+            match damaged.abilities(&catalogs).sustain_damage() {
                 Some(false) => 2,
                 _ => 1,
             },
@@ -849,12 +849,12 @@ mod tests {
 
         let after_damage: Vec<_> = state.board.stacks_in(sea.id).iter().filter(|s| s.power == blue.id).cloned().collect();
         assert_eq!(after_damage.len(), 1);
-        assert_eq!(after_damage[0].sustain_damage(&catalogs), Some(true));
+        assert_eq!(after_damage[0].abilities(&catalogs).sustain_damage(), Some(true));
         assert_eq!(after_damage[0].count, 1);
 
         state.active_battle.as_mut().unwrap().attacker_hits = hits_any(1);
         let mut damaged_battleship = UnitStack::new(blue, battleship.clone(), 1);
-        *damaged_battleship.sustain_damage_mut(&catalogs).expect("battleship sustains damage") = true;
+        *damaged_battleship.abilities_mut(&catalogs).sustain_damage_mut().expect("battleship sustains damage") = true;
         let destroy = LayeredUnitStacks::from_layer(BoardLayer::Default, UnitStacks::single(damaged_battleship));
         let destroy = crate::action::combat::ValidatedCasualties::new(destroy);
         let stacks = state.active_battle_stacks_owned().unwrap();

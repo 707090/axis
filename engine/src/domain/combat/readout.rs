@@ -124,7 +124,7 @@ fn fired_bombard_groups<'a>(
     let mut groups = Vec::new();
     for sea in board.neighbors(land).iter().copied().filter(|&sea| turn_history.combat_unloaded_between(sea, land)) {
         for stack in placements.stacks_in(sea) {
-            if stack.bombarded(catalogs) != Some(true) {
+            if stack.abilities(catalogs).bombarded() != Some(true) {
                 continue;
             }
             let Some(attack) = catalogs.expect_unit(stack.unit).bombard_attack() else {

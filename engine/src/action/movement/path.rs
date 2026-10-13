@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 /// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
 pub(super) fn travel_budget(catalogs: &Catalogs, stack: &UnitStack) -> u16 {
-    if let Some(fuel) = stack.fuel(catalogs) {
+    if let Some(fuel) = stack.abilities(catalogs).fuel() {
         fuel
     } else {
         catalogs.expect_unit(stack.unit).stats.movement
@@ -107,7 +107,7 @@ fn validate_canal_passages(turn_history: &TurnHistory, board: &BoardTopology, un
 fn validate_movement_limit(unit_move: &UnitMove, catalogs: &Catalogs) -> Result<(), MovementError> {
     let hops = unit_move.distance_travelled();
     let movement_limit = catalogs.expect_unit(unit_move.stack.unit).stats.movement;
-    if let Some(fuel) = unit_move.stack.fuel(catalogs)
+    if let Some(fuel) = unit_move.stack.abilities(catalogs).fuel()
         && hops > fuel
     {
         return Err(MovementError::ExceedsFuel {
@@ -1242,6 +1242,6 @@ mod tests {
             .find(|stack| stack.power == PowerId::new(RED) && stack.unit == UnitId::new(2))
             .expect("fighter crossed the neutral canal");
         assert_eq!(landed.count, 1);
-        assert_eq!(landed.fuel(&catalogs), Some(1));
+        assert_eq!(landed.abilities(&catalogs).fuel(), Some(1));
     }
 }
