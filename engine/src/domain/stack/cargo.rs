@@ -4,7 +4,7 @@ use super::{UnitStack, UnitStacks};
 use crate::domain::api::openapi_gen::{
     CargoLayout, CargoSlot, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude, UnitStacks as WireUnitStacks,
 };
-use crate::domain::catalog::UnitId;
+use crate::domain::catalog::{Catalogs, UnitId};
 
 pub fn unit_matches_filter(unit_id: UnitId, filter: &UnitFilter) -> bool {
     let id = unit_id.get();
@@ -27,7 +27,7 @@ pub fn counts_from_wire(stacks: &WireUnitStacks) -> BTreeMap<UnitId, u16> {
 pub fn counts_from_stacks(stacks: &UnitStacks) -> BTreeMap<UnitId, u16> {
     let mut counts = BTreeMap::new();
     for stack in stacks.iter() {
-        *counts.entry(stack.unit.id).or_insert(0) += stack.count;
+        *counts.entry(stack.unit).or_insert(0) += stack.count;
     }
     counts
 }
@@ -41,11 +41,11 @@ pub fn cargo_matches(profile: &UnitAbilityCargo, cargo: &UnitStacks) -> bool {
 }
 
 /// Whether `carrier`'s hold plus `additions` still matches its cargo profile.
-pub fn carrier_can_accept_cargoes<'a>(carrier: &UnitStack, additions: &[UnitStack]) -> bool {
-    let Some(profile) = carrier.unit.cargo_profile() else {
+pub fn carrier_can_accept_cargoes(catalogs: &Catalogs, carrier: &UnitStack, additions: &[UnitStack]) -> bool {
+    let Some(profile) = catalogs.expect_unit(carrier.unit).cargo_profile() else {
         return false;
     };
-    let Some(hold) = carrier.cargo() else {
+    let Some(hold) = carrier.cargo(catalogs) else {
         return false;
     };
     let mut merged = hold.clone();

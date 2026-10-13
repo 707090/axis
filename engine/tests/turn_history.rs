@@ -249,7 +249,7 @@ fn retreat_allows_destination_matching_combat_move_origin() {
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     let red_in_a: u16 =
-        state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power.id == axis_engine::domain::catalog::PowerId::new(RED)).map(|s| s.count).sum();
+        state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power == axis_engine::domain::catalog::PowerId::new(RED)).map(|s| s.count).sum();
     assert!(red_in_a > 0);
 }
 
@@ -449,7 +449,7 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
-                let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
+                let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum();
                 state
                     .play_wire(
                         &catalogs,
@@ -467,7 +467,7 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
-                let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
+                let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum();
                 state
                     .play_wire(
                         &catalogs,
@@ -549,7 +549,7 @@ fn sea_retreat_allows_empty_friendly_route_established_from_hostile_start() {
         )
         .unwrap();
     assert!(state.active_battle.is_none());
-    let red_in_route: u16 = state.board.stacks_in(TerritoryId::new(SEA_ROUTE)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
+    let red_in_route: u16 = state.board.stacks_in(TerritoryId::new(SEA_ROUTE)).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum();
     assert_eq!(red_in_route, 1);
 }
 

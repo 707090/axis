@@ -167,7 +167,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap();
-        assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power.id != PowerId::new(RED)));
+        assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power != PowerId::new(RED)));
         let retreated = state.board.stacks_in_layer(BoardLayer::Retreated, TerritoryId::new(SEA));
         assert_eq!(retreated.iter().map(|s| s.count).sum::<u16>(), 2);
         assert!(retreated.iter().all(|s| s.moved), "a sub that stays and submerges still participated");
@@ -185,8 +185,8 @@ mod tests {
         // Sole pending battle ended → flatten_overlays_to_default merges Retreated into Default.
         assert!(state.active_battle.is_none());
         assert!(state.board.stacks_in_layer(BoardLayer::Retreated, TerritoryId::new(SEA)).is_empty());
-        let red_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
-        let blue_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
+        let red_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum();
+        let blue_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum();
         assert_eq!(red_total, 2);
         assert_eq!(blue_total, 1);
     }

@@ -135,7 +135,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_noncombat_merge_up() {
         home_a_territory,
         UnitStacks::from_vec(vec![
             UnitStack::new(red, infantry.clone(), 1),
-            UnitStack::new(red, infantry.clone(), 2).with_moved(true),
+            UnitStack::new(red, infantry.clone(), 2).with_moved(&catalogs, true),
         ]),
     );
     assert_eq!(state.board.stacks_in(home_a).len(), 2);
@@ -162,7 +162,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_noncombat_merge_up() {
         home_a_territory,
         UnitStacks::from_vec(vec![
             UnitStack::new(red, infantry.clone(), 1),
-            UnitStack::new(red, infantry.clone(), 2).with_moved(true),
+            UnitStack::new(red, infantry.clone(), 2).with_moved(&catalogs, true),
         ]),
     );
     state.phase = TurnPhase::Mobilization;
@@ -207,7 +207,7 @@ fn combat_move_merges_infantry_from_different_origins() {
         )
         .unwrap();
 
-    let attackers: Vec<_> = state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.power.id == PowerId::new(RED)).collect();
+    let attackers: Vec<_> = state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.power == PowerId::new(RED)).collect();
     assert_eq!(attackers.len(), 1);
     assert_eq!(attackers[0].count, 5);
     assert!(attackers[0].moved);
@@ -289,7 +289,7 @@ fn allows_contested_sea_escape() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert!(state.board.stacks_in(TerritoryId::new(0)).iter().all(|s| s.power.id != PowerId::new(RED)));
+    assert!(state.board.stacks_in(TerritoryId::new(0)).iter().all(|s| s.power != PowerId::new(RED)));
     assert_eq!(state.board.stacks_in(TerritoryId::new(1))[0].count, 1);
 }
 
@@ -390,7 +390,7 @@ fn allows_hostile_sea_leave_and_return_to_fight() {
         state.pending_battles(&ruleset.board),
         vec![PendingBattle::new(TerritoryId::new(0), BattleKind::Regular)]
     );
-    assert!(state.board.stacks_in(TerritoryId::new(0)).iter().any(|s| s.power.id == PowerId::new(RED)));
+    assert!(state.board.stacks_in(TerritoryId::new(0)).iter().any(|s| s.power == PowerId::new(RED)));
 }
 
 #[test]

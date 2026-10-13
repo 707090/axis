@@ -21,9 +21,9 @@ use crate::domain::state::GameState;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 /// Carrier hold after applying Load/Unload steps on the selected move's path (tip stack for load/unload search).
-fn stack_after_path<'a>(unit_move: &UnitMove) -> UnitStack {
+fn stack_after_path<'a>(catalogs: &Catalogs, unit_move: &UnitMove) -> UnitStack {
     let mut stack = unit_move.stack.clone();
-    let Some(mut cargo) = stack.cargo().cloned() else {
+    let Some(mut cargo) = stack.cargo(catalogs).cloned() else {
         return stack;
     };
     for step in unit_move.path() {
@@ -33,7 +33,7 @@ fn stack_after_path<'a>(unit_move: &UnitMove) -> UnitStack {
             MoveAction::Travel(_) => {}
         }
     }
-    if let Some(hold) = stack.cargo_mut() {
+    if let Some(hold) = stack.cargo_mut(catalogs) {
         *hold = cargo;
     }
     stack
@@ -60,8 +60,8 @@ fn push_result<'a>(out: &mut Vec<GradedDestination>, path: Vec<MoveAction>, resu
     }
 }
 
-fn remaining_budget(unit_move: &UnitMove) -> u16 {
-    travel_budget(&unit_move.stack).saturating_sub(unit_move.distance_travelled())
+fn remaining_budget(catalogs: &Catalogs, unit_move: &UnitMove) -> u16 {
+    travel_budget(catalogs, &unit_move.stack).saturating_sub(unit_move.distance_travelled())
 }
 
 fn allow_blitz(phase: TurnPhase) -> bool {
@@ -82,7 +82,9 @@ fn bfs_candidates_from_tip<'a>(
     if budget == 0 || !board.has_territory(tip) {
         return (destinations, parent);
     }
-    if validate_domain_on_territory(&stack.unit, board.territory(tip)).is_err() {
+    let unit = state.catalogs.expect_unit(stack.unit);
+    let power = *state.catalogs.expect_power(stack.power);
+    if validate_domain_on_territory(unit, board.territory(tip)).is_err() {
         return (destinations, parent);
     }
     let blitz = allow_blitz(phase);
@@ -97,16 +99,16 @@ fn bfs_candidates_from_tip<'a>(
                 continue;
             }
             let next_def = board.territory(next);
-            if validate_domain_on_territory(&stack.unit, next_def).is_err() {
+            if validate_domain_on_territory(unit, next_def).is_err() {
                 continue;
             }
-            if validate_canal_edge(&state.turn_history, board, current, next, &stack.unit, stack.power, &state.catalogs).is_err() {
+            if validate_canal_edge(&state.turn_history, board, current, next, unit, power, &state.catalogs).is_err() {
                 continue;
             }
             visited.insert(next);
             parent.insert(next, current);
             destinations.push(next);
-            if validate_territory_passable(state, next_def, stack.power, &stack.unit, blitz).is_ok() {
+            if validate_territory_passable(state, next_def, power, unit, blitz).is_ok() {
                 queue.push_back((next, dist + 1));
             }
         }
@@ -182,14 +184,14 @@ pub fn graded_travel_destinations<'a>(
         return out;
     }
     if unit_move.destination_layer == BoardLayer::StructureAirspace
-        && !unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber)
-        && !(escorts_allowed && unit_move.stack.unit.has_ability(UnitAbilityTag::BomberEscort))
+        && !state.catalogs.expect_unit(unit_move.stack.unit).has_ability(UnitAbilityTag::StrategicBomber)
+        && !(escorts_allowed && state.catalogs.expect_unit(unit_move.stack.unit).has_ability(UnitAbilityTag::BomberEscort))
     {
         return out;
     }
 
     let tip = unit_move.destination();
-    let budget = remaining_budget(unit_move);
+    let budget = remaining_budget(&state.catalogs, unit_move);
     let (candidates, parent) = bfs_candidates_from_tip(state, board, tip, &unit_move.stack, phase, budget);
     let index = ctx.index();
     let mut batch = ctx.batch().clone();
@@ -224,7 +226,7 @@ pub fn graded_unload_destinations<'a>(
     let mut out = Vec::new();
     let unit_move = ctx.selected();
     let tip = unit_move.destination();
-    let carrier = stack_after_path(unit_move);
+    let carrier = stack_after_path(&state.catalogs, unit_move);
     let lands = legal_unload_destinations(state, board, tip, &carrier, phase);
     let index = ctx.index();
     let mut batch = ctx.batch().clone();
@@ -255,7 +257,7 @@ pub fn graded_load_destinations<'a>(
     let mut out = Vec::new();
     let unit_move = ctx.selected();
     let tip = unit_move.destination();
-    let carrier = stack_after_path(unit_move);
+    let carrier = stack_after_path(&state.catalogs, unit_move);
     for land in legal_load_destinations(state, board, tip, &carrier, phase) {
         out.push(GradedDestination {
             path: vec![],

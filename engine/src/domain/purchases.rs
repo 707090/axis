@@ -26,7 +26,7 @@ impl Purchases {
 
     /// Combined IPC cost of units, structures, and repairs. `None` on `u16` overflow.
     pub fn total_cost(&self, catalogs: &Catalogs) -> Option<u16> {
-        let units = self.units.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.total_cost()?))?;
+        let units = self.units.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.total_cost(catalogs)?))?;
         let structures = self.structures.total_cost(catalogs)?;
         let repairs = self.repairs.total_cost()?;
         units.checked_add(structures)?.checked_add(repairs)

@@ -25,13 +25,13 @@ pub fn validate(state: &GameState, board: &BoardTopology, order: AttackOrder) ->
         let territory = battle.territory;
         // Land/sea on Default only — air does not retreat with them (1942 2e Condition B).
         let attackers: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
-        let nonair: Vec<_> = attackers.filter_units(!UnitDomain::Air).cloned().collect();
+        let nonair: Vec<_> = attackers.filter_units(&state.catalogs, !UnitDomain::Air).cloned().collect();
         match destination {
             None => {
                 if !nonair.is_empty() {
                     return Err(CombatError::LandSeaUnitsRequireRetreatDestination);
                 }
-                if !attackers.filter_units(UnitDomain::Air).has_any() {
+                if !attackers.filter_units(&state.catalogs, UnitDomain::Air).has_any() {
                     return Err(CombatError::NoUnitsToRetreat(None));
                 }
             }
@@ -75,7 +75,7 @@ fn validate_retreat_location<'a>(
     // side control at turn start). Territory control does not change during combat.
 
     for stack in attacker_stacks {
-        if !stack.unit.domain.allowed_on(destination_territory.kind) {
+        if !state.catalogs.expect_unit(stack.unit).domain.allowed_on(destination_territory.kind) {
             return Err(CombatError::InvalidRetreat(destination));
         }
     }
@@ -100,9 +100,9 @@ pub fn legal_retreat_destinations(state: &GameState, board: &BoardTopology) -> V
         return Vec::new();
     };
     let attackers: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
-    let nonair: Vec<_> = attackers.filter_units(!UnitDomain::Air).cloned().collect();
+    let nonair: Vec<_> = attackers.filter_units(&state.catalogs, !UnitDomain::Air).cloned().collect();
     if nonair.is_empty() {
-        if attackers.filter_units(UnitDomain::Air).has_any() {
+        if attackers.filter_units(&state.catalogs, UnitDomain::Air).has_any() {
             return vec![None];
         }
         return Vec::new();
@@ -130,8 +130,8 @@ pub fn begin_next_round(battle: &mut ActiveBattle) {
 pub fn retreat_attackers<'a>(state: &mut GameState, destination: Option<TerritoryId>) -> Result<(), CombatError> {
     let battle_territory = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
     let attackers: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
-    let nonair_to_retreat = attackers.filter_units(!UnitDomain::Air).collect_stacks();
-    let air_to_retreat = attackers.filter_units(UnitDomain::Air).collect_stacks();
+    let nonair_to_retreat = attackers.filter_units(&state.catalogs, !UnitDomain::Air).collect_stacks();
+    let air_to_retreat = attackers.filter_units(&state.catalogs, UnitDomain::Air).collect_stacks();
     match destination {
         None => {
             if !nonair_to_retreat.is_empty() {
@@ -148,7 +148,7 @@ pub fn retreat_attackers<'a>(state: &mut GameState, destination: Option<Territor
             let destination = *state.catalogs.expect_territory(destination);
             for stack in nonair_to_retreat {
                 state.remove_matching_in_active_battle(&stack)?;
-                state.board.add_stack(destination, stack).map_err(|_| CombatError::InvalidUnitMovement)?;
+                state.board.add_stack(&state.catalogs, destination, stack).map_err(|_| CombatError::InvalidUnitMovement)?;
             }
         }
     }
@@ -156,7 +156,7 @@ pub fn retreat_attackers<'a>(state: &mut GameState, destination: Option<Territor
     for stack in air_to_retreat {
         state
             .board
-            .transfer_stack_board_layer(battle_territory, BoardLayer::Default, BoardLayer::Retreated, stack)
+            .transfer_stack_board_layer(&state.catalogs, battle_territory, BoardLayer::Default, BoardLayer::Retreated, stack)
             .map_err(|_| CombatError::InvalidUnitMovement)?;
     }
     Ok(())

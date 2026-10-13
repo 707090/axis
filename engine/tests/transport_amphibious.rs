@@ -48,7 +48,7 @@ fn transport_load_and_unload_noncombat() {
     assert_eq!(beach[0].count, 1);
     assert!(!beach[0].moved);
     let transport = state.board.stacks_in(TerritoryId::new(1))[0].clone();
-    assert!(transport.cargo().is_some_and(|c| c.is_empty()));
+    assert!(transport.cargo(&catalogs).is_some_and(|c| c.is_empty()));
 }
 
 fn power_green(starting_ipc: u16) -> Power {
@@ -109,7 +109,7 @@ fn noncombat_unload_onto_ally_land_succeeds() {
     let beach = state.board.stacks_in(TerritoryId::new(2));
     assert_eq!(beach.len(), 1);
     assert_eq!(beach[0].count, 1);
-    assert_eq!(beach[0].power.id.get(), RED);
+    assert_eq!(beach[0].power.get(), RED);
 }
 
 #[test]
@@ -340,7 +340,7 @@ fn combat_unload_places_cargo_on_beaches() {
         .unwrap();
 
     let land = TerritoryId::new(2);
-    assert!(state.board.stacks_in(land).iter().all(|s| s.power.id.get() == BLUE));
+    assert!(state.board.stacks_in(land).iter().all(|s| s.power.get() == BLUE));
     assert_eq!(state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>(), 2);
     assert!(state.pending_battles(&ruleset.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
 }
@@ -458,7 +458,7 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState, catalogs: &Catal
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
-                let blue_left = state.board.stacks_in(land).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
+                let blue_left = state.board.stacks_in(land).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
                 state
                     .play_wire(
                         &catalogs,
@@ -480,7 +480,7 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState, catalogs: &Catal
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
-                let overland = state.board.stacks_in(land).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
+                let overland = state.board.stacks_in(land).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
                 let beached = state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>();
                 // Prefer leaving ≥1 overland and ≥1 beach when both layers are present (mixed retreat tests).
                 let mut from_default = if overland > 0 && beached > 0 {
@@ -602,12 +602,12 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
 
     let land = TerritoryId::new(2);
     assert!(!state.board.stacks_in_beaches(land).is_empty());
-    assert!(state.board.stacks_in(land).iter().any(|s| s.power.id.get() == RED));
+    assert!(state.board.stacks_in(land).iter().any(|s| s.power.get() == RED));
 
     play_to_attacker_decision_on_land(&mut state, &catalogs, &ruleset, land, &mut rng);
     // Casualties already assigned in CombatAttackerCasualties; decision is order-only.
     // Ensure survivors remain on both overland and beach for a continuing battle after retreat.
-    let overland = state.board.stacks_in(land).iter().filter(|s| s.power.id.get() == RED).map(|s| s.count).sum::<u16>();
+    let overland = state.board.stacks_in(land).iter().filter(|s| s.power.get() == RED).map(|s| s.count).sum::<u16>();
     let beached = state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>();
     assert!(overland >= 1, "need surviving overland attackers to retreat");
     assert!(beached >= 1, "need surviving beach attackers after casualties");
@@ -622,10 +622,7 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
         .unwrap();
 
     assert!(state.active_battle.is_some(), "beach attackers keep the battle open");
-    assert!(
-        state.board.stacks_in(land).iter().all(|s| s.power.id.get() != RED),
-        "overland attackers retreated"
-    );
+    assert!(state.board.stacks_in(land).iter().all(|s| s.power.get() != RED), "overland attackers retreated");
     assert!(!state.board.stacks_in_beaches(land).is_empty(), "beached attackers remain");
     assert!(matches!(
         state.phase,

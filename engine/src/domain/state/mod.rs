@@ -142,7 +142,7 @@ impl<'a> GameState {
     /// considers units present in the territory, including
     /// [`Passive`](crate::domain::api::openapi_gen::UnitAbilityTag::Passive) enemy units.
     pub fn is_territory_attackable(&self, territory: Territory, to_power: Power) -> bool {
-        territory_status::is_territory_attackable(&self.board, territory, to_power)
+        territory_status::is_territory_attackable(&self.board, territory, to_power, &self.catalogs)
     }
 
     /// Active power for this turn. Always a valid catalog power with an IPC wallet.
@@ -198,7 +198,14 @@ impl<'a> GameState {
                 .values()
                 .any(|&id| id == power)
                 .then(|| *self.catalogs.expect_power(power))
-                .or_else(|| self.board.stacks().values().flat_map(|stacks| stacks.iter().map(|stack| stack.power)).find(|p| p.id == power))
+                .or_else(|| {
+                    self.board
+                        .stacks()
+                        .values()
+                        .flat_map(|stacks| stacks.iter().map(|stack| stack.power))
+                        .any(|p| p == power)
+                        .then(|| *self.catalogs.expect_power(power))
+                })
                 .unwrap_or(self.current_power),
             _ => self.current_power,
         }
@@ -216,8 +223,10 @@ impl<'a> GameState {
             if battle.kind != BattleKind::StrategicBombing {
                 continue;
             }
-            for stack in self.board.stacks_in(battle.territory).filter_units(BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor) {
-                owners.insert(stack.power);
+            for stack in
+                self.board.stacks_in(battle.territory).filter_units(&self.catalogs, BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor)
+            {
+                owners.insert(*self.catalogs.expect_power(stack.power));
             }
         }
         owners.into_iter().collect()
@@ -246,7 +255,7 @@ impl<'a> GameState {
     /// Overland (Default-layer) attackers in the active battle territory.
     pub(crate) fn active_battle_default_attacker_stacks(&self) -> impl Iterator<Item = &UnitStack> + '_ {
         let territory = self.active_battle.as_ref().map(|battle| battle.territory);
-        territory.into_iter().flat_map(|territory| self.board.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)))
+        territory.into_iter().flat_map(|territory| self.board.stacks_in(territory).filter_units(&self.catalogs, BattleSide::attacking(self.current_power)))
     }
 
     pub fn structure_at(&self, territory: TerritoryId) -> Option<StructureStack> {
@@ -301,9 +310,9 @@ impl<'a> GameState {
 
     /// Physical co-presence of attackers and defenders (any abilities).
     pub(crate) fn is_contested(&self, territory: TerritoryId) -> bool {
-        let attackers_on_default = self.board.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)).has_any();
-        let attackers_on_beaches = self.board.stacks_in_beaches(territory).filter_units(BattleSide::attacking(self.current_power)).has_any();
-        let defenders = self.board.stacks_in(territory).filter_units(BattleSide::defending(self.current_power)).has_any();
+        let attackers_on_default = self.board.stacks_in(territory).filter_units(&self.catalogs, BattleSide::attacking(self.current_power)).has_any();
+        let attackers_on_beaches = self.board.stacks_in_beaches(territory).filter_units(&self.catalogs, BattleSide::attacking(self.current_power)).has_any();
+        let defenders = self.board.stacks_in(territory).filter_units(&self.catalogs, BattleSide::defending(self.current_power)).has_any();
         (attackers_on_default || attackers_on_beaches) && defenders
     }
 
@@ -312,7 +321,8 @@ impl<'a> GameState {
     /// Same as [`Self::is_contested`] except Passive-only defender contests are suppressed when
     /// the territory is listed in [`TurnHistory::disengaged_territories`].
     pub(crate) fn is_battle_contested(&self, territory: TerritoryId) -> bool {
-        let all_passive = !self.board.stacks_in(territory).filter_units(BattleSide::defending(self.current_power) & !UnitAbilityTag::Passive).has_any();
+        let all_passive =
+            !self.board.stacks_in(territory).filter_units(&self.catalogs, BattleSide::defending(self.current_power) & !UnitAbilityTag::Passive).has_any();
         self.is_contested(territory) && (!all_passive || !self.turn_history.is_disengaged(territory))
     }
 
@@ -406,20 +416,20 @@ mod tests {
 
         let east = state.board.stacks_in(TerritoryId::new(EASTLAND));
         assert_eq!(east.len(), 2);
-        assert!(east.iter().any(|s| { s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(INFANTRY) && s.count == 3 }));
-        assert!(east.iter().any(|s| { s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(FIGHTER) && s.count == 1 }));
+        assert!(east.iter().any(|s| { s.power == PowerId::new(RED) && s.unit == UnitId::new(INFANTRY) && s.count == 3 }));
+        assert!(east.iter().any(|s| { s.power == PowerId::new(RED) && s.unit == UnitId::new(FIGHTER) && s.count == 1 }));
 
         let west = state.board.stacks_in(TerritoryId::new(WESTLAND));
         assert_eq!(west.len(), 1);
-        assert_eq!(west[0].power.id, PowerId::new(BLUE));
-        assert_eq!(west[0].unit.id, UnitId::new(INFANTRY));
+        assert_eq!(west[0].power, PowerId::new(BLUE));
+        assert_eq!(west[0].unit, UnitId::new(INFANTRY));
         assert_eq!(west[0].count, 2);
-        assert!(west[0].fuel().is_none());
+        assert!(west[0].fuel(&catalogs).is_none());
 
         let sea = state.board.stacks_in(TerritoryId::new(NARROW_SEA));
         assert_eq!(sea.len(), 1);
-        assert_eq!(sea[0].power.id, PowerId::new(BLUE));
-        assert_eq!(sea[0].unit.id, UnitId::new(TRANSPORT));
+        assert_eq!(sea[0].power, PowerId::new(BLUE));
+        assert_eq!(sea[0].unit, UnitId::new(TRANSPORT));
         assert_eq!(sea[0].count, 1);
 
         assert_eq!(state.ipc_of(*catalogs.expect_power(PowerId::new(RED))), 20);
@@ -449,7 +459,7 @@ mod tests {
         assert!(!state.is_territory_hostile(narrow_sea, blue));
 
         let destroyer = catalogs.expect_unit(UnitId::new(DESTROYER));
-        state.board.add_stack(narrow_sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
+        state.board.add_stack(&catalogs, narrow_sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
         assert!(state.is_territory_hostile(narrow_sea, red));
         assert!(state.is_territory_attackable(narrow_sea, red));
         assert!(!state.is_territory_attackable(eastland, red));
@@ -481,7 +491,7 @@ mod tests {
         assert!(state.is_territory_friendly(narrow_sea, blue));
 
         let destroyer = catalogs.expect_unit(UnitId::new(DESTROYER));
-        state.board.add_stack(narrow_sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
+        state.board.add_stack(&catalogs, narrow_sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
         assert!(!state.is_territory_friendly(narrow_sea, red));
         assert!(state.is_territory_friendly(narrow_sea, blue));
     }
@@ -556,8 +566,8 @@ mod tests {
         let state = GameState::from_game_config(&catalogs, &ruleset);
         assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 1);
         assert_eq!(state.board.stacks_in(TerritoryId::new(1)).len(), 1);
-        assert!(state.board.stacks_in(TerritoryId::new(0))[0].fuel().is_none());
-        assert!(state.board.stacks_in(TerritoryId::new(1))[0].cargo().is_some());
+        assert!(state.board.stacks_in(TerritoryId::new(0))[0].fuel(&catalogs).is_none());
+        assert!(state.board.stacks_in(TerritoryId::new(1))[0].cargo(&catalogs).is_some());
     }
 
     #[test]
@@ -577,16 +587,16 @@ mod tests {
 
         // Leave one undamaged and one damaged of the same identity after repair merge.
         let mut damaged_battleship = UnitStack::new(red, battleship.clone(), 1);
-        *damaged_battleship.sustain_damage_mut().expect("battleship sustains damage") = true;
-        state.board.add_stack(sea, damaged_battleship).unwrap();
+        *damaged_battleship.sustain_damage_mut(&catalogs).expect("battleship sustains damage") = true;
+        state.board.add_stack(&catalogs, sea, damaged_battleship).unwrap();
         assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 2);
 
-        state.board.repair_sustained_damage();
+        state.board.repair_sustained_damage(&catalogs);
 
         let stacks = state.board.stacks_in(TerritoryId::new(0));
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count, 2);
-        assert_eq!(stacks[0].sustain_damage(), Some(false));
+        assert_eq!(stacks[0].sustain_damage(&catalogs), Some(false));
     }
 }
 

@@ -32,7 +32,7 @@ pub fn is_territory_hostile(
 ) -> bool {
     match territory.kind {
         TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| catalogs.expect_power(owner).alliance != to_power.alliance),
-        TerritoryKind::Sea => placements.stacks_in(territory.id).filter_units(BattleSide::defending(to_power) & !UnitAbilityTag::Passive).has_any(),
+        TerritoryKind::Sea => placements.stacks_in(territory.id).filter_units(catalogs, BattleSide::defending(to_power) & !UnitAbilityTag::Passive).has_any(),
     }
 }
 
@@ -58,6 +58,6 @@ pub fn is_territory_friendly(
 ///
 /// Unlike [`is_territory_hostile`], this only considers units present in the territory, including
 /// [`Passive`](UnitAbilityTag::Passive) enemy units.
-pub fn is_territory_attackable(placements: &BoardPlacements, territory: Territory, to_power: Power) -> bool {
-    placements.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).has_any()
+pub fn is_territory_attackable(placements: &BoardPlacements, territory: Territory, to_power: Power, catalogs: &Catalogs) -> bool {
+    placements.stacks_in(territory.id).filter_units(catalogs, BattleSide::defending(to_power)).has_any()
 }

@@ -76,8 +76,7 @@ fn answer_defender_casualties<'a>(state: &mut GameState, catalogs: &Catalogs, ru
     } else {
         INFANTRY
     };
-    let available =
-        state.board.stacks_in(territory).iter().filter(|s| s.power.id.get() == BLUE && s.unit.id.get() == defender_unit).map(|s| s.count).sum::<u16>();
+    let available = state.board.stacks_in(territory).iter().filter(|s| s.power.get() == BLUE && s.unit.get() == defender_unit).map(|s| s.count).sum::<u16>();
     state
         .play_wire(
             &catalogs,

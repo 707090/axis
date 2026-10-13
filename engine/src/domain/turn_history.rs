@@ -80,9 +80,9 @@ impl TurnHistory {
         self.disengaged_territories = territories;
     }
 
-    pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove) {
+    pub fn record_combat_unit_move(&mut self, catalogs: &Catalogs, unit_move: &UnitMove) {
         // Air origins are not legal retreat destinations — only land/sea attack sources count.
-        if unit_move.stack.unit.domain == UnitDomain::Air {
+        if catalogs.expect_unit(unit_move.stack.unit).domain == UnitDomain::Air {
             return;
         }
         let mut current = unit_move.origin;
@@ -210,7 +210,7 @@ mod tests {
             catalogs.iter_territories().map(|id| *catalogs.expect_territory(id)),
             &catalogs,
         );
-        history.record_combat_unit_move(&unit_move);
+        history.record_combat_unit_move(&catalogs, &unit_move);
 
         assert!(history.valid_retreat_destination(west.id, east.id));
         assert!(!history.valid_retreat_destination(west.id, TerritoryId::new(NARROW_SEA)));

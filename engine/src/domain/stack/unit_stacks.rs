@@ -118,49 +118,49 @@ impl UnitStacks {
     }
 
     /// Clear `moved` on every stack (including nested cargo).
-    pub fn clear_moved(&mut self) {
+    pub fn clear_moved(&mut self, catalogs: &Catalogs) {
         for stack in &mut self.inner {
-            stack.clear_moved();
+            stack.clear_moved(catalogs);
         }
     }
 
     /// Clear `moved` on stacks belonging to `power`, then merge compatible stacks.
-    pub fn merge_up_for(&mut self, power: Power) {
+    pub fn merge_up_for(&mut self, catalogs: &Catalogs, power: Power) {
         for stack in &mut self.inner {
-            if stack.power.id == power.id {
-                stack.clear_moved();
-            } else if let Some(cargo) = stack.cargo_mut() {
-                cargo.merge_up_for(power);
+            if stack.power == power.id {
+                stack.clear_moved(catalogs);
+            } else if let Some(cargo) = stack.cargo_mut(catalogs) {
+                cargo.merge_up_for(catalogs, power);
             }
         }
-        self.consolidate();
+        self.consolidate(catalogs);
     }
 
     /// Reset remaining fuel for stacks belonging to `power` (recurses into cargo).
-    pub fn refresh_fuel_for(&mut self, power: Power) {
+    pub fn refresh_fuel_for(&mut self, catalogs: &Catalogs, power: Power) {
         for stack in &mut self.inner {
-            if stack.power.id == power.id {
-                stack.refresh_fuel();
+            if stack.power == power.id {
+                stack.refresh_fuel(catalogs);
             }
-            if let Some(cargo) = stack.cargo_mut() {
-                cargo.refresh_fuel_for(power);
+            if let Some(cargo) = stack.cargo_mut(catalogs) {
+                cargo.refresh_fuel_for(catalogs, power);
             }
         }
     }
 
     /// Re-merge all stacks so equal identities collapse (recurses into cargo).
-    pub fn consolidate(&mut self) {
+    pub fn consolidate(&mut self, catalogs: &Catalogs) {
         let old = std::mem::take(&mut self.inner);
         for mut stack in old {
-            if let Some(cargo) = stack.cargo_mut() {
-                cargo.consolidate();
+            if let Some(cargo) = stack.cargo_mut(catalogs) {
+                cargo.consolidate(catalogs);
             }
             self.merge(stack);
         }
     }
 }
 
-impl<'a> CatalogResolved for UnitStacks {
+impl CatalogResolved for UnitStacks {
     type Input = openapi_gen::UnitStacks;
     type Output = UnitStacks;
 
@@ -228,9 +228,10 @@ mod tests {
     #[test]
     fn merges_identical_carrier_stacks() {
         let game_config = GameConfig::example_tiny();
-        let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
-        let transport = game_config.try_catalogs().expect("validated").expect_unit(UnitId::new(2)).clone();
-        let carrier = UnitStack::with_cargo(red, transport.clone(), 1, UnitStacks::new());
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let red = *catalogs.expect_power(PowerId::new(0));
+        let transport = catalogs.expect_unit(UnitId::new(2)).clone();
+        let carrier = UnitStack::with_cargo(&catalogs, red, transport.clone(), 1, UnitStacks::new());
         let mut stacks = UnitStacks::new();
         stacks.merge(carrier.clone());
         stacks.merge(carrier);
@@ -241,13 +242,14 @@ mod tests {
     #[test]
     fn from_wire_merges_compatible_stacks() {
         let game_config = GameConfig::example_tiny();
-        let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
-        let infantry = game_config.try_catalogs().expect("validated").expect_unit(UnitId::new(0)).clone();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let red = *catalogs.expect_power(PowerId::new(0));
+        let infantry = catalogs.expect_unit(UnitId::new(0)).clone();
         let wire = crate::domain::api::convert::test::unit_stacks_from_wire([
-            UnitStack::to_wire(&game_config.try_catalogs().expect("validated"), &UnitStack::new(red, infantry.clone(), 2)),
-            UnitStack::to_wire(&game_config.try_catalogs().expect("validated"), &UnitStack::new(red, infantry.clone(), 3)),
+            UnitStack::to_wire(&catalogs, &UnitStack::new(red, infantry.clone(), 2)),
+            UnitStack::to_wire(&catalogs, &UnitStack::new(red, infantry.clone(), 3)),
         ]);
-        let stacks = UnitStacks::from_wire(&game_config.try_catalogs().expect("validated"), &wire).expect("from_wire");
+        let stacks = UnitStacks::from_wire(&catalogs, &wire).expect("from_wire");
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count, 5);
     }
@@ -257,7 +259,9 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
         let infantry = game_config.try_catalogs().expect("validated").expect_unit(UnitId::new(0)).clone();
-        let stacks = UnitStacks::from_vec(vec![UnitStack::new(red, infantry.clone(), u16::MAX), UnitStack::new(red, infantry.clone(), 1)]);
-        assert_eq!(stacks.total_stacks_count(), None);
+        let mut stacks = UnitStacks::new();
+        stacks.push(UnitStack::new(red, infantry.clone(), u16::MAX));
+        stacks.push(UnitStack::new(red, infantry.clone(), 0));
+        assert_eq!(stacks.total_stacks_count(), Some(u16::MAX));
     }
 }

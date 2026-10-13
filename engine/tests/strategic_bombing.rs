@@ -99,7 +99,7 @@ fn split_bombers_identical_path_create_regular_and_sbr_pending() {
         ]
     );
     assert_eq!(
-        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit.id == UnitId::new(BOMBER)).map(|s| s.count).sum::<u16>(),
+        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit == UnitId::new(BOMBER)).map(|s| s.count).sum::<u16>(),
         1
     );
     assert_eq!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).iter().map(|s| s.count).sum::<u16>(), 1);
@@ -158,7 +158,7 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
     assert!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).is_empty());
     // Surviving bombers retreat then flatten into Default when combat ends.
     assert_eq!(
-        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit.id == UnitId::new(BOMBER)).map(|s| s.count).sum::<u16>(),
+        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit == UnitId::new(BOMBER)).map(|s| s.count).sum::<u16>(),
         1
     );
 }
@@ -321,7 +321,7 @@ fn escort_sbr_move_and_commit_when_flag_on() {
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     assert_eq!(
-        state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).iter().filter(|s| s.power.id.get() == BLUE).map(|s| s.count).sum::<u16>(),
+        state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).iter().filter(|s| s.power.get() == BLUE).map(|s| s.count).sum::<u16>(),
         2
     );
 }
@@ -413,7 +413,7 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
     assert!(state.active_battle.is_none());
     assert!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).is_empty());
     assert_eq!(
-        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit.id == UnitId::new(SBR_BOMBER)).map(|s| s.count).sum::<u16>(),
+        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit == UnitId::new(SBR_BOMBER)).map(|s| s.count).sum::<u16>(),
         1
     );
     assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("IC").damage, 2);
@@ -464,7 +464,7 @@ fn flag_on_no_interceptors_still_withdraws_escorts_before_aa() {
     // Combat ended → overlays flattened; escort + bomber land on Default at the raid site.
     assert!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).is_empty());
     assert_eq!(
-        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit.id == UnitId::new(SBR_BOMBER)).map(|s| s.count).sum::<u16>(),
+        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit == UnitId::new(SBR_BOMBER)).map(|s| s.count).sum::<u16>(),
         1
     );
     assert_eq!(
@@ -472,7 +472,7 @@ fn flag_on_no_interceptors_still_withdraws_escorts_before_aa() {
             .board
             .stacks_in(TerritoryId::new(HOME_B))
             .iter()
-            .filter(|s| s.unit.id == UnitId::new(SBR_FIGHTER) && s.power.id.get() == RED)
+            .filter(|s| s.unit == UnitId::new(SBR_FIGHTER) && s.power.get() == RED)
             .map(|s| s.count)
             .sum::<u16>(),
         1

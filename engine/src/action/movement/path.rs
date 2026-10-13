@@ -13,8 +13,12 @@ use crate::domain::turn_history::TurnHistory;
 use std::collections::BTreeMap;
 
 /// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
-pub(super) fn travel_budget(stack: &UnitStack) -> u16 {
-    if let Some(fuel) = stack.fuel() { fuel } else { stack.unit.stats.movement }
+pub(super) fn travel_budget(catalogs: &Catalogs, stack: &UnitStack) -> u16 {
+    if let Some(fuel) = stack.fuel(catalogs) {
+        fuel
+    } else {
+        catalogs.expect_unit(stack.unit).stats.movement
+    }
 }
 
 /// Whether `unit` may occupy `territory` by domain.
@@ -58,7 +62,7 @@ pub(super) fn validate_canal_edge(
 }
 
 fn validate_unit_domain_on_path(unit_move: &UnitMove, catalogs: &Catalogs) -> Result<(), MovementError> {
-    let unit = &unit_move.stack.unit;
+    let unit = catalogs.expect_unit(unit_move.stack.unit);
     validate_domain_on_territory(unit, *catalogs.expect_territory(unit_move.origin))?;
     for territory in unit_move.travel_steps() {
         validate_domain_on_territory(unit, *catalogs.expect_territory(territory))?;
@@ -86,26 +90,34 @@ fn validate_canal_passages(turn_history: &TurnHistory, board: &BoardTopology, un
         let MoveAction::Travel(dest) = step else {
             continue;
         };
-        validate_canal_edge(turn_history, board, current, *dest, &unit_move.stack.unit, unit_move.stack.power, catalogs)?;
+        validate_canal_edge(
+            turn_history,
+            board,
+            current,
+            *dest,
+            catalogs.expect_unit(unit_move.stack.unit),
+            *catalogs.expect_power(unit_move.stack.power),
+            catalogs,
+        )?;
         current = *dest;
     }
     Ok(())
 }
 
-fn validate_movement_limit(unit_move: &UnitMove) -> Result<(), MovementError> {
+fn validate_movement_limit(unit_move: &UnitMove, catalogs: &Catalogs) -> Result<(), MovementError> {
     let hops = unit_move.distance_travelled();
-    let movement_limit = unit_move.stack.unit.stats.movement;
-    if let Some(fuel) = unit_move.stack.fuel()
+    let movement_limit = catalogs.expect_unit(unit_move.stack.unit).stats.movement;
+    if let Some(fuel) = unit_move.stack.fuel(catalogs)
         && hops > fuel
     {
         return Err(MovementError::ExceedsFuel {
-            unit: unit_move.stack.unit.id,
+            unit: unit_move.stack.unit,
             need: hops,
             have: fuel,
         });
     } else if hops > movement_limit {
         return Err(MovementError::ExceedsMovement {
-            unit: unit_move.stack.unit.id,
+            unit: unit_move.stack.unit,
             hops,
             movement_limit,
         });
@@ -138,8 +150,8 @@ pub(super) fn path_has_blitz_intermediate(state: &GameState, unit_move: &UnitMov
             &state.board,
             &state.structures,
             *state.catalogs.expect_territory(territory),
-            unit_move.stack.power,
-            &unit_move.stack.unit,
+            *state.catalogs.expect_power(unit_move.stack.power),
+            state.catalogs.expect_unit(unit_move.stack.unit),
             &state.catalogs,
         ) {
             return true;
@@ -166,7 +178,7 @@ pub(super) fn validate_territory_passable(state: &GameState, territory: Territor
             // seas unless an enemy AntiSubmarine unit is present in that zone.
             if territory.kind == TerritoryKind::Sea
                 && unit.get_ability(UnitAbilityTag::SubnauticalMovement).is_some_and(|ability| {
-                    ability.is_active(|tag| state.board.stacks_in(territory.id).filter_units(BattleSide::defending(power) & tag).has_any())
+                    ability.is_active(|tag| state.board.stacks_in(territory.id).filter_units(&state.catalogs, BattleSide::defending(power) & tag).has_any())
                 })
             {
                 return Ok(());
@@ -183,8 +195,8 @@ pub(super) fn validate_path_intermediates_passable(state: &GameState, unit_move:
         validate_territory_passable(
             state,
             *state.catalogs.expect_territory(territory),
-            unit_move.stack.power,
-            &unit_move.stack.unit,
+            *state.catalogs.expect_power(unit_move.stack.power),
+            state.catalogs.expect_unit(unit_move.stack.unit),
             allow_blitz,
         )?;
     }
@@ -208,45 +220,50 @@ pub(super) fn is_valid_travel_destination(
     if dest.has_trait(TerritoryTrait::Impassable) {
         return false;
     }
-    if validate_domain_on_territory(&stack.unit, dest).is_err() {
+    let unit = state.catalogs.expect_unit(stack.unit);
+    let power = *state.catalogs.expect_power(stack.power);
+    if validate_domain_on_territory(unit, dest).is_err() {
         return false;
     }
     match phase {
         TurnPhase::CombatMove => {
-            if stack.unit.has_ability(UnitAbilityTag::NoCombatMovement) {
+            if unit.has_ability(UnitAbilityTag::NoCombatMovement) {
                 return false;
             }
-            let valid_combat_destination = match stack.unit.domain {
+            let valid_combat_destination = match unit.domain {
                 UnitDomain::Air => {
                     // TODO: This is overfitting to the rules rather than keeping generic. In reality is_attackable should incorporate some checks for whether there are only invulnurable units there
                     let some_non_sub_unit = state
                         .board
                         .stacks_in(dest.id)
-                        .filter_units(BattleSide::defending(stack.power) & !UnitPredicate::from(UnitAbilityTag::Submersible))
+                        .filter_units(
+                            &state.catalogs,
+                            BattleSide::defending(power) & !UnitPredicate::from(UnitAbilityTag::Submersible),
+                        )
                         .has_any();
 
-                    state.is_territory_attackable(dest, stack.power) && some_non_sub_unit
+                    state.is_territory_attackable(dest, power) && some_non_sub_unit
                 }
                 UnitDomain::Land | UnitDomain::Sea => {
-                    state.is_territory_hostile(dest, stack.power)
-                        || state.is_territory_attackable(dest, stack.power)
-                        || (via_blitz && state.is_territory_friendly(dest, stack.power))
+                    state.is_territory_hostile(dest, power)
+                        || state.is_territory_attackable(dest, power)
+                        || (via_blitz && state.is_territory_friendly(dest, power))
                 }
             };
             // Hostile sea origin (enemy surface warships / non-Passive): Combat Move may end in a
             // non-combat destination — leave and conduct no combat (1942 2e p.12 option 4).
             // Passive-only (friendly) seas use normal Combat Move destination rules; default
             // engage, with Combat Move `disengaged_territories` to opt out of Passive-only fights.
-            let valid_hostile_sea_escape = origin.kind == TerritoryKind::Sea && state.is_territory_hostile(origin, stack.power);
+            let valid_hostile_sea_escape = origin.kind == TerritoryKind::Sea && state.is_territory_hostile(origin, power);
             valid_combat_destination || valid_hostile_sea_escape
         }
         // Air must land friendly; SubnauticalMovement may end in a hostile sea (destroyer
         // cancels only transit — ending in the ASW zone is required, not forbidden).
         TurnPhase::NoncombatMove => {
-            !state.is_territory_hostile(dest, stack.power) || (dest.kind == TerritoryKind::Sea && stack.unit.has_ability(UnitAbilityTag::SubnauticalMovement))
+            !state.is_territory_hostile(dest, power) || (dest.kind == TerritoryKind::Sea && unit.has_ability(UnitAbilityTag::SubnauticalMovement))
         }
         // Only aircraft use this phase; landing legality is audited on submit.
-        TurnPhase::StrandedAircraftLanding { .. } => stack.unit.domain == UnitDomain::Air,
+        TurnPhase::StrandedAircraftLanding { .. } => unit.domain == UnitDomain::Air,
         _ => false,
     }
 }
@@ -262,11 +279,11 @@ pub(super) fn validate_destination_passable(unit_move: &UnitMove, catalogs: &Cat
 
 /// Own stacks may move freely. Unowned stacks are allowed only via
 /// [`load::validate_carrier_control`] (ally guest Load XOR Unload).
-pub(super) fn validate_stack_ownership(current: Power, unit_move: &UnitMove) -> Result<(), MovementError> {
-    if unit_move.stack.power.id == current.id {
+pub(super) fn validate_stack_ownership(catalogs: &Catalogs, current: Power, unit_move: &UnitMove) -> Result<(), MovementError> {
+    if unit_move.stack.power == current.id {
         Ok(())
     } else {
-        load::validate_carrier_control(current, unit_move)
+        load::validate_carrier_control(catalogs, current, unit_move)
     }
 }
 
@@ -275,15 +292,15 @@ pub(super) fn validate_unit_move_travel_path(state: &GameState, board: &BoardTop
     if unit_move.stack.moved {
         return Err(MovementError::AlreadyMoved {
             territory: unit_move.origin,
-            unit: unit_move.stack.unit.id,
+            unit: unit_move.stack.unit,
         });
     }
-    validate_stack_ownership(state.acting_power(), unit_move)?;
+    validate_stack_ownership(&state.catalogs, state.acting_power(), unit_move)?;
     validate_unit_domain_on_path(unit_move, &state.catalogs)?;
     validate_path_adjacency(board, unit_move)?;
     validate_canal_passages(&state.turn_history, board, unit_move, &state.catalogs)?;
     validate_path_intermediates_passable(state, unit_move, allow_blitz)?;
-    validate_movement_limit(unit_move)?;
+    validate_movement_limit(unit_move, &state.catalogs)?;
     Ok(())
 }
 
@@ -785,7 +802,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            state.board.stacks_in(TerritoryId::new(2)).iter().find(|s| s.power.id == PowerId::new(RED)).unwrap().count,
+            state.board.stacks_in(TerritoryId::new(2)).iter().find(|s| s.power == PowerId::new(RED)).unwrap().count,
             1
         );
     }
@@ -838,7 +855,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
-        assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].power.id, PowerId::new(RED));
+        assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].power, PowerId::new(RED));
     }
 
     #[test]
@@ -864,7 +881,7 @@ mod tests {
             )
             .unwrap();
 
-        assert!(state.board.stacks_in(TerritoryId::new(1)).iter().any(|s| s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(SUB)));
+        assert!(state.board.stacks_in(TerritoryId::new(1)).iter().any(|s| s.power == PowerId::new(RED) && s.unit == UnitId::new(SUB)));
     }
 
     #[test]
@@ -890,7 +907,7 @@ mod tests {
             )
             .unwrap();
 
-        assert!(state.board.stacks_in(TerritoryId::new(1)).iter().any(|s| s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(SUB)));
+        assert!(state.board.stacks_in(TerritoryId::new(1)).iter().any(|s| s.power == PowerId::new(RED) && s.unit == UnitId::new(SUB)));
     }
 
     #[test]
@@ -1188,7 +1205,7 @@ mod tests {
         let destroyer = catalogs.expect_unit(UnitId::new(0)).clone();
         let east_sea = catalogs.expect_territory(TerritoryId::new(1)).clone();
         let red = *catalogs.expect_power(PowerId::new(RED));
-        state.board.stacks_mut().merge(east_sea, UnitStack::new(red, destroyer, 1)).unwrap();
+        state.board.stacks_mut().merge(&catalogs, east_sea, UnitStack::new(red, destroyer, 1)).unwrap();
 
         let east_to_west = state
             .play_wire(
@@ -1222,9 +1239,9 @@ mod tests {
             .board
             .stacks_in(TerritoryId::new(4))
             .iter()
-            .find(|stack| stack.power.id == PowerId::new(RED) && stack.unit.id == UnitId::new(2))
+            .find(|stack| stack.power == PowerId::new(RED) && stack.unit == UnitId::new(2))
             .expect("fighter crossed the neutral canal");
         assert_eq!(landed.count, 1);
-        assert_eq!(landed.fuel(), Some(1));
+        assert_eq!(landed.fuel(&catalogs), Some(1));
     }
 }

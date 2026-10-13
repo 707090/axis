@@ -31,13 +31,13 @@ pub fn aircraft_can_safely_land_here(
         TerritoryKind::Sea => {
             let mut capacity = 0u16;
             for stack in board.stacks_in(territory.id).iter() {
-                if stack.power.alliance != power.alliance {
+                if catalogs.expect_power(stack.power).alliance != power.alliance {
                     continue;
                 }
-                let Some(profile) = stack.unit.cargo_profile() else {
+                let Some(profile) = catalogs.expect_unit(stack.unit).cargo_profile() else {
                     continue;
                 };
-                let cargo = stack.cargo().map_or_else(UnitStacks::new, |cargo| cargo.clone());
+                let cargo = stack.cargo(catalogs).map_or_else(UnitStacks::new, |cargo| cargo.clone());
                 capacity = capacity.saturating_add(cargo_remaining_capacity_for_unit(profile, &cargo, unit.id));
             }
             capacity >= count
@@ -55,14 +55,15 @@ pub fn stranded_aircraft_owners(control: &BTreeMap<TerritoryId, PowerId>, board:
     let mut owners = Vec::new();
     for (territory, stacks) in board.stacks().iter() {
         for stack in stacks.iter() {
-            if stack.unit.domain != UnitDomain::Air || stack.power.id == active.id {
+            if catalogs.expect_unit(stack.unit).domain != UnitDomain::Air || stack.power == active.id {
                 continue;
             }
-            if aircraft_can_safely_land_here(control, board, stack.power, &stack.unit, *territory, stack.count, catalogs) {
+            let power = *catalogs.expect_power(stack.power);
+            if aircraft_can_safely_land_here(control, board, power, catalogs.expect_unit(stack.unit), *territory, stack.count, catalogs) {
                 continue;
             }
-            if !owners.iter().any(|power: &Power| power.id == stack.power.id) {
-                owners.push(stack.power);
+            if !owners.iter().any(|p: &Power| p.id == power.id) {
+                owners.push(power);
             }
         }
     }
@@ -72,20 +73,21 @@ pub fn stranded_aircraft_owners(control: &BTreeMap<TerritoryId, PowerId>, board:
 
 /// Stow non-active-power aircraft onto allied carriers in their sea zone so same-sea landings that
 /// need no hop are resolved before the stranded phase is considered.
-pub fn restow_non_active_aircraft_onto_carriers(board: &mut BoardPlacements, active: Power) {
+pub fn restow_non_active_aircraft_onto_carriers(catalogs: &Catalogs, board: &mut BoardPlacements, active: Power) {
     let mut powers = Vec::new();
     for (_, stacks) in board.stacks().iter() {
         for stack in stacks.iter() {
-            if stack.unit.domain != UnitDomain::Air || stack.power.id == active.id {
+            if catalogs.expect_unit(stack.unit).domain != UnitDomain::Air || stack.power == active.id {
                 continue;
             }
-            if !powers.iter().any(|power: &Power| power.id == stack.power.id) {
-                powers.push(stack.power);
+            let power = *catalogs.expect_power(stack.power);
+            if !powers.iter().any(|p: &Power| p.id == power.id) {
+                powers.push(power);
             }
         }
     }
     for power in powers {
-        air_carrier::stow_aircraft_on_carriers_for(board, power);
+        air_carrier::stow_aircraft_on_carriers_for(catalogs, board, power);
     }
 }
 
@@ -102,10 +104,10 @@ pub(super) fn validate_stranded_move_order<'a>(state: &GameState, board: &BoardT
             layer: unit_move.destination_layer,
         });
     }
-    if unit_move.stack.power.id != power.id {
-        return Err(MovementError::NotStrandedOwner { unit: unit_move.stack.unit.id });
+    if unit_move.stack.power != power.id {
+        return Err(MovementError::NotStrandedOwner { unit: unit_move.stack.unit });
     }
-    if unit_move.stack.unit.domain != UnitDomain::Air {
+    if state.catalogs.expect_unit(unit_move.stack.unit).domain != UnitDomain::Air {
         return Err(MovementError::InvalidPath);
     }
     if !unit_move.traveled() {
@@ -114,9 +116,9 @@ pub(super) fn validate_stranded_move_order<'a>(state: &GameState, board: &BoardT
     validate_unit_move_travel_path(state, board, unit_move, false)?;
     validate_destination_passable(unit_move, &state.catalogs)?;
     let dest = *state.catalogs.expect_territory(unit_move.destination());
-    let unit = &unit_move.stack.unit;
+    let unit = state.catalogs.expect_unit(unit_move.stack.unit);
     let count = unit_move.stack.count;
-    let fuel = unit_move.stack.fuel().expect("stranded air landing check requires fuel");
+    let fuel = unit_move.stack.fuel(&state.catalogs).expect("stranded air landing check requires fuel");
     let remaining = fuel.saturating_sub(unit_move.distance_travelled());
     if aircraft_can_safely_land_here(&state.control, &state.board, power, unit, dest, count, &state.catalogs) {
         return Ok(());
@@ -141,7 +143,7 @@ fn validate_stranded_moves<'a>(state: &GameState, board: &BoardTopology, power: 
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {
-        scratch.board.take_stack_for_move(unit_move.origin, &unit_move.stack)?;
+        scratch.board.take_stack_for_move(&scratch.catalogs, unit_move.origin, &unit_move.stack)?;
     }
     Ok(())
 }
@@ -158,7 +160,7 @@ pub fn apply_stranded_aircraft_landing<'a>(state: &mut GameState, board: &BoardT
     validate_stranded_moves(state, board, power, movement)?;
     let mut scratch = state.clone();
     super::commit::commit_relocation(&mut scratch, board, movement, TurnPhase::StrandedAircraftLanding { power: power.id })?;
-    air_carrier::stow_aircraft_on_carriers_for(&mut scratch.board, power);
+    air_carrier::stow_aircraft_on_carriers_for(&scratch.catalogs, &mut scratch.board, power);
     destroy_unlanded_stranded_aircraft(&mut scratch, power);
     *state = scratch;
     Ok(())
@@ -172,10 +174,18 @@ fn destroy_unlanded_stranded_aircraft(state: &mut GameState, power: Power) {
         .iter()
         .flat_map(|(territory, stacks)| {
             stacks.iter().filter_map(|stack| {
-                if stack.power.id != power.id || stack.unit.domain != UnitDomain::Air {
+                if stack.power != power.id || state.catalogs.expect_unit(stack.unit).domain != UnitDomain::Air {
                     return None;
                 }
-                if aircraft_can_safely_land_here(&state.control, &state.board, power, &stack.unit, *territory, stack.count, &state.catalogs) {
+                if aircraft_can_safely_land_here(
+                    &state.control,
+                    &state.board,
+                    power,
+                    state.catalogs.expect_unit(stack.unit),
+                    *territory,
+                    stack.count,
+                    &state.catalogs,
+                ) {
                     return None;
                 }
                 Some((territory.id, stack.clone()))

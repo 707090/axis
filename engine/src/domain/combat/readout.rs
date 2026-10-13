@@ -4,7 +4,7 @@ use super::{aaa_opening_fire_dice, support_roll_segments};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{UnitAbility, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Power, PowerId, UnitId};
+use crate::domain::catalog::{Catalogs, Power, PowerId, UnitId};
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, BoardPlacements, UnitPred, UnitStack, UnitStackSlice};
@@ -51,14 +51,21 @@ fn empty_preview<'a>() -> CombatRollPreview {
     }
 }
 
-fn active_ability_tags(stacks: &[UnitStack], attacker: Power, stack: &UnitStack) -> Vec<UnitAbilityTag> {
-    stack.unit.abilities.iter().filter_map(UnitAbility::tag).filter(|&tag| ActiveAbilityPred::new(stacks, attacker, tag).matches(stack)).collect()
+fn active_ability_tags(catalogs: &Catalogs, stacks: &[UnitStack], attacker: Power, stack: &UnitStack) -> Vec<UnitAbilityTag> {
+    catalogs
+        .expect_unit(stack.unit)
+        .abilities
+        .iter()
+        .filter_map(UnitAbility::tag)
+        .filter(|&tag| ActiveAbilityPred::new(stacks, attacker, tag).matches(catalogs, stack))
+        .collect()
 }
 
-fn segments_for_stack(stack: &UnitStack, side: BattleSide, support: &[(u16, u16)]) -> Vec<CombatRollSegment> {
+fn segments_for_stack(catalogs: &Catalogs, stack: &UnitStack, side: BattleSide, support: &[(u16, u16)]) -> Vec<CombatRollSegment> {
+    let unit = catalogs.expect_unit(stack.unit);
     let base = match side {
-        BattleSide::Attacker => stack.unit.stats.attack,
-        BattleSide::Defender => stack.unit.stats.defense,
+        BattleSide::Attacker => unit.stats.attack,
+        BattleSide::Defender => unit.stats.defense,
     };
     let mut segments = Vec::new();
     let mut rolled = 0u16;
@@ -91,8 +98,8 @@ fn flatten_dice(groups: &[CombatRollGroup], include: impl Fn(&CombatRollGroup) -
             for _ in 0..segment.count {
                 slots.push(CombatDiceSlot {
                     side: group.side,
-                    power: group.stack.power.id,
-                    unit: Some(group.stack.unit.id),
+                    power: group.stack.power,
+                    unit: Some(group.stack.unit),
                     threshold: segment.threshold,
                 });
             }
@@ -102,6 +109,7 @@ fn flatten_dice(groups: &[CombatRollGroup], include: impl Fn(&CombatRollGroup) -
 }
 
 fn fired_bombard_groups<'a>(
+    catalogs: &Catalogs,
     battle: &ActiveBattle,
     turn_history: &TurnHistory,
     placements: &BoardPlacements,
@@ -116,10 +124,10 @@ fn fired_bombard_groups<'a>(
     let mut groups = Vec::new();
     for sea in board.neighbors(land).iter().copied().filter(|&sea| turn_history.combat_unloaded_between(sea, land)) {
         for stack in placements.stacks_in(sea) {
-            if stack.bombarded() != Some(true) {
+            if stack.bombarded(catalogs) != Some(true) {
                 continue;
             }
-            let Some(attack) = stack.unit.bombard_attack() else {
+            let Some(attack) = catalogs.expect_unit(stack.unit).bombard_attack() else {
                 continue;
             };
             groups.push(CombatRollGroup {
@@ -130,7 +138,7 @@ fn fired_bombard_groups<'a>(
                     bonus: 0,
                     threshold: attack,
                 }],
-                active_abilities: active_ability_tags(stacks, attacker, stack),
+                active_abilities: active_ability_tags(catalogs, stacks, attacker, stack),
             });
         }
     }
@@ -138,6 +146,7 @@ fn fired_bombard_groups<'a>(
 }
 
 fn dice_slots_for_phase(
+    catalogs: &Catalogs,
     state: &GameState,
     stacks: &[UnitStack],
     attacker: Power,
@@ -151,7 +160,7 @@ fn dice_slots_for_phase(
         TurnPhase::StrategicBombing {
             step: crate::domain::phase::SbrRaidStep::FacilityAaaCasualties,
         } => {
-            let bombers = stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber).count_units();
+            let bombers = stacks.filter_units(catalogs, attacker & UnitAbilityTag::StrategicBomber).count_units();
             let power = state.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(attacker.id);
             (0..bombers)
                 .map(|_| CombatDiceSlot {
@@ -164,12 +173,12 @@ fn dice_slots_for_phase(
         }
         TurnPhase::Combat {
             step: CombatStep::AaaCasualties,
-        } => aaa_opening_fire_dice(stacks, attacker)
+        } => aaa_opening_fire_dice(catalogs, stacks, attacker)
             .into_iter()
             .map(|stack| CombatDiceSlot {
                 side: BattleSide::Defender,
-                power: stack.power.id,
-                unit: Some(stack.unit.id),
+                power: stack.power,
+                unit: Some(stack.unit),
                 threshold: 1,
             })
             .collect(),
@@ -192,21 +201,22 @@ pub fn combat_roll_preview<'a>(state: &'a GameState, board: &BoardTopology) -> C
         return empty_preview();
     };
     let attacker = state.current_power();
+    let catalogs = &state.catalogs;
     let mut groups = Vec::new();
     for side in [BattleSide::Attacker, BattleSide::Defender] {
-        let side_stacks: Vec<&UnitStack> = stacks.filter_units(side.relative_to(attacker)).collect();
-        let support = support_roll_segments(&side_stacks, &stacks, attacker, side);
+        let side_stacks: Vec<&UnitStack> = stacks.filter_units(catalogs, side.relative_to(attacker)).collect();
+        let support = support_roll_segments(catalogs, &side_stacks, &stacks, attacker, side);
         for (idx, stack) in side_stacks.iter().enumerate() {
             groups.push(CombatRollGroup {
                 stack: (*stack).clone(),
                 side,
-                segments: segments_for_stack(stack, side, &support[idx]),
-                active_abilities: active_ability_tags(&stacks, attacker, stack),
+                segments: segments_for_stack(catalogs, stack, side, &support[idx]),
+                active_abilities: active_ability_tags(catalogs, &stacks, attacker, stack),
             });
         }
     }
-    let bombard = fired_bombard_groups(battle, &state.turn_history, &state.board, board, &stacks, attacker);
-    let dice_slots = dice_slots_for_phase(state, &stacks, attacker, &groups, &bombard);
+    let bombard = fired_bombard_groups(catalogs, battle, &state.turn_history, &state.board, board, &stacks, attacker);
+    let dice_slots = dice_slots_for_phase(catalogs, state, &stacks, attacker, &groups, &bombard);
     let facility_aa = battle.kind == BattleKind::StrategicBombing && state.structure_at(battle.territory).is_some();
     CombatRollPreview {
         groups,
@@ -260,9 +270,9 @@ mod tests {
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let infantry = catalogs.expect_unit(UnitId::new(0));
         let artillery = catalogs.expect_unit(UnitId::new(1));
-        state.board.add_stack(land, UnitStack::new(red, infantry.clone(), 3)).unwrap();
-        state.board.add_stack(land, UnitStack::new(red, artillery.clone(), 1)).unwrap();
-        state.board.add_stack(land, UnitStack::new(blue, infantry.clone(), 1)).unwrap();
+        state.board.add_stack(&catalogs, land, UnitStack::new(red, infantry.clone(), 3)).unwrap();
+        state.board.add_stack(&catalogs, land, UnitStack::new(red, artillery.clone(), 1)).unwrap();
+        state.board.add_stack(&catalogs, land, UnitStack::new(blue, infantry.clone(), 1)).unwrap();
         state.phase = TurnPhase::Combat {
             step: CombatStep::Casualties {
                 battleside: BattleSide::Defender,
@@ -272,7 +282,7 @@ mod tests {
         state.active_battle = Some(ActiveBattle::new(land, BattleKind::Regular, blue, None));
 
         let preview = combat_roll_preview(&state, &ruleset.board);
-        let inf = preview.groups.iter().find(|group| group.stack.unit.id.get() == 0 && group.side == BattleSide::Attacker).unwrap();
+        let inf = preview.groups.iter().find(|group| group.stack.unit.get() == 0 && group.side == BattleSide::Attacker).unwrap();
         assert_eq!(
             inf.segments,
             vec![
@@ -288,7 +298,7 @@ mod tests {
                 },
             ]
         );
-        let art = preview.groups.iter().find(|group| group.stack.unit.id.get() == 1).unwrap();
+        let art = preview.groups.iter().find(|group| group.stack.unit.get() == 1).unwrap();
         assert_eq!(
             art.segments,
             vec![CombatRollSegment {
@@ -311,8 +321,8 @@ mod tests {
         let blue = *catalogs.expect_power(PowerId::new(BLUE));
         let destroyer = catalogs.expect_unit(UnitId::new(0));
         let sub = catalogs.expect_unit(UnitId::new(1));
-        state.board.add_stack(sea, UnitStack::new(red, destroyer.clone(), 1)).unwrap();
-        state.board.add_stack(sea, UnitStack::new(blue, sub.clone(), 1)).unwrap();
+        state.board.add_stack(&catalogs, sea, UnitStack::new(red, destroyer.clone(), 1)).unwrap();
+        state.board.add_stack(&catalogs, sea, UnitStack::new(blue, sub.clone(), 1)).unwrap();
         state.phase = TurnPhase::Combat {
             step: CombatStep::Casualties {
                 battleside: BattleSide::Defender,
@@ -322,12 +332,15 @@ mod tests {
         state.active_battle = Some(ActiveBattle::new(sea, BattleKind::Regular, blue, None));
 
         let stacks = state.active_battle_stacks_owned().unwrap();
-        let sub_stack = stacks.iter().find(|stack| stack.unit.id.get() == 1).unwrap();
-        assert!(!ActiveAbilityPred::new(&stacks, red, UnitAbilityTag::FirstStrike).matches(sub_stack));
-        assert!(enemy_has_suppressor(&stacks, red, BattleSide::Defender)(UnitAbilityTag::AntiSubmarine));
+        let sub_stack = stacks.iter().find(|stack| stack.unit.get() == 1).unwrap();
+        assert!(!ActiveAbilityPred::new(&stacks, red, UnitAbilityTag::FirstStrike).matches(&catalogs, sub_stack));
+        assert!(enemy_has_suppressor(&stacks, red, BattleSide::Defender)(
+            &catalogs,
+            UnitAbilityTag::AntiSubmarine
+        ));
 
         let preview = combat_roll_preview(&state, &ruleset.board);
-        let sub_group = preview.groups.iter().find(|group| group.stack.unit.id.get() == 1).unwrap();
+        let sub_group = preview.groups.iter().find(|group| group.stack.unit.get() == 1).unwrap();
         assert!(!sub_group.active_abilities.contains(&UnitAbilityTag::FirstStrike));
     }
 

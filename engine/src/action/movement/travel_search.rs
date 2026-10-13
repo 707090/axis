@@ -24,11 +24,11 @@ fn allow_blitz(phase: TurnPhase) -> bool {
     matches!(phase, TurnPhase::CombatMove)
 }
 
-fn search_supported(phase: TurnPhase, stack: &UnitStack) -> bool {
+fn search_supported(catalogs: &Catalogs, phase: TurnPhase, stack: &UnitStack) -> bool {
     match phase {
-        TurnPhase::CombatMove => !stack.unit.has_ability(UnitAbilityTag::NoCombatMovement),
+        TurnPhase::CombatMove => !catalogs.expect_unit(stack.unit).has_ability(UnitAbilityTag::NoCombatMovement),
         TurnPhase::NoncombatMove => true,
-        TurnPhase::StrandedAircraftLanding { .. } => stack.unit.domain == UnitDomain::Air,
+        TurnPhase::StrandedAircraftLanding { .. } => catalogs.expect_unit(stack.unit).domain == UnitDomain::Air,
         _ => false,
     }
 }
@@ -42,8 +42,9 @@ fn is_valid_strategic_bombing_destination(
     escorts_allowed: bool,
     catalogs: &Catalogs,
 ) -> bool {
-    let is_bomber = stack.unit.has_ability(UnitAbilityTag::StrategicBomber);
-    let is_escort = escorts_allowed && stack.unit.has_ability(UnitAbilityTag::BomberEscort);
+    let unit = catalogs.expect_unit(stack.unit);
+    let is_bomber = unit.has_ability(UnitAbilityTag::StrategicBomber);
+    let is_escort = escorts_allowed && unit.has_ability(UnitAbilityTag::BomberEscort);
     if !is_bomber && !is_escort {
         return false;
     }
@@ -51,7 +52,7 @@ fn is_valid_strategic_bombing_destination(
         return false;
     }
     // Land hostility is control-only.
-    if !territory_status::owner(control, dest.id).is_some_and(|owner| catalogs.expect_power(owner).alliance != stack.power.alliance) {
+    if !territory_status::owner(control, dest.id).is_some_and(|owner| catalogs.expect_power(owner).alliance != catalogs.expect_power(stack.power).alliance) {
         return false;
     }
     let Some(placement) = structures.get(&dest.id) else {
@@ -77,12 +78,14 @@ fn bfs_travel<'a>(
     let mut destinations = Vec::new();
     let mut parent: HashMap<TerritoryId, TerritoryId> = HashMap::new();
 
-    if !search_supported(phase, stack) || !board.has_territory(origin) {
+    if !search_supported(&state.catalogs, phase, stack) || !board.has_territory(origin) {
         return (destinations, parent);
     }
 
     let origin_def = board.territory(origin);
-    if validate_domain_on_territory(&stack.unit, origin_def).is_err() {
+    let unit = state.catalogs.expect_unit(stack.unit);
+    let power = *state.catalogs.expect_power(stack.power);
+    if validate_domain_on_territory(unit, origin_def).is_err() {
         return (destinations, parent);
     }
 
@@ -103,10 +106,10 @@ fn bfs_travel<'a>(
                 continue;
             }
             let next_def = board.territory(next);
-            if validate_domain_on_territory(&stack.unit, next_def).is_err() {
+            if validate_domain_on_territory(unit, next_def).is_err() {
                 continue;
             }
-            if validate_canal_edge(&state.turn_history, board, current, next, &stack.unit, stack.power, &state.catalogs).is_err() {
+            if validate_canal_edge(&state.turn_history, board, current, next, unit, power, &state.catalogs).is_err() {
                 continue;
             }
 
@@ -118,7 +121,7 @@ fn bfs_travel<'a>(
             }
 
             // Expand only through territories that would be valid intermediates.
-            if validate_territory_passable(state, next_def, stack.power, &stack.unit, blitz).is_ok() {
+            if validate_territory_passable(state, next_def, power, unit, blitz).is_ok() {
                 queue.push_back((next, dist + 1));
             }
         }
@@ -164,14 +167,21 @@ fn bfs_strategic_bombing_travel<'a>(
     stack: &UnitStack,
     escorts_allowed: bool,
 ) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
-    let is_bomber = stack.unit.has_ability(UnitAbilityTag::StrategicBomber);
-    let is_escort = escorts_allowed && stack.unit.has_ability(UnitAbilityTag::BomberEscort);
+    let unit = state.catalogs.expect_unit(stack.unit);
+    let is_bomber = unit.has_ability(UnitAbilityTag::StrategicBomber);
+    let is_escort = escorts_allowed && unit.has_ability(UnitAbilityTag::BomberEscort);
     if !is_bomber && !is_escort {
         return (Vec::new(), HashMap::new());
     }
-    bfs_travel(state, board, origin, stack, TurnPhase::CombatMove, travel_budget(stack), |dest| {
-        is_valid_strategic_bombing_destination(&state.control, &state.structures, dest, stack, escorts_allowed, &state.catalogs)
-    })
+    bfs_travel(
+        state,
+        board,
+        origin,
+        stack,
+        TurnPhase::CombatMove,
+        travel_budget(&state.catalogs, stack),
+        |dest| is_valid_strategic_bombing_destination(&state.control, &state.structures, dest, stack, escorts_allowed, &state.catalogs),
+    )
 }
 
 /// Topology-only reachability parent map (no destination predicate).
@@ -182,7 +192,7 @@ fn bfs_reachability<'a>(
     stack: &UnitStack,
     phase: TurnPhase,
 ) -> HashMap<TerritoryId, TerritoryId> {
-    bfs_travel(state, board, origin, stack, phase, travel_budget(stack), |_| false).1
+    bfs_travel(state, board, origin, stack, phase, travel_budget(&state.catalogs, stack), |_| false).1
 }
 
 fn travel_unit_move<'a>(path: &[TerritoryId], stack: &UnitStack, catalogs: &Catalogs) -> Option<UnitMove> {
@@ -194,9 +204,9 @@ fn travel_unit_move<'a>(path: &[TerritoryId], stack: &UnitStack, catalogs: &Cata
     UnitMove::new(origin, actions, stack.clone(), Default::default(), catalogs).ok()
 }
 
-fn needs_air_landing_check(stack: &UnitStack, phase: TurnPhase) -> bool {
+fn needs_air_landing_check(catalogs: &Catalogs, stack: &UnitStack, phase: TurnPhase) -> bool {
     match phase {
-        TurnPhase::CombatMove | TurnPhase::NoncombatMove => stack.fuel().is_some(),
+        TurnPhase::CombatMove | TurnPhase::NoncombatMove => stack.fuel(catalogs).is_some(),
         TurnPhase::StrandedAircraftLanding { .. } => true,
         _ => false,
     }
@@ -204,13 +214,13 @@ fn needs_air_landing_check(stack: &UnitStack, phase: TurnPhase) -> bool {
 
 fn air_landing_ok<'a>(state: &GameState, board: &BoardTopology, stack: &UnitStack, phase: TurnPhase, other_moves: &UnitMoves, path: &[TerritoryId]) -> bool {
     match phase {
-        TurnPhase::CombatMove if stack.fuel().is_some() => {
+        TurnPhase::CombatMove if stack.fuel(&state.catalogs).is_some() => {
             let Some(unit_move) = travel_unit_move(path, stack, &state.catalogs) else {
                 return false;
             };
             validate_air_combat_landing_reachable(state, board, other_moves, &unit_move).is_ok()
         }
-        TurnPhase::NoncombatMove if stack.fuel().is_some() => {
+        TurnPhase::NoncombatMove if stack.fuel(&state.catalogs).is_some() => {
             let Some(unit_move) = travel_unit_move(path, stack, &state.catalogs) else {
                 return false;
             };
@@ -218,7 +228,15 @@ fn air_landing_ok<'a>(state: &GameState, board: &BoardTopology, stack: &UnitStac
         }
         TurnPhase::StrandedAircraftLanding { .. } => {
             let dest = board.territory(*path.last().expect("path non-empty"));
-            aircraft_can_safely_land_here(&state.control, &state.board, stack.power, &stack.unit, dest, stack.count, &state.catalogs)
+            aircraft_can_safely_land_here(
+                &state.control,
+                &state.board,
+                *state.catalogs.expect_power(stack.power),
+                state.catalogs.expect_unit(stack.unit),
+                dest,
+                stack.count,
+                &state.catalogs,
+            )
         }
         _ => true,
     }
@@ -234,7 +252,7 @@ fn filter_air_landing_destinations<'a>(
     destinations: Vec<TerritoryId>,
     parent: &HashMap<TerritoryId, TerritoryId>,
 ) -> Vec<TerritoryId> {
-    if !needs_air_landing_check(stack, phase) {
+    if !needs_air_landing_check(&state.catalogs, stack, phase) {
         return destinations;
     }
     destinations
@@ -261,7 +279,7 @@ pub fn legal_travel_destinations<'a>(
     phase: TurnPhase,
     other_moves: &UnitMoves,
 ) -> Vec<TerritoryId> {
-    legal_travel_destinations_with_budget(state, board, origin, stack, phase, other_moves, travel_budget(stack))
+    legal_travel_destinations_with_budget(state, board, origin, stack, phase, other_moves, travel_budget(&state.catalogs, stack))
 }
 
 /// Like [`legal_travel_destinations`], but caps Travel hops at `budget` (e.g. remaining movement
@@ -301,7 +319,7 @@ pub fn shortest_travel_path<'a>(
         return None;
     }
     let dest_def = board.territory(destination);
-    if validate_domain_on_territory(&stack.unit, dest_def).is_err() {
+    if validate_domain_on_territory(state.catalogs.expect_unit(stack.unit), dest_def).is_err() {
         return None;
     }
     if dest_def.has_trait(TerritoryTrait::Impassable) {

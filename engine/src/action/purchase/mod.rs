@@ -28,10 +28,10 @@ struct PlannedPurchase {
 fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &PurchaseAction) -> Result<PlannedPurchase, PurchaseError> {
     // Unit orders must belong to the active power and carriers must have empty cargo.
     for stack in action.orders.units.iter() {
-        if !state.current_power().matches(stack) {
+        if !state.current_power().matches(&state.catalogs, stack) {
             return Err(PurchaseError::ForeignPlacement);
         }
-        if stack.cargo().is_some_and(|cargo| !cargo.is_empty()) {
+        if stack.cargo(&state.catalogs).is_some_and(|cargo| !cargo.is_empty()) {
             return Err(PurchaseError::NonEmptyCargo);
         }
     }
@@ -81,7 +81,7 @@ fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &Purchase
         .orders
         .units
         .iter()
-        .filter(|stack| stack.unit.domain == UnitDomain::Sea)
+        .filter(|stack| state.catalogs.expect_unit(stack.unit).domain == UnitDomain::Sea)
         .try_fold(0u16, |acc, stack| acc.checked_add(stack.count))
         .ok_or(PurchaseError::UnitCountOverflow)?;
     let (total_cap, sea_cap) = purchase_deploy_caps(state, board, &action.orders.repairs);

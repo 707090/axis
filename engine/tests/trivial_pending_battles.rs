@@ -82,7 +82,7 @@ fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert_eq!(state.owner(TerritoryId::new(HOME_B)).map(|p| p.id.get()), Some(RED));
     assert!(
-        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().all(|s| s.unit.id != UnitId::new(AAA)),
+        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().all(|s| s.unit != UnitId::new(AAA)),
         "1942 2e: AAA guns are destroyed on capture, not transferred"
     );
 }
@@ -120,8 +120,8 @@ fn transport_only_sea_auto_sinks_transports_and_cargo() {
     assert!(state.pending_battles(&ruleset.board).is_empty());
     let sea_b = state.board.stacks_in(TerritoryId::new(1));
     assert_eq!(sea_b.len(), 1);
-    assert_eq!(sea_b[0].unit.id, UnitId::new(DESTROYER));
-    assert_eq!(sea_b[0].power.id, PowerId::new(RED));
+    assert_eq!(sea_b[0].unit, UnitId::new(DESTROYER));
+    assert_eq!(sea_b[0].power, PowerId::new(RED));
 }
 
 #[test]
@@ -148,7 +148,7 @@ fn staying_warships_that_sink_transports_are_marked_moved() {
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     let sea_a = state.board.stacks_in(TerritoryId::new(0));
     assert_eq!(sea_a.len(), 1);
-    assert_eq!(sea_a[0].unit.id, UnitId::new(DESTROYER));
+    assert_eq!(sea_a[0].unit, UnitId::new(DESTROYER));
     assert!(sea_a[0].moved);
 }
 
