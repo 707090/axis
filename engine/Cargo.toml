@@ -107,6 +107,10 @@ name = "liberation"
 required-features = ["test-support"]
 
 [[test]]
+name = "war_bonds"
+required-features = ["test-support"]
+
+[[test]]
 name = "stranded_aircraft_landing"
 required-features = ["test-support"]
 

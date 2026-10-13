@@ -13,8 +13,9 @@ use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::state::test::begin_as_power;
+use axis_engine::domain::tech::ids;
 use axis_engine::random::test::TestGameRng;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const GERMANY: u16 = 0;
 const UK: u16 = 1;
@@ -292,11 +293,19 @@ fn capital_held_skips_purchase_mobilization_and_income() {
     assert_eq!(state.current_power().id, PowerId::new(GERMANY));
     assert_eq!(state.phase, TurnPhase::CombatMove, "capital held skips Purchase");
 
+    // War Bonds must not roll / add IPCs when Collect Income is skipped (capital held).
+    state.techs.insert(PowerId::new(GERMANY), BTreeSet::from([ids::WAR_BONDS]));
+    rng.constant(6);
+
     let germany_ipc_before = ipc(&state, &catalogs, GERMANY);
     state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
     state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
 
     assert_eq!(state.current_power().id, PowerId::new(UK));
     assert_eq!(state.phase, TurnPhase::Purchase);
-    assert_eq!(ipc(&state, &catalogs, GERMANY), germany_ipc_before, "no income while capital held");
+    assert_eq!(
+        ipc(&state, &catalogs, GERMANY),
+        germany_ipc_before,
+        "no income (or War Bonds) while capital held"
+    );
 }

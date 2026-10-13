@@ -1,8 +1,8 @@
-//! G40 Chart-2 style tech modifier facade (option 3).
+//! G40 tech modifier facade (option 3).
 //!
-//! Combat, movement, and purchase call sites use these helpers and never branch on tech ids
-//! themselves. Well-known [`ids`] must match the tech catalog entries used in research charts /
-//! fixtures so each modifier attaches to the correct breakthrough.
+//! Combat, movement, purchase, and collect-income call sites use these helpers and never branch on
+//! tech ids themselves. Well-known [`ids`] must match the tech catalog entries used in research
+//! charts / fixtures so each modifier attaches to the correct breakthrough.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -11,8 +11,9 @@ use super::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 use super::catalog::{PowerId, TechId, Unit};
 use super::research::ResearchRules;
 use super::stack::BattleSide;
+use crate::random::GameRng;
 
-/// Well-known tech catalog ids for Chart-2 modifier techs.
+/// Well-known tech catalog ids for Chart-1 / Chart-2 modifier techs.
 ///
 /// Research charts and fixtures that want these effects must use the same numeric ids.
 pub mod ids {
@@ -24,6 +25,8 @@ pub mod ids {
     pub const IMPROVED_SHIPYARDS: TechId = TechId::new(3);
     pub const HEAVY_BOMBERS: TechId = TechId::new(4);
     pub const RADAR: TechId = TechId::new(5);
+    /// Chart 1 — War Bonds (Collect Income bonus die).
+    pub const WAR_BONDS: TechId = TechId::new(6);
 }
 
 /// How many dice feed a single hit/damage outcome.
@@ -110,6 +113,18 @@ pub fn effective_cost(unit: &Unit, owned: &BTreeSet<TechId>, research: Option<&R
     };
     let discount = research.shipyard_discounts.get(&unit.id).copied().unwrap_or(0);
     base.saturating_sub(discount)
+}
+
+/// Extra IPCs from War Bonds during Collect Income: one raw d6 face when owned, else 0.
+///
+/// Not a combat hit threshold and not Low Luck — always the die face (`1..=6`). Does not call
+/// [`GameRng::begin_batch`] when War Bonds is not owned.
+pub fn war_bonds_bonus_ipc(owned: &BTreeSet<TechId>, rng: &mut dyn GameRng) -> u16 {
+    if !owned.contains(&ids::WAR_BONDS) {
+        return 0;
+    }
+    let _ = rng.begin_batch();
+    u16::from(rng.roll_d6())
 }
 
 #[cfg(test)]
@@ -223,5 +238,18 @@ mod tests {
     fn aaa_threshold_doubles_with_radar() {
         assert_eq!(aaa_threshold(&BTreeSet::new()), 1);
         assert_eq!(aaa_threshold(&BTreeSet::from([ids::RADAR])), 2);
+    }
+
+    #[test]
+    fn war_bonds_rolls_face_when_owned_else_zero() {
+        use crate::random::test::TestGameRng;
+
+        let mut rng = TestGameRng::new();
+        rng.constant(4);
+        assert_eq!(war_bonds_bonus_ipc(&BTreeSet::new(), &mut rng), 0);
+        // Without ownership, forcing must not be consumed (no begin_batch / roll).
+        assert_eq!(war_bonds_bonus_ipc(&BTreeSet::from([ids::WAR_BONDS]), &mut rng), 4);
+        rng.constant(6);
+        assert_eq!(war_bonds_bonus_ipc(&BTreeSet::from([ids::WAR_BONDS]), &mut rng), 6);
     }
 }
