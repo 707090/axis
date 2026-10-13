@@ -241,15 +241,18 @@ mod tests {
 
     use super::*;
     use crate::action::combat::casualties::{validate, validate_aaa};
+    use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::catalog::test::{
-        UNIT_ARTILLERY, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, powers_red,
-        powers_red_blue,
+        UNIT_ARTILLERY, UNIT_BATTLESHIP, UNIT_BOMBER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis,
+        alliances_axis_allies, powers_red, powers_red_blue,
     };
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::stack::{UnitPred, UnitStacks};
+    use crate::domain::tech::ids;
+    use crate::random::test::TestGameRng;
 
     const RED: u16 = 0;
     const BLUE: u16 = 1;
@@ -889,6 +892,96 @@ mod tests {
         }
 
         assert!(!state.board.stacks_in(sea.id).iter().any(|s| s.power == blue.id));
+    }
+
+    #[test]
+    fn jets_raise_fighter_attack_threshold_in_roll_side() {
+        let game_config = GameConfigBuilder::new("tech-jets")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_FIGHTER, &UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
+            .expect_build("tech jets ruleset");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let fighter = UnitId::new(0).resolve(&catalogs);
+        let infantry = UnitId::new(1).resolve(&catalogs);
+        let stacks = vec![UnitStack::new(red, fighter.clone(), 1), UnitStack::new(blue, infantry.clone(), 1)];
+        let techs = BTreeMap::from([(red.id, BTreeSet::from([ids::JET_FIGHTERS]))]);
+        let mut rng = TestGameRng::new();
+        rng.begin_batch();
+        // Face 4: Jets raise attack to 4 (hit); base fighter attack 3 misses.
+        rng.constant(4);
+        assert_eq!(
+            roll_side(&catalogs, &stacks, &mut rng, red.id, BattleSide::Attacker, &DiceMode::Normal, &techs).total(),
+            1
+        );
+        rng.constant(4);
+        assert_eq!(
+            roll_side(&catalogs, &stacks, &mut rng, red.id, BattleSide::Attacker, &DiceMode::Normal, &BTreeMap::new()).total(),
+            0
+        );
+    }
+
+    #[test]
+    fn super_subs_raise_submersible_attack_threshold_in_roll_side() {
+        let game_config = GameConfigBuilder::new("tech-subs")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_SUBMARINE, &UNIT_DESTROYER])
+            .catalog_territories(vec![Territory::sea()])
+            .expect_build("tech subs ruleset");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let sub = UnitId::new(0).resolve(&catalogs);
+        let destroyer = UnitId::new(1).resolve(&catalogs);
+        let stacks = vec![UnitStack::new(red, sub.clone(), 1), UnitStack::new(blue, destroyer.clone(), 1)];
+        let techs = BTreeMap::from([(red.id, BTreeSet::from([ids::SUPER_SUBMARINES]))]);
+        let mut rng = TestGameRng::new();
+        rng.begin_batch();
+        // Face 3: Super Subs raise attack to 3 (hit); base sub attack 2 misses.
+        rng.constant(3);
+        assert_eq!(
+            roll_side(&catalogs, &stacks, &mut rng, red.id, BattleSide::Attacker, &DiceMode::Normal, &techs).total(),
+            1
+        );
+        rng.constant(3);
+        assert_eq!(
+            roll_side(&catalogs, &stacks, &mut rng, red.id, BattleSide::Attacker, &DiceMode::Normal, &BTreeMap::new()).total(),
+            0
+        );
+    }
+
+    #[test]
+    fn heavy_bombers_best_of_two_hits_when_worse_die_would_miss() {
+        let game_config = GameConfigBuilder::new("tech-hb")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_BOMBER, &UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
+            .expect_build("tech heavy bombers ruleset");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let bomber = UnitId::new(0).resolve(&catalogs);
+        let infantry = UnitId::new(1).resolve(&catalogs);
+        let stacks = vec![UnitStack::new(red, bomber.clone(), 1), UnitStack::new(blue, infantry.clone(), 1)];
+        let techs = BTreeMap::from([(red.id, BTreeSet::from([ids::HEAVY_BOMBERS]))]);
+        let mut rng = TestGameRng::new();
+        rng.begin_batch();
+        // Bomber attack 4. Faces 5 then 3 → min 3 hits; a single die of 5 would miss.
+        rng.force_rolls_cycling([5, 3]);
+        assert_eq!(
+            roll_side(&catalogs, &stacks, &mut rng, red.id, BattleSide::Attacker, &DiceMode::Normal, &techs).total(),
+            1
+        );
+        rng.force_rolls_cycling([5, 3]);
+        assert_eq!(
+            roll_side(&catalogs, &stacks, &mut rng, red.id, BattleSide::Attacker, &DiceMode::Normal, &BTreeMap::new()).total(),
+            0
+        );
     }
 }
 
