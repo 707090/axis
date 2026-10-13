@@ -96,6 +96,11 @@ fn flatten_dice(groups: &[CombatRollGroup], include: impl Fn(&CombatRollGroup) -
             continue;
         }
         for segment in &group.segments {
+            // Match `roll_hits`: threshold 0 draws no dice (transports, etc.), so these must not
+            // consume faces from the published batch seed or the UI mis-attributes later rolls.
+            if segment.threshold == 0 {
+                continue;
+            }
             for _ in 0..segment.count {
                 slots.push(CombatDiceSlot {
                     side: group.side,
@@ -236,7 +241,8 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::test::{
-        BLUE, HOME_A, RED, UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue,
+        BLUE, HOME_A, RED, UNIT_ARTILLERY, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies,
+        powers_red_blue,
     };
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::combat::BattleKind;
@@ -354,5 +360,55 @@ mod tests {
         let preview = combat_roll_preview(&state, &ruleset.board);
         assert!(preview.groups.is_empty());
         assert!(preview.dice_slots.is_empty());
+    }
+
+    #[test]
+    fn zero_attack_transport_does_not_consume_a_dice_slot() {
+        let game_config = GameConfigBuilder::new("readout-transport")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_TRANSPORT, &UNIT_BATTLESHIP, &UNIT_DESTROYER])
+            .catalog_territories(vec![Territory::sea()])
+            .expect_build("readout-transport");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let sea = catalogs.expect_territory(crate::domain::catalog::TerritoryId::new(0)).clone();
+        let red = *catalogs.expect_power(PowerId::new(RED));
+        let blue = *catalogs.expect_power(PowerId::new(BLUE));
+        let transport = catalogs.expect_unit(UnitId::new(0));
+        let battleship = catalogs.expect_unit(UnitId::new(1));
+        let destroyer = catalogs.expect_unit(UnitId::new(2));
+        state.board.add_stack(sea, UnitStack::new(red, transport.clone(), 1)).unwrap();
+        state.board.add_stack(sea, UnitStack::new(red, battleship.clone(), 1)).unwrap();
+        state.board.add_stack(sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
+        state.phase = TurnPhase::Combat {
+            step: CombatStep::AttackerDecision,
+        };
+        state.active_battle = Some(ActiveBattle::new(sea, BattleKind::Regular, blue, None));
+
+        let preview = combat_roll_preview(&state, &ruleset.board);
+        assert!(
+            preview.groups.iter().any(|group| group.stack.unit.id.get() == 0 && group.segments.iter().any(|seg| seg.threshold == 0)),
+            "transport still appears in roll groups at attack 0"
+        );
+        assert_eq!(
+            preview.dice_slots,
+            vec![
+                CombatDiceSlot {
+                    side: BattleSide::Attacker,
+                    power: red.id,
+                    unit: Some(battleship.id),
+                    threshold: 4,
+                },
+                CombatDiceSlot {
+                    side: BattleSide::Defender,
+                    power: blue.id,
+                    unit: Some(destroyer.id),
+                    threshold: 2,
+                },
+            ],
+            "only units that actually draw dice get slots, in roll order"
+        );
     }
 }
