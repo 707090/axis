@@ -1,5 +1,7 @@
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitDomain};
+use crate::domain::catalog::Catalogs;
+use crate::domain::catalog::Resolve;
 use crate::domain::combat::{BattleKind, BattleSide};
 use crate::domain::phase::{CombatStep, SbrRaidStep, TurnPhase};
 use crate::domain::stack::{BattleSidePred, BoardLayer, LayeredUnitStacks, UnitStack, UnitStackSlice, UnitStacks};
@@ -8,8 +10,8 @@ use crate::domain::state::GameState;
 use super::RequiredCasualtySelection;
 use super::hits::{hit_can_apply, lookup_firer};
 
-pub fn eligible_casualties<'a>(stacks: &[UnitStack], side: BattleSidePred) -> UnitStacks {
-    stacks.filter_units(side).collect_stacks()
+pub fn eligible_casualties<'a>(catalogs: &Catalogs, stacks: &[UnitStack], side: BattleSidePred) -> UnitStacks {
+    stacks.filter_units(catalogs, side).collect_stacks()
 }
 
 /// Phase-driven required casualty assignment for the UI / WASM query ABI.
@@ -78,17 +80,17 @@ pub fn eligible_casualty_stacks<'a>(state: &'a GameState) -> LayeredUnitStacks {
     let mut out = LayeredUnitStacks::new();
     for &layer in layers {
         let layer_stacks = state.board.stacks_in_layer(layer, battle.territory);
-        let eligible = eligible_casualties(layer_stacks, required.side.relative_to(attacker));
+        let eligible = eligible_casualties(&state.catalogs, layer_stacks, required.side.relative_to(attacker));
         let flat = UnitStacks::from_vec(
             eligible
                 .iter()
                 .filter(|stack| {
-                    if aaa_phase && stack.unit.domain != UnitDomain::Air {
+                    if aaa_phase && stack.unit.resolve(&state.catalogs).domain != UnitDomain::Air {
                         return false;
                     }
                     required.hits.by_unit.keys().any(|&firer_id| {
-                        let constraint = lookup_firer(&battle_stacks, firer_id).map(|u| u.hit_constraint).unwrap_or(HitConstraint::Any);
-                        hit_can_apply(constraint, firer_id, &stack.unit, &battle_stacks, attacker, required.side)
+                        let constraint = lookup_firer(&state.catalogs, &battle_stacks, firer_id).map(|u| u.hit_constraint).unwrap_or(HitConstraint::Any);
+                        hit_can_apply(&state.catalogs, constraint, firer_id, stack.unit, &battle_stacks, attacker, required.side)
                     })
                 })
                 .cloned()

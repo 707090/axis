@@ -76,12 +76,12 @@ fn cargo_owner_loads_onto_ally_transport_without_moving_it() {
 
     assert!(state.board.stacks_in(TerritoryId::new(0)).is_empty(), "infantry leave the land");
     let transport = &state.board.stacks_in(TerritoryId::new(1))[0];
-    assert_eq!(transport.power.id, PowerId::new(GREEN));
+    assert_eq!(transport.power, PowerId::new(GREEN));
     assert!(!transport.moved, "ally Load-only must not mark the transport moved");
-    let hold = transport.cargo().expect("hold");
+    let hold = transport.abilities(&catalogs).cargo().expect("hold");
     assert_eq!(hold.len(), 1);
-    assert_eq!(hold[0].power.id, PowerId::new(RED));
-    assert_eq!(hold[0].unit.id, UnitId::new(0));
+    assert_eq!(hold[0].power, PowerId::new(RED));
+    assert_eq!(hold[0].unit, UnitId::new(0));
     assert_eq!(hold[0].count, 1);
 }
 
@@ -126,10 +126,10 @@ fn transport_owner_travels_with_guest_cargo() {
 
     assert!(state.board.stacks_in(TerritoryId::new(1)).is_empty());
     let transport = &state.board.stacks_in(TerritoryId::new(3))[0];
-    assert_eq!(transport.power.id, PowerId::new(GREEN));
-    let hold = transport.cargo().expect("hold");
+    assert_eq!(transport.power, PowerId::new(GREEN));
+    let hold = transport.abilities(&catalogs).cargo().expect("hold");
     assert_eq!(hold.len(), 1);
-    assert_eq!(hold[0].power.id, PowerId::new(RED));
+    assert_eq!(hold[0].power, PowerId::new(RED));
 }
 
 #[test]
@@ -188,10 +188,10 @@ fn cargo_owner_noncombat_unloads_only_own_cargo() {
         .unwrap();
 
     let beach = state.board.stacks_in(TerritoryId::new(2));
-    assert!(beach.iter().any(|s| s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(0) && s.count == 1));
+    assert!(beach.iter().any(|s| s.power == PowerId::new(RED) && s.unit == UnitId::new(0) && s.count == 1));
     let transport = &state.board.stacks_in(TerritoryId::new(3))[0];
-    assert_eq!(transport.power.id, PowerId::new(GREEN));
-    assert!(transport.cargo().is_some_and(|c| c.is_empty()));
+    assert_eq!(transport.power, PowerId::new(GREEN));
+    assert!(transport.abilities(&catalogs).cargo().is_some_and(|c| c.is_empty()));
 }
 
 #[test]
@@ -247,11 +247,11 @@ fn transport_owner_amphibious_unloads_only_own_units() {
 
     let beaches = state.board.stacks_in_beaches(TerritoryId::new(2));
     assert_eq!(beaches.iter().map(|s| s.count).sum::<u16>(), 1);
-    assert_eq!(beaches[0].power.id, PowerId::new(GREEN));
+    assert_eq!(beaches[0].power, PowerId::new(GREEN));
     let transport = &state.board.stacks_in(TerritoryId::new(1))[0];
-    let hold = transport.cargo().expect("hold");
+    let hold = transport.abilities(&catalogs).cargo().expect("hold");
     assert_eq!(hold.len(), 1);
-    assert_eq!(hold[0].power.id, PowerId::new(RED));
+    assert_eq!(hold[0].power, PowerId::new(RED));
 }
 
 #[test]

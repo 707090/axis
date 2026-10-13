@@ -1,3 +1,4 @@
+use crate::domain::catalog::Resolve;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -39,7 +40,7 @@ impl<'a> GameState {
     pub fn from_game_config(catalogs: &Catalogs, ruleset: &Ruleset) -> Self {
         let mut control = BTreeMap::new();
         for territory_id in catalogs.iter_territories() {
-            let territory = catalogs.expect_territory(territory_id);
+            let territory = territory_id.resolve(&catalogs);
             if let Some(owner) = territory.original_owner {
                 control.insert(territory_id, owner.id);
             }
@@ -47,7 +48,7 @@ impl<'a> GameState {
         let ipc: BTreeMap<PowerId, u16> = {
             let mut ipc = BTreeMap::new();
             for power_id in catalogs.iter_powers() {
-                let power = catalogs.expect_power(power_id);
+                let power = power_id.resolve(&catalogs);
                 ipc.insert(power.id, power.starting_ipc);
             }
             ipc
@@ -57,12 +58,12 @@ impl<'a> GameState {
         board[BoardLayer::Default] = ruleset.unit_setup.clone();
         let structures = ruleset.structure_setup.clone();
 
-        let current_power = *catalogs.expect_power(catalogs.iter_powers().next().expect("catalogs validate non-empty powers"));
+        let current_power = *(catalogs.iter_powers().next().expect("catalogs validate non-empty powers")).resolve(&catalogs);
         let turn_history = TurnHistory::begin_turn(
             &control,
             &board,
             current_power,
-            catalogs.iter_territories().map(|id| *catalogs.expect_territory(id)),
+            catalogs.iter_territories().map(|id| *id.resolve(&catalogs)),
             catalogs,
         );
 
@@ -111,7 +112,7 @@ impl<'a> GameState {
     }
 
     pub fn owner(&self, territory: TerritoryId) -> Option<Power> {
-        territory_status::owner(&self.control, territory).map(|id| *self.catalogs.expect_power(id))
+        territory_status::owner(&self.control, territory).map(|id| *id.resolve(&self.catalogs))
     }
 
     /// Whether `territory` is currently controlled by `power` (exact power, not merely same alliance).
@@ -142,7 +143,7 @@ impl<'a> GameState {
     /// considers units present in the territory, including
     /// [`Passive`](crate::domain::api::openapi_gen::UnitAbilityTag::Passive) enemy units.
     pub fn is_territory_attackable(&self, territory: Territory, to_power: Power) -> bool {
-        territory_status::is_territory_attackable(&self.board, territory, to_power)
+        territory_status::is_territory_attackable(&self.board, territory, to_power, &self.catalogs)
     }
 
     /// Active power for this turn. Always a valid catalog power with an IPC wallet.
@@ -154,7 +155,7 @@ impl<'a> GameState {
     pub fn capital_of(&self, power: Power) -> Option<Territory> {
         self.control
             .keys()
-            .map(|&id| self.catalogs.expect_territory(id))
+            .map(|&id| id.resolve(&self.catalogs))
             .find(|territory| territory.has_trait(TerritoryTrait::Capital) && territory.original_owner.is_some_and(|owner| owner.id == power.id))
             .copied()
     }
@@ -192,13 +193,20 @@ impl<'a> GameState {
             }
             | TurnPhase::StrategicBombing {
                 step: SbrRaidStep::DefenderCasualties,
-            } => self.active_battle.as_ref().map(|battle| *self.catalogs.expect_power(battle.defender_actor)).unwrap_or(self.current_power),
+            } => self.active_battle.as_ref().map(|battle| *battle.defender_actor.resolve(&self.catalogs)).unwrap_or(self.current_power),
             TurnPhase::CommitInterceptors { power } | TurnPhase::StrandedAircraftLanding { power } => self
                 .control
                 .values()
                 .any(|&id| id == power)
-                .then(|| *self.catalogs.expect_power(power))
-                .or_else(|| self.board.stacks().values().flat_map(|stacks| stacks.iter().map(|stack| stack.power)).find(|p| p.id == power))
+                .then(|| *power.resolve(&self.catalogs))
+                .or_else(|| {
+                    self.board
+                        .stacks()
+                        .values()
+                        .flat_map(|stacks| stacks.iter().map(|stack| stack.power))
+                        .any(|p| p == power)
+                        .then(|| *power.resolve(&self.catalogs))
+                })
                 .unwrap_or(self.current_power),
             _ => self.current_power,
         }
@@ -216,8 +224,10 @@ impl<'a> GameState {
             if battle.kind != BattleKind::StrategicBombing {
                 continue;
             }
-            for stack in self.board.stacks_in(battle.territory).filter_units(BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor) {
-                owners.insert(stack.power);
+            for stack in
+                self.board.stacks_in(battle.territory).filter_units(&self.catalogs, BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor)
+            {
+                owners.insert(*stack.power.resolve(&self.catalogs));
             }
         }
         owners.into_iter().collect()
@@ -246,7 +256,7 @@ impl<'a> GameState {
     /// Overland (Default-layer) attackers in the active battle territory.
     pub(crate) fn active_battle_default_attacker_stacks(&self) -> impl Iterator<Item = &UnitStack> + '_ {
         let territory = self.active_battle.as_ref().map(|battle| battle.territory);
-        territory.into_iter().flat_map(|territory| self.board.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)))
+        territory.into_iter().flat_map(|territory| self.board.stacks_in(territory).filter_units(&self.catalogs, BattleSide::attacking(self.current_power)))
     }
 
     pub fn structure_at(&self, territory: TerritoryId) -> Option<StructureStack> {
@@ -301,9 +311,9 @@ impl<'a> GameState {
 
     /// Physical co-presence of attackers and defenders (any abilities).
     pub(crate) fn is_contested(&self, territory: TerritoryId) -> bool {
-        let attackers_on_default = self.board.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)).has_any();
-        let attackers_on_beaches = self.board.stacks_in_beaches(territory).filter_units(BattleSide::attacking(self.current_power)).has_any();
-        let defenders = self.board.stacks_in(territory).filter_units(BattleSide::defending(self.current_power)).has_any();
+        let attackers_on_default = self.board.stacks_in(territory).filter_units(&self.catalogs, BattleSide::attacking(self.current_power)).has_any();
+        let attackers_on_beaches = self.board.stacks_in_beaches(territory).filter_units(&self.catalogs, BattleSide::attacking(self.current_power)).has_any();
+        let defenders = self.board.stacks_in(territory).filter_units(&self.catalogs, BattleSide::defending(self.current_power)).has_any();
         (attackers_on_default || attackers_on_beaches) && defenders
     }
 
@@ -312,7 +322,8 @@ impl<'a> GameState {
     /// Same as [`Self::is_contested`] except Passive-only defender contests are suppressed when
     /// the territory is listed in [`TurnHistory::disengaged_territories`].
     pub(crate) fn is_battle_contested(&self, territory: TerritoryId) -> bool {
-        let all_passive = !self.board.stacks_in(territory).filter_units(BattleSide::defending(self.current_power) & !UnitAbilityTag::Passive).has_any();
+        let all_passive =
+            !self.board.stacks_in(territory).filter_units(&self.catalogs, BattleSide::defending(self.current_power) & !UnitAbilityTag::Passive).has_any();
         self.is_contested(territory) && (!all_passive || !self.turn_history.is_disengaged(territory))
     }
 
@@ -342,7 +353,7 @@ impl<'a> GameState {
         let mut income = 0u16;
         for (&territory, &owner) in &self.control {
             if owner == self.current_power.id {
-                income += self.catalogs.expect_territory(territory).ipc_value;
+                income += territory.resolve(&self.catalogs).ipc_value;
             }
         }
         let power = self.current_power;
@@ -357,8 +368,8 @@ impl<'a> GameState {
     pub(crate) fn concluding_victor(&self, thresholds: &BTreeMap<AllianceId, u16>) -> Option<AllianceId> {
         let mut tallies = BTreeMap::<AllianceId, u16>::new();
         for (&territory, &owner) in &self.control {
-            if self.catalogs.expect_territory(territory).has_trait(TerritoryTrait::VictoryCity) {
-                *tallies.entry(self.catalogs.expect_power(owner).alliance).or_insert(0) += 1;
+            if territory.resolve(&self.catalogs).has_trait(TerritoryTrait::VictoryCity) {
+                *tallies.entry(owner.resolve(&self.catalogs).alliance).or_insert(0) += 1;
             }
         }
         let mut best: Option<(AllianceId, u16)> = None;
@@ -378,7 +389,9 @@ impl<'a> GameState {
 
 #[cfg(test)]
 mod tests {
+
     use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+    use crate::domain::catalog::Resolve;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use super::super::catalog::{PowerId, TerritoryId, UnitId};
@@ -406,24 +419,24 @@ mod tests {
 
         let east = state.board.stacks_in(TerritoryId::new(EASTLAND));
         assert_eq!(east.len(), 2);
-        assert!(east.iter().any(|s| { s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(INFANTRY) && s.count == 3 }));
-        assert!(east.iter().any(|s| { s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(FIGHTER) && s.count == 1 }));
+        assert!(east.iter().any(|s| { s.power == PowerId::new(RED) && s.unit == UnitId::new(INFANTRY) && s.count == 3 }));
+        assert!(east.iter().any(|s| { s.power == PowerId::new(RED) && s.unit == UnitId::new(FIGHTER) && s.count == 1 }));
 
         let west = state.board.stacks_in(TerritoryId::new(WESTLAND));
         assert_eq!(west.len(), 1);
-        assert_eq!(west[0].power.id, PowerId::new(BLUE));
-        assert_eq!(west[0].unit.id, UnitId::new(INFANTRY));
+        assert_eq!(west[0].power, PowerId::new(BLUE));
+        assert_eq!(west[0].unit, UnitId::new(INFANTRY));
         assert_eq!(west[0].count, 2);
-        assert!(west[0].fuel().is_none());
+        assert!(west[0].abilities(&catalogs).fuel().is_none());
 
         let sea = state.board.stacks_in(TerritoryId::new(NARROW_SEA));
         assert_eq!(sea.len(), 1);
-        assert_eq!(sea[0].power.id, PowerId::new(BLUE));
-        assert_eq!(sea[0].unit.id, UnitId::new(TRANSPORT));
+        assert_eq!(sea[0].power, PowerId::new(BLUE));
+        assert_eq!(sea[0].unit, UnitId::new(TRANSPORT));
         assert_eq!(sea[0].count, 1);
 
-        assert_eq!(state.ipc_of(*catalogs.expect_power(PowerId::new(RED))), 20);
-        assert_eq!(state.ipc_of(*catalogs.expect_power(PowerId::new(BLUE))), 18);
+        assert_eq!(state.ipc_of(*PowerId::new(RED).resolve(&catalogs)), 20);
+        assert_eq!(state.ipc_of(*PowerId::new(BLUE).resolve(&catalogs)), 18);
         assert_eq!(state.current_power().id, PowerId::new(RED));
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert!(state.pending_purchases.is_empty());
@@ -434,11 +447,11 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
-        let westland = catalogs.expect_territory(TerritoryId::new(WESTLAND)).clone();
-        let narrow_sea = catalogs.expect_territory(TerritoryId::new(NARROW_SEA)).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let eastland = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
+        let westland = TerritoryId::new(WESTLAND).resolve(&catalogs).clone();
+        let narrow_sea = TerritoryId::new(NARROW_SEA).resolve(&catalogs).clone();
 
         assert!(!state.is_territory_hostile(eastland, red));
         assert!(state.is_territory_hostile(westland, red));
@@ -448,8 +461,8 @@ mod tests {
         assert!(!state.is_territory_hostile(westland, blue));
         assert!(!state.is_territory_hostile(narrow_sea, blue));
 
-        let destroyer = catalogs.expect_unit(UnitId::new(DESTROYER));
-        state.board.add_stack(narrow_sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
+        let destroyer = UnitId::new(DESTROYER).resolve(&catalogs);
+        state.board.add_stack(&catalogs, narrow_sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
         assert!(state.is_territory_hostile(narrow_sea, red));
         assert!(state.is_territory_attackable(narrow_sea, red));
         assert!(!state.is_territory_attackable(eastland, red));
@@ -461,11 +474,11 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
-        let westland = catalogs.expect_territory(TerritoryId::new(WESTLAND)).clone();
-        let narrow_sea = catalogs.expect_territory(TerritoryId::new(NARROW_SEA)).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let eastland = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
+        let westland = TerritoryId::new(WESTLAND).resolve(&catalogs).clone();
+        let narrow_sea = TerritoryId::new(NARROW_SEA).resolve(&catalogs).clone();
 
         assert!(state.is_territory_friendly(eastland, red));
         assert!(!state.is_territory_friendly(westland, red));
@@ -480,8 +493,8 @@ mod tests {
         assert!(state.is_territory_friendly(narrow_sea, red));
         assert!(state.is_territory_friendly(narrow_sea, blue));
 
-        let destroyer = catalogs.expect_unit(UnitId::new(DESTROYER));
-        state.board.add_stack(narrow_sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
+        let destroyer = UnitId::new(DESTROYER).resolve(&catalogs);
+        state.board.add_stack(&catalogs, narrow_sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
         assert!(!state.is_territory_friendly(narrow_sea, red));
         assert!(state.is_territory_friendly(narrow_sea, blue));
     }
@@ -491,8 +504,8 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
         let state = GameState::from_game_config(&catalogs, &game_config.ruleset());
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
 
         assert!(state.is_territory_owned_by(TerritoryId::new(EASTLAND), red));
         assert!(!state.is_territory_owned_by(TerritoryId::new(EASTLAND), blue));
@@ -518,8 +531,8 @@ mod tests {
             .expect_build("passive-enemy-attackable ruleset");
         let catalogs = game_config.try_catalogs().expect("validated");
         let state = GameState::from_game_config(&catalogs, &game_config.ruleset());
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let sea = catalogs.expect_territory(TerritoryId::new(0)).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let sea = TerritoryId::new(0).resolve(&catalogs).clone();
 
         assert!(!state.is_territory_hostile(sea, red));
         assert!(state.is_territory_friendly(sea, red));
@@ -556,8 +569,8 @@ mod tests {
         let state = GameState::from_game_config(&catalogs, &ruleset);
         assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 1);
         assert_eq!(state.board.stacks_in(TerritoryId::new(1)).len(), 1);
-        assert!(state.board.stacks_in(TerritoryId::new(0))[0].fuel().is_none());
-        assert!(state.board.stacks_in(TerritoryId::new(1))[0].cargo().is_some());
+        assert!(state.board.stacks_in(TerritoryId::new(0))[0].abilities(&catalogs).fuel().is_none());
+        assert!(state.board.stacks_in(TerritoryId::new(1))[0].abilities(&catalogs).cargo().is_some());
     }
 
     #[test]
@@ -571,22 +584,22 @@ mod tests {
             .expect_build("repair-bb ruleset");
         let catalogs = game_config.try_catalogs().expect("validated");
         let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let battleship = catalogs.expect_unit(UnitId::new(0));
-        let sea = catalogs.expect_territory(TerritoryId::new(0)).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let battleship = UnitId::new(0).resolve(&catalogs);
+        let sea = TerritoryId::new(0).resolve(&catalogs).clone();
 
         // Leave one undamaged and one damaged of the same identity after repair merge.
         let mut damaged_battleship = UnitStack::new(red, battleship.clone(), 1);
-        *damaged_battleship.sustain_damage_mut().expect("battleship sustains damage") = true;
-        state.board.add_stack(sea, damaged_battleship).unwrap();
+        *damaged_battleship.abilities_mut(&catalogs).sustain_damage_mut().expect("battleship sustains damage") = true;
+        state.board.add_stack(&catalogs, sea, damaged_battleship).unwrap();
         assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 2);
 
-        state.board.repair_sustained_damage();
+        state.board.repair_sustained_damage(&catalogs);
 
         let stacks = state.board.stacks_in(TerritoryId::new(0));
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count, 2);
-        assert_eq!(stacks[0].sustain_damage(), Some(false));
+        assert_eq!(stacks[0].abilities(&catalogs).sustain_damage(), Some(false));
     }
 }
 

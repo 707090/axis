@@ -30,13 +30,7 @@ fn pitched_battle_config() -> GameConfig {
 }
 
 fn infantry_left(state: &GameState, power: u16) -> u16 {
-    state
-        .board
-        .stacks_in(TerritoryId::new(HOME_A))
-        .iter()
-        .filter(|s| s.power.id == PowerId::new(power) && s.unit.id == UnitId::new(INFANTRY))
-        .map(|s| s.count)
-        .sum()
+    state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power == PowerId::new(power) && s.unit == UnitId::new(INFANTRY)).map(|s| s.count).sum()
 }
 
 /// Fight HOME_A to a finish, each side giving up as many infantry as it has left, and return the

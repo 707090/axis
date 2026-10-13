@@ -43,7 +43,7 @@ mod tests {
     use crate::domain::api::convert::test::{phase_action_move, resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+    use crate::domain::catalog::{PowerId, Resolve, TerritoryId, UnitId};
     use crate::domain::combat::BattleSide;
     use crate::domain::combat::CombatError;
     use crate::domain::phase::{CombatStep, TurnPhase};
@@ -105,8 +105,8 @@ mod tests {
             )
             .unwrap();
 
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let sub = catalogs.expect_unit(UnitId::new(SUB));
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let sub = UnitId::new(SUB).resolve(&catalogs);
         let sea = TerritoryId::new(SEA);
         let movement = UnitMoves::new(vec![
             UnitMove::new(sea, vec![], UnitStack::new(blue, sub.clone(), 1), BoardLayer::StructureAirspace, &catalogs).expect("empty path ok"),
@@ -167,7 +167,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap();
-        assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power.id != PowerId::new(RED)));
+        assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power != PowerId::new(RED)));
         let retreated = state.board.stacks_in_layer(BoardLayer::Retreated, TerritoryId::new(SEA));
         assert_eq!(retreated.iter().map(|s| s.count).sum::<u16>(), 2);
         assert!(retreated.iter().all(|s| s.moved), "a sub that stays and submerges still participated");
@@ -185,8 +185,8 @@ mod tests {
         // Sole pending battle ended → flatten_overlays_to_default merges Retreated into Default.
         assert!(state.active_battle.is_none());
         assert!(state.board.stacks_in_layer(BoardLayer::Retreated, TerritoryId::new(SEA)).is_empty());
-        let red_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
-        let blue_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
+        let red_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum();
+        let blue_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum();
         assert_eq!(red_total, 2);
         assert_eq!(blue_total, 1);
     }

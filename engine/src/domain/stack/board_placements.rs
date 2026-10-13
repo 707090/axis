@@ -5,7 +5,7 @@ use std::ops::{Index, IndexMut};
 
 use super::{PlacedUnitStacks, StackError, UnitStack, UnitStacks};
 use crate::action::MovementError;
-use crate::domain::catalog::{Power, Territory, TerritoryId, Unit};
+use crate::domain::catalog::{Catalogs, Power, Territory, TerritoryId, UnitId};
 
 /// Number of [`BoardLayer`] variants; length of [`BoardPlacements`].
 pub const BOARD_LAYER_COUNT: usize = 4;
@@ -80,7 +80,7 @@ impl fmt::Display for BoardLayer {
     }
 }
 
-impl<'a> Index<BoardLayer> for BoardPlacements {
+impl Index<BoardLayer> for BoardPlacements {
     type Output = PlacedUnitStacks;
 
     fn index(&self, layer: BoardLayer) -> &Self::Output {
@@ -88,13 +88,13 @@ impl<'a> Index<BoardLayer> for BoardPlacements {
     }
 }
 
-impl<'a> IndexMut<BoardLayer> for BoardPlacements {
+impl IndexMut<BoardLayer> for BoardPlacements {
     fn index_mut(&mut self, layer: BoardLayer) -> &mut Self::Output {
         &mut self.layers[layer.index()]
     }
 }
 
-impl<'a> BoardPlacements {
+impl BoardPlacements {
     pub fn empty() -> Self {
         Self {
             layers: std::array::from_fn(|_| PlacedUnitStacks::new()),
@@ -148,9 +148,8 @@ impl<'a> BoardPlacements {
 
     pub(crate) fn remove_matching_in_layer(&mut self, layer: BoardLayer, territory: TerritoryId, stack: &UnitStack) -> Result<(), MovementError> {
         let power = stack.power;
-        let unit = &stack.unit;
+        let unit_id = stack.unit;
         let count = stack.count;
-        let unit_id = unit.id;
         let Some(stacks) = self.layer_mut(layer).get_mut(&territory) else {
             return Err(MovementError::InsufficientUnits {
                 territory,
@@ -163,7 +162,7 @@ impl<'a> BoardPlacements {
         let mut i = 0;
         while i < stacks.len() && remaining > 0 {
             let existing = &stacks[i];
-            if existing.power.id != power.id || existing.unit.id != unit.id {
+            if existing.power != power || existing.unit != unit_id {
                 i += 1;
                 continue;
             }
@@ -172,7 +171,7 @@ impl<'a> BoardPlacements {
                 remaining -= have;
                 stacks.remove(i);
             } else {
-                stacks.replace(i, (&stacks[i] - remaining).map_err(|err| stack_to_movement(territory, unit, err))?);
+                stacks.replace(i, (&stacks[i] - remaining).map_err(|err| stack_to_movement(territory, unit_id, err))?);
                 remaining = 0;
             }
         }
@@ -190,17 +189,18 @@ impl<'a> BoardPlacements {
         Ok(())
     }
 
-    pub(crate) fn add_stack(&mut self, destination: Territory, stack: UnitStack) -> Result<(), MovementError> {
-        self.add_stack_to_layer(BoardLayer::Default, destination, stack)
+    pub(crate) fn add_stack(&mut self, catalogs: &Catalogs, destination: Territory, stack: UnitStack) -> Result<(), MovementError> {
+        self.add_stack_to_layer(catalogs, BoardLayer::Default, destination, stack)
     }
 
-    pub(crate) fn add_stack_to_layer(&mut self, layer: BoardLayer, destination: Territory, stack: UnitStack) -> Result<(), MovementError> {
-        self.layer_mut(layer).merge(destination, stack)
+    pub(crate) fn add_stack_to_layer(&mut self, catalogs: &Catalogs, layer: BoardLayer, destination: Territory, stack: UnitStack) -> Result<(), MovementError> {
+        self.layer_mut(layer).merge(catalogs, destination, stack)
     }
 
     /// Take `stack` from `from_layer` at `territory` and merge it into `to_layer`.
     pub(crate) fn transfer_stack_board_layer(
         &mut self,
+        catalogs: &Catalogs,
         territory: Territory,
         from_layer: BoardLayer,
         to_layer: BoardLayer,
@@ -211,73 +211,73 @@ impl<'a> BoardPlacements {
             let Some(stacks) = from.get_mut(&territory.id) else {
                 return Err(MovementError::InsufficientUnits {
                     territory: territory.id,
-                    unit: stack.unit.id,
+                    unit: stack.unit,
                     need: stack.count,
                     have: 0,
                 });
             };
-            let taken = stacks.take_unit(&stack).map_err(|err| stack_to_movement(territory.id, &stack.unit, err))?;
+            let taken = stacks.take_unit(&stack).map_err(|err| stack_to_movement(territory.id, stack.unit, err))?;
             if stacks.is_empty() {
                 from.remove(&territory.id);
             }
             taken
         };
-        self[to_layer].merge(territory, taken)
+        self[to_layer].merge(catalogs, territory, taken)
     }
 
     /// Transfer each stack from `from_layer` to `to_layer` at `territory`.
     pub(crate) fn transfer_stacks_board_layer(
         &mut self,
+        catalogs: &Catalogs,
         territory: Territory,
         from_layer: BoardLayer,
         to_layer: BoardLayer,
         stacks: impl IntoIterator<Item = UnitStack>,
     ) -> Result<(), MovementError> {
         for stack in stacks {
-            self.transfer_stack_board_layer(territory, from_layer, to_layer, stack)?;
+            self.transfer_stack_board_layer(catalogs, territory, from_layer, to_layer, stack)?;
         }
         Ok(())
     }
 
     /// Clear damaged markers on all SustainDamage units (end of combat phase).
-    pub(crate) fn repair_sustained_damage(&mut self) {
+    pub(crate) fn repair_sustained_damage(&mut self, catalogs: &Catalogs) {
         for layer in BoardLayer::ALL {
             for stacks in self.layer_mut(layer).values_mut() {
                 for stack in stacks.iter_mut() {
-                    if let Some(damaged) = stack.sustain_damage_mut() {
+                    if let Some(damaged) = stack.abilities_mut(catalogs).sustain_damage_mut() {
                         *damaged = false;
                     }
                 }
-                stacks.consolidate();
+                stacks.consolidate(catalogs);
             }
         }
     }
 
     /// Merge all overlay layers into Default (combat phase exit), then repair sustained damage.
-    pub(crate) fn flatten_overlays_to_default(&mut self) -> Result<(), MovementError> {
+    pub(crate) fn flatten_overlays_to_default(&mut self, catalogs: &Catalogs) -> Result<(), MovementError> {
         for overlay in BoardLayer::OVERLAYS {
             let overlay_stacks = std::mem::take(self.layer_mut(overlay));
             for (territory, stacks) in overlay_stacks {
                 for stack in stacks {
-                    self.stacks_mut().merge(territory, stack)?;
+                    self.stacks_mut().merge(catalogs, territory, stack)?;
                 }
             }
         }
-        self.repair_sustained_damage();
+        self.repair_sustained_damage(catalogs);
         Ok(())
     }
 
-    pub(crate) fn take_stack(&mut self, territory: TerritoryId, stack: &UnitStack) -> Result<(), MovementError> {
-        self.take_stack_internal(territory, stack, TakeMode::Generic)
+    pub(crate) fn take_stack(&mut self, catalogs: &Catalogs, territory: TerritoryId, stack: &UnitStack) -> Result<(), MovementError> {
+        self.take_stack_internal(catalogs, territory, stack, TakeMode::Generic)
     }
 
-    pub(crate) fn take_stack_for_move(&mut self, territory: TerritoryId, stack: &UnitStack) -> Result<(), MovementError> {
-        self.take_stack_internal(territory, stack, TakeMode::ForMove)
+    pub(crate) fn take_stack_for_move(&mut self, catalogs: &Catalogs, territory: TerritoryId, stack: &UnitStack) -> Result<(), MovementError> {
+        self.take_stack_internal(catalogs, territory, stack, TakeMode::ForMove)
     }
 
-    fn take_stack_internal(&mut self, territory: TerritoryId, stack: &UnitStack, mode: TakeMode) -> Result<(), MovementError> {
-        let unit = &stack.unit;
-        let unit_id = unit.id;
+    fn take_stack_internal(&mut self, catalogs: &Catalogs, territory: TerritoryId, stack: &UnitStack, mode: TakeMode) -> Result<(), MovementError> {
+        let unit_id = stack.unit;
         let Some(stacks) = self.stacks_mut().get_mut(&territory) else {
             return Err(MovementError::InsufficientUnits {
                 territory,
@@ -289,13 +289,13 @@ impl<'a> BoardPlacements {
 
         match stacks.take(stack) {
             Ok(taken) => {
-                if mode == TakeMode::Generic && taken.fuel().is_some() {
+                if mode == TakeMode::Generic && taken.abilities(catalogs).fuel().is_some() {
                     stacks.merge(taken);
                     return Err(MovementError::NonGenericStack);
                 }
                 // Clients echo board `moved: true` on noncombat orders; reject those stacks
                 // even when take identity matches. Aircraft use fuel instead of `moved`.
-                if mode == TakeMode::ForMove && taken.moved && !taken.fuel().is_some() {
+                if mode == TakeMode::ForMove && taken.moved && !taken.abilities(catalogs).fuel().is_some() {
                     stacks.merge(taken);
                     return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
                 }
@@ -306,9 +306,9 @@ impl<'a> BoardPlacements {
             }
             Err(StackError::Incompatible) => {
                 let has_already_moved = !stack.moved
-                    && stacks
-                        .iter()
-                        .any(|existing| !existing.fuel().is_some() && existing.power.id == stack.power.id && existing.unit.id == unit.id && existing.moved);
+                    && stacks.iter().any(|existing| {
+                        !existing.abilities(catalogs).fuel().is_some() && existing.power == stack.power && existing.unit == unit_id && existing.moved
+                    });
                 if has_already_moved {
                     return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
                 }
@@ -329,44 +329,39 @@ impl<'a> BoardPlacements {
     }
 
     /// Re-merge equal identities in every layer (including cargo).
-    pub(crate) fn consolidate_stacks(&mut self) {
+    pub(crate) fn consolidate_stacks(&mut self, catalogs: &Catalogs) {
         for layer in BoardLayer::ALL {
             for stacks in self.layer_mut(layer).values_mut() {
-                stacks.consolidate();
+                stacks.consolidate(catalogs);
             }
         }
     }
 
     /// Clear spent-movement flags for `power` and merge stacks that only differed by `moved`.
-    pub(crate) fn merge_up_moved(&mut self, power: Power) {
+    pub(crate) fn merge_up_moved(&mut self, catalogs: &Catalogs, power: Power) {
         for layer in BoardLayer::ALL {
             for stacks in self.layer_mut(layer).values_mut() {
-                stacks.merge_up_for(power);
+                stacks.merge_up_for(catalogs, power);
             }
         }
     }
 
     /// Reset remaining movement fuel for the active power's aircraft at turn start.
-    pub(crate) fn refresh_air_fuel_for_power(&mut self, power: Power) {
+    pub(crate) fn refresh_air_fuel_for_power(&mut self, catalogs: &Catalogs, power: Power) {
         for stacks in self.stacks_mut().values_mut() {
-            stacks.refresh_fuel_for(power);
+            stacks.refresh_fuel_for(catalogs, power);
         }
     }
 }
 
 /// Empty placement array for every board layer.
-pub fn empty_board_placements<'a>() -> BoardPlacements {
+pub fn empty_board_placements() -> BoardPlacements {
     BoardPlacements::empty()
 }
 
-fn stack_to_movement(territory: TerritoryId, unit: &Unit, err: StackError) -> MovementError {
+fn stack_to_movement(territory: TerritoryId, unit: UnitId, err: StackError) -> MovementError {
     match err {
-        StackError::Insufficient { have, need } => MovementError::InsufficientUnits {
-            territory,
-            unit: unit.id,
-            need,
-            have,
-        },
+        StackError::Insufficient { have, need } => MovementError::InsufficientUnits { territory, unit, need, have },
         StackError::Incompatible => MovementError::NonGenericStack,
     }
 }

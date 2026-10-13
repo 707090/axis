@@ -1,5 +1,6 @@
 //! Validation for OpenAPI [`Catalogs`](openapi_gen::Catalogs) wire documents.
 
+use crate::domain::catalog::Resolve;
 use std::collections::HashSet;
 use std::mem::{Discriminant, discriminant};
 
@@ -43,7 +44,7 @@ fn reference_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
 
     for power_id in catalogs.iter_powers() {
-        let power = catalogs.expect_power(power_id);
+        let power = power_id.resolve(&catalogs);
         if catalogs.try_alliance(power.alliance).is_err() {
             errors.push(ValidateError::UnknownAlliance {
                 power: power_id,

@@ -1,3 +1,4 @@
+use crate::domain::catalog::Resolve;
 use std::collections::BTreeMap;
 
 use super::{MovementError, NeedsContinuation};
@@ -38,16 +39,16 @@ pub fn is_ally_land_landing_zone(
     catalogs: &Catalogs,
 ) -> bool {
     territory.kind == TerritoryKind::Land
-        && territory_status::owner(control, territory.id).is_some_and(|owner| catalogs.expect_power(owner).alliance == power.alliance)
+        && territory_status::owner(control, territory.id).is_some_and(|owner| owner.resolve(&catalogs).alliance == power.alliance)
         && turn_history.alliance_controlled_land_at_turn_start(territory, power, catalogs)
 }
 
 /// Friendly carrier present in a sea zone with cargo capacity for `unit`.
-pub fn is_acc_landing_zone(board: &BoardPlacements, power: Power, unit: &Unit, territory: Territory, count: u16) -> bool {
+pub fn is_acc_landing_zone(catalogs: &Catalogs, board: &BoardPlacements, power: Power, unit: &Unit, territory: Territory, count: u16) -> bool {
     if territory.kind != TerritoryKind::Sea {
         return false;
     }
-    board.stacks_in(territory.id).iter().any(|stack| carrier_accepts_aircraft(stack, power, unit, count))
+    board.stacks_in(territory.id).iter().any(|stack| carrier_accepts_aircraft(catalogs, stack, power, unit, count))
 }
 
 /// Combat-move validation: sea zones that could host allied carrier capacity for `unit` by end of noncombat.
@@ -63,7 +64,8 @@ pub fn compute_potential_acc_landing_capacity(
     combat_assault_orders: &UnitMoves,
 ) -> AccLandingCapacity {
     let mut scratch = state.clone();
-    let carrier_moves: Vec<_> = combat_assault_orders.moves.iter().filter(|unit_move| unit_move.stack.unit.cargo_profile().is_some()).cloned().collect();
+    let carrier_moves: Vec<_> =
+        combat_assault_orders.moves.iter().filter(|unit_move| unit_move.stack.unit.resolve(&state.catalogs).cargo_profile().is_some()).cloned().collect();
     if !carrier_moves.is_empty() {
         let moves = UnitMoves::new(carrier_moves);
         if super::apply_relocation_scratch(&mut scratch, board, &moves, TurnPhase::CombatMove).is_err() {
@@ -77,7 +79,7 @@ pub fn compute_potential_acc_landing_capacity(
             continue;
         }
         for stack in stacks.iter() {
-            let capacity = carrier_remaining_capacity_for_unit(stack, power, unit);
+            let capacity = carrier_remaining_capacity_for_unit(&state.catalogs, stack, power, unit);
             if capacity == 0 {
                 continue;
             }
@@ -85,7 +87,7 @@ pub fn compute_potential_acc_landing_capacity(
                 vec![at.id]
             } else {
                 board
-                    .territories_within(at.id, stack.unit.stats.movement)
+                    .territories_within(at.id, stack.unit.resolve(&state.catalogs).stats.movement)
                     .filter_map(|(territory, _)| (territory.kind == TerritoryKind::Sea).then_some(territory.id))
                     .collect()
             };
@@ -107,7 +109,8 @@ pub fn compute_actual_acc_landing_capacity(
     noncombat_orders: &UnitMoves,
 ) -> AccLandingCapacity {
     let mut scratch = state.clone();
-    let carrier_moves: Vec<_> = noncombat_orders.moves.iter().filter(|unit_move| unit_move.stack.unit.cargo_profile().is_some()).cloned().collect();
+    let carrier_moves: Vec<_> =
+        noncombat_orders.moves.iter().filter(|unit_move| unit_move.stack.unit.resolve(&state.catalogs).cargo_profile().is_some()).cloned().collect();
     if !carrier_moves.is_empty() {
         let moves = UnitMoves::new(carrier_moves);
         if super::apply_relocation_scratch(&mut scratch, board, &moves, TurnPhase::NoncombatMove).is_err() {
@@ -121,7 +124,7 @@ pub fn compute_actual_acc_landing_capacity(
             continue;
         }
         for stack in stacks.iter() {
-            let capacity = carrier_remaining_capacity_for_unit(stack, power, unit);
+            let capacity = carrier_remaining_capacity_for_unit(&state.catalogs, stack, power, unit);
             if capacity > 0 {
                 let entry = by_territory.entry(territory.id).or_insert(0u16);
                 *entry = entry.saturating_add(capacity);
@@ -144,19 +147,19 @@ pub fn is_actual_acc_landing_zone(
     territory.kind == TerritoryKind::Sea && compute_actual_acc_landing_capacity(state, board, power, unit, noncombat_orders).covers(territory.id, count)
 }
 
-fn carrier_remaining_capacity_for_unit(stack: &UnitStack, power: Power, unit: &Unit) -> u16 {
-    if stack.power.alliance != power.alliance {
+fn carrier_remaining_capacity_for_unit(catalogs: &Catalogs, stack: &UnitStack, power: Power, unit: &Unit) -> u16 {
+    if stack.power.resolve(&catalogs).alliance != power.alliance {
         return 0;
     }
-    let Some(profile) = stack.unit.cargo_profile() else {
+    let Some(profile) = stack.unit.resolve(&catalogs).cargo_profile() else {
         return 0;
     };
-    let cargo = stack.cargo().map_or_else(UnitStacks::new, |cargo| cargo.clone());
+    let cargo = stack.abilities(catalogs).cargo().map_or_else(UnitStacks::new, |cargo| cargo.clone());
     cargo_remaining_capacity_for_unit(profile, &cargo, unit.id)
 }
 
-fn carrier_accepts_aircraft(stack: &UnitStack, power: Power, unit: &Unit, count: u16) -> bool {
-    carrier_remaining_capacity_for_unit(stack, power, unit) >= count
+fn carrier_accepts_aircraft(catalogs: &Catalogs, stack: &UnitStack, power: Power, unit: &Unit, count: u16) -> bool {
+    carrier_remaining_capacity_for_unit(catalogs, stack, power, unit) >= count
 }
 
 fn is_combat_landing_zone(state: &GameState, power: Power, territory: Territory, count: u16, potential_acc: &AccLandingCapacity) -> bool {
@@ -182,15 +185,15 @@ pub fn validate_air_combat_landing_reachable(
     combat_assault_orders: &UnitMoves,
     unit_move: &UnitMove,
 ) -> Result<(), MovementError> {
-    let fuel = unit_move.stack.fuel().expect("air combat landing check requires fuel");
+    let fuel = unit_move.stack.abilities(&state.catalogs).fuel().expect("air combat landing check requires fuel");
     let hops = unit_move.distance_travelled();
     let remaining = fuel - hops;
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
     }
-    let dest = *state.catalogs.expect_territory(unit_move.destination());
-    let power = unit_move.stack.power;
-    let unit = &unit_move.stack.unit;
+    let dest = *unit_move.destination().resolve(&state.catalogs);
+    let power = *unit_move.stack.power.resolve(&state.catalogs);
+    let unit = unit_move.stack.unit.resolve(&state.catalogs);
     let count = unit_move.stack.count;
 
     let potential_acc = compute_potential_acc_landing_capacity(state, board, power, unit, combat_assault_orders);
@@ -240,12 +243,12 @@ pub fn validate_air_noncombat_destination(
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
     }
-    let fuel = unit_move.stack.fuel().expect("air noncombat landing check requires fuel");
+    let fuel = unit_move.stack.abilities(&state.catalogs).fuel().expect("air noncombat landing check requires fuel");
     let hops = unit_move.distance_travelled();
     let remaining = fuel - hops;
-    let dest = *state.catalogs.expect_territory(unit_move.destination());
-    let power = unit_move.stack.power;
-    let unit = &unit_move.stack.unit;
+    let dest = *unit_move.destination().resolve(&state.catalogs);
+    let power = *unit_move.stack.power.resolve(&state.catalogs);
+    let unit = unit_move.stack.unit.resolve(&state.catalogs);
     let count = unit_move.stack.count;
 
     let actual_acc = compute_actual_acc_landing_capacity(state, board, power, unit, noncombat_orders);
@@ -277,12 +280,12 @@ pub fn validate_active_power_aircraft_landed(state: &GameState) -> Result<(), Mo
 
     for (territory, stacks) in state.board.stacks().iter() {
         for stack in stacks.iter() {
-            if stack.fuel().is_some()
-                && stack.power.id == power.id
+            if stack.abilities(&state.catalogs).fuel().is_some()
+                && stack.power == power.id
                 && !is_ally_land_landing_zone(&state.control, &state.turn_history, power, *territory, &state.catalogs)
             {
                 return Err(MovementError::AirNotLanded {
-                    unit: stack.unit.id,
+                    unit: stack.unit,
                     territory: territory.id,
                 });
             }
@@ -333,7 +336,7 @@ mod tests {
 
         assert_eq!(red_fighter_fuel(&state, WESTLAND), Some(2));
         let fighter =
-            state.board.stacks_in(TerritoryId::new(WESTLAND)).iter().find(|s| s.unit.id == UnitId::new(FIGHTER)).expect("fighter at assault destination");
+            state.board.stacks_in(TerritoryId::new(WESTLAND)).iter().find(|s| s.unit == UnitId::new(FIGHTER)).expect("fighter at assault destination");
         assert!(!fighter.moved);
     }
 
@@ -408,11 +411,11 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let power = *catalogs.expect_power(PowerId::new(RED));
-        let fighter = catalogs.expect_unit(UnitId::new(AIR_FIGHTER));
-        let channel = catalogs.expect_territory(TerritoryId::new(1)).clone();
+        let power = *PowerId::new(RED).resolve(&catalogs);
+        let fighter = UnitId::new(AIR_FIGHTER).resolve(&catalogs);
+        let channel = TerritoryId::new(1).resolve(&catalogs).clone();
 
-        assert!(is_acc_landing_zone(&state.board, power, fighter, channel, 1));
+        assert!(is_acc_landing_zone(&catalogs, &state.board, power, fighter, channel, 1));
     }
 
     #[test]
@@ -423,8 +426,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let power = *catalogs.expect_power(PowerId::new(RED));
-        let fighter = catalogs.expect_unit(UnitId::new(AIR_FIGHTER));
+        let power = *PowerId::new(RED).resolve(&catalogs);
+        let fighter = UnitId::new(AIR_FIGHTER).resolve(&catalogs);
 
         let capacity = compute_potential_acc_landing_capacity(&state, &ruleset.board, power, fighter, &UnitMoves::new(vec![]));
         assert!(capacity.covers(TerritoryId::new(SEA_C), 1));
@@ -441,11 +444,11 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let power = *catalogs.expect_power(PowerId::new(RED));
-        let fighter = catalogs.expect_unit(UnitId::new(AIR_FIGHTER));
+        let power = *PowerId::new(RED).resolve(&catalogs);
+        let fighter = UnitId::new(AIR_FIGHTER).resolve(&catalogs);
         let carrier_stack = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
-        let sea_a = catalogs.expect_territory(TerritoryId::new(SEA_A)).clone();
-        let sea_b = catalogs.expect_territory(TerritoryId::new(SEA_B)).clone();
+        let sea_a = TerritoryId::new(SEA_A).resolve(&catalogs).clone();
+        let sea_b = TerritoryId::new(SEA_B).resolve(&catalogs).clone();
         let carrier_move = UnitMove::new(sea_a.id, vec![MoveAction::Travel(sea_b.id)], carrier_stack, Default::default(), &catalogs).expect("carrier move");
         let orders = UnitMoves::new(vec![carrier_move]);
 
@@ -472,12 +475,12 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let power = *catalogs.expect_power(PowerId::new(RED));
-        let fighter = catalogs.expect_unit(UnitId::new(AIR_FIGHTER));
+        let power = *PowerId::new(RED).resolve(&catalogs);
+        let fighter = UnitId::new(AIR_FIGHTER).resolve(&catalogs);
         let mut moving = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
         moving.count = 1;
-        let sea_a = catalogs.expect_territory(TerritoryId::new(SEA_A)).clone();
-        let sea_b = catalogs.expect_territory(TerritoryId::new(SEA_B)).clone();
+        let sea_a = TerritoryId::new(SEA_A).resolve(&catalogs).clone();
+        let sea_b = TerritoryId::new(SEA_B).resolve(&catalogs).clone();
         let carrier_move = UnitMove::new(sea_a.id, vec![MoveAction::Travel(sea_b.id)], moving, Default::default(), &catalogs).expect("carrier move");
         let orders = UnitMoves::new(vec![carrier_move]);
 
@@ -495,15 +498,15 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let power = *catalogs.expect_power(PowerId::new(RED));
-        let fighter = catalogs.expect_unit(UnitId::new(AIR_FIGHTER));
+        let power = *PowerId::new(RED).resolve(&catalogs);
+        let fighter = UnitId::new(AIR_FIGHTER).resolve(&catalogs);
         let carrier_stack = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
-        let sea_a = catalogs.expect_territory(TerritoryId::new(SEA_A)).clone();
-        let sea_b = catalogs.expect_territory(TerritoryId::new(SEA_B)).clone();
+        let sea_a = TerritoryId::new(SEA_A).resolve(&catalogs).clone();
+        let sea_b = TerritoryId::new(SEA_B).resolve(&catalogs).clone();
         let carrier_move = UnitMove::new(sea_a.id, vec![MoveAction::Travel(sea_b.id)], carrier_stack, Default::default(), &catalogs).expect("carrier move");
         let orders = UnitMoves::new(vec![carrier_move]);
 
-        assert!(!is_acc_landing_zone(&state.board, power, fighter, sea_b, 1));
+        assert!(!is_acc_landing_zone(&catalogs, &state.board, power, fighter, sea_b, 1));
         assert!(is_actual_acc_landing_zone(&state, &ruleset.board, power, fighter, sea_b, 1, &orders));
     }
 
@@ -515,9 +518,9 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(&catalogs, &ruleset);
-        let power = *catalogs.expect_power(PowerId::new(RED));
-        let fighter = catalogs.expect_unit(UnitId::new(AIR_FIGHTER));
-        let sea_a = catalogs.expect_territory(TerritoryId::new(SEA_A)).clone();
+        let power = *PowerId::new(RED).resolve(&catalogs);
+        let fighter = UnitId::new(AIR_FIGHTER).resolve(&catalogs);
+        let sea_a = TerritoryId::new(SEA_A).resolve(&catalogs).clone();
 
         assert!(is_actual_acc_landing_zone(
             &state,

@@ -1,3 +1,4 @@
+use crate::domain::catalog::Resolve;
 use std::iter::FusedIterator;
 use std::slice;
 
@@ -43,10 +44,10 @@ impl UnitMove {
         Ok(())
     }
 
-    fn validate_carrier_actions_only_on_carrier_units(path: &[MoveAction], stack: &UnitStack) -> Result<(), MovementError> {
+    fn validate_carrier_actions_only_on_carrier_units(path: &[MoveAction], stack: &UnitStack, catalogs: &Catalogs) -> Result<(), MovementError> {
         let has_load_unload = path.iter().any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_)));
-        if has_load_unload && stack.unit.cargo_profile().is_none() {
-            return Err(MovementError::NonCarrierUnit { unit: stack.unit.id });
+        if has_load_unload && stack.unit.resolve(&catalogs).cargo_profile().is_none() {
+            return Err(MovementError::NonCarrierUnit { unit: stack.unit });
         }
         Ok(())
     }
@@ -55,7 +56,7 @@ impl UnitMove {
         for step in path {
             match step {
                 MoveAction::Load { territory, .. } | MoveAction::Unload(territory) => {
-                    if catalogs.expect_territory(*territory).kind != TerritoryKind::Land {
+                    if territory.resolve(&catalogs).kind != TerritoryKind::Land {
                         return Err(MovementError::InvalidPath);
                     }
                 }
@@ -73,7 +74,7 @@ impl UnitMove {
         catalogs: &Catalogs,
     ) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len(), destination_layer)?;
-        Self::validate_carrier_actions_only_on_carrier_units(&path, &stack)?;
+        Self::validate_carrier_actions_only_on_carrier_units(&path, &stack, catalogs)?;
         Self::validate_carrier_loads_and_unloads_only_with_land(&path, catalogs)?;
         Ok(Self {
             origin,
@@ -97,7 +98,7 @@ impl UnitMove {
         if path.len() > MAX_UNIT_MOVE_PATH_LEN {
             return Err(MovementError::InvalidPath);
         }
-        Self::validate_carrier_actions_only_on_carrier_units(&path, &stack)?;
+        Self::validate_carrier_actions_only_on_carrier_units(&path, &stack, catalogs)?;
         Self::validate_carrier_loads_and_unloads_only_with_land(&path, catalogs)?;
         Ok(Self {
             origin,

@@ -8,7 +8,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryTrait, UnitDomain};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{Catalogs, PowerId, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{Catalogs, PowerId, Resolve, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::combat::test::resolve_regular_battle_to_noncombat;
@@ -103,7 +103,7 @@ fn resolve_combat_marks_attacking_stacks_moved() {
         .unwrap();
 
     for stack in state.board.stacks_in(TerritoryId::new(HOME_A)) {
-        if stack.power.id == PowerId::new(RED) {
+        if stack.power == PowerId::new(RED) {
             assert!(stack.moved, "attacking stacks that fight must be marked moved");
         } else {
             assert!(!stack.moved, "defending stacks must not be marked moved");
@@ -143,8 +143,8 @@ fn resolve_combat_does_not_mark_aircraft_moved() {
         .unwrap();
 
     let stacks = state.board.stacks_in(TerritoryId::new(HOME_A));
-    let infantry = stacks.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Land).unwrap();
-    let fighter = stacks.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air).unwrap();
+    let infantry = stacks.iter().find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&catalogs).domain == UnitDomain::Land).unwrap();
+    let fighter = stacks.iter().find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&catalogs).domain == UnitDomain::Air).unwrap();
     assert!(infantry.moved);
     assert!(!fighter.moved);
 }
@@ -217,7 +217,7 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
         )
         .unwrap();
 
-    let fighters: u16 = state.board.stacks_in(TerritoryId::new(LAND)).iter().filter(|s| s.unit.id == UnitId::new(FIGHTER)).map(|s| s.count).sum();
+    let fighters: u16 = state.board.stacks_in(TerritoryId::new(LAND)).iter().filter(|s| s.unit == UnitId::new(FIGHTER)).map(|s| s.count).sum();
     assert_eq!(fighters, 0);
     // Vanilla AAA is 0/0, so it does not add general-combat hits. Remaining fight is 2 infantry
     // (atk 1) vs 1 infantry (def 2); forced 1s hit, so the defender must assign 2 hits and the
@@ -462,8 +462,8 @@ fn attacker_win_captures_territory_and_capital_wallet() {
     }
 
     assert_eq!(state.owner(TerritoryId::new(HOME_A)).unwrap().id, PowerId::new(RED));
-    assert_eq!(state.ipc_of(*catalogs.expect_power(PowerId::new(BLUE))), 0);
-    assert!(state.ipc_of(*catalogs.expect_power(PowerId::new(RED))) >= 35); // 20 + 15 stolen
+    assert_eq!(state.ipc_of(*PowerId::new(BLUE).resolve(&catalogs)), 0);
+    assert!(state.ipc_of(*PowerId::new(RED).resolve(&catalogs)) >= 35); // 20 + 15 stolen
 }
 
 #[test]
@@ -493,11 +493,11 @@ fn air_only_win_does_not_capture_territory() {
         .board
         .stacks_in(TerritoryId::new(FIELD))
         .iter()
-        .filter(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air)
+        .filter(|s| s.power == PowerId::new(RED) && s.unit.resolve(&catalogs).domain == UnitDomain::Air)
         .map(|s| s.count)
         .sum();
     assert_eq!(fighters, 1);
-    let defenders: u16 = state.board.stacks_in(TerritoryId::new(FIELD)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
+    let defenders: u16 = state.board.stacks_in(TerritoryId::new(FIELD)).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum();
     assert_eq!(defenders, 0);
 }
 
@@ -554,7 +554,7 @@ fn retreat_moves_attackers_to_adjacent_territory() {
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    let red_in_a: u16 = state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
+    let red_in_a: u16 = state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum();
     assert!(red_in_a > 0);
 }
 
@@ -628,7 +628,7 @@ fn retreat_leaves_air_in_battle_territory() {
         .board
         .stacks_in(TerritoryId::new(HOME_A))
         .iter()
-        .filter(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Land)
+        .filter(|s| s.power == PowerId::new(RED) && s.unit.resolve(&catalogs).domain == UnitDomain::Land)
         .map(|s| s.count)
         .sum();
     assert!(red_infantry_in_a > 0, "land units retreat to the attack source");
@@ -637,7 +637,7 @@ fn retreat_leaves_air_in_battle_territory() {
         .board
         .stacks_in(TerritoryId::new(HOME_B))
         .iter()
-        .filter(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air)
+        .filter(|s| s.power == PowerId::new(RED) && s.unit.resolve(&catalogs).domain == UnitDomain::Air)
         .map(|s| s.count)
         .sum();
     assert_eq!(red_air_in_b, 1, "air remains in the contested territory after flatten");
@@ -646,7 +646,7 @@ fn retreat_leaves_air_in_battle_territory() {
         .board
         .stacks_in(TerritoryId::new(HOME_A))
         .iter()
-        .filter(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air)
+        .filter(|s| s.power == PowerId::new(RED) && s.unit.resolve(&catalogs).domain == UnitDomain::Air)
         .map(|s| s.count)
         .sum();
     assert_eq!(red_air_in_a, 0, "air must not move with the land retreat");
@@ -714,7 +714,7 @@ fn air_only_retreat_in_place_without_destination() {
         .board
         .stacks_in(TerritoryId::new(HOME_B))
         .iter()
-        .filter(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air)
+        .filter(|s| s.power == PowerId::new(RED) && s.unit.resolve(&catalogs).domain == UnitDomain::Air)
         .map(|s| s.count)
         .sum();
     assert_eq!(red_air_in_b, 1, "air-only retreat leaves aircraft in the battle territory");
@@ -886,7 +886,7 @@ fn same_master_seed_replays_the_same_combat() {
                 .board
                 .stacks_in(TerritoryId::new(HOME_A))
                 .iter()
-                .filter(|s| s.power.id == PowerId::new(power) && s.unit.id == UnitId::new(INFANTRY))
+                .filter(|s| s.power == PowerId::new(power) && s.unit == UnitId::new(INFANTRY))
                 .map(|s| s.count)
                 .sum()
         };

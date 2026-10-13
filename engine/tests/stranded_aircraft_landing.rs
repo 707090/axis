@@ -11,7 +11,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, UnitDomain};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{PowerId, Resolve, TerritoryId, UnitId};
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
@@ -75,7 +75,7 @@ fn resolve_sink_carrier_fighter_survives<'a>(
 
     // Defender aircraft take off before casualties.
     assert!(
-        state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit.domain == UnitDomain::Air && s.power.id == PowerId::new(BLUE)),
+        state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit.resolve(&catalogs).domain == UnitDomain::Air && s.power == PowerId::new(BLUE)),
         "fighter should be free on the sea after battle opens"
     );
 
@@ -140,10 +140,10 @@ fn sunk_carrier_leaves_launched_fighter_for_stranded_landing_then_noncombat() {
         .board
         .stacks_in(TerritoryId::new(SEA))
         .iter()
-        .find(|s| s.unit.id == UnitId::new(AIR_FIGHTER) && s.power.id == PowerId::new(BLUE))
+        .find(|s| s.unit == UnitId::new(AIR_FIGHTER) && s.power == PowerId::new(BLUE))
         .cloned()
         .expect("fighter remains on the sea board after launch and carrier sink");
-    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit.id != UnitId::new(CARRIER)));
+    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit != UnitId::new(CARRIER)));
     assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(BLUE) });
     assert_eq!(state.acting_power().id, PowerId::new(BLUE));
     assert_eq!(state.current_power().id, PowerId::new(RED));
@@ -156,14 +156,14 @@ fn sunk_carrier_leaves_launched_fighter_for_stranded_landing_then_noncombat() {
             &GameConfigOptionalRules::default(),
             &stranded_aircraft_landing(vec![wire_move_new(
                 [SEA, BLUE_LAND],
-                wire_stack_aircraft(BLUE, AIR_FIGHTER, 1, fighter.fuel().unwrap_or(1)),
+                wire_stack_aircraft(BLUE, AIR_FIGHTER, 1, fighter.abilities(&catalogs).fuel().unwrap_or(1)),
             )]),
             &mut rng,
         )
         .unwrap();
 
-    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit.domain != UnitDomain::Air));
-    assert!(state.board.stacks_in(TerritoryId::new(BLUE_LAND)).iter().any(|s| s.unit.id == UnitId::new(AIR_FIGHTER) && s.power.id == PowerId::new(BLUE)));
+    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit.resolve(&catalogs).domain != UnitDomain::Air));
+    assert!(state.board.stacks_in(TerritoryId::new(BLUE_LAND)).iter().any(|s| s.unit == UnitId::new(AIR_FIGHTER) && s.power == PowerId::new(BLUE)));
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert_eq!(state.acting_power().id, PowerId::new(RED));
 }
@@ -198,7 +198,7 @@ fn same_sea_friendly_carrier_restows_without_stranded_phase() {
             .board
             .stacks_in(TerritoryId::new(SEA))
             .iter()
-            .any(|s| s.unit.id == UnitId::new(CARRIER) && s.cargo().is_some_and(|c| c.iter().any(|u| u.unit.id == UnitId::new(AIR_FIGHTER)))),
+            .any(|s| s.unit == UnitId::new(CARRIER) && s.abilities(&catalogs).cargo().is_some_and(|c| c.iter().any(|u| u.unit == UnitId::new(AIR_FIGHTER)))),
         "fighter should restow onto the remaining friendly carrier"
     );
 }
@@ -252,7 +252,7 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
         .board
         .stacks_in(TerritoryId::new(SEA))
         .iter()
-        .filter(|s| s.unit.id == UnitId::new(AIR_FIGHTER) && s.power.id == PowerId::new(BLUE))
+        .filter(|s| s.unit == UnitId::new(AIR_FIGHTER) && s.power == PowerId::new(BLUE))
         .map(|s| s.count)
         .sum();
     assert_eq!(free_fighters, 1, "one fighter should remain free after partial restow");
@@ -261,7 +261,7 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
             .board
             .stacks_in(TerritoryId::new(SEA))
             .iter()
-            .any(|s| s.unit.id == UnitId::new(3) && s.cargo().is_some_and(|c| c.iter().any(|u| u.unit.id == UnitId::new(AIR_FIGHTER)))),
+            .any(|s| s.unit == UnitId::new(3) && s.abilities(&catalogs).cargo().is_some_and(|c| c.iter().any(|u| u.unit == UnitId::new(AIR_FIGHTER)))),
         "capacity-1 carrier should have restowed one fighter"
     );
 }
@@ -310,7 +310,7 @@ fn stranded_fighter_destroyed_when_no_legal_landing() {
 
     resolve_sink_carrier_fighter_survives(&mut state, &catalogs, &ruleset);
     assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(BLUE) });
-    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit.id == UnitId::new(AIR_FIGHTER)));
+    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit == UnitId::new(AIR_FIGHTER)));
 
     let mut rng = TestGameRng::new();
     state
@@ -323,7 +323,7 @@ fn stranded_fighter_destroyed_when_no_legal_landing() {
         )
         .unwrap();
 
-    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit.id != UnitId::new(AIR_FIGHTER)));
+    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit != UnitId::new(AIR_FIGHTER)));
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
 }
 
@@ -439,8 +439,8 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
         .board
         .stacks_in(TerritoryId::new(SEA))
         .iter()
-        .find(|s| s.unit.id == UnitId::new(AIR_FIGHTER) && s.power.id == PowerId::new(BLUE))
-        .and_then(|s| s.fuel())
+        .find(|s| s.unit == UnitId::new(AIR_FIGHTER) && s.power == PowerId::new(BLUE))
+        .and_then(|s| s.abilities(&catalogs).fuel())
         .unwrap_or(1);
     state
         .play_wire(
@@ -459,8 +459,8 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
         .board
         .stacks_in(TerritoryId::new(SEA_B))
         .iter()
-        .find(|s| s.unit.id == UnitId::new(AIR_FIGHTER) && s.power.id == PowerId::new(GREEN))
-        .and_then(|s| s.fuel())
+        .find(|s| s.unit == UnitId::new(AIR_FIGHTER) && s.power == PowerId::new(GREEN))
+        .and_then(|s| s.abilities(&catalogs).fuel())
         .unwrap_or(1);
     state
         .play_wire(

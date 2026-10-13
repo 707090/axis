@@ -121,11 +121,11 @@ fn mixed_stop_and_pass_engages_destination_and_stop_sea() {
         vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
     );
     assert!(
-        state.board.stacks_in(TerritoryId::new(4)).iter().any(|s| s.power.id.get() == RED && s.unit.id.get() == DESTROYER),
+        state.board.stacks_in(TerritoryId::new(4)).iter().any(|s| s.power.get() == RED && s.unit.get() == DESTROYER),
         "passer ended in Far Sea"
     );
     assert!(
-        !state.board.stacks_in(TerritoryId::new(4)).iter().any(|s| s.power.id.get() == BLUE),
+        !state.board.stacks_in(TerritoryId::new(4)).iter().any(|s| s.power.get() == BLUE),
         "Far Sea transport was trivially sunk"
     );
 }

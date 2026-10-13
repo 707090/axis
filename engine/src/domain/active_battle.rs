@@ -1,7 +1,8 @@
+use crate::domain::catalog::Resolve;
 use std::debug_assert;
 
 use super::board::BoardTopology;
-use super::catalog::{Power, PowerId, Territory, TerritoryId};
+use super::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
 use super::combat::CombatHits;
 use super::pending_battle::{PendingBattle, validate_battle_order};
 use super::stack::{BattleSide, LayeredUnitStacks, UnitStack, UnitStackSlice};
@@ -93,7 +94,7 @@ impl<'a> ActiveBattle {
                 "Amphibious battle kind is only valid for land territories. Sea territories will be automatically resolved as a part of resolving the land battle, and regular battles are never automatically chained together."
             );
             if let Some(next_sea_territory) = state.next_contested_invading_sea(&territory, board) {
-                let defender_actor = choose_defender_actor_from_stacks(state.board.stacks_in(next_sea_territory.id), state.current_power())?;
+                let defender_actor = choose_defender_actor_from_stacks(&state.catalogs, state.board.stacks_in(next_sea_territory.id), state.current_power())?;
                 Ok(Self::new(next_sea_territory, kind, defender_actor, Some(territory)))
             } else {
                 // If all sea battles are resolved, we can move to the land battle
@@ -107,20 +108,20 @@ impl<'a> ActiveBattle {
             );
             // Todo: move this outside of the resolve logic, and to the actual battle procedures.
             let attacker = state.current_power();
-            air_carrier::launch_defender_aircraft_from_carriers(&mut state.board, attacker, territory.id);
-            let defender_actor = choose_defender_actor_from_stacks(state.board.stacks_in(territory.id), attacker)?;
+            air_carrier::launch_defender_aircraft_from_carriers(&state.catalogs, &mut state.board, attacker, territory.id);
+            let defender_actor = choose_defender_actor_from_stacks(&state.catalogs, state.board.stacks_in(territory.id), attacker)?;
             Ok(Self::new(territory, kind, defender_actor, None))
         }
     }
 }
 
 /// Among powers with defending stacks present, pick the lowest [`Power`](super::catalog::Power).
-pub fn choose_defender_actor_from_stacks(stacks: &[UnitStack], attacker: Power) -> Result<Power, CombatError> {
+pub fn choose_defender_actor_from_stacks(catalogs: &Catalogs, stacks: &[UnitStack], attacker: Power) -> Result<Power, CombatError> {
     let mut best: Option<Power> = None;
-    for stack in stacks.filter_units(BattleSide::defending(attacker)) {
+    for stack in stacks.filter_units(catalogs, BattleSide::defending(attacker)) {
         match best {
-            None => best = Some(stack.power),
-            Some(current) if stack.power.id < current.id => best = Some(stack.power),
+            None => best = Some(*stack.power.resolve(&catalogs)),
+            Some(current) if stack.power < current.id => best = Some(*stack.power.resolve(&catalogs)),
             Some(_) => {}
         }
     }
@@ -184,9 +185,9 @@ mod tests {
         state.phase = TurnPhase::Combat {
             step: CombatStep::AttackerDecision,
         };
-        let defender = *catalogs.expect_power(PowerId::new(BLUE));
+        let defender = *PowerId::new(BLUE).resolve(&catalogs);
         state.active_battle = Some(ActiveBattle::new(
-            catalogs.expect_territory(TerritoryId::new(HOME_A)).clone(),
+            TerritoryId::new(HOME_A).resolve(&catalogs).clone(),
             BattleKind::Regular,
             defender,
             None,
@@ -215,11 +216,11 @@ mod tests {
     fn choose_defender_actor_picks_lowest_power_id_among_defenders() {
         let game_config = sea_battle_config();
         let catalogs = game_config.try_catalogs().expect("validated");
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let destroyer = catalogs.expect_unit(UnitId::new(0));
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let destroyer = UnitId::new(0).resolve(&catalogs);
         let stacks = vec![UnitStack::new(red, destroyer.clone(), 1), UnitStack::new(blue, destroyer.clone(), 2)];
-        let actor = choose_defender_actor_from_stacks(&stacks, red).unwrap();
+        let actor = choose_defender_actor_from_stacks(&catalogs, &stacks, red).unwrap();
         assert_eq!(actor.id, blue.id);
     }
 
@@ -227,9 +228,12 @@ mod tests {
     fn choose_defender_actor_errors_when_no_defenders() {
         let game_config = sea_battle_config();
         let catalogs = game_config.try_catalogs().expect("validated");
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let destroyer = catalogs.expect_unit(UnitId::new(0));
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let destroyer = UnitId::new(0).resolve(&catalogs);
         let stacks = vec![UnitStack::new(red, destroyer.clone(), 1)];
-        assert_eq!(choose_defender_actor_from_stacks(&stacks, red).unwrap_err(), CombatError::NoDefenderActor);
+        assert_eq!(
+            choose_defender_actor_from_stacks(&catalogs, &stacks, red).unwrap_err(),
+            CombatError::NoDefenderActor
+        );
     }
 }

@@ -1,3 +1,4 @@
+use crate::domain::catalog::Resolve;
 use std::collections::BTreeMap;
 
 use educe::Educe;
@@ -26,7 +27,7 @@ impl Purchases {
 
     /// Combined IPC cost of units, structures, and repairs. `None` on `u16` overflow.
     pub fn total_cost(&self, catalogs: &Catalogs) -> Option<u16> {
-        let units = self.units.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.total_cost()?))?;
+        let units = self.units.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.total_cost(catalogs)?))?;
         let structures = self.structures.total_cost(catalogs)?;
         let repairs = self.repairs.total_cost()?;
         units.checked_add(structures)?.checked_add(repairs)
@@ -81,7 +82,7 @@ impl StructureOrders {
     /// IPC cost of these structure orders. `None` on `u16` overflow.
     pub fn total_cost(&self, catalogs: &Catalogs) -> Option<u16> {
         self.inner.iter().try_fold(0u16, |acc, order| {
-            let cost = catalogs.expect_structure(order.structure).cost;
+            let cost = order.structure.resolve(&catalogs).cost;
             cost.checked_mul(order.count).and_then(|cost| acc.checked_add(cost))
         })
     }

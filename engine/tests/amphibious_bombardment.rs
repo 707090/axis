@@ -65,7 +65,8 @@ fn territory<'a>(game_config: &'a GameConfig, id: u16) -> Territory {
 }
 
 fn place<'a>(state: &mut GameState, layer: BoardLayer, territory: Territory, power: Power, unit: Unit, count: u16) {
-    state.board.layer_mut(layer).merge(territory, UnitStack::new(power, unit.clone(), count)).unwrap();
+    let catalogs = state.catalogs.clone();
+    state.board.layer_mut(layer).merge(&catalogs, territory, UnitStack::new(power, unit.clone(), count)).unwrap();
 }
 
 /// Inject a Channel -> Blue Beach combat-unload edge recording `unload_count` land units.
@@ -80,7 +81,7 @@ fn battleship_selection(
     land: Territory,
     count: u16,
 ) -> axis_engine::domain::api::openapi_gen::BombardSelection {
-    let stack = state.board.stacks_in(sea.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP)).expect("battleship in sea");
+    let stack = state.board.stacks_in(sea.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP)).expect("battleship in sea");
     let mut wire = UnitStack::to_wire(&game_config.try_catalogs().expect("validated"), stack);
     wire.count = count;
     bombard_selection(sea.id, land.id, wire)
@@ -161,8 +162,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     // The sole defender was staged as a bombard casualty, not removed outright — it still fought
     // round 1 (as the only defender) before being eliminated, so by the time this call returns the
     // battle has already run its course.
-    let blue_infantry_left: u16 =
-        state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
+    let blue_infantry_left: u16 = state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum();
     assert_eq!(blue_infantry_left, 0, "bombard casualty eliminated once round 1 (in which it fought) resolved");
     assert!(
         state.active_battle.is_none() || state.active_battle.as_ref().unwrap().attacker_hits.is_empty(),
@@ -253,7 +253,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
         .board
         .stacks_in(TerritoryId::new(BLUE_BEACH))
         .iter()
-        .filter(|s| s.power.id == PowerId::new(BLUE) && s.unit.id == UnitId::new(INFANTRY))
+        .filter(|s| s.power == PowerId::new(BLUE) && s.unit == UnitId::new(INFANTRY))
         .map(|s| s.count)
         .sum();
     assert_eq!(
@@ -285,9 +285,9 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
-                let stack = state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == blue).cloned();
+                let stack = state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == blue.id).cloned();
                 let casualties = match stack {
-                    Some(s) if hits > 0 => unit_stacks_single(wire_stack_new(BLUE, s.unit.id.get(), hits.min(s.count))),
+                    Some(s) if hits > 0 => unit_stacks_single(wire_stack_new(BLUE, s.unit.get(), hits.min(s.count))),
                     _ => Vec::new(),
                 };
                 state
@@ -309,16 +309,16 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 // Prefer the spare fighter as the casualty so assignment stays unambiguous.
                 let fighter_stack =
-                    state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == red && s.unit.id == UnitId::new(FIGHTER)).cloned();
+                    state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == red.id && s.unit == UnitId::new(FIGHTER)).cloned();
                 let (layer, stack) = match fighter_stack {
                     Some(s) => (BoardLayer::Default, Some(s)),
                     None => (
                         BoardLayer::Beaches,
-                        state.board.stacks_in_beaches(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == red).cloned(),
+                        state.board.stacks_in_beaches(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == red.id).cloned(),
                     ),
                 };
                 let casualties = match &stack {
-                    Some(s) if hits > 0 => unit_stacks_single(wire_stack_new(RED, s.unit.id.get(), hits.min(s.count))),
+                    Some(s) if hits > 0 => unit_stacks_single(wire_stack_new(RED, s.unit.get(), hits.min(s.count))),
                     _ => Vec::new(),
                 };
                 state
@@ -347,7 +347,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
         .board
         .stacks_in(TerritoryId::new(BLUE_BEACH))
         .iter()
-        .filter(|s| s.power.id == PowerId::new(BLUE) && s.unit.id == UnitId::new(INFANTRY))
+        .filter(|s| s.power == PowerId::new(BLUE) && s.unit == UnitId::new(INFANTRY))
         .map(|s| s.count)
         .sum();
     assert!(

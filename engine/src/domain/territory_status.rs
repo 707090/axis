@@ -4,6 +4,7 @@
 //! slices (e.g. [`TurnHistory::begin_turn`](super::turn_history::TurnHistory::begin_turn))
 //! share the same rules as [`GameState`](super::state::GameState).
 
+use crate::domain::catalog::Resolve;
 use std::collections::BTreeMap;
 
 use super::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
@@ -31,8 +32,8 @@ pub fn is_territory_hostile(
     catalogs: &Catalogs,
 ) -> bool {
     match territory.kind {
-        TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| catalogs.expect_power(owner).alliance != to_power.alliance),
-        TerritoryKind::Sea => placements.stacks_in(territory.id).filter_units(BattleSide::defending(to_power) & !UnitAbilityTag::Passive).has_any(),
+        TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| owner.resolve(&catalogs).alliance != to_power.alliance),
+        TerritoryKind::Sea => placements.stacks_in(territory.id).filter_units(catalogs, BattleSide::defending(to_power) & !UnitAbilityTag::Passive).has_any(),
     }
 }
 
@@ -49,7 +50,7 @@ pub fn is_territory_friendly(
     catalogs: &Catalogs,
 ) -> bool {
     match territory.kind {
-        TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| catalogs.expect_power(owner).alliance == to_power.alliance),
+        TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| owner.resolve(&catalogs).alliance == to_power.alliance),
         TerritoryKind::Sea => !is_territory_hostile(control, placements, territory, to_power, catalogs),
     }
 }
@@ -58,6 +59,6 @@ pub fn is_territory_friendly(
 ///
 /// Unlike [`is_territory_hostile`], this only considers units present in the territory, including
 /// [`Passive`](UnitAbilityTag::Passive) enemy units.
-pub fn is_territory_attackable(placements: &BoardPlacements, territory: Territory, to_power: Power) -> bool {
-    placements.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).has_any()
+pub fn is_territory_attackable(placements: &BoardPlacements, territory: Territory, to_power: Power, catalogs: &Catalogs) -> bool {
+    placements.stacks_in(territory.id).filter_units(catalogs, BattleSide::defending(to_power)).has_any()
 }

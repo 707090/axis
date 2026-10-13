@@ -2,6 +2,7 @@ use super::board::BoardTopology;
 use super::catalog::{Territory, TerritoryId};
 use super::state::GameState;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
+use crate::domain::catalog::Resolve;
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::stack::{BattleSide, BoardLayer, UnitStackSlice};
@@ -61,7 +62,7 @@ impl<'a> GameState {
     pub fn pending_battles(&self, board: &BoardTopology) -> Vec<PendingBattle> {
         let mut battles = Vec::new();
         for (territory, stacks) in self.board.layer(BoardLayer::StructureAirspace).iter() {
-            if stacks.filter_units(BattleSide::attacking(self.current_power)).has_any() {
+            if stacks.filter_units(&self.catalogs, BattleSide::attacking(self.current_power)).has_any() {
                 battles.push(PendingBattle::new(territory.id, BattleKind::StrategicBombing));
             }
         }
@@ -131,36 +132,36 @@ impl<'a> GameState {
     fn land_step_is_trivial(&self, territory: TerritoryId) -> bool {
         let stacks = self.board.fighting_stacks_at(territory);
         let attacker = self.current_power;
-        if !stacks.filter_units(BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
+        if !stacks.filter_units(&self.catalogs, BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
             return false;
         }
-        let defenders: Vec<_> = stacks.filter_units(BattleSide::defending(attacker)).cloned().collect();
+        let defenders: Vec<_> = stacks.filter_units(&self.catalogs, BattleSide::defending(attacker)).cloned().collect();
         if defenders.is_empty() {
             return true;
         }
         // Identifying AAA-only defenders via UnitAbilityTag::AntiAircraft (and "cannot fire" as
         // no attacking air) is 1942 rules overfitting — prefer an edition-generic model later.
-        let all_aaa = defenders.iter().all(|s| s.unit.has_ability(UnitAbilityTag::AntiAircraft));
-        all_aaa && !stacks.filter_units(attacker & UnitDomain::Air).has_any()
+        let all_aaa = defenders.iter().all(|s| s.unit.resolve(&self.catalogs).has_ability(UnitAbilityTag::AntiAircraft));
+        all_aaa && !stacks.filter_units(&self.catalogs, attacker & UnitDomain::Air).has_any()
     }
 
     /// Warships present against defenders that are all transports (Passive + cargo).
     fn is_trivial_transport_only_sea(&self, territory: TerritoryId) -> bool {
         let stacks = self.board.stacks_in(territory);
         let attacker = self.current_power;
-        if !stacks.filter_units(BattleSide::attacking(attacker)).has_any() {
+        if !stacks.filter_units(&self.catalogs, BattleSide::attacking(attacker)).has_any() {
             return false;
         }
-        let defenders: Vec<_> = stacks.filter_units(BattleSide::defending(attacker)).cloned().collect();
+        let defenders: Vec<_> = stacks.filter_units(&self.catalogs, BattleSide::defending(attacker)).cloned().collect();
         if defenders.is_empty() {
             return false;
         }
-        let all_transports = defenders.iter().all(|s| s.unit.is_1942_transport());
+        let all_transports = defenders.iter().all(|s| s.unit.resolve(&self.catalogs).is_1942_transport());
         if !all_transports {
             return false;
         }
         // Transport-only vs transport-only coexist; only warships (non-transports) sink them.
-        stacks.filter_units(BattleSide::attacking(attacker)).any(|s| !s.unit.is_1942_transport())
+        stacks.filter_units(&self.catalogs, BattleSide::attacking(attacker)).any(|s| !s.unit.resolve(&self.catalogs).is_1942_transport())
     }
 }
 

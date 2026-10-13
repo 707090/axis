@@ -1,3 +1,4 @@
+use crate::domain::catalog::Resolve;
 use std::collections::BTreeMap;
 
 use educe::Educe;
@@ -14,8 +15,8 @@ use crate::domain::ruleset::ValidateError;
 /// Keys are [`TerritoryDef`]; [`TerritoryDef`] implements [`Borrow`]`<`[`TerritoryId`]`>`,
 /// so the deref'd [`BTreeMap`] supports `get` / `get_mut` / `remove` with `&TerritoryId`.
 ///
-/// Empty [`UnitStacks`] are dropped on insertion. [`Self::merge`] and [`Self::place`]
-/// reject stacks whose unit domain is incompatible with the target territory.
+/// Empty [`UnitStacks`] are dropped on insertion. [`Self::merge`] rejects stacks whose unit
+/// domain is incompatible with the target territory -- which needs catalog data, hence `catalogs`.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Educe)]
 #[educe(Deref, DerefMut)]
 pub struct PlacedUnitStacks {
@@ -23,16 +24,16 @@ pub struct PlacedUnitStacks {
     inner: BTreeMap<Territory, UnitStacks>,
 }
 
-impl<'a> PlacedUnitStacks {
+impl PlacedUnitStacks {
     pub fn new() -> Self {
         Self::default()
     }
 
-    pub fn from_map(stacks: BTreeMap<Territory, UnitStacks>) -> Result<Self, MovementError> {
+    pub fn from_map(catalogs: &Catalogs, stacks: BTreeMap<Territory, UnitStacks>) -> Result<Self, MovementError> {
         let mut placed = Self::new();
         for (territory, territory_stacks) in stacks {
             for stack in territory_stacks {
-                placed.merge(territory, stack)?;
+                placed.merge(catalogs, territory, stack)?;
             }
         }
         Ok(placed)
@@ -43,10 +44,11 @@ impl<'a> PlacedUnitStacks {
     }
 
     /// Merge `stack` into `territory` when the unit domain is compatible with the territory.
-    pub fn merge(&mut self, territory: Territory, stack: UnitStack) -> Result<(), MovementError> {
-        if !stack.unit.domain.allowed_on(territory.kind) {
+    pub fn merge(&mut self, catalogs: &Catalogs, territory: Territory, stack: UnitStack) -> Result<(), MovementError> {
+        let domain = stack.unit.resolve(&catalogs).domain;
+        if !domain.allowed_on(territory.kind) {
             return Err(MovementError::DomainMismatch {
-                unit: stack.unit.id,
+                unit: stack.unit,
                 territory: territory.id,
             });
         }
@@ -55,19 +57,19 @@ impl<'a> PlacedUnitStacks {
     }
 }
 
-impl<'a> CatalogResolved for PlacedUnitStacks {
+impl CatalogResolved for PlacedUnitStacks {
     type Input = BTreeMap<TerritoryId, openapi_gen::UnitStacks>;
     type Output = PlacedUnitStacks;
 
     fn from_wire(catalogs: &Catalogs, placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> Result<PlacedUnitStacks, ValidateError> {
         let mut placed = PlacedUnitStacks::new();
         for (territory_id, stacks) in placements {
-            let territory = catalogs.expect_territory(*territory_id).clone();
+            let territory = territory_id.resolve(&catalogs).clone();
             let stacks = UnitStacks::from_wire(&catalogs, stacks)?;
             for stack in stacks {
-                let unit_id = stack.unit.id;
-                let domain = stack.unit.domain;
-                placed.merge(territory, stack).map_err(|err| match err {
+                let unit_id = stack.unit;
+                let domain = unit_id.resolve(&catalogs).domain;
+                placed.merge(catalogs, territory, stack).map_err(|err| match err {
                     MovementError::DomainMismatch { .. } => ValidateError::DomainMismatch {
                         unit: unit_id,
                         domain,
@@ -86,7 +88,7 @@ impl<'a> CatalogResolved for PlacedUnitStacks {
     }
 }
 
-impl<'a> IntoIterator for PlacedUnitStacks {
+impl IntoIterator for PlacedUnitStacks {
     type Item = (Territory, UnitStacks);
     type IntoIter = std::collections::btree_map::IntoIter<Territory, UnitStacks>;
 
@@ -95,18 +97,12 @@ impl<'a> IntoIterator for PlacedUnitStacks {
     }
 }
 
-impl<'a, 'b> IntoIterator for &'b PlacedUnitStacks {
+impl<'b> IntoIterator for &'b PlacedUnitStacks {
     type Item = (&'b Territory, &'b UnitStacks);
     type IntoIter = std::collections::btree_map::Iter<'b, Territory, UnitStacks>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.inner.iter()
-    }
-}
-
-impl<'a> From<BTreeMap<Territory, UnitStacks>> for PlacedUnitStacks {
-    fn from(stacks: BTreeMap<Territory, UnitStacks>) -> Self {
-        Self::from_map(stacks).expect("placed stacks must match territory domains")
     }
 }
 
@@ -120,22 +116,24 @@ mod tests {
     #[test]
     fn merge_rejects_land_unit_on_sea() {
         let game_config = GameConfig::example_tiny();
+        let catalogs = game_config.try_catalogs().expect("validated");
         let mut placed = PlacedUnitStacks::new();
-        let sea = game_config.try_catalogs().expect("validated").try_territory(TerritoryId::new(2)).map(|t| t.clone()).unwrap();
-        let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
-        let infantry = UnitStack::new(red, game_config.try_catalogs().expect("validated").expect_unit(UnitId::new(0)).clone(), 1);
-        let err = placed.merge(sea, infantry).unwrap_err();
+        let sea = catalogs.try_territory(TerritoryId::new(2)).map(|t| t.clone()).unwrap();
+        let red = *PowerId::new(0).resolve(&catalogs);
+        let infantry = UnitStack::new(red, UnitId::new(0).resolve(&catalogs).clone(), 1);
+        let err = placed.merge(&catalogs, sea, infantry).unwrap_err();
         assert!(matches!(err, MovementError::DomainMismatch { .. }));
     }
 
     #[test]
     fn merges_onto_owned_land() {
         let game_config = GameConfig::example_tiny();
+        let catalogs = game_config.try_catalogs().expect("validated");
         let mut placed = PlacedUnitStacks::new();
-        let eastland = game_config.try_catalogs().expect("validated").try_territory(TerritoryId::new(0)).map(|t| t.clone()).unwrap();
-        let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
-        let infantry = UnitStack::new(red, game_config.try_catalogs().expect("validated").expect_unit(UnitId::new(0)).clone(), 2);
-        placed.merge(eastland, infantry).unwrap();
+        let eastland = catalogs.try_territory(TerritoryId::new(0)).map(|t| t.clone()).unwrap();
+        let red = *PowerId::new(0).resolve(&catalogs);
+        let infantry = UnitStack::new(red, UnitId::new(0).resolve(&catalogs).clone(), 2);
+        placed.merge(&catalogs, eastland, infantry).unwrap();
         assert_eq!(placed.len(), 1);
         assert_eq!(placed.get(&TerritoryId::new(0)).unwrap()[0].count, 2);
     }

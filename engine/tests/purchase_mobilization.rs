@@ -6,7 +6,7 @@ use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{PowerId, StructureId, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{PowerId, Resolve, StructureId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders};
 use axis_engine::domain::stack::UnitStacks;
@@ -48,10 +48,10 @@ fn full_turn_purchase_skip_moves_mobilize() {
     assert_eq!(state.current_power().id, PowerId::new(BLUE));
     assert!(state.pending_purchases.is_empty());
     // 20 - 3 purchase + 3 Eastland income
-    assert_eq!(state.ipc_of(*catalogs.expect_power(PowerId::new(RED))), 20);
+    assert_eq!(state.ipc_of(*PowerId::new(RED).resolve(&catalogs)), 20);
 
     let east = state.board.stacks_in(TerritoryId::new(EASTLAND));
-    let infantry = east.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(INFANTRY)).expect("red infantry on eastland");
+    let infantry = east.iter().find(|s| s.power == PowerId::new(RED) && s.unit == UnitId::new(INFANTRY)).expect("red infantry on eastland");
     assert_eq!(infantry.count, 4);
 }
 
@@ -62,7 +62,7 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     let ic = StructureId::new(0);
-    let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
+    let eastland = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
     state.structures = PlacedStructures::new();
 
     let purchase = axis_engine::action::PurchaseAction::new(Purchases {

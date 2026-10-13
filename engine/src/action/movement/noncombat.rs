@@ -28,7 +28,7 @@ pub(super) fn validate_noncombat_move_order(state: &GameState, board: &BoardTopo
     ) {
         return Err(MovementError::InvalidMovementDestination(unit_move.destination()));
     }
-    if unit_move.stack.fuel().is_some() {
+    if unit_move.stack.abilities(&state.catalogs).fuel().is_some() {
         validate_air_noncombat_destination(state, board, ctx.batch(), unit_move)?;
     }
     Ok(())
@@ -40,7 +40,7 @@ pub(super) fn validate_noncombat_moves(state: &GameState, board: &BoardTopology,
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {
-        scratch.board.take_stack_for_move(unit_move.origin, &unit_move.stack)?;
+        scratch.board.take_stack_for_move(&state.catalogs, unit_move.origin, &unit_move.stack)?;
     }
     Ok(())
 }
@@ -96,7 +96,7 @@ mod tests {
         assert_eq!(b.len(), 1);
         assert_eq!(b[0].count, 2);
         assert!(!b[0].moved);
-        assert_eq!(b[0].power.id, PowerId::new(RED));
+        assert_eq!(b[0].power, PowerId::new(RED));
     }
 
     #[test]
@@ -535,7 +535,7 @@ mod tests {
         state.phase = TurnPhase::CombatMove;
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
         assert!(
-            state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power.id == PowerId::new(RED)).all(|s| !s.moved),
+            state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power == PowerId::new(RED)).all(|s| !s.moved),
             "staying to fight must not set moved until combat resolves"
         );
 

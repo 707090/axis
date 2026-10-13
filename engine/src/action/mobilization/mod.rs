@@ -1,12 +1,13 @@
 mod error;
 
+use crate::domain::catalog::Resolve;
 use std::collections::BTreeMap;
 
 use crate::action::MovementError;
 use crate::action::movement::air_carrier;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Territory, TerritoryId};
+use crate::domain::catalog::{Catalogs, Territory, TerritoryId};
 use crate::domain::purchases::{Purchases, StructureTakeError};
 use crate::domain::stack::{BoardPlacements, PlacedUnitStacks, UnitStacks};
 use crate::domain::state::GameState;
@@ -46,11 +47,11 @@ fn valid_mobilize_destination(board: &BoardTopology, factory: TerritoryId, desti
     destination.id == factory || (destination.kind == TerritoryKind::Sea && board.is_adjacent(factory, destination.id))
 }
 
-fn validate_sea_air_landing<'a>(board: &BoardPlacements, territory: Territory, planned: &UnitStacks) -> Result<(), MobilizationError> {
+fn validate_sea_air_landing<'a>(catalogs: &Catalogs, board: &BoardPlacements, territory: Territory, planned: &UnitStacks) -> Result<(), MobilizationError> {
     let mut air = Vec::new();
     let mut rest = UnitStacks::new();
     for stack in planned.iter().cloned() {
-        if stack.unit.domain == UnitDomain::Air {
+        if stack.unit.resolve(&catalogs).domain == UnitDomain::Air {
             air.push(stack);
         } else {
             rest.merge(stack);
@@ -64,12 +65,12 @@ fn validate_sea_air_landing<'a>(board: &BoardPlacements, territory: Territory, p
     for stack in rest {
         scratch.merge(stack);
     }
-    air_carrier::split_stacked_cargo_units(&mut scratch);
+    air_carrier::split_stacked_cargo_units(catalogs, &mut scratch);
     for aircraft in air {
-        if let Some(leftover) = air_carrier::stow_aircraft_stack(&mut scratch, aircraft, air_carrier::CarrierStowPolicy::OwnPower) {
+        if let Some(leftover) = air_carrier::stow_aircraft_stack(catalogs, &mut scratch, aircraft, air_carrier::CarrierStowPolicy::OwnPower) {
             return Err(MobilizationError::NoSeaLanding {
                 territory: territory.id,
-                unit: leftover.unit.id,
+                unit: leftover.unit,
             });
         }
     }
@@ -97,7 +98,7 @@ fn plan_unit_placements<'a>(state: &GameState, board: &BoardTopology, action: &M
             count = count.checked_add(unit_count).ok_or(MobilizationError::UnitCountOverflow)?;
             for stack in stacks.iter() {
                 let taken = remaining.take(stack).map_err(|_| MobilizationError::PurchaseMismatch)?;
-                planned.merge(*destination, taken).map_err(map_placement_err)?;
+                planned.merge(&state.catalogs, *destination, taken).map_err(map_placement_err)?;
             }
         }
         if count > site.capacity {
@@ -114,7 +115,7 @@ fn plan_unit_placements<'a>(state: &GameState, board: &BoardTopology, action: &M
 
     for (territory, stacks) in planned.iter() {
         if territory.kind == TerritoryKind::Sea {
-            validate_sea_air_landing(&state.board, *territory, stacks)?;
+            validate_sea_air_landing(&state.catalogs, &state.board, *territory, stacks)?;
         }
     }
     Ok(planned)
@@ -136,7 +137,7 @@ fn plan_structure_placements<'a>(state: &GameState, action: &MobilizationAction)
                 reason: "duplicate structure placement for territory".to_string(),
             });
         }
-        let territory_full = *state.catalogs.expect_territory(*territory);
+        let territory_full = *territory.resolve(&state.catalogs);
         planned.insert(
             territory_full,
             StructureStack {
@@ -179,19 +180,19 @@ pub fn apply<'a>(state: &mut GameState, board: &BoardTopology, action: Mobilizat
     for (territory, stacks) in unit_placements {
         let mut air = Vec::new();
         for stack in stacks {
-            if territory.kind == TerritoryKind::Sea && stack.unit.domain == UnitDomain::Air {
+            if territory.kind == TerritoryKind::Sea && stack.unit.resolve(&state.catalogs).domain == UnitDomain::Air {
                 air.push(stack);
             } else {
-                state.board.add_stack(territory, stack).map_err(map_placement_err)?;
+                state.board.add_stack(&state.catalogs, territory, stack).map_err(map_placement_err)?;
             }
         }
         if air.is_empty() {
             continue;
         }
         let dest = state.board.stacks_mut().or_default_stacks(territory);
-        air_carrier::split_stacked_cargo_units(dest);
+        air_carrier::split_stacked_cargo_units(&state.catalogs, dest);
         for aircraft in air {
-            if air_carrier::stow_aircraft_stack(dest, aircraft, air_carrier::CarrierStowPolicy::OwnPower).is_some() {
+            if air_carrier::stow_aircraft_stack(&state.catalogs, dest, aircraft, air_carrier::CarrierStowPolicy::OwnPower).is_some() {
                 panic!("sea-zone air landing was validated during planning");
             }
         }
@@ -206,7 +207,9 @@ pub fn apply<'a>(state: &mut GameState, board: &BoardTopology, action: Mobilizat
 
 #[cfg(test)]
 mod tests {
+
     use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+    use crate::domain::catalog::Resolve;
     use std::collections::BTreeMap;
 
     use super::MobilizationError;
@@ -272,8 +275,8 @@ mod tests {
         // Inject over-cap pending units (purchase validation would reject this order).
         state.pending_purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(
-                *catalogs.expect_power(PowerId::new(RED)),
-                catalogs.expect_unit(UnitId::new(INFANTRY)).clone(),
+                *PowerId::new(RED).resolve(&catalogs),
+                UnitId::new(INFANTRY).resolve(&catalogs).clone(),
                 4,
             )),
             structures: Default::default(),
@@ -309,7 +312,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
+        let eastland = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_purchase(), &mut rng).unwrap();
@@ -317,8 +320,8 @@ mod tests {
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
         state.pending_purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(
-                *catalogs.expect_power(PowerId::new(RED)),
-                catalogs.expect_unit(UnitId::new(INFANTRY)).clone(),
+                *PowerId::new(RED).resolve(&catalogs),
+                UnitId::new(INFANTRY).resolve(&catalogs).clone(),
                 2,
             )),
             structures: Default::default(),
@@ -376,7 +379,7 @@ mod tests {
             .unwrap();
 
         let sea = state.board.stacks_in(TerritoryId::new(NARROW_SEA));
-        let destroyer = sea.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(DESTROYER)).expect("red destroyer in Narrow Sea");
+        let destroyer = sea.iter().find(|s| s.power == PowerId::new(RED) && s.unit == UnitId::new(DESTROYER)).expect("red destroyer in Narrow Sea");
         assert_eq!(destroyer.count, 1);
     }
 
@@ -394,9 +397,9 @@ mod tests {
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_purchase(), &mut rng).unwrap();
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let mut pending = UnitStacks::single(UnitStack::new(red, catalogs.expect_unit(UnitId::new(INFANTRY)).clone(), 3));
-        pending.merge(UnitStack::new(red, catalogs.expect_unit(UnitId::new(DESTROYER)).clone(), 1));
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let mut pending = UnitStacks::single(UnitStack::new(red, UnitId::new(INFANTRY).resolve(&catalogs).clone(), 3));
+        pending.merge(UnitStack::new(red, UnitId::new(DESTROYER).resolve(&catalogs).clone(), 1));
         state.pending_purchases = Purchases {
             units: pending,
             structures: Default::default(),
@@ -472,9 +475,9 @@ mod tests {
             )
             .unwrap();
 
-        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.cargo()).expect("carrier cargo");
-        assert!(cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
-        assert!(!state.board.stacks_in(TerritoryId::new(1)).iter().any(|stack| stack.unit.domain == UnitDomain::Air));
+        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.abilities(&catalogs).cargo()).expect("carrier cargo");
+        assert!(cargo.iter().any(|unit| unit.unit.resolve(&catalogs).domain == UnitDomain::Air && unit.count == 1));
+        assert!(!state.board.stacks_in(TerritoryId::new(1)).iter().any(|stack| stack.unit.resolve(&catalogs).domain == UnitDomain::Air));
     }
 
     #[test]
@@ -555,8 +558,8 @@ mod tests {
             )
             .unwrap();
 
-        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.cargo()).expect("carrier cargo");
-        assert!(cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
+        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.abilities(&catalogs).cargo()).expect("carrier cargo");
+        assert!(cargo.iter().any(|unit| unit.unit.resolve(&catalogs).domain == UnitDomain::Air && unit.count == 1));
     }
 
     fn sea_mobilize_ally_setup(name: &str, red_carrier: Option<crate::domain::api::openapi_gen::UnitStacks>) -> GameConfig {
@@ -633,17 +636,17 @@ mod tests {
 
         // Fill Red's carrier to capacity; Green still has free slots.
         let sea = TerritoryId::new(1);
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let fighter = catalogs.expect_unit(UnitId::new(0));
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let fighter = UnitId::new(0).resolve(&catalogs);
         let carrier = state
             .board
             .stacks_mut()
             .get_mut(&sea)
             .expect("sea stacks")
             .iter_mut()
-            .find(|s| s.power.id == PowerId::new(RED) && s.unit.cargo_profile().is_some())
+            .find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&catalogs).cargo_profile().is_some())
             .expect("red carrier");
-        *carrier.cargo_mut().expect("cargo") = UnitStacks::single(UnitStack::new(red, fighter.clone(), 2));
+        *carrier.abilities_mut(&catalogs).cargo_mut().expect("cargo") = UnitStacks::single(UnitStack::new(red, fighter.clone(), 2));
 
         state.pending_purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(red, fighter.clone(), 1)),
@@ -699,12 +702,12 @@ mod tests {
             .unwrap();
 
         let sea = state.board.stacks_in(TerritoryId::new(1));
-        let red_carrier = sea.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.cargo_profile().is_some()).expect("red carrier");
-        let green_carrier = sea.iter().find(|s| s.power.id == PowerId::new(1) && s.unit.cargo_profile().is_some()).expect("green carrier");
-        let red_cargo = red_carrier.cargo().expect("red cargo");
-        assert!(red_cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
-        let green_cargo = green_carrier.cargo().expect("green cargo");
-        assert!(!green_cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air));
+        let red_carrier = sea.iter().find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&catalogs).cargo_profile().is_some()).expect("red carrier");
+        let green_carrier = sea.iter().find(|s| s.power == PowerId::new(1) && s.unit.resolve(&catalogs).cargo_profile().is_some()).expect("green carrier");
+        let red_cargo = red_carrier.abilities(&catalogs).cargo().expect("red cargo");
+        assert!(red_cargo.iter().any(|unit| unit.unit.resolve(&catalogs).domain == UnitDomain::Air && unit.count == 1));
+        let green_cargo = green_carrier.abilities(&catalogs).cargo().expect("green cargo");
+        assert!(!green_cargo.iter().any(|unit| unit.unit.resolve(&catalogs).domain == UnitDomain::Air));
     }
 
     #[test]

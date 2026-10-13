@@ -10,6 +10,7 @@ use crate::domain::api::convert::{ConvertError, game_state_from_openapi, move_ac
 use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
@@ -245,7 +246,7 @@ pub fn ability_is_active_json(game_config: &openapi_gen::GameConfig, state_json:
     let wire: openapi_gen::UnitStack = serde_json::from_str(stack_json)?;
     let stack = UnitStack::from_wire(&catalogs, &wire)?;
     let ability: openapi_gen::UnitAbilityTag = serde_json::from_str(ability_json)?;
-    Ok(ActiveAbilityPred::new(&stacks, live.current_power(), ability).matches(&stack))
+    Ok(ActiveAbilityPred::new(&stacks, live.current_power(), ability).matches(&catalogs, &stack))
 }
 
 /// Whether the enemy of `holder_side` has `ability` among the active battle's stacks.
@@ -256,7 +257,7 @@ pub fn enemy_has_ability_json(game_config: &openapi_gen::GameConfig, state_json:
     let stacks = live.active_battle_stacks_owned().unwrap_or_default();
     let side: BattleSide = serde_json::from_str::<openapi_gen::BattleSide>(holder_side_json)?.into();
     let ability: openapi_gen::UnitAbilityTag = serde_json::from_str(ability_json)?;
-    Ok(enemy_has_suppressor(&stacks, live.current_power(), side)(ability))
+    Ok(enemy_has_suppressor(&stacks, live.current_power(), side)(&catalogs, ability))
 }
 
 /// Required casualty side/hits plus eligible stacks for the current phase.
@@ -696,7 +697,7 @@ pub fn carrier_can_accept_cargoes_json(catalogs: &Catalogs, carrier_json: &str, 
     for wire in &wire_additions {
         additions.push(UnitStack::from_wire(&catalogs, wire)?);
     }
-    Ok(carrier_can_accept_cargoes(&carrier, &additions))
+    Ok(carrier_can_accept_cargoes(&catalogs, &carrier, &additions))
 }
 
 #[cfg(test)]
@@ -792,14 +793,14 @@ mod combat_roll_query_tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let land = catalogs.expect_territory(TerritoryId::new(HOME_A)).clone();
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let infantry = catalogs.expect_unit(UnitId::new(0));
-        let artillery = catalogs.expect_unit(UnitId::new(1));
-        state.board.add_stack(land, UnitStack::new(red, infantry.clone(), 3)).unwrap();
-        state.board.add_stack(land, UnitStack::new(red, artillery.clone(), 1)).unwrap();
-        state.board.add_stack(land, UnitStack::new(blue, infantry.clone(), 1)).unwrap();
+        let land = TerritoryId::new(HOME_A).resolve(&catalogs).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let infantry = UnitId::new(0).resolve(&catalogs);
+        let artillery = UnitId::new(1).resolve(&catalogs);
+        state.board.add_stack(&catalogs, land, UnitStack::new(red, infantry.clone(), 3)).unwrap();
+        state.board.add_stack(&catalogs, land, UnitStack::new(red, artillery.clone(), 1)).unwrap();
+        state.board.add_stack(&catalogs, land, UnitStack::new(blue, infantry.clone(), 1)).unwrap();
         state.phase = TurnPhase::Combat {
             step: CombatStep::Casualties {
                 battleside: BattleSide::Defender,
@@ -825,13 +826,13 @@ mod combat_roll_query_tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let sea = catalogs.expect_territory(TerritoryId::new(0)).clone();
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let destroyer = catalogs.expect_unit(UnitId::new(0));
-        let sub = catalogs.expect_unit(UnitId::new(1));
-        state.board.add_stack(sea, UnitStack::new(red, destroyer.clone(), 1)).unwrap();
-        state.board.add_stack(sea, UnitStack::new(blue, sub.clone(), 1)).unwrap();
+        let sea = TerritoryId::new(0).resolve(&catalogs).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let destroyer = UnitId::new(0).resolve(&catalogs);
+        let sub = UnitId::new(1).resolve(&catalogs);
+        state.board.add_stack(&catalogs, sea, UnitStack::new(red, destroyer.clone(), 1)).unwrap();
+        state.board.add_stack(&catalogs, sea, UnitStack::new(blue, sub.clone(), 1)).unwrap();
         state.phase = TurnPhase::Combat {
             step: CombatStep::Casualties {
                 battleside: BattleSide::Defender,
@@ -898,17 +899,17 @@ mod bombard_selection_query_tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let channel = catalogs.expect_territory(TerritoryId::new(CHANNEL)).clone();
-        let beach = catalogs.expect_territory(TerritoryId::new(BEACH)).clone();
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let infantry = catalogs.expect_unit(UnitId::new(0));
-        let bb = catalogs.expect_unit(UnitId::new(BATTLESHIP));
-        let ca = catalogs.expect_unit(UnitId::new(CRUISER));
-        state.board.layer_mut(BoardLayer::Default).merge(beach, UnitStack::new(red, infantry.clone(), 2).with_moved(false)).unwrap();
-        state.board.layer_mut(BoardLayer::Default).merge(beach, UnitStack::new(blue, infantry.clone(), 1).with_moved(false)).unwrap();
-        state.board.layer_mut(BoardLayer::Default).merge(channel, UnitStack::new(red, bb.clone(), 1).with_moved(true)).unwrap();
-        state.board.layer_mut(BoardLayer::Default).merge(channel, UnitStack::new(red, ca.clone(), 1).with_moved(false)).unwrap();
+        let channel = TerritoryId::new(CHANNEL).resolve(&catalogs).clone();
+        let beach = TerritoryId::new(BEACH).resolve(&catalogs).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let infantry = UnitId::new(0).resolve(&catalogs);
+        let bb = UnitId::new(BATTLESHIP).resolve(&catalogs);
+        let ca = UnitId::new(CRUISER).resolve(&catalogs);
+        state.board.layer_mut(BoardLayer::Default).merge(&catalogs, beach, UnitStack::new(red, infantry.clone(), 2).with_moved(&catalogs, false)).unwrap();
+        state.board.layer_mut(BoardLayer::Default).merge(&catalogs, beach, UnitStack::new(blue, infantry.clone(), 1).with_moved(&catalogs, false)).unwrap();
+        state.board.layer_mut(BoardLayer::Default).merge(&catalogs, channel, UnitStack::new(red, bb.clone(), 1).with_moved(&catalogs, true)).unwrap();
+        state.board.layer_mut(BoardLayer::Default).merge(&catalogs, channel, UnitStack::new(red, ca.clone(), 1).with_moved(&catalogs, false)).unwrap();
         state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 2)];
         state.phase = TurnPhase::Combat {
             step: CombatStep::SelectBombardment,

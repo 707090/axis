@@ -20,7 +20,7 @@ use axis_engine::domain::api::openapi_gen::{Territory, TerritoryKind, Unit};
 use axis_engine::domain::catalog::test::{
     BLUE, HIT, MISS, RED, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue,
 };
-use axis_engine::domain::catalog::{Catalogs, TerritoryId};
+use axis_engine::domain::catalog::{Catalogs, Resolve, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
@@ -71,13 +71,12 @@ fn answer_defender_casualties<'a>(state: &mut GameState, catalogs: &Catalogs, ru
     let battle = state.active_battle.as_ref().expect("defender casualties phase implies an active battle");
     let hits = battle.attacker_hits.total();
     let territory = battle.territory;
-    let defender_unit = if catalogs.expect_territory(battle.territory).kind == TerritoryKind::Sea {
+    let defender_unit = if battle.territory.resolve(&catalogs).kind == TerritoryKind::Sea {
         DESTROYER
     } else {
         INFANTRY
     };
-    let available =
-        state.board.stacks_in(territory).iter().filter(|s| s.power.id.get() == BLUE && s.unit.id.get() == defender_unit).map(|s| s.count).sum::<u16>();
+    let available = state.board.stacks_in(territory).iter().filter(|s| s.power.get() == BLUE && s.unit.get() == defender_unit).map(|s| s.count).sum::<u16>();
     state
         .play_wire(
             &catalogs,
