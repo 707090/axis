@@ -1,12 +1,8 @@
 //! Play-action rules errors ↔ OpenAPI wire types.
 
 use crate::action::error::NextPhaseError;
-use crate::action::mobilization::MobilizationError;
-use crate::action::purchase::PurchaseError;
-use crate::action::research::ResearchError;
-use crate::domain::api::convert::error::ConvertError;
 use crate::domain::api::openapi_gen;
-use crate::domain::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
+use crate::domain::catalog::{AllianceId, TerritoryId};
 use crate::domain::combat::CombatError;
 
 fn combat_error_to_openapi(err: CombatError) -> openapi_gen::CombatError {
@@ -99,244 +95,21 @@ fn combat_error_from_openapi(err: openapi_gen::CombatError) -> CombatError {
     }
 }
 
-fn purchase_error_to_openapi(err: PurchaseError) -> openapi_gen::PurchaseError {
-    match err {
-        PurchaseError::CostOverflow => openapi_gen::PurchaseError::PurchaseErrorCostOverflow(openapi_gen::PurchaseErrorCostOverflow {}),
-        PurchaseError::InsufficientIpc { need, have } => {
-            openapi_gen::PurchaseError::PurchaseErrorInsufficientIpc(openapi_gen::PurchaseErrorInsufficientIpc { need: need, have: have })
-        }
-        PurchaseError::ForeignPlacement => openapi_gen::PurchaseError::PurchaseErrorForeignPlacement(openapi_gen::PurchaseErrorForeignPlacement {}),
-        PurchaseError::NonEmptyCargo => openapi_gen::PurchaseError::PurchaseErrorNonEmptyCargo(openapi_gen::PurchaseErrorNonEmptyCargo {}),
-        PurchaseError::InvalidStructureRepair { territory, structure, reason } => {
-            openapi_gen::PurchaseError::PurchaseErrorInvalidStructureRepair(openapi_gen::PurchaseErrorInvalidStructureRepair {
-                territory: territory.get(),
-                structure: structure.get(),
-                reason: reason.into(),
-            })
-        }
-        PurchaseError::ExceedsDeployCapacity { count, cap } => {
-            openapi_gen::PurchaseError::PurchaseErrorExceedsDeployCapacity(openapi_gen::PurchaseErrorExceedsDeployCapacity { count: count, cap: cap })
-        }
-        PurchaseError::ExceedsSeaDeployCapacity { count, cap } => {
-            openapi_gen::PurchaseError::PurchaseErrorExceedsSeaDeployCapacity(openapi_gen::PurchaseErrorExceedsSeaDeployCapacity { count: count, cap: cap })
-        }
-        PurchaseError::UnitCountOverflow => openapi_gen::PurchaseError::PurchaseErrorUnitCountOverflow(openapi_gen::PurchaseErrorUnitCountOverflow {}),
-    }
-}
-
-fn purchase_error_from_openapi(err: openapi_gen::PurchaseError) -> PurchaseError {
-    match err {
-        openapi_gen::PurchaseError::PurchaseErrorCostOverflow(_) => PurchaseError::CostOverflow,
-        openapi_gen::PurchaseError::PurchaseErrorInsufficientIpc(inner) => PurchaseError::InsufficientIpc {
-            need: inner.need,
-            have: inner.have,
-        },
-        openapi_gen::PurchaseError::PurchaseErrorForeignPlacement(_) => PurchaseError::ForeignPlacement,
-        openapi_gen::PurchaseError::PurchaseErrorNonEmptyCargo(_) => PurchaseError::NonEmptyCargo,
-        openapi_gen::PurchaseError::PurchaseErrorInvalidStructureRepair(inner) => PurchaseError::InvalidStructureRepair {
-            territory: TerritoryId::from(inner.territory),
-            structure: StructureId::from(inner.structure),
-            reason: inner.reason.into(),
-        },
-        openapi_gen::PurchaseError::PurchaseErrorExceedsDeployCapacity(inner) => PurchaseError::ExceedsDeployCapacity {
-            count: inner.count,
-            cap: inner.cap,
-        },
-        openapi_gen::PurchaseError::PurchaseErrorExceedsSeaDeployCapacity(inner) => PurchaseError::ExceedsSeaDeployCapacity {
-            count: inner.count,
-            cap: inner.cap,
-        },
-        openapi_gen::PurchaseError::PurchaseErrorUnitCountOverflow(_) => PurchaseError::UnitCountOverflow,
-    }
-}
-
-fn research_error_to_openapi(err: ResearchError) -> openapi_gen::ResearchError {
-    match err {
-        ResearchError::InsufficientIpc { need, have } => {
-            openapi_gen::ResearchError::ResearchErrorInsufficientIpc(openapi_gen::ResearchErrorInsufficientIpc { need, have })
-        }
-        ResearchError::InvalidChart { chart, n_charts } => {
-            openapi_gen::ResearchError::ResearchErrorInvalidChart(openapi_gen::ResearchErrorInvalidChart { chart, n_charts })
-        }
-    }
-}
-
-fn research_error_from_openapi(err: openapi_gen::ResearchError) -> ResearchError {
-    match err {
-        openapi_gen::ResearchError::ResearchErrorInsufficientIpc(inner) => ResearchError::InsufficientIpc {
-            need: inner.need,
-            have: inner.have,
-        },
-        openapi_gen::ResearchError::ResearchErrorInvalidChart(inner) => ResearchError::InvalidChart {
-            chart: inner.chart,
-            n_charts: inner.n_charts,
-        },
-    }
-}
-
-fn mobilization_error_to_openapi(err: MobilizationError) -> openapi_gen::MobilizationError {
-    match err {
-        MobilizationError::NoMobilizeStructure(territory) => {
-            openapi_gen::MobilizationError::MobilizationErrorNoMobilizeStructure(openapi_gen::MobilizationErrorNoMobilizeStructure {
-                territory: territory.get(),
-            })
-        }
-        MobilizationError::ExceedsMobilizeCapacity { territory, count, cap } => {
-            openapi_gen::MobilizationError::MobilizationErrorExceedsMobilizeCapacity(openapi_gen::MobilizationErrorExceedsMobilizeCapacity {
-                territory: territory.get(),
-                count: count,
-                cap: cap,
-            })
-        }
-        MobilizationError::InvalidMobilizeDestination { factory, destination } => {
-            openapi_gen::MobilizationError::MobilizationErrorInvalidMobilizeDestination(openapi_gen::MobilizationErrorInvalidMobilizeDestination {
-                factory: factory.get(),
-                destination: destination.get(),
-            })
-        }
-        MobilizationError::PurchaseMismatch => {
-            openapi_gen::MobilizationError::MobilizationErrorPurchaseMismatch(openapi_gen::MobilizationErrorPurchaseMismatch {})
-        }
-        MobilizationError::StructurePurchaseMismatch => {
-            openapi_gen::MobilizationError::MobilizationErrorStructurePurchaseMismatch(openapi_gen::MobilizationErrorStructurePurchaseMismatch {})
-        }
-        MobilizationError::InvalidStructurePlacement { territory, reason } => {
-            openapi_gen::MobilizationError::MobilizationErrorInvalidStructurePlacement(openapi_gen::MobilizationErrorInvalidStructurePlacement {
-                territory: territory.get(),
-                reason: reason,
-            })
-        }
-        MobilizationError::UnownedPlacement(territory) => {
-            openapi_gen::MobilizationError::MobilizationErrorUnownedPlacement(openapi_gen::MobilizationErrorUnownedPlacement { territory: territory.get() })
-        }
-        MobilizationError::NotControlledSinceTurnStart(territory) => {
-            openapi_gen::MobilizationError::MobilizationErrorNotControlledSinceTurnStart(openapi_gen::MobilizationErrorNotControlledSinceTurnStart {
-                territory: territory.get(),
-            })
-        }
-        MobilizationError::DomainMismatch { unit, territory } => {
-            openapi_gen::MobilizationError::MobilizationErrorDomainMismatch(openapi_gen::MobilizationErrorDomainMismatch {
-                unit: unit.get(),
-                territory: territory.get(),
-            })
-        }
-        MobilizationError::NoSeaLanding { territory, unit } => {
-            openapi_gen::MobilizationError::MobilizationErrorNoSeaLanding(openapi_gen::MobilizationErrorNoSeaLanding {
-                territory: territory.get(),
-                unit: unit.get(),
-            })
-        }
-        MobilizationError::UnitCountOverflow => {
-            openapi_gen::MobilizationError::MobilizationErrorUnitCountOverflow(openapi_gen::MobilizationErrorUnitCountOverflow {})
-        }
-    }
-}
-
-fn mobilization_error_from_openapi(err: openapi_gen::MobilizationError) -> MobilizationError {
-    match err {
-        openapi_gen::MobilizationError::MobilizationErrorNoMobilizeStructure(inner) => {
-            MobilizationError::NoMobilizeStructure(TerritoryId::from(inner.territory))
-        }
-        openapi_gen::MobilizationError::MobilizationErrorExceedsMobilizeCapacity(inner) => MobilizationError::ExceedsMobilizeCapacity {
-            territory: TerritoryId::from(inner.territory),
-            count: inner.count,
-            cap: inner.cap,
-        },
-        openapi_gen::MobilizationError::MobilizationErrorInvalidMobilizeDestination(inner) => MobilizationError::InvalidMobilizeDestination {
-            factory: TerritoryId::from(inner.factory),
-            destination: TerritoryId::from(inner.destination),
-        },
-        openapi_gen::MobilizationError::MobilizationErrorPurchaseMismatch(_) => MobilizationError::PurchaseMismatch,
-        openapi_gen::MobilizationError::MobilizationErrorStructurePurchaseMismatch(_) => MobilizationError::StructurePurchaseMismatch,
-        openapi_gen::MobilizationError::MobilizationErrorInvalidStructurePlacement(inner) => MobilizationError::InvalidStructurePlacement {
-            territory: TerritoryId::from(inner.territory),
-            reason: inner.reason,
-        },
-        openapi_gen::MobilizationError::MobilizationErrorUnownedPlacement(inner) => MobilizationError::UnownedPlacement(TerritoryId::from(inner.territory)),
-        openapi_gen::MobilizationError::MobilizationErrorNotControlledSinceTurnStart(inner) => {
-            MobilizationError::NotControlledSinceTurnStart(TerritoryId::from(inner.territory))
-        }
-        openapi_gen::MobilizationError::MobilizationErrorDomainMismatch(inner) => MobilizationError::DomainMismatch {
-            unit: UnitId::from(inner.unit),
-            territory: TerritoryId::from(inner.territory),
-        },
-        openapi_gen::MobilizationError::MobilizationErrorNoSeaLanding(inner) => MobilizationError::NoSeaLanding {
-            territory: TerritoryId::from(inner.territory),
-            unit: UnitId::from(inner.unit),
-        },
-        openapi_gen::MobilizationError::MobilizationErrorUnitCountOverflow(_) => MobilizationError::UnitCountOverflow,
-    }
-}
-
-fn convert_error_to_openapi(err: ConvertError) -> openapi_gen::ConvertError {
-    match err {
-        ConvertError::UnknownPower(power) => openapi_gen::ConvertError::ConvertErrorUnknownPower(openapi_gen::ConvertErrorUnknownPower { power: power.get() }),
-        ConvertError::UnknownUnit(unit) => openapi_gen::ConvertError::ConvertErrorUnknownUnit(openapi_gen::ConvertErrorUnknownUnit { unit: unit.get() }),
-        ConvertError::UnknownTerritory(territory) => {
-            openapi_gen::ConvertError::ConvertErrorUnknownTerritory(openapi_gen::ConvertErrorUnknownTerritory { territory: territory.get() })
-        }
-        ConvertError::UnknownStructure(structure) => {
-            openapi_gen::ConvertError::ConvertErrorUnknownStructure(openapi_gen::ConvertErrorUnknownStructure { structure: structure.get() })
-        }
-        ConvertError::InvalidStructureRepairKey(key) => {
-            openapi_gen::ConvertError::ConvertErrorInvalidStructureRepairKey(openapi_gen::ConvertErrorInvalidStructureRepairKey { key: key })
-        }
-        ConvertError::EmptyMovementPath => openapi_gen::ConvertError::ConvertErrorEmptyMovementPath(openapi_gen::ConvertErrorEmptyMovementPath {}),
-        ConvertError::MovementPathTooLong => openapi_gen::ConvertError::ConvertErrorMovementPathTooLong(openapi_gen::ConvertErrorMovementPathTooLong {}),
-        ConvertError::InvalidTerritoryKey { key, context } => {
-            openapi_gen::ConvertError::ConvertErrorInvalidTerritoryKey(openapi_gen::ConvertErrorInvalidTerritoryKey {
-                key: key,
-                context: context.into(),
-            })
-        }
-        ConvertError::NonCarrierLoadUnload { unit } => {
-            openapi_gen::ConvertError::ConvertErrorNonCarrierLoadUnload(openapi_gen::ConvertErrorNonCarrierLoadUnload { unit: unit.get() })
-        }
-        ConvertError::InvalidWire(message) => openapi_gen::ConvertError::ConvertErrorInvalidWire(openapi_gen::ConvertErrorInvalidWire { message: message }),
-    }
-}
-
-fn convert_error_from_openapi(err: openapi_gen::ConvertError) -> ConvertError {
-    match err {
-        openapi_gen::ConvertError::ConvertErrorUnknownPower(inner) => ConvertError::UnknownPower(PowerId::from(inner.power)),
-        openapi_gen::ConvertError::ConvertErrorUnknownUnit(inner) => ConvertError::UnknownUnit(UnitId::from(inner.unit)),
-        openapi_gen::ConvertError::ConvertErrorUnknownTerritory(inner) => ConvertError::UnknownTerritory(TerritoryId::from(inner.territory)),
-        openapi_gen::ConvertError::ConvertErrorUnknownStructure(inner) => ConvertError::UnknownStructure(StructureId::from(inner.structure)),
-        openapi_gen::ConvertError::ConvertErrorInvalidStructureRepairKey(inner) => ConvertError::InvalidStructureRepairKey(inner.key),
-        openapi_gen::ConvertError::ConvertErrorEmptyMovementPath(_) => ConvertError::EmptyMovementPath,
-        openapi_gen::ConvertError::ConvertErrorMovementPathTooLong(_) => ConvertError::MovementPathTooLong,
-        openapi_gen::ConvertError::ConvertErrorInvalidTerritoryKey(inner) => ConvertError::InvalidTerritoryKey {
-            key: inner.key,
-            context: inner.context.into(),
-        },
-        openapi_gen::ConvertError::ConvertErrorNonCarrierLoadUnload(inner) => ConvertError::NonCarrierLoadUnload {
-            unit: UnitId::from(inner.unit),
-        },
-        openapi_gen::ConvertError::ConvertErrorInvalidWire(inner) => ConvertError::InvalidWire(inner.message),
-    }
-}
-
 pub fn next_phase_error_to_openapi(err: NextPhaseError) -> openapi_gen::NextPhaseError {
     match err {
         NextPhaseError::WrongPhase { expected } => {
             openapi_gen::NextPhaseError::NextPhaseErrorWrongPhase(openapi_gen::NextPhaseErrorWrongPhase { expected: expected.into() })
         }
         NextPhaseError::MovementError(err) => openapi_gen::NextPhaseError::NextPhaseErrorMovement(openapi_gen::NextPhaseErrorMovement { error: err.into() }),
-        NextPhaseError::Mobilization(err) => openapi_gen::NextPhaseError::NextPhaseErrorMobilization(openapi_gen::NextPhaseErrorMobilization {
-            error: mobilization_error_to_openapi(err),
-        }),
-        NextPhaseError::Purchase(err) => openapi_gen::NextPhaseError::NextPhaseErrorPurchase(openapi_gen::NextPhaseErrorPurchase {
-            error: purchase_error_to_openapi(err),
-        }),
-        NextPhaseError::Research(err) => openapi_gen::NextPhaseError::NextPhaseErrorResearch(openapi_gen::NextPhaseErrorResearch {
-            error: research_error_to_openapi(err),
-        }),
+        NextPhaseError::Mobilization(err) => {
+            openapi_gen::NextPhaseError::NextPhaseErrorMobilization(openapi_gen::NextPhaseErrorMobilization { error: err.into() })
+        }
+        NextPhaseError::Purchase(err) => openapi_gen::NextPhaseError::NextPhaseErrorPurchase(openapi_gen::NextPhaseErrorPurchase { error: err.into() }),
+        NextPhaseError::Research(err) => openapi_gen::NextPhaseError::NextPhaseErrorResearch(openapi_gen::NextPhaseErrorResearch { error: err.into() }),
         NextPhaseError::Combat(err) => openapi_gen::NextPhaseError::NextPhaseErrorCombat(openapi_gen::NextPhaseErrorCombat {
             error: combat_error_to_openapi(err),
         }),
-        NextPhaseError::Convert(err) => openapi_gen::NextPhaseError::NextPhaseErrorConvert(openapi_gen::NextPhaseErrorConvert {
-            error: convert_error_to_openapi(err),
-        }),
+        NextPhaseError::Convert(err) => openapi_gen::NextPhaseError::NextPhaseErrorConvert(openapi_gen::NextPhaseErrorConvert { error: err.into() }),
         NextPhaseError::InvalidWire(message) => openapi_gen::NextPhaseError::NextPhaseErrorInvalidWire(openapi_gen::NextPhaseErrorInvalidWire { message }),
         NextPhaseError::GameOver { victor } => {
             openapi_gen::NextPhaseError::NextPhaseErrorGameOver(openapi_gen::NextPhaseErrorGameOver { victor: victor.get() })
@@ -350,11 +123,11 @@ pub fn next_phase_error_from_openapi(err: openapi_gen::NextPhaseError) -> NextPh
             expected: inner.expected.into(),
         },
         openapi_gen::NextPhaseError::NextPhaseErrorMovement(inner) => NextPhaseError::MovementError(inner.error.into()),
-        openapi_gen::NextPhaseError::NextPhaseErrorMobilization(inner) => NextPhaseError::Mobilization(mobilization_error_from_openapi(inner.error)),
-        openapi_gen::NextPhaseError::NextPhaseErrorPurchase(inner) => NextPhaseError::Purchase(purchase_error_from_openapi(inner.error)),
-        openapi_gen::NextPhaseError::NextPhaseErrorResearch(inner) => NextPhaseError::Research(research_error_from_openapi(inner.error)),
+        openapi_gen::NextPhaseError::NextPhaseErrorMobilization(inner) => NextPhaseError::Mobilization(inner.error.into()),
+        openapi_gen::NextPhaseError::NextPhaseErrorPurchase(inner) => NextPhaseError::Purchase(inner.error.into()),
+        openapi_gen::NextPhaseError::NextPhaseErrorResearch(inner) => NextPhaseError::Research(inner.error.into()),
         openapi_gen::NextPhaseError::NextPhaseErrorCombat(inner) => NextPhaseError::Combat(combat_error_from_openapi(inner.error)),
-        openapi_gen::NextPhaseError::NextPhaseErrorConvert(inner) => NextPhaseError::Convert(convert_error_from_openapi(inner.error)),
+        openapi_gen::NextPhaseError::NextPhaseErrorConvert(inner) => NextPhaseError::Convert(inner.error.into()),
         openapi_gen::NextPhaseError::NextPhaseErrorInvalidWire(inner) => NextPhaseError::InvalidWire(inner.message),
         openapi_gen::NextPhaseError::NextPhaseErrorGameOver(inner) => NextPhaseError::GameOver {
             victor: AllianceId::from(inner.victor),

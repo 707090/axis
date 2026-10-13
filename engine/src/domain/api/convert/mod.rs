@@ -318,7 +318,7 @@ fn active_battle_from_openapi<'a>(catalogs: &Catalogs, battle: &openapi_gen::Act
         .map(|id| {
             let id = TerritoryId::new(id);
             catalogs.try_territory(id).map_err(ConvertError::from_validate)?;
-            Ok(id)
+            Ok::<TerritoryId, ConvertError>(id)
         })
         .transpose()?;
     Ok(ActiveBattle {

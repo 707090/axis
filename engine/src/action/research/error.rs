@@ -1,18 +1,19 @@
 use std::fmt;
 
+use crate::domain::api::openapi_gen::{ResearchError as ApiResearchError, ResearchErrorInsufficientIpc, ResearchErrorInvalidChart};
 use crate::domain::catalog::CatalogStrings;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, o2o::o2o)]
+#[from_owned(ApiResearchError)]
+#[owned_into(ApiResearchError)]
 pub enum ResearchError {
-    InsufficientIpc {
-        need: u16,
-        have: u16,
-    },
+    #[pattern(ApiResearchError::ResearchErrorInsufficientIpc(ResearchErrorInsufficientIpc { need, have }))]
+    #[into(ApiResearchError::ResearchErrorInsufficientIpc(ResearchErrorInsufficientIpc { need, have }))]
+    InsufficientIpc { need: u16, have: u16 },
     /// Chart index is outside `optional_rules.research.charts`.
-    InvalidChart {
-        chart: u16,
-        n_charts: u16,
-    },
+    #[pattern(ApiResearchError::ResearchErrorInvalidChart(ResearchErrorInvalidChart { chart, n_charts }))]
+    #[into(ApiResearchError::ResearchErrorInvalidChart(ResearchErrorInvalidChart { chart, n_charts }))]
+    InvalidChart { chart: u16, n_charts: u16 },
 }
 
 impl ResearchError {
@@ -31,3 +32,23 @@ impl fmt::Display for ResearchError {
 }
 
 impl std::error::Error for ResearchError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::api::openapi_gen::ResearchError as ApiResearchError;
+
+    #[test]
+    fn research_error_wire_round_trips_through_every_variant() {
+        let cases = [
+            ResearchError::InsufficientIpc { need: 5, have: 2 },
+            ResearchError::InvalidChart { chart: 3, n_charts: 2 },
+        ];
+        for case in cases {
+            let wire: ApiResearchError = case.clone().into();
+            let json = serde_json::to_string(&wire).unwrap();
+            let wire: ApiResearchError = serde_json::from_str(&json).unwrap();
+            assert_eq!(ResearchError::from(wire), case);
+        }
+    }
+}
