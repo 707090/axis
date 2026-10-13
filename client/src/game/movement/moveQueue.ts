@@ -1562,13 +1562,7 @@ export function useMoveDraft(
           ? layerMoves(action, parsed.destinationLayer)[index]
           : undefined
         if (!move) return key
-        const pathKey = move.path
-          .map((step) =>
-            step.kind === 'Travel' || step.kind === 'Load' || step.kind === 'Unload'
-              ? `${step.kind}:${step.territory}`
-              : step.kind,
-          )
-          .join('/')
+        const pathKey = move.path.map((step) => `${step.kind}:${step.territory}`).join('/')
         return `${key}:${pathKey}:${move.destination_layer ?? 'default'}`
       })
       .sort()
