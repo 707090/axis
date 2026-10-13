@@ -1,45 +1,24 @@
 //! CRUD for `lobby/players/{uuid}.json`.
 
-use axis_store::{GameStore, PLAYER_PREFIX, PersistedPlayer, persist_player, player_blob_key, uuid_from_prefixed_json_key};
+use axis_store::{GameStore, PLAYER_PREFIX, PersistedPlayer, persist_player, player_blob_key};
 use uuid::Uuid;
 
-use crate::crud::{CrudAction, assign_create_id, from_value, print_json, print_parsed_or_raw, read_json_value, reconcile_id_value};
+use crate::crud::{self, CrudAction, CrudEntity};
+
+impl CrudEntity for PersistedPlayer {
+    const NAME: &'static str = "player";
+    const PREFIX: &'static str = PLAYER_PREFIX;
+
+    fn blob_key(id: Uuid) -> String {
+        player_blob_key(id)
+    }
+
+    async fn persist_entity(store: &dyn GameStore, entity: &Self) -> Result<(), Box<dyn std::error::Error>> {
+        persist_player(store, entity).await?;
+        Ok(())
+    }
+}
 
 pub async fn run(store: &dyn GameStore, action: CrudAction) -> Result<(), Box<dyn std::error::Error>> {
-    match action {
-        CrudAction::List => {
-            let mut ids: Vec<Uuid> =
-                store.list_keys(PLAYER_PREFIX).await?.into_iter().filter_map(|key| uuid_from_prefixed_json_key(&key, PLAYER_PREFIX)).collect();
-            ids.sort_unstable();
-            for id in ids {
-                println!("{id}");
-            }
-        }
-        CrudAction::Get { id } => {
-            let bytes = store.get_bytes(&player_blob_key(id)).await?.ok_or_else(|| format!("player {id} not found"))?;
-            print_parsed_or_raw::<PersistedPlayer>(&bytes)?;
-        }
-        CrudAction::Create { file } => {
-            let mut value = read_json_value(&file)?;
-            assign_create_id(&mut value)?;
-            let player: PersistedPlayer = from_value(value)?;
-            persist_player(store, &player).await?;
-            print_json(&player)?;
-        }
-        CrudAction::Put { id, file } => {
-            let mut value = read_json_value(&file)?;
-            reconcile_id_value(&mut value, id)?;
-            let player: PersistedPlayer = from_value(value)?;
-            persist_player(store, &player).await?;
-            print_json(&player)?;
-        }
-        CrudAction::Delete { id } => {
-            if store.get_bytes(&player_blob_key(id)).await?.is_none() {
-                return Err(format!("player {id} not found").into());
-            }
-            store.delete_bytes(&player_blob_key(id)).await?;
-            println!("{id}");
-        }
-    }
-    Ok(())
+    crud::run::<PersistedPlayer>(store, action).await
 }

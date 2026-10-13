@@ -1,8 +1,9 @@
-//! Shared CRUD clap verbs and JSON body helpers.
+//! Shared CRUD clap verbs, entity trait, and JSON body helpers.
 
 use std::io::{self, Read};
 use std::path::PathBuf;
 
+use axis_store::{GameStore, uuid_from_prefixed_json_key};
 use clap::{Args, Subcommand};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -36,6 +37,62 @@ pub enum CrudAction {
     },
     /// Delete an entity by id.
     Delete { id: Uuid },
+}
+
+/// Store-backed entity that can be listed/get/created/put/deleted via [`run`].
+pub trait CrudEntity: DeserializeOwned + Serialize + Sized {
+    /// Singular name for error messages (`game`, `player`, …).
+    const NAME: &'static str;
+    /// Blob key prefix ending in `/` (default [`list_ids`](Self::list_ids) scans this).
+    const PREFIX: &'static str;
+
+    fn blob_key(id: Uuid) -> String;
+
+    async fn list_ids(store: &dyn GameStore) -> Result<Vec<Uuid>, Box<dyn std::error::Error>> {
+        let mut ids: Vec<Uuid> = store.list_keys(Self::PREFIX).await?.into_iter().filter_map(|key| uuid_from_prefixed_json_key(&key, Self::PREFIX)).collect();
+        ids.sort_unstable();
+        Ok(ids)
+    }
+
+    async fn persist_entity(store: &dyn GameStore, entity: &Self) -> Result<(), Box<dyn std::error::Error>>;
+}
+
+/// Dispatch a [`CrudAction`] for entity type `E`.
+pub async fn run<E: CrudEntity>(store: &dyn GameStore, action: CrudAction) -> Result<(), Box<dyn std::error::Error>> {
+    match action {
+        CrudAction::List => {
+            for id in E::list_ids(store).await? {
+                println!("{id}");
+            }
+        }
+        CrudAction::Get { id } => {
+            let bytes = store.get_bytes(&E::blob_key(id)).await?.ok_or_else(|| format!("{} {id} not found", E::NAME))?;
+            print_parsed_or_raw::<E>(&bytes)?;
+        }
+        CrudAction::Create { file } => {
+            let mut value = read_json_value(&file)?;
+            assign_create_id(&mut value)?;
+            let entity: E = from_value(value)?;
+            E::persist_entity(store, &entity).await?;
+            print_json(&entity)?;
+        }
+        CrudAction::Put { id, file } => {
+            let mut value = read_json_value(&file)?;
+            reconcile_id_value(&mut value, id)?;
+            let entity: E = from_value(value)?;
+            E::persist_entity(store, &entity).await?;
+            print_json(&entity)?;
+        }
+        CrudAction::Delete { id } => {
+            let key = E::blob_key(id);
+            if store.get_bytes(&key).await?.is_none() {
+                return Err(format!("{} {id} not found", E::NAME).into());
+            }
+            store.delete_bytes(&key).await?;
+            println!("{id}");
+        }
+    }
+    Ok(())
 }
 
 pub fn read_body(file: &str) -> Result<String, String> {
