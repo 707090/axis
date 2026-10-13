@@ -51,7 +51,7 @@ AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- game replay --file pe
 AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- game replay <uuid> --until 19
 ```
 
-Draft: only `action_start` events are emitted from the engine today.
+Events include `action_start` / `action_end` / `action_error`, battle open/end/chain, `roll_batch` + `hits_stored`, casualty step/apply/reject, attacker/submerge decisions, and `turn_advanced`.
 
 ## Scenario editor
 

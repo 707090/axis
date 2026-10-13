@@ -100,15 +100,38 @@ impl<'a> Game {
     /// Resolve a wire action, apply it, and append the wire payload to history on success.
     pub fn play_wire(&mut self, wire: openapi_gen::PhaseAction) -> Result<(), NextPhaseError> {
         #[cfg(feature = "trace")]
-        {
-            let index = self.history.len();
-            let kind = wire_action_kind(&wire);
-            crate::trace::emit(crate::trace::PlayEvent::ActionStart { index, kind });
+        let index = self.history.len();
+        #[cfg(feature = "trace")]
+        let kind = wire_action_kind(&wire);
+        #[cfg(feature = "trace")]
+        crate::trace::emit(crate::trace::PlayEvent::ActionStart { index, kind: kind.clone() });
+
+        let result = (|| {
+            let action = convert::phase_action_from_openapi(&self.catalogs, &self.ruleset, &wire)?;
+            self.play(action)?;
+            Ok(())
+        })();
+
+        match result {
+            Ok(()) => {
+                self.history.push(wire);
+                #[cfg(feature = "trace")]
+                crate::trace::emit(crate::trace::PlayEvent::ActionEnd {
+                    index,
+                    phase: format!("{:?}", self.state.phase),
+                    current_power: self.state.current_power.get(),
+                });
+                Ok(())
+            }
+            Err(err) => {
+                #[cfg(feature = "trace")]
+                crate::trace::emit(crate::trace::PlayEvent::ActionError {
+                    index,
+                    error: format!("{err:?}"),
+                });
+                Err(err)
+            }
         }
-        let action = convert::phase_action_from_openapi(&self.catalogs, &self.ruleset, &wire)?;
-        self.play(action)?;
-        self.history.push(wire);
-        Ok(())
     }
 
     /// Rebuild a game from its public record — wire history plus roll log, no master seed.

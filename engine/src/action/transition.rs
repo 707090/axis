@@ -162,6 +162,11 @@ impl<'a> GameState {
                 return TurnPhase::GameOver { victor };
             }
         }
+        #[cfg(feature = "trace")]
+        crate::trace::emit(crate::trace::PlayEvent::TurnAdvanced {
+            from_power: self.current_power.get(),
+            to_power: next.get(),
+        });
         self.current_power = next;
         self.begin_turn_state(catalogs, research_enabled)
     }
@@ -288,6 +293,11 @@ impl<'a> GameState {
     ) -> Result<TurnPhase, NextPhaseError> {
         let pending = ActiveBattle::validate(self, board, territory.id, kind)?;
         if pending.trivial {
+            #[cfg(feature = "trace")]
+            crate::trace::emit(crate::trace::PlayEvent::TrivialResolved {
+                territory: pending.territory.get(),
+                kind: format!("{:?}", pending.kind),
+            });
             combat::resolve_trivial_battle(self, board, pending)?;
             return self.after_pending_resolved(board);
         }
@@ -296,6 +306,13 @@ impl<'a> GameState {
         let land_step = opened.kind == BattleKind::Amphibious && opened.amphibious_target.is_none();
         let land = opened.territory;
         let battle_territory = opened.territory;
+        #[cfg(feature = "trace")]
+        crate::trace::emit(crate::trace::PlayEvent::BattleOpened {
+            territory: opened.territory.get(),
+            kind: format!("{:?}", opened.kind),
+            defender_actor: opened.defender_actor.get(),
+            amphibious_target: opened.amphibious_target.map(|id| id.get()),
+        });
         self.active_battle = Some(opened);
         let power = self.current_power();
         combat::mark_participating_stacks_moved(&self.catalogs, &mut self.board, power, battle_territory);
@@ -396,9 +413,37 @@ impl<'a> GameState {
         rng: &mut dyn GameRng,
     ) -> Result<TurnPhase, NextPhaseError> {
         match step {
-            Some(step) => Ok(TurnPhase::Combat { step }),
+            Some(step) => {
+                #[cfg(feature = "trace")]
+                self.emit_casualty_step_trace(&step);
+                Ok(TurnPhase::Combat { step })
+            }
             None => self.end_battle(board, dice_mode, escorts_allowed, rng),
         }
+    }
+
+    #[cfg(feature = "trace")]
+    fn emit_casualty_step_trace(&self, step: &CombatStep) {
+        let Some(battle) = self.active_battle.as_ref() else {
+            return;
+        };
+        let (side, first_strike, required) = match *step {
+            CombatStep::AaaCasualties => ("attacker", false, battle.defender_hits.total()),
+            CombatStep::BombardCasualties => ("defender", false, battle.attacker_hits.total()),
+            CombatStep::Casualties { battleside, firststrike } => {
+                let required = match battleside {
+                    BattleSide::Attacker => battle.defender_hits.total(),
+                    BattleSide::Defender => battle.attacker_hits.total(),
+                };
+                (crate::trace::battle_side_name(battleside), firststrike, required)
+            }
+            _ => return,
+        };
+        crate::trace::emit(crate::trace::PlayEvent::CasualtyStep {
+            side: side.into(),
+            first_strike,
+            required_hits: required,
+        });
     }
 
     fn attempt_sbr_defender_casualties(
@@ -486,6 +531,19 @@ impl<'a> GameState {
         combat::submerge::validate_for_submerge(self, movement)?;
         let phase = self.phase;
         movement::apply_relocation(self, board, movement, phase)?;
+        #[cfg(feature = "trace")]
+        crate::trace::emit(crate::trace::PlayEvent::SubmergeDecision {
+            side: crate::trace::battle_side_name(side).into(),
+            stacks: movement
+                .moves
+                .iter()
+                .map(|m| crate::trace::TraceStack {
+                    power: m.stack.power.get(),
+                    unit: m.stack.unit.get(),
+                    count: m.stack.count,
+                })
+                .collect(),
+        });
         match side {
             BattleSide::Attacker => self.determine_defender_submersibles(board, dice_mode, escorts_allowed, rng),
             BattleSide::Defender => self.execute_first_strike(board, dice_mode, escorts_allowed, rng),
@@ -568,6 +626,14 @@ impl<'a> GameState {
         rng: &mut dyn GameRng,
     ) -> Result<TurnPhase, NextPhaseError> {
         combat::decision::validate(self, board, order)?;
+        #[cfg(feature = "trace")]
+        crate::trace::emit(crate::trace::PlayEvent::AttackerDecision {
+            order: match order {
+                AttackOrder::Press => "press".into(),
+                AttackOrder::Retreat(None) => "retreat_air".into(),
+                AttackOrder::Retreat(Some(destination)) => format!("retreat:{}", destination.get()),
+            },
+        });
 
         match order {
             AttackOrder::Press => {
@@ -699,7 +765,7 @@ impl<'a> GameState {
         let attacker = self.current_power;
         let rolling: Vec<_> = battle_stacks.filter_units(&self.catalogs, with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
         let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-        combat::roll::roll_and_store_hits(&self.catalogs, battle, &rolling, attacker, rng, dice_mode);
+        combat::roll::roll_and_store_hits(&self.catalogs, battle, &rolling, attacker, rng, dice_mode, "first_strike");
         if !battle.attacker_hits.is_empty() {
             self.after_combat_step(
                 board,
@@ -768,7 +834,7 @@ impl<'a> GameState {
         let rolling: Vec<_> = battle_stacks.filter_units(&self.catalogs, !with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
         {
             let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-            combat::roll::roll_and_store_hits(&self.catalogs, battle, &rolling, attacker, rng, dice_mode);
+            combat::roll::roll_and_store_hits(&self.catalogs, battle, &rolling, attacker, rng, dice_mode, "general");
         }
         // Casualties staged before this roll (e.g. shore bombardment's opening fire) fought as live
         // defenders in the roll above via the live-board read in `battle_stacks`; now that round is
@@ -808,9 +874,27 @@ impl<'a> GameState {
 
         // If the active battle has an amphibious target, it means the battle is part of an amphibious assault and we need to resolve the next step of that assault.
         if let Some(land) = battle.amphibious_target {
+            #[cfg(feature = "trace")]
+            {
+                crate::trace::emit(crate::trace::PlayEvent::BattleEnded {
+                    territory: territory_id.get(),
+                    reason: "chain".into(),
+                });
+                crate::trace::emit(crate::trace::PlayEvent::BattleChained {
+                    from: territory_id.get(),
+                    to: land.get(),
+                    kind: "amphibious".into(),
+                });
+            }
             let land = *land.resolve(&self.catalogs);
             return self.attempt_resolve_combat(board, land, BattleKind::Amphibious, dice_mode, escorts_allowed, rng);
         }
+
+        #[cfg(feature = "trace")]
+        crate::trace::emit(crate::trace::PlayEvent::BattleEnded {
+            territory: territory_id.get(),
+            reason: "resolved".into(),
+        });
 
         let stacks = self.board.fighting_stacks_at(territory_id);
         // Territory capture
