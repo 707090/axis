@@ -1,4 +1,4 @@
-//! Patch: flatten `GameConfigOptionalRules.sbr_escorts_interceptors` to `bool`.
+//! Patch: flatten `Options.sbr_escorts_interceptors` to `bool`.
 //!
 //! OpenAPI marks the flag optional with `default: false`, but openapi-to-rust
 //! 0.13 still emits `Option<bool>`. Rewrite to `bool` with `#[serde(default)]`
@@ -25,7 +25,7 @@ pub fn patch_optional_rules_bool(types_path: &Path) {
 
     if !source.contains(FROM) {
         panic!(
-            "optional-rules bool patch found no Option<bool> sbr_escorts_interceptors in {}; \
+            "options bool patch found no Option<bool> sbr_escorts_interceptors in {}; \
              update engine/build/openapi_optional_rules_bool_patch.rs",
             types_path.display()
         );
