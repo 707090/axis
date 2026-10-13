@@ -12,7 +12,7 @@ use super::catalog::{PowerId, TechId, Unit};
 use super::research::ResearchRules;
 use super::stack::BattleSide;
 
-/// Well-known tech catalog ids for the five common modifier techs.
+/// Well-known tech catalog ids for Chart-2 modifier techs.
 ///
 /// Research charts and fixtures that want these effects must use the same numeric ids.
 pub mod ids {
@@ -23,6 +23,7 @@ pub mod ids {
     pub const LONG_RANGE_AIRCRAFT: TechId = TechId::new(2);
     pub const IMPROVED_SHIPYARDS: TechId = TechId::new(3);
     pub const HEAVY_BOMBERS: TechId = TechId::new(4);
+    pub const RADAR: TechId = TechId::new(5);
 }
 
 /// How many dice feed a single hit/damage outcome.
@@ -82,6 +83,11 @@ pub fn sbr_damage_roll_policy(owned: &BTreeSet<TechId>) -> RollPolicy {
 /// Escort / interceptor fire that currently uses threshold 1 becomes 2 with Jets.
 pub fn escort_intercept_threshold(owned: &BTreeSet<TechId>) -> u16 {
     if owned.contains(&ids::JET_FIGHTERS) { 2 } else { 1 }
+}
+
+/// Ground AAA and facility AA fire that currently uses threshold 1 becomes 2 with Radar.
+pub fn aaa_threshold(owned: &BTreeSet<TechId>) -> u16 {
+    if owned.contains(&ids::RADAR) { 2 } else { 1 }
 }
 
 /// Movement / fuel budget after Long-Range Aircraft (`UnitDomain::Air` only).
@@ -211,5 +217,11 @@ mod tests {
     fn escort_threshold_doubles_with_jets() {
         assert_eq!(escort_intercept_threshold(&BTreeSet::new()), 1);
         assert_eq!(escort_intercept_threshold(&BTreeSet::from([ids::JET_FIGHTERS])), 2);
+    }
+
+    #[test]
+    fn aaa_threshold_doubles_with_radar() {
+        assert_eq!(aaa_threshold(&BTreeSet::new()), 1);
+        assert_eq!(aaa_threshold(&BTreeSet::from([ids::RADAR])), 2);
     }
 }

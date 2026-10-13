@@ -7,7 +7,7 @@ pub mod readout;
 
 use super::catalog::{Catalogs, Power, PowerId, TechId, UnitId};
 use super::stack::{UnitStack, UnitStackSlice, enemy_has_suppressor};
-use super::tech::{attack_roll_policy, effective_attack, effective_defense, owned_techs};
+use super::tech::{aaa_threshold, attack_roll_policy, effective_attack, effective_defense, owned_techs};
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 
 use crate::domain::api::openapi_gen::DiceMode;
@@ -85,10 +85,19 @@ pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState) 
 ///
 /// Hits are recorded per AAA firer unit id as defender hits (against the attacker).
 /// AAA casualty phases restrict assignment to air units; do not rely on firer hit_constraint.
-pub fn roll_aaa<'a>(catalogs: &Catalogs, stacks: &[UnitStack], rng: &mut dyn GameRng, attacker: Power, mode: &DiceMode) -> CombatHits {
+/// Each firer stack uses its own power's owned techs for the Radar threshold.
+pub fn roll_aaa<'a>(
+    catalogs: &Catalogs,
+    stacks: &[UnitStack],
+    rng: &mut dyn GameRng,
+    attacker: Power,
+    mode: &DiceMode,
+    techs: &BTreeMap<PowerId, BTreeSet<TechId>>,
+) -> CombatHits {
     let mut hits = CombatHits::default();
     for stack in aaa_opening_fire_dice(catalogs, stacks, attacker) {
-        add_unit_hits(&mut hits, stack.unit, roll_hits(rng, 1, 1, mode));
+        let threshold = aaa_threshold(owned_techs(techs, stack.power));
+        add_unit_hits(&mut hits, stack.unit, roll_hits(rng, 1, threshold, mode));
     }
     hits
 }
@@ -246,7 +255,7 @@ mod tests {
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::catalog::test::{
-        UNIT_ARTILLERY, UNIT_BATTLESHIP, UNIT_BOMBER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis,
+        UNIT_AAA, UNIT_ARTILLERY, UNIT_BATTLESHIP, UNIT_BOMBER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis,
         alliances_axis_allies, powers_red, powers_red_blue,
     };
     use crate::domain::catalog::{PowerId, UnitId};
@@ -982,6 +991,37 @@ mod tests {
             roll_side(&catalogs, &stacks, &mut rng, red.id, BattleSide::Attacker, &DiceMode::Normal, &BTreeMap::new()).total(),
             0
         );
+    }
+
+    #[test]
+    fn radar_raises_ground_aaa_threshold_for_firer_power() {
+        let game_config = GameConfigBuilder::new("tech-radar-aaa")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_FIGHTER, &UNIT_AAA])
+            .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
+            .expect_build("tech radar aaa ruleset");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let fighter = UnitId::new(0).resolve(&catalogs);
+        let aaa = UnitId::new(1).resolve(&catalogs);
+        let stacks = vec![UnitStack::new(red, fighter.clone(), 1), UnitStack::new(blue, aaa.clone(), 1)];
+        let defender_radar = BTreeMap::from([(blue.id, BTreeSet::from([ids::RADAR]))]);
+        let attacker_radar = BTreeMap::from([(red.id, BTreeSet::from([ids::RADAR]))]);
+        let mut rng = TestGameRng::new();
+        rng.begin_batch();
+
+        // Face 2: Radar on the AAA owner hits; without Radar (or only on the attacker) it misses.
+        rng.constant(2);
+        assert_eq!(roll_aaa(&catalogs, &stacks, &mut rng, red, &DiceMode::Normal, &defender_radar).total(), 1);
+        rng.constant(2);
+        assert_eq!(roll_aaa(&catalogs, &stacks, &mut rng, red, &DiceMode::Normal, &BTreeMap::new()).total(), 0);
+        rng.constant(2);
+        assert_eq!(roll_aaa(&catalogs, &stacks, &mut rng, red, &DiceMode::Normal, &attacker_radar).total(), 0);
+        // Face 1 still hits without Radar.
+        rng.constant(1);
+        assert_eq!(roll_aaa(&catalogs, &stacks, &mut rng, red, &DiceMode::Normal, &BTreeMap::new()).total(), 1);
     }
 }
 

@@ -343,8 +343,9 @@ impl<'a> GameState {
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power();
+        let techs = self.techs.clone();
         let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-        if combat::roll::roll_aaa(&self.catalogs, battle, &battle_stacks, attacker, rng, dice_mode) {
+        if combat::roll::roll_aaa(&self.catalogs, battle, &battle_stacks, attacker, rng, dice_mode, &techs) {
             self.after_combat_step(board, Some(CombatStep::AaaCasualties), dice_mode, escorts_allowed, rng)
         } else {
             self.begin_combat_round(board, dice_mode, escorts_allowed, rng)
