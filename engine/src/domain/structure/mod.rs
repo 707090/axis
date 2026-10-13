@@ -5,7 +5,7 @@ use std::fmt;
 use educe::Educe;
 
 use super::board::BoardTopology;
-use super::catalog::{CatalogResolved, Catalogs, StructureId, Territory, TerritoryId};
+use super::catalog::{CatalogResolved, Catalogs, StructureId, TerritoryId};
 use super::purchases::StructureRepairs;
 use super::ruleset::ValidateError;
 use crate::action::MobilizationError;
@@ -133,10 +133,10 @@ impl MobilizationSite {
         let Some(capacity) = placement.mobilize_capacity(&state.catalogs, ipc_value) else {
             return Err(MobilizationError::NoMobilizeStructure(territory));
         };
-        if !state.is_territory_owned_by(territory, state.current_power()) {
+        if !state.is_territory_owned_by(territory, state.current_power) {
             return Err(MobilizationError::UnownedPlacement(territory));
         }
-        if !state.turn_history.controlled_at_turn_start(territory, state.current_power()) {
+        if !state.turn_history.controlled_at_turn_start(territory, state.current_power) {
             return Err(MobilizationError::NotControlledSinceTurnStart(territory));
         }
         Ok(MobilizationSite {
@@ -149,7 +149,7 @@ impl MobilizationSite {
 
     /// All factories the current power may mobilize from (shared by action validation and WASM queries).
     pub fn all_mobilization_sites<'a>(state: &GameState, board: &BoardTopology) -> Vec<MobilizationSite> {
-        state.structures.iter().filter_map(|(territory, _)| Self::at_location(state, board, territory.id).ok()).collect()
+        state.structures.iter().filter_map(|(&territory, _)| Self::at_location(state, board, territory).ok()).collect()
     }
 }
 
@@ -200,13 +200,13 @@ pub fn validate_new_ic_placement<'a>(state: &GameState, structures: &PlacedStruc
             reason: StructurePlacementReason::AlreadyHasStructure.as_str().to_string(),
         });
     }
-    if !state.is_territory_owned_by(territory, state.current_power()) {
+    if !state.is_territory_owned_by(territory, state.current_power) {
         return Err(MobilizationError::InvalidStructurePlacement {
             territory,
             reason: StructurePlacementReason::NotControlled.as_str().to_string(),
         });
     }
-    if !state.turn_history.controlled_at_turn_start(territory, state.current_power()) {
+    if !state.turn_history.controlled_at_turn_start(territory, state.current_power) {
         return Err(MobilizationError::InvalidStructurePlacement {
             territory,
             reason: StructurePlacementReason::NotControlledSinceTurnStart.as_str().to_string(),
@@ -218,7 +218,7 @@ pub fn validate_new_ic_placement<'a>(state: &GameState, structures: &PlacedStruc
 #[derive(Clone, Debug, Default, Eq, PartialEq, Educe)]
 #[educe(Deref, DerefMut)]
 // TODO(docs/backlog/later_editions/multiple-structures-per-territory.md): one structure per territory is 1942-only.
-pub struct PlacedStructures(#[educe(Deref, DerefMut)] BTreeMap<Territory, StructureStack>);
+pub struct PlacedStructures(#[educe(Deref, DerefMut)] BTreeMap<TerritoryId, StructureStack>);
 
 impl PlacedStructures {
     pub fn new() -> Self {
@@ -233,15 +233,15 @@ impl CatalogResolved for PlacedStructures {
     fn from_wire(catalogs: &Catalogs, placements: &BTreeMap<TerritoryId, StructurePlacement>) -> Result<PlacedStructures, ValidateError> {
         let mut placed = PlacedStructures::new();
         for (territory_id, placement) in placements {
-            let territory = territory_id.resolve(&catalogs).clone();
+            catalogs.try_territory(*territory_id)?;
             let resolved = StructureStack::from_wire(&catalogs, placement)?;
-            placed.insert(territory, resolved);
+            placed.insert(*territory_id, resolved);
         }
         Ok(placed)
     }
 
     fn to_wire(catalogs: &Catalogs, placed: &PlacedStructures) -> BTreeMap<TerritoryId, StructurePlacement> {
-        placed.iter().map(|(territory, placement)| (territory.id, StructureStack::to_wire(&catalogs, placement))).collect()
+        placed.iter().map(|(&territory, placement)| (territory, StructureStack::to_wire(&catalogs, placement))).collect()
     }
 }
 

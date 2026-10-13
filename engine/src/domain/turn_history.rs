@@ -110,8 +110,8 @@ impl TurnHistory {
         self.combat_attack_sources.entry(battle_territory).or_default().insert(from_territory);
     }
 
-    pub fn controlled_at_turn_start(&self, territory: TerritoryId, power: Power) -> bool {
-        self.control_at_turn_start.get(&territory) == Some(&power.id)
+    pub fn controlled_at_turn_start(&self, territory: TerritoryId, power: PowerId) -> bool {
+        self.control_at_turn_start.get(&territory) == Some(&power)
     }
 
     /// Whether `territory` was controlled by `power`'s alliance at the start of this turn.
@@ -163,7 +163,7 @@ mod tests {
             &catalogs,
         );
 
-        assert!(state.turn_history.controlled_at_turn_start(TerritoryId::new(EASTLAND), *PowerId::new(RED).resolve(&catalogs)));
+        assert!(state.turn_history.controlled_at_turn_start(TerritoryId::new(EASTLAND), PowerId::new(RED)));
         assert!(state.turn_history.combat_unloads.is_empty());
         assert!(state.turn_history.combat_attack_sources.is_empty());
         // example_tiny's Narrow Sea has only a Blue transport (Passive) → friendly to Red.
@@ -185,12 +185,12 @@ mod tests {
         let east = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
         let west = TerritoryId::new(WESTLAND).resolve(&catalogs).clone();
 
-        assert!(state.turn_history.controlled_at_turn_start(east.id, red));
-        assert!(!state.turn_history.controlled_at_turn_start(west.id, red));
+        assert!(state.turn_history.controlled_at_turn_start(east.id, red.id));
+        assert!(!state.turn_history.controlled_at_turn_start(west.id, red.id));
 
         let mut flipped = state.clone();
         flipped.control.insert(west.id, red.id);
-        assert!(!flipped.turn_history.controlled_at_turn_start(west.id, red));
+        assert!(!flipped.turn_history.controlled_at_turn_start(west.id, red.id));
     }
 
     #[test]

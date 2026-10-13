@@ -345,7 +345,8 @@ pub fn game_state_from_openapi<'a>(catalogs: &Catalogs, wire: &openapi_gen::Game
     let control = control_from_openapi(catalogs, &wire.control, TerritoryKeyContext::GameStateControl)?;
     let board = board_from_openapi(catalogs, &wire.board)?;
     let structures = structures_from_openapi(catalogs, &wire.structures)?;
-    let current_power = *catalogs.try_power(PowerId::new(wire.current_power)).map_err(ConvertError::from_validate)?;
+    let current_power = PowerId::new(wire.current_power);
+    catalogs.try_power(current_power).map_err(ConvertError::from_validate)?;
     let pending_purchases = Purchases::from_wire(&catalogs, &wire.pending_purchases).map_err(ConvertError::from_validate)?;
     let techs = techs_from_openapi(catalogs, &wire.techs)?;
     let active_battle = wire.active_battle.as_ref().map(|battle| active_battle_from_openapi(catalogs, battle)).transpose()?;
@@ -719,10 +720,14 @@ pub fn phase_action_from_openapi<'a>(catalogs: &Catalogs, _ruleset: &Ruleset, ac
             validate_wire_moves(&action.moves)?;
             PhaseAction::CombatMove(combat_move_orders_from_openapi(catalogs, action)?)
         }
-        openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => PhaseAction::ResolveCombat {
-            territory: catalogs.try_territory(TerritoryId::new(action.resolve_combat.territory)).map(|t| t.clone()).map_err(ConvertError::from_validate)?,
-            kind: action.resolve_combat.kind.clone().into(),
-        },
+        openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => {
+            let territory = TerritoryId::new(action.resolve_combat.territory);
+            catalogs.try_territory(territory).map_err(ConvertError::from_validate)?;
+            PhaseAction::ResolveCombat {
+                territory,
+                kind: action.resolve_combat.kind.clone().into(),
+            }
+        }
         openapi_gen::PhaseAction::PhaseActionSelectBombardment(action) => {
             let mut selections = Vec::with_capacity(action.select_bombardment.len());
             for selection in &action.select_bombardment {

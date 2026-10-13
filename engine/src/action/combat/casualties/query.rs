@@ -61,7 +61,7 @@ pub fn eligible_casualty_stacks<'a>(state: &'a GameState) -> LayeredUnitStacks {
     let Ok(battle_stacks) = state.active_battle_stacks_owned() else {
         return LayeredUnitStacks::new();
     };
-    let attacker = state.current_power();
+    let attacker = state.current_power;
     let aaa_phase = matches!(
         state.phase,
         TurnPhase::Combat {

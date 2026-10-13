@@ -462,8 +462,8 @@ fn attacker_win_captures_territory_and_capital_wallet() {
     }
 
     assert_eq!(state.owner(TerritoryId::new(HOME_A)).unwrap().id, PowerId::new(RED));
-    assert_eq!(state.ipc_of(*PowerId::new(BLUE).resolve(&catalogs)), 0);
-    assert!(state.ipc_of(*PowerId::new(RED).resolve(&catalogs)) >= 35); // 20 + 15 stolen
+    assert_eq!(state.ipc_of(PowerId::new(BLUE)), 0);
+    assert!(state.ipc_of(PowerId::new(RED)) >= 35); // 20 + 15 stolen
 }
 
 #[test]

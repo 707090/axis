@@ -1,5 +1,5 @@
 use crate::domain::active_battle::ActiveBattle;
-use crate::domain::catalog::{Catalogs, Power, TerritoryId};
+use crate::domain::catalog::{Catalogs, PowerId, TerritoryId};
 use crate::domain::combat::BattleSide;
 use crate::domain::combat::CombatError;
 use crate::domain::stack::{BoardLayer, BoardPlacements, UnitStack};
@@ -84,7 +84,7 @@ pub fn apply(
     catalogs: &Catalogs,
     board: &mut BoardPlacements,
     battle: &mut ActiveBattle,
-    current: Power,
+    current: PowerId,
     battle_stacks: &[UnitStack],
     casualties: &ValidatedCasualties,
     side: BattleSide,
@@ -102,7 +102,7 @@ pub fn apply_aaa(
     catalogs: &Catalogs,
     board: &mut BoardPlacements,
     battle: &mut ActiveBattle,
-    current: Power,
+    current: PowerId,
     battle_stacks: &[UnitStack],
     casualties: &ValidatedCasualties,
 ) -> Result<(), CombatError> {
@@ -120,7 +120,7 @@ pub fn apply_aaa(
 pub fn stage_casualties(
     catalogs: &Catalogs,
     battle: &mut ActiveBattle,
-    current: Power,
+    current: PowerId,
     battle_stacks: &[UnitStack],
     casualties: &ValidatedCasualties,
     side: BattleSide,

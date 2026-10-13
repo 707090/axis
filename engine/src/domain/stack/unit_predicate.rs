@@ -141,7 +141,7 @@ pub enum BattleSide {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BattleSidePred {
     side: BattleSide,
-    attacker: Power,
+    attacker: PowerId,
 }
 
 impl BattleSide {
@@ -152,24 +152,24 @@ impl BattleSide {
         }
     }
 
-    /// Stacks fighting as the attacker (`power`).
-    pub fn attacking(power: Power) -> BattleSidePred {
+    /// Stacks fighting as the attacker (`attacker`).
+    pub fn attacking(attacker: PowerId) -> BattleSidePred {
         BattleSidePred {
             side: BattleSide::Attacker,
-            attacker: power,
+            attacker,
         }
     }
 
-    /// Stacks fighting as defenders against `power`.
-    pub fn defending(power: Power) -> BattleSidePred {
+    /// Stacks fighting as defenders against `attacker`.
+    pub fn defending(attacker: PowerId) -> BattleSidePred {
         BattleSidePred {
             side: BattleSide::Defender,
-            attacker: power,
+            attacker,
         }
     }
 
     /// Bind this side to `attacker` for filtering.
-    pub fn relative_to(self, attacker: Power) -> BattleSidePred {
+    pub fn relative_to(self, attacker: PowerId) -> BattleSidePred {
         match self {
             BattleSide::Attacker => Self::attacking(attacker),
             BattleSide::Defender => Self::defending(attacker),
@@ -182,7 +182,7 @@ impl BattleSidePred {
         self.side
     }
 
-    pub fn attacker(self) -> Power {
+    pub fn attacker(self) -> PowerId {
         self.attacker
     }
 }
@@ -197,13 +197,13 @@ impl UnitPred for BattleSidePred {
     fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
         match self.side {
             BattleSide::Attacker => self.attacker.matches(catalogs, stack),
-            BattleSide::Defender => !self.attacker.alliance.matches(catalogs, stack),
+            BattleSide::Defender => !self.attacker.resolve(catalogs).alliance.matches(catalogs, stack),
         }
     }
 }
 
 /// Whether the enemy of `holder_side` has a given suppressor tag in `stacks`.
-pub fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack], attacker: Power, holder_side: BattleSide) -> impl Fn(&Catalogs, UnitAbilityTag) -> bool + 'a {
+pub fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack], attacker: PowerId, holder_side: BattleSide) -> impl Fn(&Catalogs, UnitAbilityTag) -> bool + 'a {
     move |catalogs, tag| stacks.filter_units(catalogs, holder_side.enemy().relative_to(attacker) & tag).has_any()
 }
 
@@ -213,12 +213,12 @@ pub fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack], attacker: Power, holder
 #[derive(Clone, Debug)]
 pub struct ActiveAbilityPred<'a> {
     stacks: &'a [UnitStack],
-    attacker: Power,
+    attacker: PowerId,
     ability: UnitAbility,
 }
 
 impl<'a> ActiveAbilityPred<'a> {
-    pub fn new(stacks: &'a [UnitStack], attacker: Power, ability: UnitAbilityTag) -> Self {
+    pub fn new(stacks: &'a [UnitStack], attacker: PowerId, ability: UnitAbilityTag) -> Self {
         Self {
             stacks,
             attacker,
@@ -228,12 +228,12 @@ impl<'a> ActiveAbilityPred<'a> {
 }
 
 /// FirstStrike present and not suppressed by the enemy side (e.g. ASW).
-pub fn with_active_first_strike<'a>(stacks: &'a [UnitStack], attacker: Power) -> ActiveAbilityPred<'a> {
+pub fn with_active_first_strike<'a>(stacks: &'a [UnitStack], attacker: PowerId) -> ActiveAbilityPred<'a> {
     ActiveAbilityPred::new(stacks, attacker, UnitAbilityTag::FirstStrike)
 }
 
 /// Submersible present and not suppressed by the enemy side (e.g. ASW).
-pub fn with_active_submersible<'a>(stacks: &'a [UnitStack], attacker: Power) -> ActiveAbilityPred<'a> {
+pub fn with_active_submersible<'a>(stacks: &'a [UnitStack], attacker: PowerId) -> ActiveAbilityPred<'a> {
     ActiveAbilityPred::new(stacks, attacker, UnitAbilityTag::Submersible)
 }
 

@@ -1,6 +1,6 @@
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Catalogs, Power, UnitId};
+use crate::domain::catalog::{Catalogs, PowerId, UnitId};
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{BattleSide, CombatHits};
 use crate::domain::stack::{BoardLayer, LayeredUnitStacks, UnitStack, UnitStacks};
@@ -85,7 +85,7 @@ fn validate_last_casualties_last(catalogs: &Catalogs, eligible: &[UnitStack], ca
 pub fn validate_casualties(
     catalogs: &Catalogs,
     stacks: &[UnitStack],
-    attacker: Power,
+    attacker: PowerId,
     hits: &CombatHits,
     casualties: &LayeredUnitStacks,
     side: BattleSide,
@@ -116,7 +116,7 @@ pub fn validate_casualties(
 pub fn validate_aaa_casualties(
     catalogs: &Catalogs,
     stacks: &[UnitStack],
-    attacker: Power,
+    attacker: PowerId,
     hits: &CombatHits,
     casualties: &LayeredUnitStacks,
 ) -> Result<(), CombatError> {
@@ -130,7 +130,7 @@ pub fn validate_aaa_casualties(
 pub fn validate(
     catalogs: &Catalogs,
     stacks: &[UnitStack],
-    attacker: Power,
+    attacker: PowerId,
     hits: &CombatHits,
     casualties: &LayeredUnitStacks,
     side: BattleSide,
@@ -145,7 +145,7 @@ pub fn validate(
 pub fn validate_aaa(
     catalogs: &Catalogs,
     stacks: &[UnitStack],
-    current_power: Power,
+    current_power: PowerId,
     hits: &CombatHits,
     casualties: &LayeredUnitStacks,
 ) -> Result<(), CombatError> {

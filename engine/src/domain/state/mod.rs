@@ -27,7 +27,7 @@ pub struct GameState {
     pub board: BoardPlacements,
     pub structures: PlacedStructures,
     pub ipc: BTreeMap<PowerId, u16>,
-    pub(crate) current_power: Power,
+    pub(crate) current_power: PowerId,
     pub phase: TurnPhase,
     pub pending_purchases: Purchases,
     /// Technologies owned by each power (keyed by power catalog id).
@@ -58,11 +58,11 @@ impl<'a> GameState {
         board[BoardLayer::Default] = ruleset.unit_setup.clone();
         let structures = ruleset.structure_setup.clone();
 
-        let current_power = *(catalogs.iter_powers().next().expect("catalogs validate non-empty powers")).resolve(&catalogs);
+        let current_power = catalogs.iter_powers().next().expect("catalogs validate non-empty powers");
         let turn_history = TurnHistory::begin_turn(
             &control,
             &board,
-            current_power,
+            *current_power.resolve(&catalogs),
             catalogs.iter_territories().map(|id| *id.resolve(&catalogs)),
             catalogs,
         );
@@ -89,7 +89,7 @@ impl<'a> GameState {
         board: BoardPlacements,
         structures: PlacedStructures,
         ipc: BTreeMap<PowerId, u16>,
-        current_power: Power,
+        current_power: PowerId,
         phase: TurnPhase,
         pending_purchases: Purchases,
         techs: BTreeMap<PowerId, BTreeSet<TechId>>,
@@ -116,7 +116,7 @@ impl<'a> GameState {
     }
 
     /// Whether `territory` is currently controlled by `power` (exact power, not merely same alliance).
-    pub fn is_territory_owned_by(&self, territory: TerritoryId, power: Power) -> bool {
+    pub fn is_territory_owned_by(&self, territory: TerritoryId, power: PowerId) -> bool {
         territory_status::is_territory_owned_by(&self.control, territory, power)
     }
 
@@ -142,27 +142,27 @@ impl<'a> GameState {
     /// Unlike [`is_territory_hostile`](Self::is_territory_hostile), this only
     /// considers units present in the territory, including
     /// [`Passive`](crate::domain::api::openapi_gen::UnitAbilityTag::Passive) enemy units.
-    pub fn is_territory_attackable(&self, territory: Territory, to_power: Power) -> bool {
+    pub fn is_territory_attackable(&self, territory: Territory, to_power: PowerId) -> bool {
         territory_status::is_territory_attackable(&self.board, territory, to_power, &self.catalogs)
     }
 
     /// Active power for this turn. Always a valid catalog power with an IPC wallet.
     pub fn current_power(&self) -> Power {
-        self.current_power
+        *self.current_power.resolve(&self.catalogs)
     }
 
     /// Land territory with [`TerritoryTrait::Capital`] whose [`TerritoryDef::original_owner`] is `power`.
-    pub fn capital_of(&self, power: Power) -> Option<Territory> {
+    pub fn capital_of(&self, power: PowerId) -> Option<Territory> {
         self.control
             .keys()
             .map(|&id| id.resolve(&self.catalogs))
-            .find(|territory| territory.has_trait(TerritoryTrait::Capital) && territory.original_owner.is_some_and(|owner| owner.id == power.id))
+            .find(|territory| territory.has_trait(TerritoryTrait::Capital) && territory.original_owner.is_some_and(|owner| owner.id == power))
             .copied()
     }
 
     /// Whether `power`'s capital is controlled by that power (or no capital exists).
     pub fn capital_controlled_by_original_owner(&self, power: Power) -> bool {
-        let Some(capital) = self.capital_of(power) else {
+        let Some(capital) = self.capital_of(power.id) else {
             return true;
         };
         self.owner(capital.id) == Some(power)
@@ -193,7 +193,7 @@ impl<'a> GameState {
             }
             | TurnPhase::StrategicBombing {
                 step: SbrRaidStep::DefenderCasualties,
-            } => self.active_battle.as_ref().map(|battle| *battle.defender_actor.resolve(&self.catalogs)).unwrap_or(self.current_power),
+            } => self.active_battle.as_ref().map(|battle| *battle.defender_actor.resolve(&self.catalogs)).unwrap_or(self.current_power()),
             TurnPhase::CommitInterceptors { power } | TurnPhase::StrandedAircraftLanding { power } => self
                 .control
                 .values()
@@ -207,8 +207,8 @@ impl<'a> GameState {
                         .any(|p| p == power)
                         .then(|| *power.resolve(&self.catalogs))
                 })
-                .unwrap_or(self.current_power),
-            _ => self.current_power,
+                .unwrap_or(self.current_power()),
+            _ => self.current_power(),
         }
     }
 
@@ -263,12 +263,12 @@ impl<'a> GameState {
         self.structures.get(&territory).cloned()
     }
 
-    pub fn ipc_of(&self, power: Power) -> u16 {
-        *self.ipc.get(&power.id).expect("valid power has IPC wallet")
+    pub fn ipc_of(&self, power: PowerId) -> u16 {
+        *self.ipc.get(&power).expect("valid power has IPC wallet")
     }
 
-    pub(crate) fn ipc_mut_of(&mut self, power: Power) -> &mut u16 {
-        self.ipc.get_mut(&power.id).expect("valid power has IPC wallet")
+    pub(crate) fn ipc_mut_of(&mut self, power: PowerId) -> &mut u16 {
+        self.ipc.get_mut(&power).expect("valid power has IPC wallet")
     }
 
     /// Sea zone where the active power has transports that unloaded into hostile adjacent land
@@ -280,18 +280,17 @@ impl<'a> GameState {
     /// Sea zones the active power unloaded combat units into `land` from this turn — contested or
     /// not. This is what makes `land` "an amphibious assault target"; whether any of those zones
     /// still needs a sea battle fought is a separate question (see `next_contested_invading_sea`).
-    pub(crate) fn invading_sea_zones<'b>(&'b self, land: &'b Territory, board: &'b BoardTopology) -> impl Iterator<Item = TerritoryId> + 'b {
-        let land_id = land.id;
-        board.neighbors(land_id).iter().copied().filter(move |&sea| self.turn_history.combat_unloaded_between(sea, land_id))
+    pub(crate) fn invading_sea_zones<'b>(&'b self, land: TerritoryId, board: &'b BoardTopology) -> impl Iterator<Item = TerritoryId> + 'b {
+        board.neighbors(land).iter().copied().filter(move |&sea| self.turn_history.combat_unloaded_between(sea, land))
     }
 
-    pub(crate) fn was_amphibious_assault_target(&self, land: &Territory, board: &BoardTopology) -> bool {
+    pub(crate) fn was_amphibious_assault_target(&self, land: TerritoryId, board: &BoardTopology) -> bool {
         self.invading_sea_zones(land, board).next().is_some()
     }
 
     // TODO: hardcoded to lowest territory id; should let the player choose which
     // contested invading sea zone to resolve first when a land has more than one.
-    pub(crate) fn next_contested_invading_sea(&self, land: &Territory, board: &BoardTopology) -> Option<Territory> {
+    pub(crate) fn next_contested_invading_sea(&self, land: TerritoryId, board: &BoardTopology) -> Option<Territory> {
         self.invading_sea_zones(land, board).filter(|&sea| self.is_battle_contested(sea)).map(|sea_id| board.territory(sea_id)).next()
     }
 
@@ -300,7 +299,7 @@ impl<'a> GameState {
     /// the land battle itself if it's still contested or still needs a trivial capture.
     /// `None` once the whole assault is done.
     pub(crate) fn next_amphibious_step(&self, land: Territory, board: &BoardTopology) -> Option<Territory> {
-        if let Some(sea) = self.next_contested_invading_sea(&land, board) {
+        if let Some(sea) = self.next_contested_invading_sea(land.id, board) {
             Some(sea)
         } else if self.is_battle_contested(land.id) || self.is_trivial_land_takeover(land) {
             Some(land)
@@ -347,17 +346,16 @@ impl<'a> GameState {
     pub(crate) fn collect_income(&mut self) {
         // 1942 2e p.21: capital-held powers skip this phase entirely via turn routing.
         debug_assert!(
-            self.capital_controlled_by_original_owner(self.current_power),
+            self.capital_controlled_by_original_owner(self.current_power()),
             "collect_income must not run while the active power's capital is enemy-held"
         );
         let mut income = 0u16;
         for (&territory, &owner) in &self.control {
-            if owner == self.current_power.id {
+            if owner == self.current_power {
                 income += territory.resolve(&self.catalogs).ipc_value;
             }
         }
-        let power = self.current_power;
-        let wallet = self.ipc_mut_of(power);
+        let wallet = self.ipc_mut_of(self.current_power);
         *wallet = wallet.saturating_add(income);
     }
 
@@ -435,8 +433,8 @@ mod tests {
         assert_eq!(sea[0].unit, UnitId::new(TRANSPORT));
         assert_eq!(sea[0].count, 1);
 
-        assert_eq!(state.ipc_of(*PowerId::new(RED).resolve(&catalogs)), 20);
-        assert_eq!(state.ipc_of(*PowerId::new(BLUE).resolve(&catalogs)), 18);
+        assert_eq!(state.ipc_of(PowerId::new(RED)), 20);
+        assert_eq!(state.ipc_of(PowerId::new(BLUE)), 18);
         assert_eq!(state.current_power().id, PowerId::new(RED));
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert!(state.pending_purchases.is_empty());
@@ -464,9 +462,9 @@ mod tests {
         let destroyer = UnitId::new(DESTROYER).resolve(&catalogs);
         state.board.add_stack(&catalogs, narrow_sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
         assert!(state.is_territory_hostile(narrow_sea, red));
-        assert!(state.is_territory_attackable(narrow_sea, red));
-        assert!(!state.is_territory_attackable(eastland, red));
-        assert!(state.is_territory_attackable(westland, red));
+        assert!(state.is_territory_attackable(narrow_sea, red.id));
+        assert!(!state.is_territory_attackable(eastland, red.id));
+        assert!(state.is_territory_attackable(westland, red.id));
     }
 
     #[test]
@@ -507,11 +505,11 @@ mod tests {
         let red = *PowerId::new(RED).resolve(&catalogs);
         let blue = *PowerId::new(BLUE).resolve(&catalogs);
 
-        assert!(state.is_territory_owned_by(TerritoryId::new(EASTLAND), red));
-        assert!(!state.is_territory_owned_by(TerritoryId::new(EASTLAND), blue));
-        assert!(!state.is_territory_owned_by(TerritoryId::new(WESTLAND), red));
-        assert!(state.is_territory_owned_by(TerritoryId::new(WESTLAND), blue));
-        assert!(!state.is_territory_owned_by(TerritoryId::new(NARROW_SEA), red));
+        assert!(state.is_territory_owned_by(TerritoryId::new(EASTLAND), red.id));
+        assert!(!state.is_territory_owned_by(TerritoryId::new(EASTLAND), blue.id));
+        assert!(!state.is_territory_owned_by(TerritoryId::new(WESTLAND), red.id));
+        assert!(state.is_territory_owned_by(TerritoryId::new(WESTLAND), blue.id));
+        assert!(!state.is_territory_owned_by(TerritoryId::new(NARROW_SEA), red.id));
     }
 
     #[test]
@@ -536,7 +534,7 @@ mod tests {
 
         assert!(!state.is_territory_hostile(sea, red));
         assert!(state.is_territory_friendly(sea, red));
-        assert!(state.is_territory_attackable(sea, red));
+        assert!(state.is_territory_attackable(sea, red.id));
     }
 
     #[test]

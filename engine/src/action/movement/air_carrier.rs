@@ -1,6 +1,6 @@
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Catalogs, Power, TerritoryId};
+use crate::domain::catalog::{Catalogs, Power, PowerId, TerritoryId};
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::UnitPred;
 use crate::domain::stack::{BoardPlacements, UnitStack, UnitStacks};
@@ -76,7 +76,7 @@ pub fn launch_active_power_aircraft_from_carriers(catalogs: &Catalogs, board: &m
 }
 
 /// When a battle begins: defender aircraft on carriers in the battle zone take off with 1 fuel.
-pub fn launch_defender_aircraft_from_carriers(catalogs: &Catalogs, board: &mut BoardPlacements, attacker: Power, territory: TerritoryId) {
+pub fn launch_defender_aircraft_from_carriers(catalogs: &Catalogs, board: &mut BoardPlacements, attacker: PowerId, territory: TerritoryId) {
     let Some(stacks) = board.stacks_mut().get_mut(&territory) else {
         return;
     };
@@ -193,12 +193,12 @@ pub(crate) fn stow_aircraft_stack(catalogs: &Catalogs, stacks: &mut UnitStacks, 
 }
 
 /// After noncombat move: active power aircraft in sea zones stow on friendly carriers when possible.
-pub fn stow_aircraft_on_carriers(catalogs: &Catalogs, board: &mut BoardPlacements, power: Power) {
+pub fn stow_aircraft_on_carriers(catalogs: &Catalogs, board: &mut BoardPlacements, power: PowerId) {
     stow_aircraft_on_carriers_for(catalogs, board, power);
 }
 
 /// Stow aircraft belonging to `power` onto friendly carriers in the same sea zone.
-pub fn stow_aircraft_on_carriers_for(catalogs: &Catalogs, board: &mut BoardPlacements, power: Power) {
+pub fn stow_aircraft_on_carriers_for(catalogs: &Catalogs, board: &mut BoardPlacements, power: PowerId) {
     let territories: Vec<TerritoryId> = board.stacks().keys().map(|t| t.id).collect();
     for territory_id in territories {
         let Some(stacks) = board.stacks_mut().get_mut(&territory_id) else {
@@ -207,7 +207,7 @@ pub fn stow_aircraft_on_carriers_for(catalogs: &Catalogs, board: &mut BoardPlace
         let mut index = 0;
         while index < stacks.len() {
             let stack = &stacks[index];
-            if !is_aircraft(catalogs, stack) || stack.power != power.id {
+            if !is_aircraft(catalogs, stack) || stack.power != power {
                 index += 1;
                 continue;
             }

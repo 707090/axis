@@ -3,7 +3,7 @@ use std::ops::{Deref, Index};
 use super::error::StackError;
 use super::unit_stack::UnitStack;
 use crate::domain::api::openapi_gen;
-use crate::domain::catalog::{CatalogResolved, Catalogs, Power, Resolve};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, Resolve};
 use crate::domain::ruleset::ValidateError;
 
 #[derive(Clone, Debug, Eq, PartialEq, Default)]
@@ -125,9 +125,9 @@ impl UnitStacks {
     }
 
     /// Clear `moved` on stacks belonging to `power`, then merge compatible stacks.
-    pub fn merge_up_for(&mut self, catalogs: &Catalogs, power: Power) {
+    pub fn merge_up_for(&mut self, catalogs: &Catalogs, power: PowerId) {
         for stack in &mut self.inner {
-            if stack.power == power.id {
+            if stack.power == power {
                 stack.clear_moved(catalogs);
             } else if let Some(cargo) = stack.abilities_mut(catalogs).cargo_mut() {
                 cargo.merge_up_for(catalogs, power);
@@ -137,9 +137,9 @@ impl UnitStacks {
     }
 
     /// Reset remaining fuel for stacks belonging to `power` (recurses into cargo).
-    pub fn refresh_fuel_for(&mut self, catalogs: &Catalogs, power: Power) {
+    pub fn refresh_fuel_for(&mut self, catalogs: &Catalogs, power: PowerId) {
         for stack in &mut self.inner {
-            if stack.power == power.id {
+            if stack.power == power {
                 stack.refresh_fuel(catalogs);
             }
             if let Some(cargo) = stack.abilities_mut(catalogs).cargo_mut() {

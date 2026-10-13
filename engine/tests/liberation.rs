@@ -42,8 +42,8 @@ fn set_control(state: &mut GameState, territory: u16, power: u16) {
     state.control.insert(TerritoryId::new(territory), PowerId::new(power));
 }
 
-fn ipc(state: &GameState, catalogs: &Catalogs, power: u16) -> u16 {
-    state.ipc_of(*PowerId::new(power).resolve(&catalogs))
+fn ipc(state: &GameState, _catalogs: &Catalogs, power: u16) -> u16 {
+    state.ipc_of(PowerId::new(power))
 }
 
 /// Moscow (Soviet capital), Ukraine (Soviet original), Britain (UK home / capital). Britain–Ukraine adjacent.

@@ -76,7 +76,7 @@ impl<'a> GameState {
                 if territory.kind == TerritoryKind::Sea && self.is_amphibious_assault_sea_zone(&territory) {
                     continue;
                 }
-                if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(&territory, board) {
+                if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(territory.id, board) {
                     if self.next_amphibious_step(*territory, board).is_some() {
                         let trivial = self.is_trivial_amphibious(*territory, board);
                         battles.push(if trivial {
@@ -112,7 +112,7 @@ impl<'a> GameState {
 
     /// Hostile land with attacking land units and no real fight (empty or AAA-only, no air).
     pub(crate) fn is_trivial_land_takeover(&self, territory: Territory) -> bool {
-        territory.kind == TerritoryKind::Land && self.is_territory_hostile(territory, self.current_power) && self.land_step_is_trivial(territory.id)
+        territory.kind == TerritoryKind::Land && self.is_territory_hostile(territory, self.current_power()) && self.land_step_is_trivial(territory.id)
     }
 
     /// Regular pending battle with no dice: trivial land takeover, or transport-only sea sink.
@@ -125,7 +125,7 @@ impl<'a> GameState {
 
     /// Amphibious is trivial only when no sea combat remains and the land step is trivial.
     pub(crate) fn is_trivial_amphibious(&self, land: Territory, board: &BoardTopology) -> bool {
-        self.next_contested_invading_sea(&land, board).is_none() && self.land_step_is_trivial(land.id)
+        self.next_contested_invading_sea(land.id, board).is_none() && self.land_step_is_trivial(land.id)
     }
 
     /// Attacking land present, and defenders empty or AAA-only that cannot fire.

@@ -157,7 +157,7 @@ pub fn is_territory_friendly_json(game_config: &openapi_gen::GameConfig, state_j
 /// Whether `territory` is attackable by `power` in the reconstructed wire state.
 pub fn is_territory_attackable_json(game_config: &openapi_gen::GameConfig, state_json: &str, territory: u16, power: u16) -> Result<bool, QueryError> {
     territory_relation(game_config, state_json, territory, power, |state, territory, power| {
-        state.is_territory_attackable(territory, power)
+        state.is_territory_attackable(territory, power.id)
     })
 }
 
@@ -246,7 +246,7 @@ pub fn ability_is_active_json(game_config: &openapi_gen::GameConfig, state_json:
     let wire: openapi_gen::UnitStack = serde_json::from_str(stack_json)?;
     let stack = UnitStack::from_wire(&catalogs, &wire)?;
     let ability: openapi_gen::UnitAbilityTag = serde_json::from_str(ability_json)?;
-    Ok(ActiveAbilityPred::new(&stacks, live.current_power(), ability).matches(&catalogs, &stack))
+    Ok(ActiveAbilityPred::new(&stacks, live.current_power, ability).matches(&catalogs, &stack))
 }
 
 /// Whether the enemy of `holder_side` has `ability` among the active battle's stacks.
@@ -257,7 +257,7 @@ pub fn enemy_has_ability_json(game_config: &openapi_gen::GameConfig, state_json:
     let stacks = live.active_battle_stacks_owned().unwrap_or_default();
     let side: BattleSide = serde_json::from_str::<openapi_gen::BattleSide>(holder_side_json)?.into();
     let ability: openapi_gen::UnitAbilityTag = serde_json::from_str(ability_json)?;
-    Ok(enemy_has_suppressor(&stacks, live.current_power(), side)(&catalogs, ability))
+    Ok(enemy_has_suppressor(&stacks, live.current_power, side)(&catalogs, ability))
 }
 
 /// Required casualty side/hits plus eligible stacks for the current phase.
@@ -807,7 +807,7 @@ mod combat_roll_query_tests {
                 firststrike: false,
             },
         };
-        state.active_battle = Some(ActiveBattle::new(land, BattleKind::Regular, blue, None));
+        state.active_battle = Some(ActiveBattle::new(land.id, BattleKind::Regular, blue.id, None));
         let state_json = serde_json::to_string(&game_state_to_openapi(&catalogs, &state).unwrap()).unwrap();
 
         let preview = combat_roll_preview_json(&game_config, &state_json).unwrap();
@@ -839,7 +839,7 @@ mod combat_roll_query_tests {
                 firststrike: false,
             },
         };
-        state.active_battle = Some(ActiveBattle::new(sea, BattleKind::Regular, blue, None));
+        state.active_battle = Some(ActiveBattle::new(sea.id, BattleKind::Regular, blue.id, None));
         let state_json = serde_json::to_string(&game_state_to_openapi(&catalogs, &state).unwrap()).unwrap();
         let sub_json = serde_json::to_string(&UnitStack::to_wire(&catalogs, &UnitStack::new(blue, sub.clone(), 1))).unwrap();
 
@@ -914,7 +914,7 @@ mod bombard_selection_query_tests {
         state.phase = TurnPhase::Combat {
             step: CombatStep::SelectBombardment,
         };
-        state.active_battle = Some(ActiveBattle::new(beach, BattleKind::Amphibious, blue, None));
+        state.active_battle = Some(ActiveBattle::new(beach.id, BattleKind::Amphibious, blue.id, None));
         let state_json = serde_json::to_string(&game_state_to_openapi(&catalogs, &state).unwrap()).unwrap();
 
         let query = bombard_selection_json(&game_config, &state_json).unwrap();

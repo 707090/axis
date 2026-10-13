@@ -40,7 +40,7 @@ fn mobilization_rejects_ic_not_controlled_since_turn_start() {
     state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
     state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
 
-    state.structures.insert(westland, StructureStack { structure: ic, damage: 0 });
+    state.structures.insert(westland.id, StructureStack { structure: ic, damage: 0 });
     state.control.insert(westland.id, state.current_power().id);
 
     let err = state

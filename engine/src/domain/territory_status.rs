@@ -16,8 +16,8 @@ pub fn owner(control: &BTreeMap<TerritoryId, PowerId>, territory: TerritoryId) -
 }
 
 /// Whether `territory` is currently controlled by `power` (exact power, not merely same alliance).
-pub fn is_territory_owned_by(control: &BTreeMap<TerritoryId, PowerId>, territory: TerritoryId, power: Power) -> bool {
-    owner(control, territory) == Some(power.id)
+pub fn is_territory_owned_by(control: &BTreeMap<TerritoryId, PowerId>, territory: TerritoryId, power: PowerId) -> bool {
+    owner(control, territory) == Some(power)
 }
 
 /// Whether `territory` is hostile to `to_power`.
@@ -33,7 +33,9 @@ pub fn is_territory_hostile(
 ) -> bool {
     match territory.kind {
         TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| owner.resolve(&catalogs).alliance != to_power.alliance),
-        TerritoryKind::Sea => placements.stacks_in(territory.id).filter_units(catalogs, BattleSide::defending(to_power) & !UnitAbilityTag::Passive).has_any(),
+        TerritoryKind::Sea => {
+            placements.stacks_in(territory.id).filter_units(catalogs, BattleSide::defending(to_power.id) & !UnitAbilityTag::Passive).has_any()
+        }
     }
 }
 
@@ -59,6 +61,6 @@ pub fn is_territory_friendly(
 ///
 /// Unlike [`is_territory_hostile`], this only considers units present in the territory, including
 /// [`Passive`](UnitAbilityTag::Passive) enemy units.
-pub fn is_territory_attackable(placements: &BoardPlacements, territory: Territory, to_power: Power, catalogs: &Catalogs) -> bool {
+pub fn is_territory_attackable(placements: &BoardPlacements, territory: Territory, to_power: PowerId, catalogs: &Catalogs) -> bool {
     placements.stacks_in(territory.id).filter_units(catalogs, BattleSide::defending(to_power)).has_any()
 }

@@ -1,6 +1,6 @@
 use crate::domain::api::openapi_gen::HitConstraint;
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Catalogs, Power, Unit, UnitId};
+use crate::domain::catalog::{Catalogs, PowerId, Unit, UnitId};
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{BattleSide, CombatHits};
 use crate::domain::stack::{UnitStack, enemy_has_suppressor};
@@ -34,7 +34,7 @@ pub(super) fn hit_can_apply(
     firer_id: UnitId,
     target: UnitId,
     stacks: &[UnitStack],
-    attacker: Power,
+    attacker: PowerId,
     target_side: BattleSide,
 ) -> bool {
     let target_unit = target.resolve(&catalogs);
@@ -51,7 +51,7 @@ pub(super) fn assign_hits_allowing_overkill(
     catalogs: &Catalogs,
     hits: &CombatHits,
     stacks: &[UnitStack],
-    attacker: Power,
+    attacker: PowerId,
     target_side: BattleSide,
     slots: &[UnitId],
     remaining_eligible: &[UnitId],
