@@ -70,8 +70,8 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
         structures: StructureOrders::from_vec(vec![StructureOrder { structure: ic, count: 1 }]),
         repairs: Default::default(),
     });
-    axis_engine::action::purchase::apply(&mut state, &ruleset.board, purchase).unwrap();
-    assert_eq!(state.ipc_of(state.current_power().id), 5);
+    axis_engine::action::purchase::apply(&mut state, &ruleset.board, purchase, None).unwrap();
+    assert_eq!(state.ipc_of(state.current_power), 5);
 
     state.phase = TurnPhase::Mobilization;
     let action = MobilizationAction::new(BTreeMap::new(), BTreeMap::from([(eastland.id, StructureStack { structure: ic, damage: 0 })]));
