@@ -158,7 +158,11 @@ pub fn roll_side<'a>(
         let policy = attack_roll_policy(unit, side, owned);
         let mut rolled = 0u16;
         for &(count, bonus) in &roll_segments[stack_idx] {
-            add_unit_hits(&mut hits, stack.unit, roll_hits_with_policy(rng, count, base.saturating_add(bonus), mode, policy));
+            add_unit_hits(
+                &mut hits,
+                stack.unit,
+                roll_hits_with_policy(rng, count, base.saturating_add(bonus), mode, policy),
+            );
             rolled = rolled.saturating_add(count);
         }
         let unsupported = stack.count.saturating_sub(rolled);

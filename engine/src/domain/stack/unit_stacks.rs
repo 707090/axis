@@ -137,12 +137,7 @@ impl UnitStacks {
     }
 
     /// Reset remaining fuel for stacks belonging to `power` (recurses into cargo).
-    pub fn refresh_fuel_for(
-        &mut self,
-        catalogs: &Catalogs,
-        power: PowerId,
-        owned_techs: &std::collections::BTreeSet<crate::domain::catalog::TechId>,
-    ) {
+    pub fn refresh_fuel_for(&mut self, catalogs: &Catalogs, power: PowerId, owned_techs: &std::collections::BTreeSet<crate::domain::catalog::TechId>) {
         for stack in &mut self.inner {
             if stack.power == power {
                 stack.refresh_fuel(catalogs, owned_techs);

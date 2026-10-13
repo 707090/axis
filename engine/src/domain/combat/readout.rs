@@ -65,13 +65,7 @@ fn active_ability_tags(catalogs: &Catalogs, stacks: &[UnitStack], attacker: Powe
         .collect()
 }
 
-fn segments_for_stack(
-    catalogs: &Catalogs,
-    stack: &UnitStack,
-    side: BattleSide,
-    support: &[(u16, u16)],
-    owned: &BTreeSet<TechId>,
-) -> Vec<CombatRollSegment> {
+fn segments_for_stack(catalogs: &Catalogs, stack: &UnitStack, side: BattleSide, support: &[(u16, u16)], owned: &BTreeSet<TechId>) -> Vec<CombatRollSegment> {
     let unit = stack.unit.resolve(&catalogs);
     let base = match side {
         BattleSide::Attacker => effective_attack(unit, owned),
