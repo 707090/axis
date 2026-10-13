@@ -1,15 +1,18 @@
 //! Battle readout data for the play UI: support roll segments, active abilities, and current-batch dice slots.
 
+use std::collections::BTreeSet;
+
 use super::{aaa_opening_fire_dice, support_roll_segments};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{UnitAbility, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Catalogs, Power, PowerId, UnitId};
+use crate::domain::catalog::{Catalogs, Power, PowerId, TechId, UnitId};
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, BoardPlacements, UnitPred, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
+use crate::domain::tech::{effective_attack, effective_defense, owned_techs};
 use crate::domain::turn_history::TurnHistory;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -62,11 +65,11 @@ fn active_ability_tags(catalogs: &Catalogs, stacks: &[UnitStack], attacker: Powe
         .collect()
 }
 
-fn segments_for_stack(catalogs: &Catalogs, stack: &UnitStack, side: BattleSide, support: &[(u16, u16)]) -> Vec<CombatRollSegment> {
+fn segments_for_stack(catalogs: &Catalogs, stack: &UnitStack, side: BattleSide, support: &[(u16, u16)], owned: &BTreeSet<TechId>) -> Vec<CombatRollSegment> {
     let unit = stack.unit.resolve(&catalogs);
     let base = match side {
-        BattleSide::Attacker => unit.stats.attack,
-        BattleSide::Defender => unit.stats.defense,
+        BattleSide::Attacker => effective_attack(unit, owned),
+        BattleSide::Defender => effective_defense(unit, owned),
     };
     let mut segments = Vec::new();
     let mut rolled = 0u16;
@@ -213,10 +216,11 @@ pub fn combat_roll_preview<'a>(state: &'a GameState, board: &BoardTopology) -> C
         let side_stacks: Vec<&UnitStack> = stacks.filter_units(catalogs, side.relative_to(attacker.id)).collect();
         let support = support_roll_segments(catalogs, &side_stacks, &stacks, attacker.id, side);
         for (idx, stack) in side_stacks.iter().enumerate() {
+            let owned = owned_techs(&state.techs, stack.power);
             groups.push(CombatRollGroup {
                 stack: (*stack).clone(),
                 side,
-                segments: segments_for_stack(catalogs, stack, side, &support[idx]),
+                segments: segments_for_stack(catalogs, stack, side, &support[idx], owned),
                 active_abilities: active_ability_tags(catalogs, &stacks, attacker.id, stack),
             });
         }

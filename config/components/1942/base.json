@@ -121,6 +121,11 @@
             "ability": {
               "ability": "BomberInterceptor"
             }
+          },
+          {
+            "ability": {
+              "ability": "JetUpgradable"
+            }
           }
         ]
       },

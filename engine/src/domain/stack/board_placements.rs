@@ -1,11 +1,12 @@
 //! Board placement layers: default map plus combat-phase overlays.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::ops::{Index, IndexMut};
 
 use super::{PlacedUnitStacks, StackError, UnitStack, UnitStacks};
 use crate::action::MovementError;
-use crate::domain::catalog::{Catalogs, PowerId, Territory, TerritoryId, UnitId};
+use crate::domain::catalog::{Catalogs, PowerId, TechId, Territory, TerritoryId, UnitId};
 
 /// Number of [`BoardLayer`] variants; length of [`BoardPlacements`].
 pub const BOARD_LAYER_COUNT: usize = 4;
@@ -346,10 +347,10 @@ impl BoardPlacements {
         }
     }
 
-    /// Reset remaining movement fuel for the active power's aircraft at turn start.
-    pub(crate) fn refresh_air_fuel_for_power(&mut self, catalogs: &Catalogs, power: PowerId) {
+    /// Reset remaining movement fuel for the active power's aircraft (combat-move entry).
+    pub(crate) fn refresh_air_fuel_for_power(&mut self, catalogs: &Catalogs, power: PowerId, owned_techs: &BTreeSet<TechId>) {
         for stacks in self.stacks_mut().values_mut() {
-            stacks.refresh_fuel_for(catalogs, power);
+            stacks.refresh_fuel_for(catalogs, power, owned_techs);
         }
     }
 }

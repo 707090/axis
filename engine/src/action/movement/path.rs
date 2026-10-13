@@ -107,8 +107,11 @@ fn validate_canal_passages(turn_history: &TurnHistory, board: &BoardTopology, un
 
 fn validate_movement_limit(unit_move: &UnitMove, catalogs: &Catalogs) -> Result<(), MovementError> {
     let hops = unit_move.distance_travelled();
-    let movement_limit = unit_move.stack.unit.resolve(&catalogs).stats.movement;
-    if let Some(fuel) = unit_move.stack.abilities(catalogs).fuel()
+    // Fuel-using stacks (air) are bounded by remaining fuel, which may exceed catalog movement
+    // after Long-Range Aircraft.
+    let fuel = unit_move.stack.abilities(catalogs).fuel();
+    let movement_limit = fuel.unwrap_or_else(|| unit_move.stack.unit.resolve(&catalogs).stats.movement);
+    if let Some(fuel) = fuel
         && hops > fuel
     {
         return Err(MovementError::ExceedsFuel {

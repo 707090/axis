@@ -12,6 +12,8 @@ use rand_chacha::ChaCha20Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use sha2::Sha256;
 
+use crate::domain::tech::RollPolicy;
+
 /// Domain separation for batch-seed derivation. Bump if the derivation changes meaning.
 const BATCH_INFO: &[u8] = b"axis-roll-batch-v1";
 
@@ -58,13 +60,22 @@ pub trait GameRng {
 /// [`DiceMode::LowLuck`] resolves `floor(dice * threshold / 6)` automatic hits plus one remainder
 /// die against `dice * threshold % 6` (classic Low Luck expected-hit math).
 pub fn roll_hits(rng: &mut dyn GameRng, dice: u16, threshold: u16, mode: &crate::domain::api::openapi_gen::DiceMode) -> u16 {
+    roll_hits_with_policy(rng, dice, threshold, mode, RollPolicy::Single)
+}
+
+/// Like [`roll_hits`], but each unit may consume a [`RollPolicy`].
+///
+/// [`RollPolicy::BestOfTwo`] (Heavy Bombers combat): per unit, roll two dice and keep the minimum
+/// face (most favorable for `<= threshold` hits). Low Luck uses the best-of-two hit probability
+/// `1 - ((6-t)/6)^2` rather than doubling dice.
+pub fn roll_hits_with_policy(rng: &mut dyn GameRng, dice: u16, threshold: u16, mode: &crate::domain::api::openapi_gen::DiceMode, policy: RollPolicy) -> u16 {
     use crate::domain::api::openapi_gen::DiceMode;
 
     if dice == 0 || threshold == 0 {
         return 0;
     }
-    match mode {
-        DiceMode::Normal => {
+    match (mode, policy) {
+        (DiceMode::Normal, RollPolicy::Single) => {
             let threshold = u8::try_from(threshold).unwrap_or(u8::MAX);
             let mut hits = 0u16;
             for _ in 0..dice {
@@ -74,7 +85,19 @@ pub fn roll_hits(rng: &mut dyn GameRng, dice: u16, threshold: u16, mode: &crate:
             }
             hits
         }
-        DiceMode::LowLuck => {
+        (DiceMode::Normal, RollPolicy::BestOfTwo) => {
+            let threshold = u8::try_from(threshold).unwrap_or(u8::MAX);
+            let mut hits = 0u16;
+            for _ in 0..dice {
+                let a = rng.roll_d6();
+                let b = rng.roll_d6();
+                if a.min(b) <= threshold {
+                    hits += 1;
+                }
+            }
+            hits
+        }
+        (DiceMode::LowLuck, RollPolicy::Single) => {
             let face = u32::from(threshold.min(6));
             let product = u32::from(dice) * face;
             let automatic = (product / 6) as u16;
@@ -86,6 +109,34 @@ pub fn roll_hits(rng: &mut dyn GameRng, dice: u16, threshold: u16, mode: &crate:
             } else {
                 automatic
             }
+        }
+        (DiceMode::LowLuck, RollPolicy::BestOfTwo) => {
+            // P(min(d1,d2) <= t) = 1 - ((6-t)/6)^2 = (36 - (6-t)^2) / 36.
+            let t = u32::from(threshold.min(6));
+            let miss_faces = 6u32.saturating_sub(t);
+            let fav = 36 - miss_faces * miss_faces;
+            let product = u32::from(dice) * fav;
+            let automatic = (product / 36) as u16;
+            let remainder = (product % 36) as u16;
+            if remainder == 0 {
+                automatic
+            } else if rng.roll_uniform(36) < remainder {
+                automatic.saturating_add(1)
+            } else {
+                automatic
+            }
+        }
+    }
+}
+
+/// One industrial-damage face for SBR. [`RollPolicy::BestOfTwo`] keeps the higher face.
+pub fn roll_damage_die(rng: &mut dyn GameRng, policy: RollPolicy) -> u16 {
+    match policy {
+        RollPolicy::Single => u16::from(rng.roll_d6()),
+        RollPolicy::BestOfTwo => {
+            let a = rng.roll_d6();
+            let b = rng.roll_d6();
+            u16::from(a.max(b))
         }
     }
 }
@@ -521,6 +572,20 @@ mod tests {
         // Exact multiple of 6: no remainder die.
         assert_eq!(roll_hits(&mut rng, 6, 1, &DiceMode::LowLuck), 1);
         assert_eq!(roll_hits(&mut rng, 0, 1, &DiceMode::LowLuck), 0);
+    }
+
+    #[test]
+    fn best_of_two_keeps_min_face_for_hits_and_max_for_damage() {
+        let mut rng = TestGameRng::new();
+        rng.begin_batch();
+        // Faces 6 then 1 → min 1 hits at threshold 1; single die of 6 would miss.
+        rng.force_rolls_cycling([MISS, HIT]);
+        assert_eq!(roll_hits_with_policy(&mut rng, 1, 1, &DiceMode::Normal, RollPolicy::BestOfTwo), 1);
+        // Damage keeps the higher face.
+        rng.force_rolls_cycling([HIT, MISS]);
+        assert_eq!(roll_damage_die(&mut rng, RollPolicy::BestOfTwo), u16::from(MISS));
+        // Low Luck best-of-two at threshold 1: fav=11/36 per die; 36 dice → exactly 11 automatic.
+        assert_eq!(roll_hits_with_policy(&mut rng, 36, 1, &DiceMode::LowLuck, RollPolicy::BestOfTwo), 11);
     }
 
     #[test]

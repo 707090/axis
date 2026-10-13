@@ -369,7 +369,7 @@ mod tests {
     }
 
     #[test]
-    fn aircraft_fuel_refreshed_on_turn_start() {
+    fn aircraft_fuel_refreshed_on_combat_move_entry() {
         let mut rng = TestGameRng::new();
         let game_config = air_fuel_config();
         let catalogs = game_config.try_catalogs().expect("validated");
@@ -400,7 +400,21 @@ mod tests {
 
         state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_mobilization(), &mut rng).unwrap();
 
+        // Turn start (Purchase) does not refresh fuel — that waits until Combat Move entry.
         assert_eq!(state.current_power().id, PowerId::new(RED));
+        assert_eq!(state.phase, TurnPhase::Purchase);
+        assert_eq!(red_fighter_fuel(&state, HOME_B), Some(3));
+
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameConfigOptionalRules::default(),
+                &purchase_orders(empty_purchases()),
+                &mut rng,
+            )
+            .unwrap();
+        assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(red_fighter_fuel(&state, HOME_B), Some(4));
     }
 

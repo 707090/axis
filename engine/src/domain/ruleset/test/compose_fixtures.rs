@@ -254,7 +254,12 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         .collect();
     let units: BTreeMap<_, _> = [
         Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-        Unit::new(UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
+        Unit::new(
+            UnitDomain::Air,
+            CombatStats::new(3, 4, 4, 10),
+            HitConstraint::Any,
+            [UnitAbility::named(UnitAbilityTag::JetUpgradable)],
+        ),
         Unit::new(
             UnitDomain::Sea,
             CombatStats::new(0, 0, 2, 7),

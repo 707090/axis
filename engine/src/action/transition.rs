@@ -16,6 +16,7 @@ use crate::domain::research::ResearchRules;
 use crate::domain::ruleset::Ruleset;
 use crate::domain::stack::{BattleSide, LayeredUnitStacks, UnitMoves, UnitStackSlice};
 use crate::domain::state::GameState;
+use crate::domain::tech::owned_techs;
 use crate::domain::turn_history::TurnHistory;
 use crate::random::GameRng;
 
@@ -53,7 +54,7 @@ impl<'a> GameState {
                 let research = research.as_ref().expect("Research phase requires optional_rules.research");
                 research::apply_select_chart(self, research, chart, rng)?
             }
-            PhaseAction::Purchase(action) => self.attempt_purchase(board, action)?,
+            PhaseAction::Purchase(action) => self.attempt_purchase(board, action, research.as_ref())?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(board, movement, escorts_allowed)?,
             PhaseAction::ResolveCombat { territory, kind } => {
                 self.attempt_resolve_combat(board, *territory.resolve(catalogs), kind, dice_mode, escorts_allowed, rng)?
@@ -119,11 +120,12 @@ impl<'a> GameState {
         )
     }
 
-    /// Start the active power's turn: refresh air fuel, snapshot turn history, and enter Research
-    /// (when enabled) or Purchase — or skip straight to Combat Move when the capital is enemy-held
-    /// (1942 2e p.19).
+    /// Start the active power's turn: snapshot turn history, and enter Research (when enabled) or
+    /// Purchase — or skip straight to Combat Move when the capital is enemy-held (1942 2e p.19).
+    ///
+    /// Air fuel is refreshed at combat-move entry (after Research) so Long-Range granted this turn
+    /// applies immediately.
     pub(crate) fn begin_turn_state(&mut self, catalogs: &Catalogs, research_enabled: bool) -> TurnPhase {
-        self.board.refresh_air_fuel_for_power(catalogs, self.current_power);
         self.turn_history = TurnHistory::begin_turn(
             &self.control,
             &self.board,
@@ -142,9 +144,12 @@ impl<'a> GameState {
         }
     }
 
-    /// Launch carrier aircraft and enter Combat Move (after Purchase, or when Purchase is skipped).
+    /// Refresh air fuel, launch carrier aircraft, and enter Combat Move (after Purchase / Research,
+    /// or when Purchase is skipped).
     fn begin_combat_move(&mut self) -> TurnPhase {
         let power = self.current_power();
+        let owned = owned_techs(&self.techs, power.id).clone();
+        self.board.refresh_air_fuel_for_power(&self.catalogs, power.id, &owned);
         air_carrier::launch_active_power_aircraft_from_carriers(&self.catalogs, &mut self.board, power);
         TurnPhase::CombatMove
     }
@@ -175,8 +180,8 @@ impl<'a> GameState {
         }
     }
 
-    fn attempt_purchase(&mut self, board: &BoardTopology, action: PurchaseAction) -> Result<TurnPhase, NextPhaseError> {
-        purchase::apply(self, board, action)?;
+    fn attempt_purchase(&mut self, board: &BoardTopology, action: PurchaseAction, research: Option<&ResearchRules>) -> Result<TurnPhase, NextPhaseError> {
+        purchase::apply(self, board, action, research)?;
         Ok(self.begin_combat_move())
     }
 
@@ -698,8 +703,9 @@ impl<'a> GameState {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power;
         let rolling: Vec<_> = battle_stacks.filter_units(&self.catalogs, with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
+        let techs = self.techs.clone();
         let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-        combat::roll::roll_and_store_hits(&self.catalogs, battle, &rolling, attacker, rng, dice_mode);
+        combat::roll::roll_and_store_hits(&self.catalogs, battle, &rolling, attacker, rng, dice_mode, &techs);
         if !battle.attacker_hits.is_empty() {
             self.after_combat_step(
                 board,
@@ -766,9 +772,10 @@ impl<'a> GameState {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power;
         let rolling: Vec<_> = battle_stacks.filter_units(&self.catalogs, !with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
+        let techs = self.techs.clone();
         {
             let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-            combat::roll::roll_and_store_hits(&self.catalogs, battle, &rolling, attacker, rng, dice_mode);
+            combat::roll::roll_and_store_hits(&self.catalogs, battle, &rolling, attacker, rng, dice_mode, &techs);
         }
         // Casualties staged before this roll (e.g. shore bombardment's opening fire) fought as live
         // defenders in the roll above via the live-board read in `battle_stacks`; now that round is

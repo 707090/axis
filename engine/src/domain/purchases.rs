@@ -1,11 +1,13 @@
 use crate::domain::catalog::Resolve;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use educe::Educe;
 
-use super::catalog::{CatalogResolved, Catalogs, StructureId, TerritoryId};
+use super::catalog::{CatalogResolved, Catalogs, StructureId, TechId, TerritoryId};
+use super::research::ResearchRules;
 use super::ruleset::ValidateError;
 use super::stack::UnitStacks;
+use super::tech::effective_cost;
 use crate::domain::api::openapi_gen;
 
 /// Combined purchase-phase orders: units, new structures, and structure repairs.
@@ -26,8 +28,14 @@ impl Purchases {
     }
 
     /// Combined IPC cost of units, structures, and repairs. `None` on `u16` overflow.
-    pub fn total_cost(&self, catalogs: &Catalogs) -> Option<u16> {
-        let units = self.units.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.total_cost(catalogs)?))?;
+    ///
+    /// Unit costs use [`effective_cost`](super::tech::effective_cost) so Improved Shipyards
+    /// discounts apply when `owned` contains that tech and `research` supplies the table.
+    pub fn total_cost(&self, catalogs: &Catalogs, owned: &BTreeSet<TechId>, research: Option<&ResearchRules>) -> Option<u16> {
+        let units = self.units.iter().try_fold(0u16, |acc, stack| {
+            let unit_cost = effective_cost(stack.unit.resolve(&catalogs), owned, research);
+            acc.checked_add(unit_cost.checked_mul(stack.count)?)
+        })?;
         let structures = self.structures.total_cost(catalogs)?;
         let repairs = self.repairs.total_cost()?;
         units.checked_add(structures)?.checked_add(repairs)
@@ -220,7 +228,7 @@ mod tests {
             repairs: StructureRepairs::new(),
         };
         let catalogs = game_config.try_catalogs().expect("validated");
-        assert_eq!(purchases.total_cost(&catalogs), None);
+        assert_eq!(purchases.total_cost(&catalogs, &BTreeSet::new(), None), None);
     }
 
     #[test]

@@ -1,12 +1,14 @@
 use crate::domain::catalog::Resolve;
+use std::collections::BTreeSet;
 use std::ops::{Add, Sub};
 
 use super::error::StackError;
 use super::unit_stacks::UnitStacks;
 use crate::action::MovementError;
 use crate::domain::api::openapi_gen::{self, UnitAbilityTag, UnitDomain};
-use crate::domain::catalog::{CatalogResolved, Catalogs, Power, PowerId, Unit, UnitId};
+use crate::domain::catalog::{CatalogResolved, Catalogs, Power, PowerId, TechId, Unit, UnitId};
 use crate::domain::ruleset::ValidateError;
+use crate::domain::tech::effective_movement;
 
 /// Per-stack runtime payload for catalog abilities that carry stack-specific data.
 ///
@@ -182,9 +184,9 @@ impl UnitStack {
         Ok(stack)
     }
 
-    /// Reset remaining movement fuel to the unit's movement stat.
-    pub fn refresh_fuel(&mut self, catalogs: &Catalogs) {
-        let movement = self.unit.resolve(&catalogs).stats.movement;
+    /// Reset remaining movement fuel to the unit's effective movement (Long-Range aware).
+    pub fn refresh_fuel(&mut self, catalogs: &Catalogs, owned_techs: &BTreeSet<TechId>) {
+        let movement = effective_movement(self.unit.resolve(&catalogs), owned_techs);
         if let Some(fuel) = self.abilities_mut(catalogs).fuel_mut() {
             *fuel = movement;
         }

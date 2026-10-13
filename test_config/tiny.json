@@ -35,7 +35,13 @@
           "cost": 10
         },
         "hit_constraint": "Any",
-        "abilities": []
+        "abilities": [
+          {
+            "ability": {
+              "ability": "JetUpgradable"
+            }
+          }
+        ]
       },
       "2": {
         "domain": "Sea",
