@@ -1,16 +1,17 @@
 use crate::domain::catalog::Resolve;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 pub mod error;
 pub mod readout;
 
-use super::catalog::{Catalogs, Power, PowerId, UnitId};
+use super::catalog::{Catalogs, Power, PowerId, TechId, UnitId};
 use super::stack::{UnitStack, UnitStackSlice, enemy_has_suppressor};
+use super::tech::{attack_roll_policy, effective_attack, effective_defense, owned_techs};
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 
 use crate::domain::api::openapi_gen::DiceMode;
-use crate::random::{GameRng, roll_hits};
+use crate::random::{GameRng, roll_hits, roll_hits_with_policy};
 
 pub use super::stack::{BattleSide, BattleSidePred, with_active_first_strike, with_active_submersible};
 pub use error::CombatError;
@@ -134,24 +135,34 @@ fn add_unit_hits(hits: &mut CombatHits, unit: UnitId, count: u16) {
     *hits.by_unit.entry(unit).or_insert(0) += count;
 }
 
-pub fn roll_side<'a>(catalogs: &Catalogs, stacks: &[UnitStack], rng: &mut dyn GameRng, attacker: PowerId, side: BattleSide, mode: &DiceMode) -> CombatHits {
+pub fn roll_side<'a>(
+    catalogs: &Catalogs,
+    stacks: &[UnitStack],
+    rng: &mut dyn GameRng,
+    attacker: PowerId,
+    side: BattleSide,
+    mode: &DiceMode,
+    techs: &BTreeMap<PowerId, BTreeSet<TechId>>,
+) -> CombatHits {
     let mut hits = CombatHits::default();
     let side_stacks: Vec<&UnitStack> = stacks.filter_units(catalogs, side.relative_to(attacker)).collect();
     let roll_segments = support_roll_segments(catalogs, &side_stacks, stacks, attacker, side);
 
     for (stack_idx, stack) in side_stacks.iter().enumerate() {
         let unit = stack.unit.resolve(&catalogs);
+        let owned = owned_techs(techs, stack.power);
         let base = match side {
-            BattleSide::Attacker => unit.stats.attack,
-            BattleSide::Defender => unit.stats.defense,
+            BattleSide::Attacker => effective_attack(unit, owned),
+            BattleSide::Defender => effective_defense(unit, owned),
         };
+        let policy = attack_roll_policy(unit, side, owned);
         let mut rolled = 0u16;
         for &(count, bonus) in &roll_segments[stack_idx] {
-            add_unit_hits(&mut hits, stack.unit, roll_hits(rng, count, base.saturating_add(bonus), mode));
+            add_unit_hits(&mut hits, stack.unit, roll_hits_with_policy(rng, count, base.saturating_add(bonus), mode, policy));
             rolled = rolled.saturating_add(count);
         }
         let unsupported = stack.count.saturating_sub(rolled);
-        add_unit_hits(&mut hits, stack.unit, roll_hits(rng, unsupported, base, mode));
+        add_unit_hits(&mut hits, stack.unit, roll_hits_with_policy(rng, unsupported, base, mode, policy));
     }
     hits
 }

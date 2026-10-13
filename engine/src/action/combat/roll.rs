@@ -1,11 +1,14 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::action::movement::BombardSelection;
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{DiceMode, UnitAbilityTag};
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Catalogs, Power, PowerId};
+use crate::domain::catalog::{Catalogs, Power, PowerId, TechId};
 use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
 use crate::domain::stack::{UnitStack, UnitStackSlice};
-use crate::random::{GameRng, roll_hits};
+use crate::domain::tech::{owned_techs, sbr_damage_roll_policy};
+use crate::random::{GameRng, roll_damage_die, roll_hits};
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
 pub fn roll_aaa(catalogs: &Catalogs, battle: &mut ActiveBattle, battle_stacks: &[UnitStack], attacker: Power, rng: &mut dyn GameRng, mode: &DiceMode) -> bool {
@@ -48,10 +51,11 @@ pub fn roll_and_store_hits(
     current_power: PowerId,
     rng: &mut dyn GameRng,
     mode: &DiceMode,
+    techs: &BTreeMap<PowerId, BTreeSet<TechId>>,
 ) {
     let seed = rng.begin_batch();
-    let attacker_hits = roll_side(catalogs, battle_stacks, rng, current_power, BattleSide::Attacker, mode);
-    let defender_hits = roll_side(catalogs, battle_stacks, rng, current_power, BattleSide::Defender, mode);
+    let attacker_hits = roll_side(catalogs, battle_stacks, rng, current_power, BattleSide::Attacker, mode, techs);
+    let defender_hits = roll_side(catalogs, battle_stacks, rng, current_power, BattleSide::Defender, mode, techs);
     battle.roll_seed = Some(seed);
     battle.attacker_hits = attacker_hits;
     battle.defender_hits = defender_hits;
@@ -69,11 +73,20 @@ pub(crate) fn roll_facility_aaa(catalogs: &Catalogs, stacks: &[UnitStack], rng: 
 }
 
 /// One d6 of industrial damage per surviving raiding strategic bomber.
-pub(crate) fn roll_bombing_damage(catalogs: &Catalogs, stacks: &[UnitStack], rng: &mut dyn GameRng, attacker: PowerId) -> u16 {
+///
+/// With Heavy Bombers, each bomber keeps the higher of two faces.
+pub(crate) fn roll_bombing_damage(
+    catalogs: &Catalogs,
+    stacks: &[UnitStack],
+    rng: &mut dyn GameRng,
+    attacker: PowerId,
+    techs: &BTreeMap<PowerId, BTreeSet<TechId>>,
+) -> u16 {
+    let policy = sbr_damage_roll_policy(owned_techs(techs, attacker));
     let mut hits = 0u16;
     for stack in stacks.filter_units(catalogs, attacker & UnitAbilityTag::StrategicBomber) {
         for _ in 0..stack.count {
-            hits = hits.saturating_add(rng.roll_d6() as u16);
+            hits = hits.saturating_add(roll_damage_die(rng, policy));
         }
     }
     hits
@@ -147,8 +160,8 @@ mod tests {
         rng.begin_batch();
 
         rng.constant(MISS);
-        assert_eq!(roll_bombing_damage(&catalogs, &stacks, &mut rng, attacker), 18);
+        assert_eq!(roll_bombing_damage(&catalogs, &stacks, &mut rng, attacker, &BTreeMap::new()), 18);
         rng.constant(HIT);
-        assert_eq!(roll_bombing_damage(&catalogs, &stacks, &mut rng, attacker), 3);
+        assert_eq!(roll_bombing_damage(&catalogs, &stacks, &mut rng, attacker, &BTreeMap::new()), 3);
     }
 }

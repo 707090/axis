@@ -5,6 +5,7 @@ use crate::domain::combat::CombatHits;
 use crate::domain::phase::SbrRaidStep;
 use crate::domain::stack::{BattleSide, BoardLayer, UnitStackSlice};
 use crate::domain::state::GameState;
+use crate::domain::tech::{escort_intercept_threshold, owned_techs};
 use crate::random::{GameRng, roll_hits};
 
 use super::roll::{roll_bombing_damage, roll_facility_aaa};
@@ -91,8 +92,9 @@ fn start_air_duel_attacker_fire(state: &mut GameState, dice_mode: &DiceMode, rng
     let attacker = state.current_power();
     // Abilities already gated which units may enter structure airspace as raiders.
     let raider_count = battle_stacks.filter_units(&state.catalogs, attacker).count_units();
+    let threshold = escort_intercept_threshold(owned_techs(&state.techs, attacker.id));
     let seed = rng.begin_batch();
-    let hits = roll_hits(rng, raider_count, 1, dice_mode);
+    let hits = roll_hits(rng, raider_count, threshold, dice_mode);
     let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
     battle.roll_seed = Some(seed);
     if hits > 0 {
@@ -147,7 +149,7 @@ pub fn apply_structure_damage(state: &mut GameState, rng: &mut dyn GameRng) -> R
 
     let current_power = state.current_power;
     let seed = rng.begin_batch();
-    let hits = roll_bombing_damage(&state.catalogs, &battle_stacks, rng, current_power);
+    let hits = roll_bombing_damage(&state.catalogs, &battle_stacks, rng, current_power, &state.techs);
     state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?.roll_seed = Some(seed);
     placement.apply_bombing_damage(hits, cap);
     state.structures.insert(territory_id, placement);

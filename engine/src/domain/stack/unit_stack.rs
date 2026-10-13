@@ -182,9 +182,9 @@ impl UnitStack {
         Ok(stack)
     }
 
-    /// Reset remaining movement fuel to the unit's movement stat.
-    pub fn refresh_fuel(&mut self, catalogs: &Catalogs) {
-        let movement = self.unit.resolve(&catalogs).stats.movement;
+    /// Reset remaining movement fuel to the unit's effective movement (Long-Range aware).
+    pub fn refresh_fuel(&mut self, catalogs: &Catalogs, owned_techs: &std::collections::BTreeSet<crate::domain::catalog::TechId>) {
+        let movement = crate::domain::tech::effective_movement(self.unit.resolve(&catalogs), owned_techs);
         if let Some(fuel) = self.abilities_mut(catalogs).fuel_mut() {
             *fuel = movement;
         }

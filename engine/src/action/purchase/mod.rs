@@ -4,9 +4,11 @@ use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::Resolve;
 use crate::domain::purchases::Purchases;
+use crate::domain::research::ResearchRules;
 use crate::domain::stack::UnitPred;
 use crate::domain::state::GameState;
 use crate::domain::structure::{StructureRepairReason, purchase_deploy_caps};
+use crate::domain::tech::owned_techs;
 
 pub use error::PurchaseError;
 
@@ -26,7 +28,12 @@ struct PlannedPurchase {
     pending: Purchases,
 }
 
-fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &PurchaseAction) -> Result<PlannedPurchase, PurchaseError> {
+fn plan_purchase(
+    state: &GameState,
+    board: &BoardTopology,
+    action: &PurchaseAction,
+    research: Option<&ResearchRules>,
+) -> Result<PlannedPurchase, PurchaseError> {
     // Unit orders must belong to the active power and carriers must have empty cargo.
     for stack in action.orders.units.iter() {
         if !state.current_power().matches(&state.catalogs, stack) {
@@ -99,8 +106,9 @@ fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &Purchase
         });
     }
 
-    // Total IPC cost must fit in the wallet.
-    let ipc_cost = action.orders.total_cost(&state.catalogs).ok_or(PurchaseError::CostOverflow)?;
+    // Total IPC cost must fit in the wallet (Improved Shipyards discounts when owned).
+    let owned = owned_techs(&state.techs, state.current_power);
+    let ipc_cost = action.orders.total_cost(&state.catalogs, owned, research).ok_or(PurchaseError::CostOverflow)?;
     let have = state.ipc_of(state.current_power);
     if ipc_cost > have {
         return Err(PurchaseError::InsufficientIpc { need: ipc_cost, have });
@@ -118,8 +126,13 @@ fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &Purchase
 /// mutation. Planning checks unit ownership, carrier cargo, repair eligibility,
 /// deploy capacity, and total IPC; commit deducts IPC, applies repairs, and records
 /// pending mobilization orders only when planning succeeds.
-pub fn apply<'a>(state: &mut GameState, board: &BoardTopology, action: PurchaseAction) -> Result<(), PurchaseError> {
-    let planned = plan_purchase(state, board, &action)?;
+pub fn apply(
+    state: &mut GameState,
+    board: &BoardTopology,
+    action: PurchaseAction,
+    research: Option<&ResearchRules>,
+) -> Result<(), PurchaseError> {
+    let planned = plan_purchase(state, board, &action, research)?;
 
     // Deduct IPC and apply immediate structure repairs.
     *state.ipc_mut_of(state.current_power) -= planned.ipc_cost;
@@ -197,7 +210,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
-        apply(&mut state, &ruleset.board, purchase).unwrap();
+        apply(&mut state, &ruleset.board, purchase, None).unwrap();
         assert_eq!(state.ipc_of(state.current_power), 18);
         assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 0);
     }
@@ -219,7 +232,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
-        let err = apply(&mut state, &ruleset.board, purchase).unwrap_err();
+        let err = apply(&mut state, &ruleset.board, purchase, None).unwrap_err();
         assert!(matches!(err, PurchaseError::InvalidStructureRepair { .. }));
     }
 
@@ -383,7 +396,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 1),
         });
-        apply(&mut state, &ruleset.board, purchase).unwrap();
+        apply(&mut state, &ruleset.board, purchase, None).unwrap();
         assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(2));
         assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 1);
     }
@@ -405,7 +418,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
-        apply(&mut state, &ruleset.board, purchase).unwrap();
+        apply(&mut state, &ruleset.board, purchase, None).unwrap();
         assert!(state.pending_purchases.units.is_empty());
     }
 }

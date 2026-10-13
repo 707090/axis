@@ -347,9 +347,14 @@ impl BoardPlacements {
     }
 
     /// Reset remaining movement fuel for the active power's aircraft at turn start.
-    pub(crate) fn refresh_air_fuel_for_power(&mut self, catalogs: &Catalogs, power: PowerId) {
+    pub(crate) fn refresh_air_fuel_for_power(
+        &mut self,
+        catalogs: &Catalogs,
+        power: PowerId,
+        owned_techs: &std::collections::BTreeSet<crate::domain::catalog::TechId>,
+    ) {
         for stacks in self.stacks_mut().values_mut() {
-            stacks.refresh_fuel_for(catalogs, power);
+            stacks.refresh_fuel_for(catalogs, power, owned_techs);
         }
     }
 }

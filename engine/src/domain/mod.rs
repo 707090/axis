@@ -12,6 +12,7 @@ pub mod ruleset;
 pub mod stack;
 pub mod state;
 pub mod structure;
+pub mod tech;
 pub mod territory_status;
 pub mod turn_history;
 
@@ -34,5 +35,8 @@ pub use stack::{
 };
 pub use state::GameState;
 pub use structure::{MobilizationSite, PlacedStructures, StructureStack, purchase_deploy_caps};
+pub use tech::{
+    RollPolicy, attack_roll_policy, effective_attack, effective_cost, effective_defense, effective_movement, escort_intercept_threshold, owned_techs,
+};
 pub use territory_status::{is_territory_attackable, is_territory_friendly, is_territory_hostile, is_territory_owned_by, owner};
 pub use turn_history::TurnHistory;
