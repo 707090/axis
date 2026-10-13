@@ -35,6 +35,7 @@ pub struct Game {
     pub optional_rules: openapi_gen::GameConfigOptionalRules,
 }
 
+#[cfg(feature = "trace")]
 fn wire_action_kind(wire: &openapi_gen::PhaseAction) -> String {
     serde_json::to_value(wire).ok().and_then(|value| value.get("kind").and_then(|kind| kind.as_str()).map(str::to_owned)).unwrap_or_else(|| "?".to_owned())
 }
@@ -98,9 +99,12 @@ impl<'a> Game {
 
     /// Resolve a wire action, apply it, and append the wire payload to history on success.
     pub fn play_wire(&mut self, wire: openapi_gen::PhaseAction) -> Result<(), NextPhaseError> {
-        let index = self.history.len();
-        let kind = wire_action_kind(&wire);
-        crate::trace::emit(crate::trace::PlayEvent::ActionStart { index, kind });
+        #[cfg(feature = "trace")]
+        {
+            let index = self.history.len();
+            let kind = wire_action_kind(&wire);
+            crate::trace::emit(crate::trace::PlayEvent::ActionStart { index, kind });
+        }
         let action = convert::phase_action_from_openapi(&self.catalogs, &self.ruleset, &wire)?;
         self.play(action)?;
         self.history.push(wire);

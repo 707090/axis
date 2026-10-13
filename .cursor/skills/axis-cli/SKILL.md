@@ -43,7 +43,7 @@ Entities: `game` | `player` | `room` | `session`.
 
 ### Game replay (play-trace)
 
-Step-replay a persisted game's `history` + `roll_log`. Progress lines go to stderr; structured `PlayEvent` JSONL goes to stdout (sink installed for the replay only).
+Step-replay a persisted game's `history` + `roll_log`. Progress lines go to stderr; structured `PlayEvent` JSONL goes to stdout (sink installed for the replay only). Requires axis-engine feature `trace` (enabled on `axis-cli`).
 
 ```bash
 AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- game replay <uuid>

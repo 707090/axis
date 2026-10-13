@@ -40,6 +40,8 @@ default = []
 http = ["dep:axum", "dep:async-trait", "dep:http-body-util", "dep:mime", "dep:jsonschema", "dep:serde_urlencoded", "dep:url"]
 # wasm-bindgen exports (`WasmQueries`); used by `wasm-pack build --features wasm`.
 wasm = ["dep:wasm-bindgen"]
+# Optional play-trace sink (`trace` module + emit sites). Used by axis-cli `game replay`.
+trace = []
 test-support = []
 
 [[test]]
