@@ -1,4 +1,4 @@
-//! CRUD + replay for `games/{uuid}.json` ([`PersistedGame`](axis_store::PersistedGame)).
+//! Game store CRUD helpers + special commands (`replay`, …).
 
 use axis_engine::domain::Game;
 use axis_engine::domain::api::compose::compose_derivation;
@@ -9,6 +9,7 @@ use clap::Subcommand;
 use uuid::Uuid;
 
 use crate::crud::{self, CrudCmd, CrudEntity, from_value, read_json_value};
+use crate::either_cmd::Either;
 use crate::store_open::{self, StoreKind};
 
 impl CrudEntity for PersistedGame {
@@ -31,33 +32,9 @@ impl CrudEntity for PersistedGame {
     }
 }
 
-#[derive(Debug, clap::Args)]
-pub struct GameCmd {
-    #[command(subcommand)]
-    pub action: GameAction,
-}
-
+/// Game-only clap verbs (not shared CRUD).
 #[derive(Debug, Subcommand)]
-pub enum GameAction {
-    /// Print one game id per line.
-    List,
-    /// Print the game JSON document (or `{ raw, error }` if typed parse fails).
-    Get { id: Uuid },
-    /// Create a new game (generates id; body from --file).
-    Create {
-        /// JSON body path, or `-` for stdin (default).
-        #[arg(long, default_value = "-")]
-        file: String,
-    },
-    /// Replace an existing game by id (body from --file).
-    Put {
-        id: Uuid,
-        /// JSON body path, or `-` for stdin (default).
-        #[arg(long, default_value = "-")]
-        file: String,
-    },
-    /// Delete a game by id.
-    Delete { id: Uuid },
+pub enum GameCmd {
     /// Step-replay a game's history with the public roll log; emit play-trace JSONL on stdout.
     Replay {
         /// Game uuid in the store (omit when using `--file`).
@@ -71,9 +48,19 @@ pub enum GameAction {
     },
 }
 
-pub async fn run(store_kind: StoreKind, action: GameAction) -> Result<(), Box<dyn std::error::Error>> {
-    match action {
-        GameAction::Replay {
+pub async fn run(store_kind: StoreKind, cmd: Either<CrudCmd, GameCmd>) -> Result<(), Box<dyn std::error::Error>> {
+    match cmd {
+        Either::Left(crud) => {
+            let opened = store_open::open_game_store(store_kind)?;
+            crud::run::<PersistedGame>(opened.store.as_ref(), crud).await
+        }
+        Either::Right(special) => run_special(store_kind, special).await,
+    }
+}
+
+async fn run_special(store_kind: StoreKind, cmd: GameCmd) -> Result<(), Box<dyn std::error::Error>> {
+    match cmd {
+        GameCmd::Replay {
             id: None,
             file: Some(file),
             until,
@@ -82,22 +69,10 @@ pub async fn run(store_kind: StoreKind, action: GameAction) -> Result<(), Box<dy
             let record: PersistedGame = from_value(value)?;
             replay_record(&record, until)?;
         }
-        GameAction::Replay { id, file, until } => {
+        GameCmd::Replay { id, file, until } => {
             let opened = store_open::open_game_store(store_kind)?;
             let record = load_replay_record(opened.store.as_ref(), id, file.as_deref()).await?;
             replay_record(&record, until)?;
-        }
-        action => {
-            let opened = store_open::open_game_store(store_kind)?;
-            let crud = match action {
-                GameAction::List => CrudCmd::List,
-                GameAction::Get { id } => CrudCmd::Get { id },
-                GameAction::Create { file } => CrudCmd::Create { file },
-                GameAction::Put { id, file } => CrudCmd::Put { id, file },
-                GameAction::Delete { id } => CrudCmd::Delete { id },
-                GameAction::Replay { .. } => unreachable!("replay handled above"),
-            };
-            crud::run::<PersistedGame>(opened.store.as_ref(), crud).await?;
         }
     }
     Ok(())
