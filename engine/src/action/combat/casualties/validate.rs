@@ -1,6 +1,6 @@
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Catalogs, Power, UnitId};
+use crate::domain::catalog::{Catalogs, PowerId, UnitId};
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{BattleSide, CombatHits};
 use crate::domain::stack::{BoardLayer, LayeredUnitStacks, UnitStack, UnitStacks};
@@ -85,7 +85,7 @@ fn validate_last_casualties_last(catalogs: &Catalogs, eligible: &[UnitStack], ca
 pub fn validate_casualties(
     catalogs: &Catalogs,
     stacks: &[UnitStack],
-    attacker: Power,
+    attacker: PowerId,
     hits: &CombatHits,
     casualties: &LayeredUnitStacks,
     side: BattleSide,
@@ -97,7 +97,7 @@ pub fn validate_casualties(
     }
 
     let flat = casualties.flattened();
-    let eligible_stacks: Vec<_> = eligible_casualties(catalogs, stacks, side.relative_to(attacker.id))
+    let eligible_stacks: Vec<_> = eligible_casualties(catalogs, stacks, side.relative_to(attacker))
         .iter()
         .filter(|stack| restrict_domain.is_none_or(|domain| stack.unit.resolve(&catalogs).domain == domain))
         .cloned()
@@ -116,7 +116,7 @@ pub fn validate_casualties(
 pub fn validate_aaa_casualties(
     catalogs: &Catalogs,
     stacks: &[UnitStack],
-    attacker: Power,
+    attacker: PowerId,
     hits: &CombatHits,
     casualties: &LayeredUnitStacks,
 ) -> Result<(), CombatError> {
@@ -130,14 +130,14 @@ pub fn validate_aaa_casualties(
 pub fn validate(
     catalogs: &Catalogs,
     stacks: &[UnitStack],
-    attacker: Power,
+    attacker: PowerId,
     hits: &CombatHits,
     casualties: &LayeredUnitStacks,
     side: BattleSide,
 ) -> Result<(), CombatError> {
     let flat = casualties.flattened();
     validate_casualties(catalogs, stacks, attacker, hits, casualties, side, None)?;
-    let eligible: Vec<_> = eligible_casualties(catalogs, stacks, side.relative_to(attacker.id)).iter().cloned().collect();
+    let eligible: Vec<_> = eligible_casualties(catalogs, stacks, side.relative_to(attacker)).iter().cloned().collect();
     validate_last_casualties_last(catalogs, &eligible, &flat)
 }
 
@@ -145,13 +145,13 @@ pub fn validate(
 pub fn validate_aaa(
     catalogs: &Catalogs,
     stacks: &[UnitStack],
-    current_power: Power,
+    current_power: PowerId,
     hits: &CombatHits,
     casualties: &LayeredUnitStacks,
 ) -> Result<(), CombatError> {
     let flat = casualties.flattened();
     validate_aaa_casualties(catalogs, stacks, current_power, hits, casualties)?;
-    let eligible: Vec<_> = eligible_casualties(catalogs, stacks, BattleSide::attacking(current_power.id))
+    let eligible: Vec<_> = eligible_casualties(catalogs, stacks, BattleSide::attacking(current_power))
         .iter()
         .filter(|stack| stack.unit.resolve(&catalogs).domain == UnitDomain::Air)
         .cloned()

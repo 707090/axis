@@ -110,7 +110,7 @@ fn start_air_duel_attacker_fire(state: &mut GameState, dice_mode: &DiceMode, rng
 fn facility_aaa_or_complete(state: &mut GameState, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     let battle_stacks = state.board.stacks_in_airspace(battle.territory);
-    let current_power = state.current_power();
+    let current_power = state.current_power;
     let num_bombers = battle_stacks.filter_units(&state.catalogs, current_power & UnitAbilityTag::StrategicBomber).count_units();
     if num_bombers > 0 {
         let seed = rng.begin_batch();
@@ -145,7 +145,7 @@ pub fn apply_structure_damage(state: &mut GameState, rng: &mut dyn GameRng) -> R
         return Err(CombatError::InvalidBombingTarget(territory_id));
     };
 
-    let current_power = state.current_power();
+    let current_power = state.current_power;
     let seed = rng.begin_batch();
     let hits = roll_bombing_damage(&state.catalogs, &battle_stacks, rng, current_power);
     state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?.roll_seed = Some(seed);

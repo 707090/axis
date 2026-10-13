@@ -39,7 +39,7 @@ fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &Purchase
 
     // Repairs must target an owned, damaged structure with a valid repair amount.
     for (&(territory, structure), repair) in action.orders.repairs.iter() {
-        if !state.is_territory_owned_by(territory, state.current_power()) {
+        if !state.is_territory_owned_by(territory, state.current_power) {
             return Err(PurchaseError::InvalidStructureRepair {
                 territory,
                 structure,
@@ -101,7 +101,7 @@ fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &Purchase
 
     // Total IPC cost must fit in the wallet.
     let ipc_cost = action.orders.total_cost(&state.catalogs).ok_or(PurchaseError::CostOverflow)?;
-    let have = state.ipc_of(state.current_power());
+    let have = state.ipc_of(state.current_power);
     if ipc_cost > have {
         return Err(PurchaseError::InsufficientIpc { need: ipc_cost, have });
     }
@@ -122,7 +122,7 @@ pub fn apply<'a>(state: &mut GameState, board: &BoardTopology, action: PurchaseA
     let planned = plan_purchase(state, board, &action)?;
 
     // Deduct IPC and apply immediate structure repairs.
-    *state.ipc_mut_of(state.current_power()) -= planned.ipc_cost;
+    *state.ipc_mut_of(state.current_power) -= planned.ipc_cost;
     for (&(territory, _structure), repair) in planned.pending.repairs.iter() {
         if let Some(placement) = state.structures.get_mut(&territory) {
             placement.damage -= *repair;
@@ -169,7 +169,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
-        assert_eq!(state.ipc_of(*PowerId::new(RED).resolve(&catalogs)), 17);
+        assert_eq!(state.ipc_of(PowerId::new(RED)), 17);
         assert_eq!(
             state.pending_purchases.units,
             UnitStacks::single(UnitStack::new(
@@ -198,7 +198,7 @@ mod tests {
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
         apply(&mut state, &ruleset.board, purchase).unwrap();
-        assert_eq!(state.ipc_of(state.current_power()), 18);
+        assert_eq!(state.ipc_of(state.current_power), 18);
         assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 0);
     }
 

@@ -2,7 +2,7 @@ use crate::action::movement::BombardSelection;
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{DiceMode, UnitAbilityTag};
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Catalogs, Power};
+use crate::domain::catalog::{Catalogs, Power, PowerId};
 use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
 use crate::domain::stack::{UnitStack, UnitStackSlice};
 use crate::random::{GameRng, roll_hits};
@@ -45,7 +45,7 @@ pub fn roll_and_store_hits(
     catalogs: &Catalogs,
     battle: &mut ActiveBattle,
     battle_stacks: &[UnitStack],
-    current_power: Power,
+    current_power: PowerId,
     rng: &mut dyn GameRng,
     mode: &DiceMode,
 ) {
@@ -57,19 +57,19 @@ pub fn roll_and_store_hits(
     battle.defender_hits = defender_hits;
 }
 
-fn raiding_bomber_count(catalogs: &Catalogs, stacks: &[UnitStack], attacker: Power) -> u16 {
+fn raiding_bomber_count(catalogs: &Catalogs, stacks: &[UnitStack], attacker: PowerId) -> u16 {
     stacks.filter_units(catalogs, attacker & UnitAbilityTag::StrategicBomber).count_units()
 }
 
 /// Industrial-complex AA during a strategic bombing raid: one die per raiding strategic bomber.
 /// Ground-stack AAA does not participate.
-pub(crate) fn roll_facility_aaa(catalogs: &Catalogs, stacks: &[UnitStack], rng: &mut dyn GameRng, attacker: Power, mode: &DiceMode) -> u16 {
+pub(crate) fn roll_facility_aaa(catalogs: &Catalogs, stacks: &[UnitStack], rng: &mut dyn GameRng, attacker: PowerId, mode: &DiceMode) -> u16 {
     let bombers = raiding_bomber_count(catalogs, stacks, attacker);
     roll_hits(rng, bombers, 1, mode)
 }
 
 /// One d6 of industrial damage per surviving raiding strategic bomber.
-pub(crate) fn roll_bombing_damage(catalogs: &Catalogs, stacks: &[UnitStack], rng: &mut dyn GameRng, attacker: Power) -> u16 {
+pub(crate) fn roll_bombing_damage(catalogs: &Catalogs, stacks: &[UnitStack], rng: &mut dyn GameRng, attacker: PowerId) -> u16 {
     let mut hits = 0u16;
     for stack in stacks.filter_units(catalogs, attacker & UnitAbilityTag::StrategicBomber) {
         for _ in 0..stack.count {
@@ -127,7 +127,7 @@ mod tests {
         let game_config = sbr_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let stacks = vec![bomber_stack(&game_config, 5)];
-        let attacker = *crate::domain::catalog::PowerId::new(RED).resolve(&catalogs);
+        let attacker = crate::domain::catalog::PowerId::new(RED);
         let mut rng = TestGameRng::new();
         rng.begin_batch();
 
@@ -142,7 +142,7 @@ mod tests {
         let game_config = sbr_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let stacks = vec![bomber_stack(&game_config, 3)];
-        let attacker = *crate::domain::catalog::PowerId::new(RED).resolve(&catalogs);
+        let attacker = crate::domain::catalog::PowerId::new(RED);
         let mut rng = TestGameRng::new();
         rng.begin_batch();
 

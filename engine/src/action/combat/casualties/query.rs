@@ -61,7 +61,7 @@ pub fn eligible_casualty_stacks<'a>(state: &'a GameState) -> LayeredUnitStacks {
     let Ok(battle_stacks) = state.active_battle_stacks_owned() else {
         return LayeredUnitStacks::new();
     };
-    let attacker = state.current_power();
+    let attacker = state.current_power;
     let aaa_phase = matches!(
         state.phase,
         TurnPhase::Combat {
@@ -80,7 +80,7 @@ pub fn eligible_casualty_stacks<'a>(state: &'a GameState) -> LayeredUnitStacks {
     let mut out = LayeredUnitStacks::new();
     for &layer in layers {
         let layer_stacks = state.board.stacks_in_layer(layer, battle.territory);
-        let eligible = eligible_casualties(&state.catalogs, layer_stacks, required.side.relative_to(attacker.id));
+        let eligible = eligible_casualties(&state.catalogs, layer_stacks, required.side.relative_to(attacker));
         let flat = UnitStacks::from_vec(
             eligible
                 .iter()

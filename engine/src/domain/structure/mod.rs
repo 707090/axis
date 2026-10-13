@@ -133,10 +133,10 @@ impl MobilizationSite {
         let Some(capacity) = placement.mobilize_capacity(&state.catalogs, ipc_value) else {
             return Err(MobilizationError::NoMobilizeStructure(territory));
         };
-        if !state.is_territory_owned_by(territory, state.current_power()) {
+        if !state.is_territory_owned_by(territory, state.current_power) {
             return Err(MobilizationError::UnownedPlacement(territory));
         }
-        if !state.turn_history.controlled_at_turn_start(territory, state.current_power()) {
+        if !state.turn_history.controlled_at_turn_start(territory, state.current_power) {
             return Err(MobilizationError::NotControlledSinceTurnStart(territory));
         }
         Ok(MobilizationSite {
@@ -200,13 +200,13 @@ pub fn validate_new_ic_placement<'a>(state: &GameState, structures: &PlacedStruc
             reason: StructurePlacementReason::AlreadyHasStructure.as_str().to_string(),
         });
     }
-    if !state.is_territory_owned_by(territory, state.current_power()) {
+    if !state.is_territory_owned_by(territory, state.current_power) {
         return Err(MobilizationError::InvalidStructurePlacement {
             territory,
             reason: StructurePlacementReason::NotControlled.as_str().to_string(),
         });
     }
-    if !state.turn_history.controlled_at_turn_start(territory, state.current_power()) {
+    if !state.turn_history.controlled_at_turn_start(territory, state.current_power) {
         return Err(MobilizationError::InvalidStructurePlacement {
             territory,
             reason: StructurePlacementReason::NotControlledSinceTurnStart.as_str().to_string(),

@@ -40,7 +40,7 @@ pub fn bombard_selection_options<'a>(state: &'a GameState, board: &BoardTopology
     let land = battle.territory;
     let land_territory = *land.resolve(&state.catalogs);
     let mut seas = Vec::new();
-    for sea in state.invading_sea_zones(&land_territory, board) {
+    for sea in state.invading_sea_zones(land_territory.id, board) {
         if state.turn_history.has_combat_concluded(sea) {
             continue;
         }
@@ -113,7 +113,7 @@ fn validate_selection<'a>(state: &GameState, board: &BoardTopology, land: Territ
     }
 
     let land_territory = *land.resolve(&state.catalogs);
-    for sea in state.invading_sea_zones(&land_territory, board) {
+    for sea in state.invading_sea_zones(land_territory.id, board) {
         if state.turn_history.has_combat_concluded(sea) {
             continue;
         }

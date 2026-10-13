@@ -27,7 +27,7 @@ pub fn apply_buy<'a>(
         return Ok(TurnPhase::Purchase);
     }
 
-    let have = state.ipc_of(state.current_power());
+    let have = state.ipc_of(state.current_power);
     let need = match dice_count.checked_mul(research.dice_cost) {
         Some(need) => need,
         None => {
@@ -37,7 +37,7 @@ pub fn apply_buy<'a>(
     if need > have {
         return Err(ResearchError::InsufficientIpc { need, have });
     }
-    *state.ipc_mut_of(state.current_power()) -= need;
+    *state.ipc_mut_of(state.current_power) -= need;
 
     let _ = rng.begin_batch();
     if !roll_research_success(rng, dice_count, research.success_threshold, dice_mode) {
@@ -141,7 +141,7 @@ mod tests {
         let mut rng = TestGameRng::new();
         state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchBuy { dice_count: 0 }, &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::Purchase);
-        assert_eq!(state.ipc_of(state.current_power()), 40);
+        assert_eq!(state.ipc_of(state.current_power), 40);
         assert!(state.techs.is_empty());
     }
 
@@ -157,7 +157,7 @@ mod tests {
         rng.constant(6);
         state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchBuy { dice_count: 2 }, &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::Purchase);
-        assert_eq!(state.ipc_of(state.current_power()), 30);
+        assert_eq!(state.ipc_of(state.current_power), 30);
         assert!(state.techs.is_empty());
     }
 
@@ -178,7 +178,7 @@ mod tests {
                 step: ResearchStep::SelectChart
             }
         );
-        assert_eq!(state.ipc_of(state.current_power()), 35);
+        assert_eq!(state.ipc_of(state.current_power), 35);
     }
 
     #[test]
@@ -208,7 +208,7 @@ mod tests {
         let optional = game_config.optional_rules.clone().unwrap();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
-        *state.ipc_mut_of(state.current_power()) = 4;
+        *state.ipc_mut_of(state.current_power) = 4;
         let mut rng = TestGameRng::new();
         let err = state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchBuy { dice_count: 1 }, &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Research(ResearchError::InsufficientIpc { need: 5, have: 4 }));

@@ -243,11 +243,11 @@ pub(super) fn is_valid_travel_destination(
                         )
                         .has_any();
 
-                    state.is_territory_attackable(dest, power) && some_non_sub_unit
+                    state.is_territory_attackable(dest, power.id) && some_non_sub_unit
                 }
                 UnitDomain::Land | UnitDomain::Sea => {
                     state.is_territory_hostile(dest, power)
-                        || state.is_territory_attackable(dest, power)
+                        || state.is_territory_attackable(dest, power.id)
                         || (via_blitz && state.is_territory_friendly(dest, power))
                 }
             };

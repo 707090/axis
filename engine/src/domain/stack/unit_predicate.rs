@@ -203,8 +203,8 @@ impl UnitPred for BattleSidePred {
 }
 
 /// Whether the enemy of `holder_side` has a given suppressor tag in `stacks`.
-pub fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack], attacker: Power, holder_side: BattleSide) -> impl Fn(&Catalogs, UnitAbilityTag) -> bool + 'a {
-    move |catalogs, tag| stacks.filter_units(catalogs, holder_side.enemy().relative_to(attacker.id) & tag).has_any()
+pub fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack], attacker: PowerId, holder_side: BattleSide) -> impl Fn(&Catalogs, UnitAbilityTag) -> bool + 'a {
+    move |catalogs, tag| stacks.filter_units(catalogs, holder_side.enemy().relative_to(attacker) & tag).has_any()
 }
 
 /// Ability is present on the stack and currently active (not suppressed by the enemy side).
@@ -218,22 +218,22 @@ pub struct ActiveAbilityPred<'a> {
 }
 
 impl<'a> ActiveAbilityPred<'a> {
-    pub fn new(stacks: &'a [UnitStack], attacker: Power, ability: UnitAbilityTag) -> Self {
+    pub fn new(stacks: &'a [UnitStack], attacker: PowerId, ability: UnitAbilityTag) -> Self {
         Self {
             stacks,
-            attacker: attacker.id,
+            attacker,
             ability: ability.into(),
         }
     }
 }
 
 /// FirstStrike present and not suppressed by the enemy side (e.g. ASW).
-pub fn with_active_first_strike<'a>(stacks: &'a [UnitStack], attacker: Power) -> ActiveAbilityPred<'a> {
+pub fn with_active_first_strike<'a>(stacks: &'a [UnitStack], attacker: PowerId) -> ActiveAbilityPred<'a> {
     ActiveAbilityPred::new(stacks, attacker, UnitAbilityTag::FirstStrike)
 }
 
 /// Submersible present and not suppressed by the enemy side (e.g. ASW).
-pub fn with_active_submersible<'a>(stacks: &'a [UnitStack], attacker: Power) -> ActiveAbilityPred<'a> {
+pub fn with_active_submersible<'a>(stacks: &'a [UnitStack], attacker: PowerId) -> ActiveAbilityPred<'a> {
     ActiveAbilityPred::new(stacks, attacker, UnitAbilityTag::Submersible)
 }
 

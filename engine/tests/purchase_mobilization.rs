@@ -48,7 +48,7 @@ fn full_turn_purchase_skip_moves_mobilize() {
     assert_eq!(state.current_power().id, PowerId::new(BLUE));
     assert!(state.pending_purchases.is_empty());
     // 20 - 3 purchase + 3 Eastland income
-    assert_eq!(state.ipc_of(*PowerId::new(RED).resolve(&catalogs)), 20);
+    assert_eq!(state.ipc_of(PowerId::new(RED)), 20);
 
     let east = state.board.stacks_in(TerritoryId::new(EASTLAND));
     let infantry = east.iter().find(|s| s.power == PowerId::new(RED) && s.unit == UnitId::new(INFANTRY)).expect("red infantry on eastland");
@@ -71,7 +71,7 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
         repairs: Default::default(),
     });
     axis_engine::action::purchase::apply(&mut state, &ruleset.board, purchase).unwrap();
-    assert_eq!(state.ipc_of(state.current_power()), 5);
+    assert_eq!(state.ipc_of(state.current_power().id), 5);
 
     state.phase = TurnPhase::Mobilization;
     let action = MobilizationAction::new(BTreeMap::new(), BTreeMap::from([(eastland.id, StructureStack { structure: ic, damage: 0 })]));
