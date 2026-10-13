@@ -35,7 +35,7 @@ pub fn validate_for_submerge<'a>(state: &GameState, movement: &UnitMoves) -> Res
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+    use crate::domain::api::openapi_gen::Options;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use super::validate_for_submerge;
@@ -76,15 +76,7 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat(TerritoryId::new(SEA)),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
 
         // Advance to defender submerge with empty attacker submerge.
         assert!(matches!(
@@ -95,15 +87,7 @@ mod tests {
                 }
             }
         ));
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &phase_action_move(Vec::new()),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &phase_action_move(Vec::new()), &mut rng).unwrap();
 
         let blue = *PowerId::new(BLUE).resolve(&catalogs);
         let sub = UnitId::new(SUB).resolve(&catalogs);
@@ -140,15 +124,7 @@ mod tests {
 
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat(TerritoryId::new(SEA)),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
         assert_eq!(
             state.phase,
             TurnPhase::Combat {
@@ -162,7 +138,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &select_attacker_submerge_stack(SEA, RED, SUB, 2),
                 &mut rng,
             )
@@ -176,7 +152,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &select_defender_submerge_stack(SEA, BLUE, SUB, 1),
                 &mut rng,
             )

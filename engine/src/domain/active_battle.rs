@@ -130,7 +130,7 @@ pub fn choose_defender_actor_from_stacks(catalogs: &Catalogs, stacks: &[UnitStac
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+    use crate::domain::api::openapi_gen::Options;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use super::*;
@@ -163,15 +163,7 @@ mod tests {
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
 
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat(TerritoryId::new(HOME_B)),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&catalogs, &ruleset, &Options::default(), &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Combat(CombatError::NotContested(TerritoryId::new(HOME_B))));
     }
 
@@ -187,15 +179,7 @@ mod tests {
         };
         state.active_battle = Some(ActiveBattle::new(TerritoryId::new(HOME_A), BattleKind::Regular, PowerId::new(BLUE), None));
 
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat(TerritoryId::new(HOME_A)),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&catalogs, &ruleset, &Options::default(), &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {

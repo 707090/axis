@@ -297,7 +297,7 @@ pub fn validate_active_power_aircraft_landed(state: &GameState) -> Result<(), Mo
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+    use crate::domain::api::openapi_gen::Options;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use super::*;
@@ -328,7 +328,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
                 &mut rng,
             )
@@ -353,7 +353,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &combat_move(vec![wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 1))]),
                 &mut rng,
             )
@@ -382,15 +382,7 @@ mod tests {
         assert_eq!(red_fighter_fuel(&state, HOME_A), Some(base_movement));
 
         state.techs.insert(PowerId::new(RED), BTreeSet::from([ids::LONG_RANGE_AIRCRAFT]));
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_orders(empty_purchases()),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &purchase_orders(empty_purchases()), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(red_fighter_fuel(&state, HOME_A), Some(base_movement + 1));
     }
@@ -404,43 +396,27 @@ mod tests {
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         const FIGHTER: u16 = 0;
 
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &empty_combat_move(), &mut rng).unwrap();
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_orders(empty_purchases()),
-                &mut rng,
-            )
-            .unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
                 &mut rng,
             )
             .unwrap();
         assert_eq!(red_fighter_fuel(&state, HOME_B), Some(3));
 
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_mobilization(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &empty_mobilization(), &mut rng).unwrap();
 
         // Turn start (Purchase) does not refresh fuel — that waits until Combat Move entry.
         assert_eq!(state.current_power().id, PowerId::new(RED));
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert_eq!(red_fighter_fuel(&state, HOME_B), Some(3));
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_orders(empty_purchases()),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &purchase_orders(empty_purchases()), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(red_fighter_fuel(&state, HOME_B), Some(4));
     }

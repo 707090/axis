@@ -388,7 +388,7 @@ impl<'a> GameState {
 #[cfg(test)]
 mod tests {
 
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+    use crate::domain::api::openapi_gen::Options;
     use crate::domain::catalog::Resolve;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
@@ -544,7 +544,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let err = state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap_err();
+        let err = state.play_wire(&catalogs, &ruleset, &Options::default(), &empty_combat_move(), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::WrongPhase { expected: TurnPhase::Purchase });
     }
 

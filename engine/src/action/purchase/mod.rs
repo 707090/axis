@@ -150,7 +150,7 @@ mod tests {
     use crate::domain::api::convert::test::{purchase as wire_purchase, purchase_stack};
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+    use crate::domain::api::openapi_gen::Options;
     use crate::domain::catalog::Resolve;
     use crate::domain::catalog::test::*;
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
@@ -167,15 +167,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, INFANTRY, 1),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(state.ipc_of(PowerId::new(RED)), 17);
         assert_eq!(
@@ -238,15 +230,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(BLUE, INFANTRY, 2),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&catalogs, &ruleset, &Options::default(), &purchase_stack(BLUE, INFANTRY, 2), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ForeignPlacement));
     }
 
@@ -261,7 +245,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
-                &GameConfigOptionalRules::default(),
+                &Options::default(),
                 &wire_purchase(unit_stacks_single(wire_stack_carrier(
                     RED,
                     TRANSPORT,
@@ -280,15 +264,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, INFANTRY, 4),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&catalogs, &ruleset, &Options::default(), &purchase_stack(RED, INFANTRY, 4), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 4, cap: 3 }));
     }
 
@@ -299,15 +275,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, INFANTRY, 3),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &purchase_stack(RED, INFANTRY, 3), &mut rng).unwrap();
         assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(3));
     }
 
@@ -336,7 +304,7 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-        let err = state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &purchase_stack(RED, 1, 3), &mut rng).unwrap_err();
+        let err = state.play_wire(&catalogs, &ruleset, &Options::default(), &purchase_stack(RED, 1, 3), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsSeaDeployCapacity { count: 3, cap: 2 }));
     }
 
@@ -348,15 +316,7 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         // Destroyers cost 8 IPC; wallet is 20 so buy 2 (under Eastland sea cap of 3).
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, DESTROYER, 2),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&catalogs, &ruleset, &Options::default(), &purchase_stack(RED, DESTROYER, 2), &mut rng).unwrap();
         assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(2));
     }
 
@@ -372,15 +332,7 @@ mod tests {
         let eastland = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, INFANTRY, 2),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&catalogs, &ruleset, &Options::default(), &purchase_stack(RED, INFANTRY, 2), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 2, cap: 1 }));
 
         let ic = StructureId::new(0).resolve(&catalogs).clone();
@@ -418,7 +370,7 @@ mod tests {
     }
 
     fn shipyards_research_config() -> GameConfig {
-        use crate::domain::api::openapi_gen::{self, GameConfigOptionalRules, ResearchRules as WireResearchRules};
+        use crate::domain::api::openapi_gen::{self, Options, ResearchRules as WireResearchRules};
         use crate::domain::catalog::test::{UNIT_DESTROYER, alliances_axis, powers_red};
         use crate::domain::ruleset::test::GameConfigBuilder;
         use crate::domain::structure::test::industrial_complex;
@@ -435,13 +387,13 @@ mod tests {
             .structure(industrial_complex())
             .structure_at(0, 0)
             .expect_build("shipyards purchase");
-        game_config.catalogs.techs = openapi_gen::CatalogsTechs {
+        game_config.rules.techs = openapi_gen::RulesOverlayTechs {
             additional_properties: BTreeMap::from([(ids::IMPROVED_SHIPYARDS.get().to_string(), openapi_gen::Tech {})]),
         };
         if let Some(en) = game_config.strings.as_mut().and_then(|s| s.additional_properties.get_mut("en")) {
             en.insert_tech(ids::IMPROVED_SHIPYARDS.get(), "Improved Shipyards");
         }
-        game_config.optional_rules = Some(GameConfigOptionalRules {
+        game_config.rules.options = Some(Options {
             research: Some(WireResearchRules {
                 dice_cost: 5,
                 success_threshold: 1,
@@ -466,7 +418,7 @@ mod tests {
         let game_config = shipyards_research_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let research = ResearchRules::expect_from_wire(&catalogs, game_config.optional_rules.as_ref().unwrap().research.as_ref().unwrap());
+        let research = ResearchRules::expect_from_wire(&catalogs, game_config.rules.options.as_ref().unwrap().research.as_ref().unwrap());
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.techs.insert(PowerId::new(RED), BTreeSet::from([ids::IMPROVED_SHIPYARDS]));
         let starting_ipc = state.ipc_of(PowerId::new(RED));
@@ -490,7 +442,7 @@ mod tests {
         let game_config = shipyards_research_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let research = ResearchRules::expect_from_wire(&catalogs, game_config.optional_rules.as_ref().unwrap().research.as_ref().unwrap());
+        let research = ResearchRules::expect_from_wire(&catalogs, game_config.rules.options.as_ref().unwrap().research.as_ref().unwrap());
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let starting_ipc = state.ipc_of(PowerId::new(RED));
         let destroyer_cost = catalogs.expect_unit(UnitId::new(0)).stats.cost;

@@ -1,6 +1,6 @@
 use crate::domain::api::convert::test::{press, resolve_combat, select_attacker_casualties, select_defender_casualties};
 use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
-use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+use crate::domain::api::openapi_gen::Options;
 use crate::domain::catalog::{Catalogs, PowerId, TerritoryId};
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::ruleset::Ruleset;
@@ -23,7 +23,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
     if state.phase != TurnPhase::CombatSelectBattle {
         return;
     }
-    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &resolve_combat(territory), rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &Options::default(), &resolve_combat(territory), rng).unwrap();
     while state.active_battle.is_some() {
         match state.phase {
             TurnPhase::Combat {
@@ -38,7 +38,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                     .play_wire(
                         &catalogs,
                         &ruleset,
-                        &GameConfigOptionalRules::default(),
+                        &Options::default(),
                         &select_defender_casualties(if hits > 0 && blue_left > 0 {
                             unit_stacks_single(wire_stack_new(BLUE, blue_unit, hits.min(blue_left)))
                         } else {
@@ -60,7 +60,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                     .play_wire(
                         &catalogs,
                         &ruleset,
-                        &GameConfigOptionalRules::default(),
+                        &Options::default(),
                         &select_attacker_casualties(if hits > 0 && red_left > 0 {
                             unit_stacks_single(wire_stack_new(RED, red_unit, hits.min(red_left)))
                         } else {
@@ -73,7 +73,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
             TurnPhase::Combat {
                 step: CombatStep::AttackerDecision,
             } => {
-                state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &press(), rng).unwrap();
+                state.play_wire(&catalogs, &ruleset, &Options::default(), &press(), rng).unwrap();
             }
             other => panic!("unexpected battle phase {other:?}"),
         }

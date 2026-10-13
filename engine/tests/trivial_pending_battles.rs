@@ -6,7 +6,7 @@ use axis_engine::domain::api::convert::test::{
     unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
-use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
+use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
@@ -42,7 +42,7 @@ fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
             &mut rng,
         )
@@ -73,7 +73,7 @@ fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
             &mut rng,
         )
@@ -110,7 +110,7 @@ fn transport_only_sea_auto_sinks_transports_and_cargo() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER, 1))]),
             &mut rng,
         )
@@ -143,7 +143,7 @@ fn staying_warships_that_sink_transports_are_marked_moved() {
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
-    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &Options::default(), &empty_combat_move(), &mut rng).unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     let sea_a = state.board.stacks_in(TerritoryId::new(0));
@@ -172,7 +172,7 @@ fn amphibious_empty_beach_with_clear_seas_auto_captures() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, INFANTRY, 1)), wire_unload(2u16)],
@@ -213,7 +213,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_with_actions(
                 3u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_travel(1u16), wire_unload(2u16)],
@@ -235,7 +235,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &resolve_combat_kind(2u16, BattleKind::Amphibious),
             &mut rng,
         )
@@ -253,7 +253,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, 2u16, 1))),
             &mut rng,
         )
@@ -294,7 +294,7 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![
                 wire_move_with_actions(
                     1u16,
@@ -323,7 +323,7 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &resolve_combat_kind(2u16, BattleKind::Amphibious),
             &mut rng,
         )
@@ -341,7 +341,7 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, 0u16, 1))),
             &mut rng,
         )
@@ -381,7 +381,7 @@ fn trivial_flag_survives_wire_round_trip_when_blocked_by_amphibious() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![
                 wire_move_with_actions(
                     1u16,

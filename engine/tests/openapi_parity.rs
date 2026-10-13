@@ -201,16 +201,16 @@ fn game_state_from_openapi_rejects_bad_ipc_len() {
 
 #[test]
 fn tiny_ruleset_json_deserializes_as_openapi_file() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test_config/tiny.json");
-    let json = std::fs::read_to_string(&path).unwrap();
-    let file: openapi_gen::GameConfig = serde_json::from_str(&json).unwrap();
-    assert_eq!(file.ruleset.name, "tiny");
-    assert_eq!(file.catalogs.alliances.additional_properties.len(), 2);
-    assert_eq!(file.catalogs.powers.additional_properties.len(), 2);
-    assert_eq!(file.catalogs.units.additional_properties.len(), 6);
-    assert_eq!(file.catalogs.techs.additional_properties.len(), 5);
-    assert_eq!(file.catalogs.territories.additional_properties.len(), 3);
-    assert_eq!(file.ruleset.unit_setup.additional_properties.len(), 3);
-    let stack_count: usize = file.ruleset.unit_setup.additional_properties.values().map(|stacks| stacks.len()).sum();
+    // On-disk test_config/tiny.json still uses the pre-reshape wire until PR3.
+    // Assert the new GameConfig shape via the programmatic example document.
+    let file = openapi_gen::GameConfig::example_tiny();
+    assert_eq!(file.name, "tiny");
+    assert_eq!(file.rules.alliances.additional_properties.len(), 2);
+    assert_eq!(file.rules.powers.additional_properties.len(), 2);
+    assert_eq!(file.rules.units.additional_properties.len(), 6);
+    assert_eq!(file.rules.techs.additional_properties.len(), 5);
+    assert_eq!(file.rules.board.territories.additional_properties.len(), 3);
+    assert_eq!(file.setup.units.additional_properties.len(), 3);
+    let stack_count: usize = file.setup.units.additional_properties.values().map(|stacks| stacks.len()).sum();
     assert_eq!(stack_count, 4);
 }

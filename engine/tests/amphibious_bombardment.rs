@@ -13,7 +13,7 @@ use axis_engine::domain::api::convert::test::{
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
+use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit as ApiUnit, UnitAbility, UnitDomain};
 use axis_engine::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
 use axis_engine::domain::catalog::{CatalogResolved, Power, PowerId, Territory, TerritoryId, Unit, UnitId};
@@ -97,7 +97,7 @@ fn play_select_battleships<'a>(game_config: &'a GameConfig, state: &mut GameStat
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let wire = select_bombardment(selections.into_iter().map(|(sea, land, count)| battleship_selection(game_config, state, sea, land, count)).collect());
-    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &wire, rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &Options::default(), &wire, rng).unwrap();
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious),
             &mut rng,
         )
@@ -149,15 +149,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     // Round 1 infantry (attack 1 / defense 2) must miss so select_bombard_casualty runs general
     // combat, applies the staged casualty, and ends the battle instead of pausing for more hits.
     rng.constant(MISS);
-    state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
-            &select_bombard_casualty(BLUE, INFANTRY, 1),
-            &mut rng,
-        )
-        .unwrap();
+    state.play_wire(&catalogs, &ruleset, &Options::default(), &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
 
     // The sole defender was staged as a bombard casualty, not removed outright — it still fought
     // round 1 (as the only defender) before being eliminated, so by the time this call returns the
@@ -219,7 +211,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious),
             &mut rng,
         )
@@ -232,15 +224,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
         }
     );
 
-    state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
-            &select_bombard_casualty(BLUE, INFANTRY, 1),
-            &mut rng,
-        )
-        .unwrap();
+    state.play_wire(&catalogs, &ruleset, &Options::default(), &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
     assert_eq!(
         state.phase,
         TurnPhase::Combat {
@@ -267,15 +251,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
 
     // Drive the battle to completion. Round 1's exact dice don't matter for what this test checks —
     // only that the staged casualty is gone by the time the battle is over.
-    state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
-            &select_aaa_casualty(RED, FIGHTER, 1),
-            &mut rng,
-        )
-        .unwrap();
+    state.play_wire(&catalogs, &ruleset, &Options::default(), &select_aaa_casualty(RED, FIGHTER, 1), &mut rng).unwrap();
     while state.active_battle.is_some() {
         match state.phase {
             TurnPhase::Combat {
@@ -290,15 +266,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
                     Some(s) if hits > 0 => unit_stacks_single(wire_stack_new(BLUE, s.unit.get(), hits.min(s.count))),
                     _ => Vec::new(),
                 };
-                state
-                    .play_wire(
-                        &catalogs,
-                        &ruleset,
-                        &GameConfigOptionalRules::default(),
-                        &select_defender_casualties(casualties),
-                        &mut rng,
-                    )
-                    .unwrap();
+                state.play_wire(&catalogs, &ruleset, &Options::default(), &select_defender_casualties(casualties), &mut rng).unwrap();
             }
             TurnPhase::Combat {
                 step: CombatStep::Casualties {
@@ -325,7 +293,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
                     .play_wire(
                         &catalogs,
                         &ruleset,
-                        &GameConfigOptionalRules::default(),
+                        &Options::default(),
                         &select_attacker_casualties_on(layer, casualties),
                         &mut rng,
                     )
@@ -334,7 +302,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
             TurnPhase::Combat {
                 step: CombatStep::AttackerDecision,
             } => {
-                state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &press(), &mut rng).unwrap();
+                state.play_wire(&catalogs, &ruleset, &Options::default(), &press(), &mut rng).unwrap();
             }
             TurnPhase::Combat {
                 step: CombatStep::SelectBombardment,
@@ -386,7 +354,7 @@ fn bombard_then_aaa_still_fires() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious),
             &mut rng,
         )
@@ -399,15 +367,7 @@ fn bombard_then_aaa_still_fires() {
         }
     );
 
-    state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
-            &select_bombard_casualty(BLUE, INFANTRY, 1),
-            &mut rng,
-        )
-        .unwrap();
+    state.play_wire(&catalogs, &ruleset, &Options::default(), &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
 
     assert_eq!(
         state.phase,
@@ -445,7 +405,7 @@ fn no_bombard_capable_ship_skips_bombard_phase() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious),
             &mut rng,
         )
@@ -492,7 +452,7 @@ fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious),
             &mut rng,
         )
@@ -546,7 +506,7 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious),
             &mut rng,
         )

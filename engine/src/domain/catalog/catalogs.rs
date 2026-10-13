@@ -6,7 +6,19 @@ use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use crate::domain::api::openapi_gen::{Structure as ApiStructure, Tech as ApiTech, Territory as ApiTerritory, Unit as ApiUnit};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
-/// Id-keyed index into an OpenAPI [`crate::domain::api::openapi_gen::Catalogs`] document.
+/// OpenAPI string-keyed catalog maps used when assembling a [`GameConfig`](crate::domain::api::openapi_gen::GameConfig).
+#[derive(Clone, Debug)]
+pub(crate) struct CatalogWireMaps {
+    pub alliances: crate::domain::api::openapi_gen::RulesOverlayAlliances,
+    pub powers: crate::domain::api::openapi_gen::RulesOverlayPowers,
+    pub units: crate::domain::api::openapi_gen::RulesOverlayUnits,
+    pub structures: crate::domain::api::openapi_gen::RulesOverlayStructures,
+    pub techs: crate::domain::api::openapi_gen::RulesOverlayTechs,
+    pub territories: crate::domain::api::openapi_gen::BoardOverlayTerritories,
+}
+
+/// Id-keyed index over catalog entries from a composed [`Rules`](crate::domain::api::openapi_gen::Rules)
+/// document (alliances, powers, units, structures, techs, and `board.territories`).
 ///
 /// Every catalog kind is converted once into an owned domain entry ([`Alliance`], [`Power`],
 /// [`Territory`], [`Unit`], [`Structure`], [`Tech`]).
@@ -58,43 +70,44 @@ impl Catalogs {
             structures: structures.iter().map(|(id, entry)| (*id, Structure::from_api(*id, entry))).collect(),
             techs: techs.iter().map(|(id, entry)| (*id, Tech::from_api(*id, entry))).collect(),
         };
-        catalogs.to_openapi_maps().validate()?;
+        catalogs.validate()?;
         Ok(catalogs)
     }
 
-    /// Parse OpenAPI wire catalog maps (decimal string keys → owned domain entries).
-    pub fn from_openapi(wire: &crate::domain::api::openapi_gen::Catalogs) -> Result<Self, Vec<ValidateError>> {
-        wire.validate()?;
-        Self::parse_openapi_refs(wire)
+    /// Parse catalog maps from a composed [`Rules`](crate::domain::api::openapi_gen::Rules) document.
+    pub fn from_rules(rules: &crate::domain::api::openapi_gen::Rules) -> Result<Self, Vec<ValidateError>> {
+        let catalogs = Self::parse_rules_refs(rules)?;
+        catalogs.validate()?;
+        Ok(catalogs)
     }
 
     /// Decimal string keys → entries (no semantic catalog checks).
-    pub(crate) fn parse_openapi_refs(wire: &crate::domain::api::openapi_gen::Catalogs) -> Result<Self, Vec<ValidateError>> {
+    pub(crate) fn parse_rules_refs(rules: &crate::domain::api::openapi_gen::Rules) -> Result<Self, Vec<ValidateError>> {
         let mut errors = Vec::new();
         let alliances = parse_id_map_owned(
             CatalogKind::Alliance,
-            &wire.alliances.additional_properties,
+            &rules.alliances.additional_properties,
             AllianceId::new,
             Alliance::from_api,
             &mut errors,
         );
         let powers = parse_id_map_owned(
             CatalogKind::Power,
-            &wire.powers.additional_properties,
+            &rules.powers.additional_properties,
             PowerId::new,
             Power::from_api,
             &mut errors,
         );
-        let units = parse_id_map_owned(CatalogKind::Unit, &wire.units.additional_properties, UnitId::new, Unit::from_api, &mut errors);
-        let territories = territories_from_api(&wire.territories.additional_properties, &powers, &mut errors);
+        let units = parse_id_map_owned(CatalogKind::Unit, &rules.units.additional_properties, UnitId::new, Unit::from_api, &mut errors);
+        let territories = territories_from_api(&rules.board.territories.additional_properties, &powers, &mut errors);
         let structures = parse_id_map_owned(
             CatalogKind::Structure,
-            &wire.structures.additional_properties,
+            &rules.structures.additional_properties,
             StructureId::new,
             Structure::from_api,
             &mut errors,
         );
-        let techs = parse_id_map_owned(CatalogKind::Tech, &wire.techs.additional_properties, TechId::new, Tech::from_api, &mut errors);
+        let techs = parse_id_map_owned(CatalogKind::Tech, &rules.techs.additional_properties, TechId::new, Tech::from_api, &mut errors);
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -108,27 +121,31 @@ impl Catalogs {
         })
     }
 
+    /// Validate catalog shape, cross-refs, and ability definitions.
+    pub fn validate(&self) -> Result<(), Vec<ValidateError>> {
+        crate::domain::api::impls::catalogs::validate_catalogs(self)
+    }
+
     /// Clone catalog values back into OpenAPI string-keyed maps (builders / assemble).
-    pub fn to_openapi_maps(&self) -> crate::domain::api::openapi_gen::Catalogs {
-        use crate::domain::api::openapi_gen::{CatalogsAlliances, CatalogsPowers, CatalogsStructures, CatalogsTechs, CatalogsTerritories, CatalogsUnits};
-        crate::domain::api::openapi_gen::Catalogs {
-            alliances: CatalogsAlliances {
+    pub(crate) fn to_wire_maps(&self) -> CatalogWireMaps {
+        CatalogWireMaps {
+            alliances: crate::domain::api::openapi_gen::RulesOverlayAlliances {
                 additional_properties: self.alliances.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
             },
-            powers: CatalogsPowers {
+            powers: crate::domain::api::openapi_gen::RulesOverlayPowers {
                 additional_properties: self.powers.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
             },
-            units: CatalogsUnits {
+            units: crate::domain::api::openapi_gen::RulesOverlayUnits {
                 additional_properties: self.units.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
             },
-            territories: CatalogsTerritories {
-                additional_properties: self.territories.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
-            },
-            structures: CatalogsStructures {
+            structures: crate::domain::api::openapi_gen::RulesOverlayStructures {
                 additional_properties: self.structures.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
             },
-            techs: CatalogsTechs {
+            techs: crate::domain::api::openapi_gen::RulesOverlayTechs {
                 additional_properties: self.techs.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
+            },
+            territories: crate::domain::api::openapi_gen::BoardOverlayTerritories {
+                additional_properties: self.territories.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
             },
         }
     }

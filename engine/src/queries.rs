@@ -340,7 +340,7 @@ pub(crate) fn bombard_selection_json(game_config: &openapi_gen::GameConfig, stat
 }
 
 fn escorts_allowed(game_config: &openapi_gen::GameConfig) -> bool {
-    game_config.optional_rules.as_ref().is_some_and(|r| r.sbr_escorts_interceptors)
+    game_config.rules.options.as_ref().is_some_and(|r| r.sbr_escorts_interceptors)
 }
 
 /// PowerId of the seat entitled to submit the next action.

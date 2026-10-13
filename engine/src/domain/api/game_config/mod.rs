@@ -56,9 +56,9 @@ impl From<serde_json::Error> for GameConfigLoadError {
 }
 
 impl GameConfig {
-    /// Id-keyed catalog view borrowing this document's catalog maps.
+    /// Id-keyed catalog view borrowing this document's catalog maps under `rules`.
     pub fn try_catalogs(&self) -> Result<Catalogs, Vec<ValidateError>> {
-        Catalogs::from_openapi(&self.catalogs)
+        Catalogs::from_rules(&self.rules)
     }
 
     /// Project a catalog-resolved [`Ruleset`] borrowing this document's catalogs.
@@ -82,7 +82,7 @@ impl GameConfig {
             self.try_catalogs()?
         };
         let mut errors = Vec::new();
-        if let Some(research) = self.optional_rules.as_ref().and_then(|r| r.research.as_ref()) {
+        if let Some(research) = self.rules.options.as_ref().and_then(|r| r.research.as_ref()) {
             if let Err(err) = ResearchRules::from_wire(&catalogs, research) {
                 errors.push(err);
             }
@@ -131,7 +131,7 @@ impl GameConfig {
         Self::from_json_slice(json.as_bytes())
     }
 
-    /// Project a composed GameConfig document (Value), keeping `geometry` and `optional_rules`.
+    /// Project a composed GameConfig document (Value), keeping `geometry` and `rules.options`.
     pub fn from_composed_document(doc: &serde_json::Value) -> Result<Self, GameConfigLoadError> {
         let file: GameConfig = serde_json::from_value(doc.clone())?;
         file.validate().map_err(GameConfigLoadError::Invalid)?;
@@ -156,25 +156,28 @@ impl GameConfig {
 }
 
 fn try_ruleset_with_catalogs<'a>(game_config: &'a GameConfig, catalogs: Catalogs) -> Result<Ruleset, Vec<ValidateError>> {
-    if let Err(errors) = game_config.ruleset.validate(&catalogs) {
+    if let Err(errors) = game_config.rules.validate(&catalogs) {
+        return Err(errors);
+    }
+    if let Err(errors) = game_config.setup.validate(&catalogs) {
         return Err(errors);
     }
 
-    let unit_setup = crate::domain::api::convert::parse_ruleset_unit_setup(&game_config.ruleset.unit_setup).expect("wire setup validated");
-    let structure_setup = crate::domain::api::convert::parse_ruleset_structure_setup(&game_config.ruleset.structure_setup).expect("wire setup validated");
-    let edges = pairs_from_openapi_edges(&game_config.ruleset.board.edges);
-    let canals = canals_from_openapi(game_config.ruleset.board.canals.as_ref());
+    let unit_setup = crate::domain::api::convert::parse_setup_units(&game_config.setup.units).expect("wire setup validated");
+    let structure_setup = crate::domain::api::convert::parse_setup_structures(&game_config.setup.structures).expect("wire setup validated");
+    let edges = pairs_from_openapi_edges(&game_config.rules.board.edges);
+    let canals = canals_from_openapi(game_config.rules.board.canals.as_ref());
     let unit_setup = PlacedUnitStacks::from_wire(&catalogs, &unit_setup).expect("wire setup validated");
     let structure_setup = PlacedStructures::from_wire(&catalogs, &structure_setup).expect("wire setup validated");
     let mut board = BoardTopology::new(&catalogs, edges.iter().copied());
     board.set_canals(canals.iter().map(|canal| canal.resolve(&catalogs)).collect());
 
     Ok(Ruleset {
-        name: game_config.ruleset.name.clone(),
+        name: game_config.name.clone(),
         board,
         unit_setup,
         structure_setup,
-        victory_cities_to_win: parse_victory_cities_to_win(&game_config.ruleset.victory_cities_to_win),
+        victory_cities_to_win: parse_victory_cities_to_win(&game_config.rules.victory_cities_to_win),
     })
 }
 
@@ -182,11 +185,11 @@ fn pairs_from_openapi_edges(edges: &[Vec<openapi_gen::TerritoryId>]) -> Vec<(Ter
     edges.iter().filter(|pair| pair.len() == 2).map(|pair| (TerritoryId::new(pair[0]), TerritoryId::new(pair[1]))).collect()
 }
 
-fn parse_victory_cities_to_win(wire: &openapi_gen::RulesetOverlayVictoryCitiesToWin) -> BTreeMap<AllianceId, u16> {
+fn parse_victory_cities_to_win(wire: &openapi_gen::RulesOverlayVictoryCitiesToWin) -> BTreeMap<AllianceId, u16> {
     wire.additional_properties.iter().filter_map(|(key, &threshold)| key.parse::<u16>().ok().map(|id| (AllianceId::new(id), threshold))).collect()
 }
 
-fn canals_from_openapi(canals: Option<&openapi_gen::BoardTopologyOverlayCanals>) -> Vec<CanalSpec> {
+fn canals_from_openapi(canals: Option<&openapi_gen::BoardOverlayCanals>) -> Vec<CanalSpec> {
     let mut out = Vec::new();
     let Some(canals) = canals else {
         return out;

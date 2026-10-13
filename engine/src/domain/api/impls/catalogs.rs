@@ -1,28 +1,22 @@
-//! Validation for OpenAPI [`Catalogs`](openapi_gen::Catalogs) wire documents.
+//! Validation for domain [`Catalogs`] built from `GameConfig.rules` catalog maps.
 
 use crate::domain::catalog::Resolve;
 use std::collections::HashSet;
 use std::mem::{Discriminant, discriminant};
 
-use super::super::openapi_gen::{self, CargoSlot, StructureAbility, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude};
+use super::super::openapi_gen::{CargoSlot, StructureAbility, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude};
 use crate::domain::catalog::{Catalogs, UnitId};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
-impl openapi_gen::Catalogs {
-    /// Validate catalog shape, cross-refs, and ability definitions.
-    pub fn validate(&self) -> Result<(), Vec<ValidateError>> {
-        let catalogs = match Catalogs::parse_openapi_refs(self) {
-            Ok(catalogs) => catalogs,
-            Err(errors) => return Err(errors),
-        };
-        let mut errors = Vec::new();
-        errors.extend(nonempty_catalog_errors(&catalogs));
-        errors.extend(reference_errors(&catalogs));
-        errors.extend(cargo_profile_errors(&catalogs));
-        errors.extend(support_ability_errors(&catalogs));
-        errors.extend(structure_ability_errors(&catalogs));
-        if errors.is_empty() { Ok(()) } else { Err(errors) }
-    }
+/// Validate catalog shape, cross-refs, and ability definitions.
+pub(crate) fn validate_catalogs(catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
+    let mut errors = Vec::new();
+    errors.extend(nonempty_catalog_errors(catalogs));
+    errors.extend(reference_errors(catalogs));
+    errors.extend(cargo_profile_errors(catalogs));
+    errors.extend(support_ability_errors(catalogs));
+    errors.extend(structure_ability_errors(catalogs));
+    if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
 
 fn nonempty_catalog_errors(catalogs: &Catalogs) -> Vec<ValidateError> {

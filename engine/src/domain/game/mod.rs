@@ -16,7 +16,7 @@ use crate::random::{GameRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterR
 ///
 /// Display strings live on the owning [`GameConfig`](openapi_gen::GameConfig) (`strings`).
 /// Behavioral flags (`dice_mode`, SBR escorts) are copied from
-/// [`GameConfig::optional_rules`](openapi_gen::GameConfig) at construction.
+/// [`GameConfig.rules.options`](openapi_gen::Options) at construction.
 ///
 /// History stores OpenAPI wire actions ([`openapi_gen::PhaseAction`]). Prefer
 /// [`Game::play_wire`] for the typical flow (resolve, play, append wire form).
@@ -31,8 +31,8 @@ pub struct Game {
     pub roll_log: Vec<RollSeed>,
     /// Secret in production. Never serialized — publishing it would let clients predict future dice.
     pub rng: GameRngBox,
-    /// Per-game behavioral flags from [`GameConfig::optional_rules`](openapi_gen::GameConfig).
-    pub optional_rules: openapi_gen::GameConfigOptionalRules,
+    /// Per-game behavioral flags from [`GameConfig.rules.options`](openapi_gen::Options).
+    pub optional_rules: openapi_gen::Options,
 }
 
 /// Replaying recorded history against a recorded roll log went off the rails.
@@ -54,7 +54,7 @@ impl<'a> Game {
     pub fn with_rng(game_config: &'a openapi_gen::GameConfig, rng: GameRngBox) -> Self {
         let catalogs = game_config.try_catalogs().expect("GameConfig must be validated before Game::with_rng");
         let ruleset = game_config.ruleset();
-        let optional_rules = game_config.optional_rules.clone().unwrap_or_default();
+        let optional_rules = game_config.rules.options.clone().unwrap_or_default();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         if optional_rules.research.is_some() && state.capital_controlled_by_original_owner(state.current_power()) {
             state.phase = crate::domain::phase::TurnPhase::Research {
@@ -205,7 +205,7 @@ mod tests {
     #[test]
     fn optional_rules_copied_from_game_config() {
         let mut game_config = tiny();
-        game_config.optional_rules = Some(openapi_gen::GameConfigOptionalRules {
+        game_config.rules.options = Some(openapi_gen::Options {
             dice_mode: None,
             sbr_escorts_interceptors: true,
             research: None,

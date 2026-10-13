@@ -15,7 +15,7 @@ use axis_engine::domain::api::convert::test::{
     unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
+use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryKind, Unit};
 use axis_engine::domain::catalog::test::{
     BLUE, HIT, MISS, RED, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue,
@@ -81,7 +81,7 @@ fn answer_defender_casualties<'a>(state: &mut GameState, catalogs: &Catalogs, ru
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, defender_unit, hits.min(available)))),
             rng,
         )
@@ -121,7 +121,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_with_actions(
                 3u16,
                 [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_travel(1u16), wire_unload(2u16)],
@@ -142,7 +142,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &resolve_combat_kind(2u16, BattleKind::Amphibious),
             &mut rng,
         )
@@ -231,7 +231,7 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![
                 wire_move_with_actions(
                     4u16,
@@ -258,7 +258,7 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &resolve_combat_kind(3u16, BattleKind::Amphibious),
             &mut rng,
         )
@@ -322,7 +322,7 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![
                 wire_move_with_actions(
                     4u16,
@@ -348,7 +348,7 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &resolve_combat_kind(2u16, BattleKind::Amphibious),
             &mut rng,
         )
@@ -419,7 +419,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![
                 wire_move_with_actions(
                     4u16,
@@ -446,7 +446,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &resolve_combat_kind(3u16, BattleKind::Amphibious),
             &mut rng,
         )
@@ -479,7 +479,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &select_bombardment(vec![bombard_selection(2u16, 3u16, wire_stack_new(RED, BATTLESHIP, 1))]),
             &mut rng,
         )
@@ -515,7 +515,7 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(2u16)],
@@ -533,7 +533,7 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &resolve_combat_kind(2u16, BattleKind::Amphibious),
             &mut rng,
         )
@@ -556,7 +556,7 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
         .play_wire(
             &catalogs,
             &ruleset,
-            &GameConfigOptionalRules::default(),
+            &Options::default(),
             &select_bombardment(vec![bombard_selection(1u16, 2u16, wire_stack_new(RED, BATTLESHIP, 1))]),
             &mut rng,
         )
