@@ -180,8 +180,8 @@ mod tests {
     #[test]
     fn shipyards_apply_configured_discount() {
         use crate::domain::api::openapi_gen::{GameConfigOptionalRules, ResearchRules as WireResearchRules};
-        use crate::domain::catalog::test::{UNIT_DESTROYER, UNIT_TRANSPORT};
         use crate::domain::catalog::CatalogResolved;
+        use crate::domain::catalog::test::{UNIT_DESTROYER, UNIT_TRANSPORT};
 
         let mut game_config =
             GameConfigBuilder::new("shipyards").alliance().power(0, 40).units([&UNIT_DESTROYER, &UNIT_TRANSPORT]).land(2, 0).expect_build("shipyards");

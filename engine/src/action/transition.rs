@@ -176,12 +176,7 @@ impl<'a> GameState {
         }
     }
 
-    fn attempt_purchase(
-        &mut self,
-        board: &BoardTopology,
-        action: PurchaseAction,
-        research: Option<&ResearchRules>,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_purchase(&mut self, board: &BoardTopology, action: PurchaseAction, research: Option<&ResearchRules>) -> Result<TurnPhase, NextPhaseError> {
         purchase::apply(self, board, action, research)?;
         Ok(self.begin_combat_move())
     }

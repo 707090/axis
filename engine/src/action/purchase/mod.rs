@@ -126,12 +126,7 @@ fn plan_purchase(
 /// mutation. Planning checks unit ownership, carrier cargo, repair eligibility,
 /// deploy capacity, and total IPC; commit deducts IPC, applies repairs, and records
 /// pending mobilization orders only when planning succeeds.
-pub fn apply(
-    state: &mut GameState,
-    board: &BoardTopology,
-    action: PurchaseAction,
-    research: Option<&ResearchRules>,
-) -> Result<(), PurchaseError> {
+pub fn apply(state: &mut GameState, board: &BoardTopology, action: PurchaseAction, research: Option<&ResearchRules>) -> Result<(), PurchaseError> {
     let planned = plan_purchase(state, board, &action, research)?;
 
     // Deduct IPC and apply immediate structure repairs.
