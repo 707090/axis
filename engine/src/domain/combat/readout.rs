@@ -373,12 +373,12 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let sea = catalogs.expect_territory(crate::domain::catalog::TerritoryId::new(0)).clone();
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let transport = catalogs.expect_unit(UnitId::new(0));
-        let battleship = catalogs.expect_unit(UnitId::new(1));
-        let destroyer = catalogs.expect_unit(UnitId::new(2));
+        let sea = crate::domain::catalog::TerritoryId::new(0).resolve(&catalogs).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let transport = UnitId::new(0).resolve(&catalogs);
+        let battleship = UnitId::new(1).resolve(&catalogs);
+        let destroyer = UnitId::new(2).resolve(&catalogs);
         state.board.add_stack(&catalogs, sea, UnitStack::new(red, transport.clone(), 1)).unwrap();
         state.board.add_stack(&catalogs, sea, UnitStack::new(red, battleship.clone(), 1)).unwrap();
         state.board.add_stack(&catalogs, sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();

@@ -1,50 +1,26 @@
 //! CRUD for `lobby/rooms/{uuid}.json`.
 
-use axis_store::{GameStore, ROOM_PREFIX, Room, room_blob_key, uuid_from_prefixed_json_key};
+use axis_store::{GameStore, ROOM_PREFIX, Room, room_blob_key};
 use uuid::Uuid;
 
-use crate::entity::{EntityAction, assign_create_id, from_value, print_json, print_parsed_or_raw, read_json_value, reconcile_id_value};
+use crate::crud::{self, CrudCmd, CrudEntity};
 
-async fn persist_room(store: &dyn GameStore, room: &Room) -> Result<(), String> {
-    let id = Uuid::parse_str(&room.id).map_err(|err| format!("invalid room id: {err}"))?;
-    let json = serde_json::to_vec_pretty(room).map_err(|err| format!("failed to serialize room: {err}"))?;
-    store.put_bytes(&room_blob_key(id), &json).await
+impl CrudEntity for Room {
+    const NAME: &'static str = "room";
+    const PREFIX: &'static str = ROOM_PREFIX;
+
+    fn blob_key(id: Uuid) -> String {
+        room_blob_key(id)
+    }
+
+    async fn persist_entity(store: &dyn GameStore, entity: &Self) -> Result<(), Box<dyn std::error::Error>> {
+        let id = Uuid::parse_str(&entity.id).map_err(|err| format!("invalid room id: {err}"))?;
+        let json = serde_json::to_vec_pretty(entity).map_err(|err| format!("failed to serialize room: {err}"))?;
+        store.put_bytes(&room_blob_key(id), &json).await?;
+        Ok(())
+    }
 }
 
-pub async fn run(store: &dyn GameStore, action: EntityAction) -> Result<(), Box<dyn std::error::Error>> {
-    match action {
-        EntityAction::List => {
-            let mut ids: Vec<Uuid> = store.list_keys(ROOM_PREFIX).await?.into_iter().filter_map(|key| uuid_from_prefixed_json_key(&key, ROOM_PREFIX)).collect();
-            ids.sort_unstable();
-            for id in ids {
-                println!("{id}");
-            }
-        }
-        EntityAction::Get { id } => {
-            let bytes = store.get_bytes(&room_blob_key(id)).await?.ok_or_else(|| format!("room {id} not found"))?;
-            print_parsed_or_raw::<Room>(&bytes)?;
-        }
-        EntityAction::Create { file } => {
-            let mut value = read_json_value(&file)?;
-            assign_create_id(&mut value)?;
-            let room: Room = from_value(value)?;
-            persist_room(store, &room).await?;
-            print_json(&room)?;
-        }
-        EntityAction::Put { id, file } => {
-            let mut value = read_json_value(&file)?;
-            reconcile_id_value(&mut value, id)?;
-            let room: Room = from_value(value)?;
-            persist_room(store, &room).await?;
-            print_json(&room)?;
-        }
-        EntityAction::Delete { id } => {
-            if store.get_bytes(&room_blob_key(id)).await?.is_none() {
-                return Err(format!("room {id} not found").into());
-            }
-            store.delete_bytes(&room_blob_key(id)).await?;
-            println!("{id}");
-        }
-    }
-    Ok(())
+pub async fn run(store: &dyn GameStore, action: CrudCmd) -> Result<(), Box<dyn std::error::Error>> {
+    crud::run::<Room>(store, action).await
 }
