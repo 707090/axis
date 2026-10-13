@@ -3,7 +3,7 @@
 use axis_store::{GameStore, PLAYER_PREFIX, PersistedPlayer, persist_player, player_blob_key};
 use uuid::Uuid;
 
-use crate::crud::{self, CrudAction, CrudEntity};
+use crate::crud::{self, CrudCmd, CrudEntity};
 
 impl CrudEntity for PersistedPlayer {
     const NAME: &'static str = "player";
@@ -19,6 +19,6 @@ impl CrudEntity for PersistedPlayer {
     }
 }
 
-pub async fn run(store: &dyn GameStore, action: CrudAction) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn run(store: &dyn GameStore, action: CrudCmd) -> Result<(), Box<dyn std::error::Error>> {
     crud::run::<PersistedPlayer>(store, action).await
 }

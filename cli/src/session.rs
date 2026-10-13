@@ -3,7 +3,7 @@
 use axis_store::{GameStore, PersistedSession, SESSION_PREFIX, session_blob_key};
 use uuid::Uuid;
 
-use crate::crud::{self, CrudAction, CrudEntity};
+use crate::crud::{self, CrudCmd, CrudEntity};
 
 impl CrudEntity for PersistedSession {
     const NAME: &'static str = "session";
@@ -20,6 +20,6 @@ impl CrudEntity for PersistedSession {
     }
 }
 
-pub async fn run(store: &dyn GameStore, action: CrudAction) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn run(store: &dyn GameStore, action: CrudCmd) -> Result<(), Box<dyn std::error::Error>> {
     crud::run::<PersistedSession>(store, action).await
 }

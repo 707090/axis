@@ -3,7 +3,7 @@
 use axis_store::{GameStore, ROOM_PREFIX, Room, room_blob_key};
 use uuid::Uuid;
 
-use crate::crud::{self, CrudAction, CrudEntity};
+use crate::crud::{self, CrudCmd, CrudEntity};
 
 impl CrudEntity for Room {
     const NAME: &'static str = "room";
@@ -21,6 +21,6 @@ impl CrudEntity for Room {
     }
 }
 
-pub async fn run(store: &dyn GameStore, action: CrudAction) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn run(store: &dyn GameStore, action: CrudCmd) -> Result<(), Box<dyn std::error::Error>> {
     crud::run::<Room>(store, action).await
 }

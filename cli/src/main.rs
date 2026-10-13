@@ -31,12 +31,16 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Commands {
     /// Persisted game event-log blobs (`games/{id}.json`).
+    #[command(subcommand)]
     Game(CrudCmd),
     /// Lobby player blobs (`lobby/players/{id}.json`).
+    #[command(subcommand)]
     Player(CrudCmd),
     /// Lobby room blobs (`lobby/rooms/{id}.json`).
+    #[command(subcommand)]
     Room(CrudCmd),
     /// Lobby session blobs (`lobby/sessions/{id}.json`).
+    #[command(subcommand)]
     Session(CrudCmd),
     /// Offline scenario authoring.
     Scenario(ScenarioCmd),
@@ -88,19 +92,19 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Commands::Scenario(cmd) => run_scenario(cli.store, cmd).await,
         Commands::Game(cmd) => {
             let opened = store_open::open_game_store(cli.store)?;
-            game::run(opened.store.as_ref(), cmd.action).await
+            game::run(opened.store.as_ref(), cmd).await
         }
         Commands::Player(cmd) => {
             let opened = store_open::open_game_store(cli.store)?;
-            player::run(opened.store.as_ref(), cmd.action).await
+            player::run(opened.store.as_ref(), cmd).await
         }
         Commands::Room(cmd) => {
             let opened = store_open::open_game_store(cli.store)?;
-            room::run(opened.store.as_ref(), cmd.action).await
+            room::run(opened.store.as_ref(), cmd).await
         }
         Commands::Session(cmd) => {
             let opened = store_open::open_game_store(cli.store)?;
-            session::run(opened.store.as_ref(), cmd.action).await
+            session::run(opened.store.as_ref(), cmd).await
         }
     }
 }

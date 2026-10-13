@@ -3,7 +3,7 @@
 use axis_store::{GameStore, PersistedGame};
 use uuid::Uuid;
 
-use crate::crud::{self, CrudAction, CrudEntity};
+use crate::crud::{self, CrudCmd, CrudEntity};
 
 impl CrudEntity for PersistedGame {
     const NAME: &'static str = "game";
@@ -25,6 +25,6 @@ impl CrudEntity for PersistedGame {
     }
 }
 
-pub async fn run(store: &dyn GameStore, action: CrudAction) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn run(store: &dyn GameStore, action: CrudCmd) -> Result<(), Box<dyn std::error::Error>> {
     crud::run::<PersistedGame>(store, action).await
 }
