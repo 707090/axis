@@ -23,7 +23,7 @@ use axis_engine::action::NextPhaseError;
 use axis_engine::domain::Game;
 use axis_engine::domain::api::action_signing::action_signing_message;
 use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, project_strings_locale};
-use axis_engine::domain::api::convert::{self, ConvertError, next_phase_error_to_openapi};
+use axis_engine::domain::api::convert::{self, ConvertError};
 use axis_engine::domain::api::game_config::GameConfig;
 use axis_engine::domain::api::openapi_gen::server::{
     CreateGameResponse, DebugApi, DeleteGameResponse, DumpGameStateResponse, GamesApi, GetGameConfigResponse, GetGameDebugDumpResponse, GetGameResponse,
@@ -522,7 +522,7 @@ impl GamesApi for ApiState {
 
             if let TurnPhase::GameOver { victor } = entry.game().state.phase {
                 return PlayActionResponse::BadRequest(PlayActionErrorBody {
-                    error: next_phase_error_to_openapi(NextPhaseError::GameOver { victor }),
+                    error: NextPhaseError::GameOver { victor }.into(),
                 });
             }
 
@@ -532,9 +532,7 @@ impl GamesApi for ApiState {
             };
             let play_result = entry.with_game_mut(|game| game.play_wire(action));
             if let Err(err) = play_result {
-                return PlayActionResponse::BadRequest(PlayActionErrorBody {
-                    error: next_phase_error_to_openapi(err),
-                });
+                return PlayActionResponse::BadRequest(PlayActionErrorBody { error: err.into() });
             }
             entry.latest_draft = None;
         }
@@ -557,7 +555,7 @@ impl GamesApi for ApiState {
                 PlayActionResponse::Ok(body)
             }
             Err(err) => PlayActionResponse::BadRequest(PlayActionErrorBody {
-                error: next_phase_error_to_openapi(NextPhaseError::Convert(err)),
+                error: NextPhaseError::Convert(err).into(),
             }),
         }
     }

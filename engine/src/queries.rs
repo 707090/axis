@@ -1,13 +1,12 @@
 //! Client-facing query helpers over OpenAPI JSON (used by the WASM ABI).
 
+use crate::action::error::NextPhaseError;
 use crate::action::movement::load::{legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{
     GradedDestination, grade_unit_move, graded_load_destinations, graded_travel_destinations, graded_unload_destinations, legal_strategic_bombing_destinations,
     legal_travel_destinations, shortest_travel_path,
 };
-use crate::domain::api::convert::{
-    ConvertError, game_state_from_openapi, move_action_to_openapi, next_phase_error_from_openapi, unit_moves_from_openapi, unit_moves_from_openapi_for_search,
-};
+use crate::domain::api::convert::{ConvertError, game_state_from_openapi, move_action_to_openapi, unit_moves_from_openapi, unit_moves_from_openapi_for_search};
 use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
@@ -76,7 +75,7 @@ pub fn load_game_config_json(ruleset_json: &str) -> Result<GameConfig, QueryErro
 /// Format a wire `NextPhaseError` JSON value using the loaded game config's strings pack.
 pub fn format_next_phase_error_json(game_config: &GameConfig, error_json: &str, locale: &str) -> Result<String, QueryError> {
     let wire: openapi_gen::NextPhaseError = serde_json::from_str(error_json)?;
-    let err = next_phase_error_from_openapi(wire);
+    let err: NextPhaseError = wire.into();
     let Some(strings) = game_config.strings.as_ref() else {
         return Ok(err.to_string());
     };
