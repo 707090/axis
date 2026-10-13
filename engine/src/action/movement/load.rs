@@ -85,7 +85,7 @@ pub fn apply_load_step<'a>(
 pub fn apply_unload_step<'a>(
     catalogs: &Catalogs,
     board: &mut BoardPlacements,
-    current: Power,
+    current: PowerId,
     carrier: &mut UnitStack,
     land_to: Territory,
     phase: TurnPhase,
@@ -94,8 +94,8 @@ pub fn apply_unload_step<'a>(
     if hold.is_empty() {
         return Err(MovementError::EmptyCargo);
     }
-    let unload_stacks = hold.filter_units(catalogs, current.id).collect_stacks();
-    let ally_stacks = hold.filter_units(catalogs, !current.id).collect_stacks();
+    let unload_stacks = hold.filter_units(catalogs, current).collect_stacks();
+    let ally_stacks = hold.filter_units(catalogs, !current).collect_stacks();
     if unload_stacks.is_empty() {
         return Err(MovementError::ForeignCargo);
     }

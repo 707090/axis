@@ -47,7 +47,7 @@ fn valid_mobilize_destination(board: &BoardTopology, factory: TerritoryId, desti
     destination.id == factory || (destination.kind == TerritoryKind::Sea && board.is_adjacent(factory, destination.id))
 }
 
-fn validate_sea_air_landing<'a>(catalogs: &Catalogs, board: &BoardPlacements, territory: Territory, planned: &UnitStacks) -> Result<(), MobilizationError> {
+fn validate_sea_air_landing<'a>(catalogs: &Catalogs, board: &BoardPlacements, territory: TerritoryId, planned: &UnitStacks) -> Result<(), MobilizationError> {
     let mut air = Vec::new();
     let mut rest = UnitStacks::new();
     for stack in planned.iter().cloned() {
@@ -61,7 +61,7 @@ fn validate_sea_air_landing<'a>(catalogs: &Catalogs, board: &BoardPlacements, te
         return Ok(());
     }
 
-    let mut scratch = board.stacks().get(&territory.id).cloned().unwrap_or_default();
+    let mut scratch = board.stacks().get(&territory).cloned().unwrap_or_default();
     for stack in rest {
         scratch.merge(stack);
     }
@@ -69,7 +69,7 @@ fn validate_sea_air_landing<'a>(catalogs: &Catalogs, board: &BoardPlacements, te
     for aircraft in air {
         if let Some(leftover) = air_carrier::stow_aircraft_stack(catalogs, &mut scratch, aircraft, air_carrier::CarrierStowPolicy::OwnPower) {
             return Err(MobilizationError::NoSeaLanding {
-                territory: territory.id,
+                territory,
                 unit: leftover.unit,
             });
         }
@@ -115,7 +115,7 @@ fn plan_unit_placements<'a>(state: &GameState, board: &BoardTopology, action: &M
 
     for (territory, stacks) in planned.iter() {
         if territory.kind == TerritoryKind::Sea {
-            validate_sea_air_landing(&state.catalogs, &state.board, *territory, stacks)?;
+            validate_sea_air_landing(&state.catalogs, &state.board, territory.id, stacks)?;
         }
     }
     Ok(planned)
