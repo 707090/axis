@@ -68,12 +68,13 @@ function errorMessage(error: unknown, status: number): string {
 async function unwrap<T>(result: {
   data?: T
   error?: unknown
-  response: Response
+  response?: Response
 }): Promise<T> {
-  if (result.error !== undefined || !result.response.ok) {
+  const status = result.response?.status ?? 0
+  if (result.error !== undefined || !result.response?.ok) {
     throw new ApiError(
-      result.response.status,
-      errorMessage(result.error, result.response.status),
+      status,
+      errorMessage(result.error, status),
       isPlayActionErrorBody(result.error) ? result.error.error : undefined,
     )
   }
@@ -83,7 +84,7 @@ async function unwrap<T>(result: {
 async function unwrapGame(result: {
   data?: GameResponse
   error?: unknown
-  response: Response
+  response?: Response
 }): Promise<GameResponse> {
   return normalizeGame(await unwrap(result))
 }
