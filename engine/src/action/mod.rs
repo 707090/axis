@@ -6,7 +6,7 @@ pub mod purchase;
 pub mod research;
 mod transition;
 
-use crate::domain::catalog::Territory;
+use crate::domain::catalog::TerritoryId;
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{LayeredUnitStacks, UnitMoves};
@@ -32,7 +32,7 @@ pub enum PhaseAction {
     Purchase(PurchaseAction),
     CombatMove(CombatMoveOrders),
     ResolveCombat {
-        territory: Territory,
+        territory: TerritoryId,
         kind: BattleKind,
     },
     SelectBombardment(Vec<BombardSelection>),

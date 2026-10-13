@@ -137,9 +137,8 @@ fn plan_structure_placements<'a>(state: &GameState, action: &MobilizationAction)
                 reason: "duplicate structure placement for territory".to_string(),
             });
         }
-        let territory_full = *territory.resolve(&state.catalogs);
         planned.insert(
-            territory_full,
+            *territory,
             StructureStack {
                 structure: placement.structure,
                 damage: 0,

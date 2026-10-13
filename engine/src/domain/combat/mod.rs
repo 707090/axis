@@ -70,13 +70,18 @@ pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState) 
     else {
         return LayeredUnitStacks::new();
     };
-    let side = battleside.relative_to(state.current_power());
+    let side = battleside.relative_to(state.current_power().id);
     let Some(battle_stacks) = state.active_battle_stacks() else {
         return LayeredUnitStacks::new();
     };
     LayeredUnitStacks::from_layer(
         BoardLayer::Default,
-        battle_stacks.filter_units(&state.catalogs, side & with_active_submersible(battle_stacks, side.attacker())).collect_stacks(),
+        battle_stacks
+            .filter_units(
+                &state.catalogs,
+                side & with_active_submersible(battle_stacks, *side.attacker().resolve(&state.catalogs)),
+            )
+            .collect_stacks(),
     )
 }
 
@@ -136,7 +141,7 @@ fn add_unit_hits(hits: &mut CombatHits, unit: UnitId, count: u16) {
 
 pub fn roll_side<'a>(catalogs: &Catalogs, stacks: &[UnitStack], rng: &mut dyn GameRng, attacker: Power, side: BattleSide, mode: &DiceMode) -> CombatHits {
     let mut hits = CombatHits::default();
-    let side_stacks: Vec<&UnitStack> = stacks.filter_units(catalogs, side.relative_to(attacker)).collect();
+    let side_stacks: Vec<&UnitStack> = stacks.filter_units(catalogs, side.relative_to(attacker.id)).collect();
     let roll_segments = support_roll_segments(catalogs, &side_stacks, stacks, attacker, side);
 
     for (stack_idx, stack) in side_stacks.iter().enumerate() {
@@ -663,7 +668,7 @@ mod tests {
             UnitStack::new(red, artillery.clone(), 1),
             UnitStack::new(blue, infantry.clone(), 1),
         ];
-        let side: Vec<_> = stacks.filter_units(&catalogs, BattleSide::attacking(red)).collect();
+        let side: Vec<_> = stacks.filter_units(&catalogs, BattleSide::attacking(red.id)).collect();
         let segments = support_roll_segments(&catalogs, &side, &stacks, red, BattleSide::Attacker);
 
         assert_eq!(segments[0], vec![(1, 1)]);
@@ -683,7 +688,7 @@ mod tests {
             UnitStack::new(blue, infantry.clone(), 3),
             UnitStack::new(blue, artillery.clone(), 1),
         ];
-        let side: Vec<_> = stacks.filter_units(&catalogs, BattleSide::defending(red)).collect();
+        let side: Vec<_> = stacks.filter_units(&catalogs, BattleSide::defending(red.id)).collect();
         let segments = support_roll_segments(&catalogs, &side, &stacks, red, BattleSide::Defender);
 
         assert!(segments.iter().all(|seg| seg.is_empty()));
@@ -702,7 +707,7 @@ mod tests {
             UnitStack::new(red, artillery.clone(), 2),
             UnitStack::new(blue, infantry.clone(), 1),
         ];
-        let side: Vec<_> = stacks.filter_units(&catalogs, BattleSide::attacking(red)).collect();
+        let side: Vec<_> = stacks.filter_units(&catalogs, BattleSide::attacking(red.id)).collect();
         let segments = support_roll_segments(&catalogs, &side, &stacks, red, BattleSide::Attacker);
 
         assert_eq!(segments[0], vec![(2, 1)]);

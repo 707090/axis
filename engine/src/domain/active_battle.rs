@@ -118,7 +118,7 @@ impl<'a> ActiveBattle {
 /// Among powers with defending stacks present, pick the lowest [`Power`](super::catalog::Power).
 pub fn choose_defender_actor_from_stacks(catalogs: &Catalogs, stacks: &[UnitStack], attacker: Power) -> Result<Power, CombatError> {
     let mut best: Option<Power> = None;
-    for stack in stacks.filter_units(catalogs, BattleSide::defending(attacker)) {
+    for stack in stacks.filter_units(catalogs, BattleSide::defending(attacker.id)) {
         match best {
             None => best = Some(*stack.power.resolve(&catalogs)),
             Some(current) if stack.power < current.id => best = Some(*stack.power.resolve(&catalogs)),

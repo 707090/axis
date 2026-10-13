@@ -27,7 +27,7 @@ pub struct GameState {
     pub board: BoardPlacements,
     pub structures: PlacedStructures,
     pub ipc: BTreeMap<PowerId, u16>,
-    pub(crate) current_power: Power,
+    pub(crate) current_power: PowerId,
     pub phase: TurnPhase,
     pub pending_purchases: Purchases,
     /// Technologies owned by each power (keyed by power catalog id).
@@ -58,11 +58,11 @@ impl<'a> GameState {
         board[BoardLayer::Default] = ruleset.unit_setup.clone();
         let structures = ruleset.structure_setup.clone();
 
-        let current_power = *(catalogs.iter_powers().next().expect("catalogs validate non-empty powers")).resolve(&catalogs);
+        let current_power = catalogs.iter_powers().next().expect("catalogs validate non-empty powers");
         let turn_history = TurnHistory::begin_turn(
             &control,
             &board,
-            current_power,
+            *current_power.resolve(&catalogs),
             catalogs.iter_territories().map(|id| *id.resolve(&catalogs)),
             catalogs,
         );
@@ -89,7 +89,7 @@ impl<'a> GameState {
         board: BoardPlacements,
         structures: PlacedStructures,
         ipc: BTreeMap<PowerId, u16>,
-        current_power: Power,
+        current_power: PowerId,
         phase: TurnPhase,
         pending_purchases: Purchases,
         techs: BTreeMap<PowerId, BTreeSet<TechId>>,
@@ -148,7 +148,7 @@ impl<'a> GameState {
 
     /// Active power for this turn. Always a valid catalog power with an IPC wallet.
     pub fn current_power(&self) -> Power {
-        self.current_power
+        *self.current_power.resolve(&self.catalogs)
     }
 
     /// Land territory with [`TerritoryTrait::Capital`] whose [`TerritoryDef::original_owner`] is `power`.
@@ -193,7 +193,7 @@ impl<'a> GameState {
             }
             | TurnPhase::StrategicBombing {
                 step: SbrRaidStep::DefenderCasualties,
-            } => self.active_battle.as_ref().map(|battle| *battle.defender_actor.resolve(&self.catalogs)).unwrap_or(self.current_power),
+            } => self.active_battle.as_ref().map(|battle| *battle.defender_actor.resolve(&self.catalogs)).unwrap_or(self.current_power()),
             TurnPhase::CommitInterceptors { power } | TurnPhase::StrandedAircraftLanding { power } => self
                 .control
                 .values()
@@ -207,8 +207,8 @@ impl<'a> GameState {
                         .any(|p| p == power)
                         .then(|| *power.resolve(&self.catalogs))
                 })
-                .unwrap_or(self.current_power),
-            _ => self.current_power,
+                .unwrap_or(self.current_power()),
+            _ => self.current_power(),
         }
     }
 
@@ -347,16 +347,16 @@ impl<'a> GameState {
     pub(crate) fn collect_income(&mut self) {
         // 1942 2e p.21: capital-held powers skip this phase entirely via turn routing.
         debug_assert!(
-            self.capital_controlled_by_original_owner(self.current_power),
+            self.capital_controlled_by_original_owner(self.current_power()),
             "collect_income must not run while the active power's capital is enemy-held"
         );
         let mut income = 0u16;
         for (&territory, &owner) in &self.control {
-            if owner == self.current_power.id {
+            if owner == self.current_power {
                 income += territory.resolve(&self.catalogs).ipc_value;
             }
         }
-        let power = self.current_power;
+        let power = self.current_power();
         let wallet = self.ipc_mut_of(power);
         *wallet = wallet.saturating_add(income);
     }

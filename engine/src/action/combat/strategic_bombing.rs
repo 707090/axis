@@ -17,7 +17,8 @@ pub fn begin_raid(state: &mut GameState, escorts_allowed: bool, dice_mode: &Dice
         let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         let battle_stacks = state.board.stacks_in_airspace(battle.territory);
         let attacker = state.current_power();
-        let interceptor_count = battle_stacks.filter_units(&state.catalogs, BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor).count_units();
+        let interceptor_count =
+            battle_stacks.filter_units(&state.catalogs, BattleSide::defending(attacker.id) & UnitAbilityTag::BomberInterceptor).count_units();
         if interceptor_count > 0 {
             return start_air_duel_attacker_fire(state, dice_mode, rng);
         }
@@ -38,7 +39,7 @@ pub fn after_defender_intercept_casualties(state: &mut GameState, dice_mode: &Di
     let territory = *battle.territory.resolve(&state.catalogs);
     let battle_stacks = state.board.stacks_in_airspace(territory.id);
     let attacker = state.current_power();
-    let interceptor_count = battle_stacks.filter_units(&state.catalogs, BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor).count_units();
+    let interceptor_count = battle_stacks.filter_units(&state.catalogs, BattleSide::defending(attacker.id) & UnitAbilityTag::BomberInterceptor).count_units();
     if interceptor_count == 0 {
         let escorts: Vec<_> =
             state.board.stacks_in_airspace(territory.id).filter_units(&state.catalogs, attacker & UnitAbilityTag::BomberEscort).cloned().collect();
@@ -149,7 +150,7 @@ pub fn apply_structure_damage(state: &mut GameState, rng: &mut dyn GameRng) -> R
     let hits = roll_bombing_damage(&state.catalogs, &battle_stacks, rng, current_power);
     state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?.roll_seed = Some(seed);
     placement.apply_bombing_damage(hits, cap);
-    state.structures.insert(territory, placement);
+    state.structures.insert(territory_id, placement);
     let bombers: Vec<_> =
         state.board.stacks_in_airspace(territory_id).filter_units(&state.catalogs, current_power & UnitAbilityTag::StrategicBomber).cloned().collect();
     state

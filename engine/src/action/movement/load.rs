@@ -448,7 +448,6 @@ mod tests {
         UnitFilter, UnitFilterInclude,
     };
     use crate::domain::catalog::CatalogResolved;
-    use crate::domain::catalog::Resolve;
     use crate::domain::catalog::test::{
         BLUE, RED, UNIT_AAA, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
     };

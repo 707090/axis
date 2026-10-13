@@ -210,7 +210,7 @@ pub fn combat_roll_preview<'a>(state: &'a GameState, board: &BoardTopology) -> C
     let catalogs = &state.catalogs;
     let mut groups = Vec::new();
     for side in [BattleSide::Attacker, BattleSide::Defender] {
-        let side_stacks: Vec<&UnitStack> = stacks.filter_units(catalogs, side.relative_to(attacker)).collect();
+        let side_stacks: Vec<&UnitStack> = stacks.filter_units(catalogs, side.relative_to(attacker.id)).collect();
         let support = support_roll_segments(catalogs, &side_stacks, &stacks, attacker, side);
         for (idx, stack) in side_stacks.iter().enumerate() {
             groups.push(CombatRollGroup {
@@ -379,9 +379,9 @@ mod tests {
         let transport = catalogs.expect_unit(UnitId::new(0));
         let battleship = catalogs.expect_unit(UnitId::new(1));
         let destroyer = catalogs.expect_unit(UnitId::new(2));
-        state.board.add_stack(sea, UnitStack::new(red, transport.clone(), 1)).unwrap();
-        state.board.add_stack(sea, UnitStack::new(red, battleship.clone(), 1)).unwrap();
-        state.board.add_stack(sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
+        state.board.add_stack(&catalogs, sea, UnitStack::new(red, transport.clone(), 1)).unwrap();
+        state.board.add_stack(&catalogs, sea, UnitStack::new(red, battleship.clone(), 1)).unwrap();
+        state.board.add_stack(&catalogs, sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
         state.phase = TurnPhase::Combat {
             step: CombatStep::AttackerDecision,
         };
@@ -389,7 +389,7 @@ mod tests {
 
         let preview = combat_roll_preview(&state, &ruleset.board);
         assert!(
-            preview.groups.iter().any(|group| group.stack.unit.id.get() == 0 && group.segments.iter().any(|seg| seg.threshold == 0)),
+            preview.groups.iter().any(|group| group.stack.unit.get() == 0 && group.segments.iter().any(|seg| seg.threshold == 0)),
             "transport still appears in roll groups at attack 0"
         );
         assert_eq!(

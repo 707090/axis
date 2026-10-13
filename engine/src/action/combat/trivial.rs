@@ -52,10 +52,10 @@ fn resolve_trivial_land<'a>(state: &mut GameState, territory: Territory) -> Resu
     destroy_defending_aaa(&state.catalogs, &mut state.board, attacker, territory)?;
     let stacks = state.board.fighting_stacks_at(territory.id);
     debug_assert!(
-        !stacks.filter_units(&state.catalogs, BattleSide::defending(attacker)).has_any(),
+        !stacks.filter_units(&state.catalogs, BattleSide::defending(attacker.id)).has_any(),
         "trivial land resolve left defenders in {territory:?}"
     );
-    if stacks.filter_units(&state.catalogs, BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
+    if stacks.filter_units(&state.catalogs, BattleSide::attacking(attacker.id) & UnitDomain::Land).has_any() {
         let current = state.current_power();
         capture_territory(&mut state.control, &mut state.ipc, current, territory, &state.catalogs)?;
     }
@@ -65,7 +65,7 @@ fn resolve_trivial_land<'a>(state: &mut GameState, territory: Territory) -> Resu
 /// 1942 2e: AAA guns in a taken territory are destroyed, not captured.
 fn destroy_defending_aaa<'a>(catalogs: &Catalogs, board: &mut BoardPlacements, attacker: Power, territory: Territory) -> Result<(), CombatError> {
     let aaa: Vec<UnitStack> =
-        board.fighting_stacks_at(territory.id).filter_units(catalogs, BattleSide::defending(attacker) & UnitAbilityTag::AntiAircraft).cloned().collect();
+        board.fighting_stacks_at(territory.id).filter_units(catalogs, BattleSide::defending(attacker.id) & UnitAbilityTag::AntiAircraft).cloned().collect();
     for stack in aaa {
         for layer in [BoardLayer::Default, BoardLayer::Beaches] {
             if board.stacks_in_layer(layer, territory.id).iter().any(|s| s.same_unit_identity(&stack)) {
@@ -80,7 +80,7 @@ fn destroy_defending_aaa<'a>(catalogs: &Catalogs, board: &mut BoardPlacements, a
 fn resolve_trivial_transport_sea<'a>(catalogs: &Catalogs, board: &mut BoardPlacements, attacker: Power, territory: Territory) -> Result<(), CombatError> {
     let transports: Vec<UnitStack> = board
         .stacks_in(territory.id)
-        .filter_units(catalogs, BattleSide::defending(attacker))
+        .filter_units(catalogs, BattleSide::defending(attacker.id))
         .filter(|s| s.unit.resolve(&catalogs).is_1942_transport())
         .cloned()
         .collect();

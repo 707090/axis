@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Determines whether a territory is contested by enemy units. Expects disengaged array to be valid (cannot disengage a territory with non-passive enemy units).
 fn is_territory_contested(catalogs: &Catalogs, placements: &BoardPlacements, disengaged: &BTreeSet<TerritoryId>, territory: TerritoryId, power: Power) -> bool {
-    placements.stacks_in(territory).filter_units(catalogs, BattleSide::defending(power)).has_any() && !disengaged.contains(&territory)
+    placements.stacks_in(territory).filter_units(catalogs, BattleSide::defending(power.id)).has_any() && !disengaged.contains(&territory)
 }
 
 /// Validate a single combat-move order with its batch as sibling context (no error laundering).
@@ -177,14 +177,14 @@ fn validate_escort_for_move(state: &GameState, ctx: UnitMoveInBatch<'_>, disenga
             continue;
         }
         let stacks = state.board.stacks_in(sea);
-        if !stacks.filter_units(&state.catalogs, BattleSide::defending(attacker) & UnitAbilityTag::Submersible).has_any() {
+        if !stacks.filter_units(&state.catalogs, BattleSide::defending(attacker.id) & UnitAbilityTag::Submersible).has_any() {
             continue;
         }
         let mut remaining = UnitStacks::from(stacks.to_vec());
         let take_ok = ctx.batch().moves.iter().filter(|m| m.origin == sea && m.destination() != sea).all(|m| remaining.take(&m.stack).is_ok());
         let staying = if take_ok {
             remaining
-                .filter_units(&state.catalogs, BattleSide::attacking(attacker) & UnitDomain::Sea)
+                .filter_units(&state.catalogs, BattleSide::attacking(attacker.id) & UnitDomain::Sea)
                 .filter(|stack| !stack.unit.resolve(&state.catalogs).is_1942_transport())
                 .map(|stack| stack.count)
                 .fold(0u16, u16::saturating_add)
@@ -239,14 +239,14 @@ fn validate_disengaged_territories(
 ) -> Result<(), MovementError> {
     for &territory in disengaged {
         let stacks = board.stacks_in(territory);
-        if !stacks.filter_units(catalogs, BattleSide::defending(attacker)).has_any() {
+        if !stacks.filter_units(catalogs, BattleSide::defending(attacker.id)).has_any() {
             return Err(MovementError::DisengageNoEnemies { territory });
         }
-        if stacks.filter_units(catalogs, BattleSide::defending(attacker) & !UnitAbilityTag::Passive).has_any() {
+        if stacks.filter_units(catalogs, BattleSide::defending(attacker.id) & !UnitAbilityTag::Passive).has_any() {
             return Err(MovementError::DisengageNotEligible { territory });
         }
-        let attackers_present = stacks.filter_units(catalogs, BattleSide::attacking(attacker)).has_any()
-            || board.stacks_in_beaches(territory).filter_units(catalogs, BattleSide::attacking(attacker)).has_any();
+        let attackers_present = stacks.filter_units(catalogs, BattleSide::attacking(attacker.id)).has_any()
+            || board.stacks_in_beaches(territory).filter_units(catalogs, BattleSide::attacking(attacker.id)).has_any();
         if !attackers_present {
             return Err(MovementError::DisengageNoAttackers { territory });
         }
@@ -276,11 +276,11 @@ fn validate_amphibious_ignored_sub_warship(state: &GameState, movement: &UnitMov
                 continue;
             }
             let stacks = state.board.stacks_in(sea);
-            if !stacks.filter_units(&state.catalogs, BattleSide::defending(attacker) & UnitAbilityTag::Submersible).has_any() {
+            if !stacks.filter_units(&state.catalogs, BattleSide::defending(attacker.id) & UnitAbilityTag::Submersible).has_any() {
                 continue;
             }
             let has_warship = stacks
-                .filter_units(&state.catalogs, BattleSide::attacking(attacker) & UnitDomain::Sea)
+                .filter_units(&state.catalogs, BattleSide::attacking(attacker.id) & UnitDomain::Sea)
                 .any(|stack| !stack.unit.resolve(&state.catalogs).is_1942_transport());
             if !has_warship {
                 return Err(MovementError::NeedsCompanion(NeedsCompanion::LoneTransportDisengagingSub { sea }));
@@ -294,7 +294,6 @@ fn validate_amphibious_ignored_sub_warship(state: &GameState, movement: &UnitMov
 mod tests {
 
     use crate::domain::api::openapi_gen::GameConfigOptionalRules;
-    use crate::domain::catalog::Resolve;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use crate::action::{MovementError, NeedsCompanion, NeedsContinuation, NextPhaseError};

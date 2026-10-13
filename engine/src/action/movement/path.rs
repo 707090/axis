@@ -179,7 +179,7 @@ pub(super) fn validate_territory_passable(state: &GameState, territory: Territor
             // seas unless an enemy AntiSubmarine unit is present in that zone.
             if territory.kind == TerritoryKind::Sea
                 && unit.get_ability(UnitAbilityTag::SubnauticalMovement).is_some_and(|ability| {
-                    ability.is_active(|tag| state.board.stacks_in(territory.id).filter_units(&state.catalogs, BattleSide::defending(power) & tag).has_any())
+                    ability.is_active(|tag| state.board.stacks_in(territory.id).filter_units(&state.catalogs, BattleSide::defending(power.id) & tag).has_any())
                 })
             {
                 return Ok(());
@@ -239,7 +239,7 @@ pub(super) fn is_valid_travel_destination(
                         .stacks_in(dest.id)
                         .filter_units(
                             &state.catalogs,
-                            BattleSide::defending(power) & !UnitPredicate::from(UnitAbilityTag::Submersible),
+                            BattleSide::defending(power.id) & !UnitPredicate::from(UnitAbilityTag::Submersible),
                         )
                         .has_any();
 

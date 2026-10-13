@@ -55,7 +55,9 @@ impl<'a> GameState {
             }
             PhaseAction::Purchase(action) => self.attempt_purchase(board, action)?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(board, movement, escorts_allowed)?,
-            PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(board, territory, kind, dice_mode, escorts_allowed, rng)?,
+            PhaseAction::ResolveCombat { territory, kind } => {
+                self.attempt_resolve_combat(board, *territory.resolve(catalogs), kind, dice_mode, escorts_allowed, rng)?
+            }
             PhaseAction::SelectBombardment(commitments) => self.attempt_select_bombardment(board, &commitments, dice_mode, escorts_allowed, rng)?,
             PhaseAction::SelectStacks(stacks) => match self.phase {
                 TurnPhase::Combat {
@@ -121,15 +123,15 @@ impl<'a> GameState {
     /// (when enabled) or Purchase — or skip straight to Combat Move when the capital is enemy-held
     /// (1942 2e p.19).
     pub(crate) fn begin_turn_state(&mut self, catalogs: &Catalogs, research_enabled: bool) -> TurnPhase {
-        self.board.refresh_air_fuel_for_power(catalogs, self.current_power);
+        self.board.refresh_air_fuel_for_power(catalogs, self.current_power());
         self.turn_history = TurnHistory::begin_turn(
             &self.control,
             &self.board,
-            self.current_power,
+            self.current_power(),
             catalogs.iter_territories().map(|id| *id.resolve(&catalogs)),
             catalogs,
         );
-        if self.capital_controlled_by_original_owner(self.current_power) {
+        if self.capital_controlled_by_original_owner(self.current_power()) {
             if research_enabled {
                 TurnPhase::Research { step: ResearchStep::BuyDice }
             } else {
@@ -150,12 +152,12 @@ impl<'a> GameState {
     /// Collect income (when allowed), advance to the next power, then [`begin_turn_state`].
     fn end_turn(&mut self, catalogs: &Catalogs, ruleset: &Ruleset, research_enabled: bool) -> TurnPhase {
         // Capital held: no Collect Income phase (1942 2e p.21); turn routing already skipped Purchase.
-        if self.capital_controlled_by_original_owner(self.current_power) {
+        if self.capital_controlled_by_original_owner(self.current_power()) {
             self.collect_income();
         }
-        self.board.merge_up_moved(catalogs, self.current_power);
-        let next = *catalogs.next_power_after(self.current_power.id).resolve(&catalogs);
-        if next.id.as_usize() == 0 {
+        self.board.merge_up_moved(catalogs, self.current_power());
+        let next = catalogs.next_power_after(self.current_power);
+        if next.as_usize() == 0 {
             if let Some(victor) = self.concluding_victor(&ruleset.victory_cities_to_win) {
                 return TurnPhase::GameOver { victor };
             }
@@ -166,7 +168,7 @@ impl<'a> GameState {
 
     /// After Noncombat Move: Mobilization, or end the turn when Purchase was skipped (capital held).
     fn after_noncombat(&mut self, catalogs: &Catalogs, ruleset: &Ruleset, research_enabled: bool) -> TurnPhase {
-        if self.capital_controlled_by_original_owner(self.current_power) {
+        if self.capital_controlled_by_original_owner(self.current_power()) {
             TurnPhase::Mobilization
         } else {
             self.end_turn(catalogs, ruleset, research_enabled)
@@ -235,7 +237,7 @@ impl<'a> GameState {
         air_landing::validate_active_power_aircraft_landed(&scratch)?;
         // Land/sea cannot move again this turn; collapse moved vs unmoved splits now
         // instead of waiting after mobilization.
-        scratch.board.merge_up_moved(catalogs, scratch.current_power);
+        scratch.board.merge_up_moved(catalogs, scratch.current_power());
         let next = scratch.after_noncombat(catalogs, ruleset, research_enabled);
         *self = scratch;
         Ok(next)
@@ -640,7 +642,7 @@ impl<'a> GameState {
         if battle_stacks
             .filter_units(
                 &self.catalogs,
-                BattleSide::attacking(attacker) & with_active_submersible(battle_stacks, attacker),
+                BattleSide::attacking(attacker.id) & with_active_submersible(battle_stacks, attacker),
             )
             .has_any()
         {
@@ -670,7 +672,7 @@ impl<'a> GameState {
         if battle_stacks
             .filter_units(
                 &self.catalogs,
-                BattleSide::defending(attacker) & with_active_submersible(battle_stacks, attacker),
+                BattleSide::defending(attacker.id) & with_active_submersible(battle_stacks, attacker),
             )
             .has_any()
         {

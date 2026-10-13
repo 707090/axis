@@ -80,7 +80,7 @@ pub fn eligible_casualty_stacks<'a>(state: &'a GameState) -> LayeredUnitStacks {
     let mut out = LayeredUnitStacks::new();
     for &layer in layers {
         let layer_stacks = state.board.stacks_in_layer(layer, battle.territory);
-        let eligible = eligible_casualties(&state.catalogs, layer_stacks, required.side.relative_to(attacker));
+        let eligible = eligible_casualties(&state.catalogs, layer_stacks, required.side.relative_to(attacker.id));
         let flat = UnitStacks::from_vec(
             eligible
                 .iter()

@@ -83,8 +83,8 @@ pub fn launch_defender_aircraft_from_carriers(catalogs: &Catalogs, board: &mut B
     let launched = launch_from_territory_carriers(
         catalogs,
         stacks,
-        |carrier| BattleSide::defending(attacker).matches(catalogs, carrier),
-        |aircraft| BattleSide::defending(attacker).matches(catalogs, aircraft),
+        |carrier| BattleSide::defending(attacker.id).matches(catalogs, carrier),
+        |aircraft| BattleSide::defending(attacker.id).matches(catalogs, aircraft),
         |catalogs, mut aircraft| {
             if let Some(fuel) = aircraft.abilities_mut(catalogs).fuel_mut() {
                 *fuel = DEFENDER_COMBAT_TAKEOFF_FUEL;

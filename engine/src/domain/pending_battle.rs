@@ -112,7 +112,7 @@ impl<'a> GameState {
 
     /// Hostile land with attacking land units and no real fight (empty or AAA-only, no air).
     pub(crate) fn is_trivial_land_takeover(&self, territory: Territory) -> bool {
-        territory.kind == TerritoryKind::Land && self.is_territory_hostile(territory, self.current_power) && self.land_step_is_trivial(territory.id)
+        territory.kind == TerritoryKind::Land && self.is_territory_hostile(territory, self.current_power()) && self.land_step_is_trivial(territory.id)
     }
 
     /// Regular pending battle with no dice: trivial land takeover, or transport-only sea sink.
