@@ -347,8 +347,17 @@ export function Board({
     function onWheel(event: WheelEvent) {
       event.preventDefault()
 
+      // Peel count only when the hovered chip is already the selected stack;
+      // otherwise the wheel always zooms the board (no select-via-scroll).
       const hovered = hoveredStackRef.current
-      if (hovered) {
+      const selected = selectedStackRef.current
+      if (
+        hovered &&
+        selected &&
+        selected.territoryId === hovered.territoryId &&
+        selected.layer === hovered.layer &&
+        selected.stackIndex === hovered.stackIndex
+      ) {
         const countDelta = event.deltaY < 0 ? 1 : event.deltaY > 0 ? -1 : 0
         if (countDelta !== 0) {
           onAdjustSelectedCountRef.current(
