@@ -1,6 +1,6 @@
-//! Axis host-side CLI: agent-oriented store editor (scenarios + entity CRUD).
+//! Axis host-side CLI: agent-oriented store editor (scenarios + CRUD).
 
-mod entity;
+mod crud;
 mod game;
 mod player;
 mod room;
@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 use uuid::Uuid;
 
-use entity::EntityCmd;
+use crud::CrudCmd;
 use store_open::StoreKind;
 
 #[derive(Debug, Parser)]
@@ -31,13 +31,13 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Commands {
     /// Persisted game event-log blobs (`games/{id}.json`).
-    Game(EntityCmd),
+    Game(CrudCmd),
     /// Lobby player blobs (`lobby/players/{id}.json`).
-    Player(EntityCmd),
+    Player(CrudCmd),
     /// Lobby room blobs (`lobby/rooms/{id}.json`).
-    Room(EntityCmd),
+    Room(CrudCmd),
     /// Lobby session blobs (`lobby/sessions/{id}.json`).
-    Session(EntityCmd),
+    Session(CrudCmd),
     /// Offline scenario authoring.
     Scenario(ScenarioCmd),
 }

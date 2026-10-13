@@ -1,4 +1,4 @@
-//! Shared entity CRUD clap verbs and JSON body helpers.
+//! Shared CRUD clap verbs and JSON body helpers.
 
 use std::io::{self, Read};
 use std::path::PathBuf;
@@ -10,13 +10,13 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 #[derive(Debug, Args)]
-pub struct EntityCmd {
+pub struct CrudCmd {
     #[command(subcommand)]
-    pub action: EntityAction,
+    pub action: CrudAction,
 }
 
 #[derive(Debug, Subcommand)]
-pub enum EntityAction {
+pub enum CrudAction {
     /// Print one entity id per line.
     List,
     /// Print the entity JSON document (or `{ raw, error }` if typed parse fails).
