@@ -340,7 +340,7 @@ export function PurchaseSubview({
           <DockHeader
             title="Production"
             meta={`${bank - observedCost} IPC left`}
-            onDone={() => onExpandedChange(false)}
+            onCollapse={() => onExpandedChange(false)}
           />
         ) : null}
         <p className="muted purchase-dock-hint">Observing purchase draft.</p>
@@ -420,7 +420,7 @@ export function PurchaseSubview({
         <DockHeader
           title="Production"
           meta={`${remainingIpc} IPC left`}
-          onDone={() => onExpandedChange(false)}
+          onCollapse={() => onExpandedChange(false)}
         />
       ) : null}
       <DockProgressBar

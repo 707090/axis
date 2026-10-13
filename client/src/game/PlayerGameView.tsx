@@ -84,8 +84,6 @@ export function PlayerGameView({
 }: PlayerGameViewProps) {
   const { config: gameConfig, queries } = useGame()
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
-  /** Mobile dock expanded — board taps dismiss it. */
-  const [dockExpanded, setDockExpanded] = useState(false)
   /** Mobilization board overlay (updated by local updateDraft and inbound setDraft). */
   const [mobilizationDraft, setMobilizationDraft] = useState<MobilizationAction | null>(null)
   const [mobilizationChrome, setMobilizationChrome] = useState<MobilizationBoardChrome | null>(
@@ -327,14 +325,6 @@ export function PlayerGameView({
         />
         <div className="perspective-board">
           <div className="perspective-board-stage">
-            {dockExpanded ? (
-              <div
-                className="dock-board-dismiss"
-                role="presentation"
-                title="Tap board to dismiss panel"
-                onClick={() => setDockExpanded(false)}
-              />
-            ) : null}
             <Board
               state={game.state}
               selectedId={boardSelectedId}
@@ -347,7 +337,6 @@ export function PlayerGameView({
                 inMobilization && canAct ? mobilizationDraft : null
               }
               onSelectTerritory={(id) => {
-                if (dockExpanded) setDockExpanded(false)
                 if (id === null) {
                   setSelectedTerritoryId(null)
                   if (listFilterActive(listFilter)) setListFilter(NO_LIST_FILTER)
@@ -367,7 +356,6 @@ export function PlayerGameView({
               }}
               onSelectStack={(stack) => {
                 if (!canAct) return
-                if (dockExpanded) setDockExpanded(false)
                 if (stack === null) {
                   moveDraft.selectStack(null)
                   return
@@ -405,7 +393,6 @@ export function PlayerGameView({
               }}
               onSelectMoveEdge={(from, to) => {
                 if (!isMovePhase(phase)) return
-                if (dockExpanded) setDockExpanded(false)
                 setListFilter((prev) =>
                   prev.kind === 'edge' && prev.from === from && prev.to === to
                     ? NO_LIST_FILTER
@@ -427,7 +414,6 @@ export function PlayerGameView({
             syncedMobilizationDraft={syncedMobilizationDraft}
             onCombatDraftChange={updateCombatDraft}
             syncedCombatDraft={syncedCombatDraft}
-            onExpandedChange={setDockExpanded}
             onSelectTerritory={setSelectedTerritoryId}
             mobilizeInstanceKey={`${game.id}:${game.history.length}:mobilize`}
             onBoardChromeChange={setMobilizationChrome}

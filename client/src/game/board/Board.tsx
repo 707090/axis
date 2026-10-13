@@ -287,7 +287,7 @@ export function Board({
     setInfoTerritoryIdRef.current((prev) => (prev === id ? null : id))
   }
 
-  /** A pan or pinch swallows the tap Pixi emits on release. */
+  /** A pan, pinch, or long-press swallows the tap Pixi emits on release. */
   function tapSuppressed(): boolean {
     return suppressTapRef.current || longPressJustFired()
   }
@@ -776,6 +776,7 @@ export function Board({
         }
         suppressHoverStackClearRef.current = false
         syncMovePathLayer(this.movePathLayer, this.draftMoves, (from, to) => {
+          if (tapSuppressed()) return
           onSelectMoveEdgeRef.current?.(from, to)
         })
         this.app.render()

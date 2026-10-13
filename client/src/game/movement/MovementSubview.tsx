@@ -540,7 +540,7 @@ export function MovementSubview({
         <DockHeader
           title={title}
           meta={count === 0 ? 'No moves yet' : `${count} queued`}
-          onDone={() => onExpandedChange(false)}
+          onCollapse={() => onExpandedChange(false)}
         />
       ) : (
         <div className="dock-toolbar">

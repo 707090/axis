@@ -35,7 +35,6 @@ export type DockProps = {
   onCombatDraftChange?: (action: PhaseAction | null) => void
   /** Multi-client combat hydrate when this seat can act (setDraft; no emit). */
   syncedCombatDraft?: { action: PhaseAction | null } | null
-  onExpandedChange?: (expanded: boolean) => void
   /** Select-battle default focus / board selection updates. */
   onSelectTerritory: (id: TerritoryId) => void
   /** Remounts the mobilize subview's internal draft state on entering a new mobilization instance. */
@@ -67,7 +66,6 @@ export function Dock({
   syncedMobilizationDraft = null,
   onCombatDraftChange,
   syncedCombatDraft = null,
-  onExpandedChange,
   onSelectTerritory,
   mobilizeInstanceKey,
   onBoardChromeChange,
@@ -76,7 +74,7 @@ export function Dock({
   movement,
 }: DockProps) {
   const isMobile = useMobileView()
-  const { expanded, setExpanded } = useDockExpand(isMobile, onExpandedChange)
+  const { expanded, setExpanded } = useDockExpand(isMobile)
   const subview = subviewForPhase(state.phase)
   const collapsed = isMobile && !expanded
 

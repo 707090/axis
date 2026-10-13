@@ -1,5 +1,5 @@
 /**
- * Long-press arm/move must share DOM client space. Run:
+ * Touch gestures (long-press, tap-queue). Run:
  *   npx --yes tsx src/game/board/touchGestures.test.ts
  */
 import {

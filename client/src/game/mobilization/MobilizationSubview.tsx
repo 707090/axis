@@ -369,7 +369,7 @@ export function MobilizationSubview({
         <DockHeader
           title="Mobilize"
           meta={`${placedTotal}/${pendingTotal}`}
-          onDone={() => onExpandedChange(false)}
+          onCollapse={() => onExpandedChange(false)}
         />
       ) : null}
       <div className="dock-toolbar">

@@ -196,7 +196,7 @@ export function CombatSelectBattleSubview({
         <DockHeader
           title={title}
           meta={inSelect ? `${pending.length} pending` : battleTerritory}
-          onDone={() => onExpandedChange(false)}
+          onCollapse={() => onExpandedChange(false)}
         />
       ) : (
         <div className="dock-toolbar">
