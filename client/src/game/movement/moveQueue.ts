@@ -751,13 +751,16 @@ export function useMoveDraft(
     const max = remainingForStack(state, action, slots, territoryId, stackIndex)
     if (max < 1) return
 
-    const same =
-      selectedStack &&
-      selectedStack.territoryId === territoryId &&
-      selectedStack.layer === layer &&
-      selectedStack.stackIndex === stackIndex
-    const base = same ? selectedStack.selectedCount : max
-    const nextCount = Math.max(1, Math.min(max, base + delta))
+    // Peel only — never select a different stack via count adjust (board wheel zooms instead).
+    if (
+      !selectedStack ||
+      selectedStack.territoryId !== territoryId ||
+      selectedStack.layer !== layer ||
+      selectedStack.stackIndex !== stackIndex
+    ) {
+      return
+    }
+    const nextCount = Math.max(1, Math.min(max, selectedStack.selectedCount + delta))
 
     setSelectedStack({ territoryId, layer, stackIndex, selectedCount: nextCount })
   }, [state, gameConfig, selectedStack, action, slots])
