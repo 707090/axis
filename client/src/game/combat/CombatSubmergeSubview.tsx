@@ -31,7 +31,7 @@ export type CombatSubmergeSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onAction: (action: PhaseAction) => void | Promise<void>
+  onAction: (action: PhaseAction) => boolean | Promise<boolean>
 }
 
 function powerAlliance(gameConfig: GameConfig, power: number) {

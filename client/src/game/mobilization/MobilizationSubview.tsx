@@ -50,7 +50,7 @@ export type MobilizationSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onMobilize: (action: MobilizationAction) => void
+  onMobilize: (action: MobilizationAction) => boolean | Promise<boolean>
   /** Local editor emit only (does not run on inbound setDraft). */
   updateDraft?: (action: MobilizationAction | null) => void
   /** Inbound hydrate when this seat can act (no emit). */
@@ -278,9 +278,9 @@ export function MobilizationSubview({
   const structuresComplete = structurePlacementsComplete(structureSelections, structureSlotCount)
   const canSubmit = canAct && unitsComplete && structuresComplete && !busy
 
-  function onConfirm() {
+  async function onConfirm() {
     if (!canSubmit) return
-    onMobilize(draft)
+    if (!(await onMobilize(draft))) return
     setCounts({})
     setStructureSelections([])
     setFocusedId(null)
@@ -340,7 +340,7 @@ export function MobilizationSubview({
       disabled={!canSubmit}
       onClick={(e) => {
         e.stopPropagation()
-        onConfirm()
+        void onConfirm()
       }}
     >
       Confirm mobilization

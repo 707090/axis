@@ -39,7 +39,7 @@ export type CombatBombardSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onAction: (action: PhaseAction) => void | Promise<void>
+  onAction: (action: PhaseAction) => boolean | Promise<boolean>
   /** Local editor emit only (does not run on inbound setDraft). */
   updateDraft?: (action: PhaseAction | null) => void
   /** Inbound hydrate when this seat can act (no emit). */

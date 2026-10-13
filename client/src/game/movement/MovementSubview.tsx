@@ -45,7 +45,7 @@ export type MovementSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onMove: (action: PhaseAction) => void | Promise<void>
+  onMove: (action: PhaseAction) => boolean | Promise<boolean>
 } & DockMovementProps
 
 /** Props Dock needs for the move subview (everything except state/busy/canAct/chrome). */
@@ -272,8 +272,7 @@ export function MovementSubview({
 
   async function onSubmit() {
     if (!canAct || !draft) return
-    await onMove(draft)
-    onClearDraft()
+    if (await onMove(draft)) onClearDraft()
   }
 
   function adjustPeel(delta: number) {
