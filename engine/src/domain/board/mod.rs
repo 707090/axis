@@ -1,6 +1,6 @@
+use crate::domain::catalog::Resolve;
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::Arc;
-use crate::domain::catalog::Resolve;
 
 use super::catalog::{Catalogs, Territory, TerritoryId};
 

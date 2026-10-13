@@ -10,13 +10,13 @@ use super::path::{is_valid_travel_destination, travel_budget, validate_canal_edg
 use super::stranded::aircraft_can_safely_land_here;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Catalogs, PowerId, Territory, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves, UnitStack};
 use crate::domain::state::GameState;
 use crate::domain::structure::PlacedStructures;
 use crate::domain::territory_status;
-use crate::domain::catalog::Resolve;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 

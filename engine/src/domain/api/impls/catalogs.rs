@@ -1,8 +1,8 @@
 //! Validation for OpenAPI [`Catalogs`](openapi_gen::Catalogs) wire documents.
 
+use crate::domain::catalog::Resolve;
 use std::collections::HashSet;
 use std::mem::{Discriminant, discriminant};
-use crate::domain::catalog::Resolve;
 
 use super::super::openapi_gen::{self, CargoSlot, StructureAbility, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude};
 use crate::domain::catalog::{Catalogs, UnitId};

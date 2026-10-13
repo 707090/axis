@@ -2,11 +2,11 @@ mod error;
 
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::board::BoardTopology;
+use crate::domain::catalog::Resolve;
 use crate::domain::purchases::Purchases;
 use crate::domain::stack::UnitPred;
 use crate::domain::state::GameState;
 use crate::domain::structure::{StructureRepairReason, purchase_deploy_caps};
-use crate::domain::catalog::Resolve;
 
 pub use error::PurchaseError;
 
@@ -137,13 +137,13 @@ pub fn apply<'a>(state: &mut GameState, board: &BoardTopology, action: PurchaseA
 #[cfg(test)]
 mod tests {
 
-    use crate::domain::catalog::Resolve;
-        use super::apply;
+    use super::apply;
     use crate::action::{NextPhaseError, PurchaseAction, PurchaseError};
     use crate::domain::api::convert::test::{purchase as wire_purchase, purchase_stack};
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+    use crate::domain::catalog::Resolve;
     use crate::domain::catalog::test::*;
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::phase::TurnPhase;

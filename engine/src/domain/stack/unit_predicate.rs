@@ -1,5 +1,5 @@
-use std::ops::{BitAnd, BitOr, Not};
 use crate::domain::catalog::Resolve;
+use std::ops::{BitAnd, BitOr, Not};
 
 use super::unit_stack::UnitStack;
 use super::unit_stacks::UnitStacks;

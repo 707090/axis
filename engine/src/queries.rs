@@ -10,8 +10,8 @@ use crate::domain::api::convert::{ConvertError, game_state_from_openapi, move_ac
 use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
-use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryId};
 use crate::domain::catalog::Resolve;
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitMoves, UnitPred, UnitStack, carrier_can_accept_cargoes, enemy_has_suppressor};

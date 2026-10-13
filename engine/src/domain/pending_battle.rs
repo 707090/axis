@@ -2,10 +2,10 @@ use super::board::BoardTopology;
 use super::catalog::{Territory, TerritoryId};
 use super::state::GameState;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
+use crate::domain::catalog::Resolve;
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::stack::{BattleSide, BoardLayer, UnitStackSlice};
-use crate::domain::catalog::Resolve;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct PendingBattle {

@@ -6,6 +6,7 @@ use crate::domain::api::convert;
 use crate::domain::api::openapi_gen::{self, DiceMode, GameConfigOptionalRules, TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::CatalogResolved;
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Catalogs, Territory};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
@@ -17,7 +18,6 @@ use crate::domain::stack::{BattleSide, LayeredUnitStacks, UnitMoves, UnitStackSl
 use crate::domain::state::GameState;
 use crate::domain::turn_history::TurnHistory;
 use crate::random::GameRng;
-use crate::domain::catalog::Resolve;
 
 impl<'a> GameState {
     /// Apply one action. `rng` supplies combat dice; it mints a fresh public sub-seed per roll

@@ -1,8 +1,8 @@
 use crate::domain::api::openapi_gen::UnitDomain;
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::test::RED;
 use crate::domain::catalog::{Catalogs, Power, PowerId, TerritoryId, Unit};
 use crate::domain::state::GameState;
-use crate::domain::catalog::Resolve;
 
 use super::UnitStack;
 

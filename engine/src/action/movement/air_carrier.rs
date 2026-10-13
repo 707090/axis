@@ -1,10 +1,10 @@
 use crate::domain::api::openapi_gen::UnitDomain;
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Catalogs, Power, TerritoryId};
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::UnitPred;
 use crate::domain::stack::{BoardPlacements, UnitStack, UnitStacks};
 use crate::domain::stack::{cargo_accepts_unit, cargo_has_capacity_for_unit, cargo_remaining_capacity_for_unit};
-use crate::domain::catalog::Resolve;
 
 const DEFENDER_COMBAT_TAKEOFF_FUEL: u16 = 1;
 

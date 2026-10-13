@@ -1,5 +1,5 @@
-use std::ops::{Add, Sub};
 use crate::domain::catalog::Resolve;
+use std::ops::{Add, Sub};
 
 use super::error::StackError;
 use super::unit_stacks::UnitStacks;

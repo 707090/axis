@@ -2,12 +2,12 @@ use super::error::{MovementError, NeedsCompanion};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::Catalogs;
+use crate::domain::catalog::Resolve;
 use crate::domain::combat::{BattleKind, CombatError};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, UnitMove, UnitMoveInBatch, UnitMoves};
 use crate::domain::state::GameState;
 use std::collections::BTreeSet;
-use crate::domain::catalog::Resolve;
 
 /// Validate Commit Interceptors `Move` orders: same-territory empty paths into
 /// `structure_airspace`, acting power's BomberInterceptor stacks on pending SBR territories.

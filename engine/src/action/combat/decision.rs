@@ -1,11 +1,11 @@
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{BoardLayer, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
-use crate::domain::catalog::Resolve;
 
 use crate::domain::combat::CombatError;
 use crate::domain::territory_status;

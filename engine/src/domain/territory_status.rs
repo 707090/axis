@@ -4,8 +4,8 @@
 //! slices (e.g. [`TurnHistory::begin_turn`](super::turn_history::TurnHistory::begin_turn))
 //! share the same rules as [`GameState`](super::state::GameState).
 
-use std::collections::BTreeMap;
 use crate::domain::catalog::Resolve;
+use std::collections::BTreeMap;
 
 use super::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
 use super::stack::{BattleSide, BoardPlacements, UnitStackSlice};

@@ -1,7 +1,7 @@
 mod error;
 
-use std::collections::BTreeMap;
 use crate::domain::catalog::Resolve;
+use std::collections::BTreeMap;
 
 use crate::action::MovementError;
 use crate::action::movement::air_carrier;
@@ -208,8 +208,8 @@ pub fn apply<'a>(state: &mut GameState, board: &BoardTopology, action: Mobilizat
 #[cfg(test)]
 mod tests {
 
+    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::catalog::Resolve;
-        use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use std::collections::BTreeMap;
 
     use super::MobilizationError;

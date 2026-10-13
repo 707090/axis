@@ -1,9 +1,9 @@
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Catalogs, Power, UnitId};
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{BattleSide, CombatHits};
 use crate::domain::stack::{BoardLayer, LayeredUnitStacks, UnitStack, UnitStacks};
-use crate::domain::catalog::Resolve;
 
 use super::hits::assign_hits_allowing_overkill;
 use super::query::eligible_casualties;

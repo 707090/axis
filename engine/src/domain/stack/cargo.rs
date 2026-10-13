@@ -1,5 +1,5 @@
-use std::collections::BTreeMap;
 use crate::domain::catalog::Resolve;
+use std::collections::BTreeMap;
 
 use super::{UnitStack, UnitStacks};
 use crate::domain::api::openapi_gen::{

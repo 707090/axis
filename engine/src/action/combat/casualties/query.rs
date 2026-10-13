@@ -1,11 +1,11 @@
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitDomain};
 use crate::domain::catalog::Catalogs;
+use crate::domain::catalog::Resolve;
 use crate::domain::combat::{BattleKind, BattleSide};
 use crate::domain::phase::{CombatStep, SbrRaidStep, TurnPhase};
 use crate::domain::stack::{BattleSidePred, BoardLayer, LayeredUnitStacks, UnitStack, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
-use crate::domain::catalog::Resolve;
 
 use super::RequiredCasualtySelection;
 use super::hits::{hit_can_apply, lookup_firer};

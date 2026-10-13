@@ -1,11 +1,11 @@
 use crate::domain::api::openapi_gen::{DiceMode, UnitAbilityTag};
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::UnitId;
 use crate::domain::combat::CombatHits;
 use crate::domain::phase::SbrRaidStep;
 use crate::domain::stack::{BattleSide, BoardLayer, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::random::{GameRng, roll_hits};
-use crate::domain::catalog::Resolve;
 
 use super::roll::{roll_bombing_damage, roll_facility_aaa};
 use crate::domain::combat::CombatError;

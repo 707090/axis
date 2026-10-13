@@ -9,11 +9,11 @@ use crate::action::movement::load::is_amphbious_hostile_unload_move;
 use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Catalogs, Power, PowerId, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitMoveInBatch, UnitMoves, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
-use crate::domain::catalog::Resolve;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -99,13 +99,7 @@ fn invalid_or_incomplete_combat_destination(state: &GameState, board: &BoardTopo
 fn is_uncontested_bombard_travel(catalogs: &Catalogs, board: &BoardPlacements, unit_move: &UnitMove, disengaged: &BTreeSet<TerritoryId>) -> bool {
     unit_move.traveled()
         && unit_move.stack.unit.resolve(&catalogs).bombard_attack().is_some()
-        && !is_territory_contested(
-            catalogs,
-            board,
-            disengaged,
-            unit_move.destination(),
-            *unit_move.stack.power.resolve(&catalogs),
-        )
+        && !is_territory_contested(catalogs, board, disengaged, unit_move.destination(), *unit_move.stack.power.resolve(&catalogs))
 }
 
 /// Combat Move exception: a transport may Travel into an uncontested sea when the path includes an
@@ -125,13 +119,7 @@ fn is_uncontested_amphibious_transport_travel(
     unit_move.traveled()
         && unit.has_ability(UnitAbilityTag::MoveLoading)
         && unit.cargo_profile().is_some()
-        && !is_territory_contested(
-            catalogs,
-            board,
-            disengaged,
-            unit_move.destination(),
-            *unit_move.stack.power.resolve(&catalogs),
-        )
+        && !is_territory_contested(catalogs, board, disengaged, unit_move.destination(), *unit_move.stack.power.resolve(&catalogs))
         && is_amphbious_hostile_unload_move(control, board, current, unit_move, catalogs)
 }
 
@@ -305,8 +293,8 @@ fn validate_amphibious_ignored_sub_warship(state: &GameState, movement: &UnitMov
 #[cfg(test)]
 mod tests {
 
+    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::catalog::Resolve;
-        use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use crate::action::{MovementError, NeedsCompanion, NeedsContinuation, NextPhaseError};

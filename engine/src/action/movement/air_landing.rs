@@ -1,5 +1,5 @@
-use std::collections::BTreeMap;
 use crate::domain::catalog::Resolve;
+use std::collections::BTreeMap;
 
 use super::{MovementError, NeedsContinuation};
 use crate::domain::api::openapi_gen::TerritoryKind;

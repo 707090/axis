@@ -1,11 +1,11 @@
 use crate::action::movement::BombardSelection;
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{DiceMode, UnitAbilityTag};
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Catalogs, Power};
 use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
 use crate::domain::stack::{UnitStack, UnitStackSlice};
 use crate::random::{GameRng, roll_hits};
-use crate::domain::catalog::Resolve;
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
 pub fn roll_aaa(catalogs: &Catalogs, battle: &mut ActiveBattle, battle_stacks: &[UnitStack], attacker: Power, rng: &mut dyn GameRng, mode: &DiceMode) -> bool {

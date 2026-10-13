@@ -5,13 +5,13 @@ use super::error::{MovementError, NeedsContinuation};
 use super::path::{validate_destination_passable, validate_unit_move_travel_path};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId, Unit};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, BoardPlacements, UnitMove, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
 use crate::domain::state::GameState;
 use crate::domain::territory_status;
 use std::collections::BTreeMap;
-use crate::domain::catalog::Resolve;
 
 /// Whether this aircraft may legally remain (or land) at `territory`: friendly land under current
 /// control, or a sea zone whose aggregated allied carrier capacity covers `count`.

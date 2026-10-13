@@ -1,6 +1,6 @@
+use crate::domain::catalog::Resolve;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use crate::domain::catalog::Resolve;
 
 use super::active_battle::ActiveBattle;
 use super::board::BoardTopology;
@@ -390,8 +390,8 @@ impl<'a> GameState {
 #[cfg(test)]
 mod tests {
 
+    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::catalog::Resolve;
-        use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use super::super::catalog::{PowerId, TerritoryId, UnitId};

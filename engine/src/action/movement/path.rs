@@ -3,6 +3,7 @@ use super::load;
 use crate::domain::BattleSide;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId, Unit};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardPlacements, MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
@@ -11,7 +12,6 @@ use crate::domain::structure::PlacedStructures;
 use crate::domain::territory_status;
 use crate::domain::turn_history::TurnHistory;
 use std::collections::BTreeMap;
-use crate::domain::catalog::Resolve;
 
 /// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
 pub(super) fn travel_budget(catalogs: &Catalogs, stack: &UnitStack) -> u16 {
@@ -308,8 +308,8 @@ pub(super) fn validate_unit_move_travel_path(state: &GameState, board: &BoardTop
 #[cfg(test)]
 mod tests {
 
+    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::catalog::Resolve;
-        use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use crate::action::{MovementError, NextPhaseError};

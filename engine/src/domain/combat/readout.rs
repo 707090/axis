@@ -4,13 +4,13 @@ use super::{aaa_opening_fire_dice, support_roll_segments};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{UnitAbility, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Catalogs, Power, PowerId, UnitId};
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, BoardPlacements, UnitPred, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::turn_history::TurnHistory;
-use crate::domain::catalog::Resolve;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CombatRollSegment {

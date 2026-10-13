@@ -1,13 +1,13 @@
 use super::{MovementError, NeedsContinuation};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, BoardPlacements, MoveAction, UnitMove, UnitStack, UnitStackSlice, carrier_can_accept_cargoes};
 use crate::domain::state::GameState;
 use crate::domain::{UnitStacks, territory_status};
 use std::collections::BTreeMap;
-use crate::domain::catalog::Resolve;
 
 /// Ally guest Load XOR Unload on a same-alliance carrier (1942 2e p.19 / p.30).
 ///
@@ -119,8 +119,7 @@ pub fn legal_load_destinations<'a>(state: &GameState, board: &BoardTopology, at:
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();
     }
-    if !carrier.unit.resolve(&state.catalogs).has_ability(UnitAbilityTag::MoveLoading) || carrier.unit.resolve(&state.catalogs).cargo_profile().is_none()
-    {
+    if !carrier.unit.resolve(&state.catalogs).has_ability(UnitAbilityTag::MoveLoading) || carrier.unit.resolve(&state.catalogs).cargo_profile().is_none() {
         return Vec::new();
     }
     if !board.has_territory(at) {
@@ -162,8 +161,7 @@ pub fn legal_unload_destinations<'a>(state: &GameState, board: &BoardTopology, a
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();
     }
-    if !carrier.unit.resolve(&state.catalogs).has_ability(UnitAbilityTag::MoveLoading) || carrier.unit.resolve(&state.catalogs).cargo_profile().is_none()
-    {
+    if !carrier.unit.resolve(&state.catalogs).has_ability(UnitAbilityTag::MoveLoading) || carrier.unit.resolve(&state.catalogs).cargo_profile().is_none() {
         return Vec::new();
     }
     if !board.has_territory(at) {
@@ -439,8 +437,7 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, board: &BoardTopo
 #[cfg(test)]
 mod tests {
 
-    use crate::domain::catalog::Resolve;
-        use super::{legal_load_cargo, legal_unload_destinations};
+    use super::{legal_load_cargo, legal_unload_destinations};
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::test::{
         combat_move, empty_combat_move, noncombat_move, unit_stacks_from_wire, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions,
@@ -451,6 +448,7 @@ mod tests {
         UnitFilter, UnitFilterInclude,
     };
     use crate::domain::catalog::CatalogResolved;
+    use crate::domain::catalog::Resolve;
     use crate::domain::catalog::test::{
         BLUE, RED, UNIT_AAA, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
     };

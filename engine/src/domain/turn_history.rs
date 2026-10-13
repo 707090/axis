@@ -1,5 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet};
 use crate::domain::catalog::Resolve;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
 use super::stack::{BoardPlacements, MoveAction, UnitMove};

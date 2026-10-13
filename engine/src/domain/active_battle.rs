@@ -1,5 +1,5 @@
-use std::debug_assert;
 use crate::domain::catalog::Resolve;
+use std::debug_assert;
 
 use super::board::BoardTopology;
 use super::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};

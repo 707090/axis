@@ -13,11 +13,11 @@ use super::path::{travel_budget, validate_canal_edge, validate_domain_on_territo
 use super::stranded::validate_stranded_move_order;
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::board::BoardTopology;
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Catalogs, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoveInBatch, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
-use crate::domain::catalog::Resolve;
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 

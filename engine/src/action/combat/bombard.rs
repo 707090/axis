@@ -1,7 +1,7 @@
 //! Shore bombardment selection at amphibious land-battle open (Conduct Combat step 2).
 
-use std::collections::BTreeMap;
 use crate::domain::catalog::Resolve;
+use std::collections::BTreeMap;
 
 use crate::action::movement::BombardSelection;
 use crate::domain::board::BoardTopology;

@@ -1,6 +1,6 @@
+use crate::domain::catalog::Resolve;
 use std::collections::BTreeMap;
 use std::fmt;
-use crate::domain::catalog::Resolve;
 
 pub mod error;
 pub mod readout;

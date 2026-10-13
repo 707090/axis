@@ -1,6 +1,6 @@
+use crate::domain::catalog::Resolve;
 use std::iter::FusedIterator;
 use std::slice;
-use crate::domain::catalog::Resolve;
 
 use super::board_placements::BoardLayer;
 use super::unit_stack::UnitStack;

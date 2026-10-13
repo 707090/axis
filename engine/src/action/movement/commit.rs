@@ -3,10 +3,10 @@ use super::load;
 use super::path::is_blitzable_territory;
 use crate::action::combat::decision::capture_territory;
 use crate::domain::board::BoardTopology;
+use crate::domain::catalog::Resolve;
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
-use crate::domain::catalog::Resolve;
 
 fn commit_unit_move<'a>(state: &mut GameState, board: &BoardTopology, unit_move: &UnitMove, phase: TurnPhase) -> Result<(), MovementError> {
     if phase == TurnPhase::CombatMove {
