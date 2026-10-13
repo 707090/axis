@@ -92,10 +92,26 @@ pub fn restow_non_active_aircraft_onto_carriers(catalogs: &Catalogs, board: &mut
     }
 }
 
-fn stranded_landing_reachable_from(state: &GameState, board: &BoardTopology, power: Power, unit: UnitId, origin: Territory, remaining: u16, count: u16) -> bool {
-    board
-        .territories_within(origin.id, remaining)
-        .any(|(territory, _)| aircraft_can_safely_land_here(&state.control, &state.board, power, unit.resolve(&state.catalogs), territory, count, &state.catalogs))
+fn stranded_landing_reachable_from(
+    state: &GameState,
+    board: &BoardTopology,
+    power: Power,
+    unit: UnitId,
+    origin: Territory,
+    remaining: u16,
+    count: u16,
+) -> bool {
+    board.territories_within(origin.id, remaining).any(|(territory, _)| {
+        aircraft_can_safely_land_here(
+            &state.control,
+            &state.board,
+            power,
+            unit.resolve(&state.catalogs),
+            territory,
+            count,
+            &state.catalogs,
+        )
+    })
 }
 
 /// Validate a single stranded-aircraft landing move (no sibling context needed).

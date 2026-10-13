@@ -592,7 +592,15 @@ mod tests {
             validate(&catalogs, &stacks, red.id, &hits, &casualties, BattleSide::Defender).unwrap_err(),
             CombatError::BadCasualties
         );
-        validate(&catalogs, &stacks, red.id, &hits, &crate::domain::LayeredUnitStacks::new(), BattleSide::Defender).unwrap();
+        validate(
+            &catalogs,
+            &stacks,
+            red.id,
+            &hits,
+            &crate::domain::LayeredUnitStacks::new(),
+            BattleSide::Defender,
+        )
+        .unwrap();
     }
 
     #[test]

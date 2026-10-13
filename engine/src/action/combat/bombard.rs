@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::action::movement::BombardSelection;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Catalogs, Power, TerritoryId};
+use crate::domain::catalog::{Catalogs, Power, PowerId, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::phase::{CombatStep, TurnPhase};
@@ -48,7 +48,7 @@ pub fn bombard_selection_options<'a>(state: &'a GameState, board: &BoardTopology
             sea,
             unload_cap: state.turn_history.combat_unload_count(sea, land),
             min_arrived: min_arrived(state, board, sea, land),
-            eligible: eligible_ships_in_sea(&state.catalogs, &state.board, state.current_power(), sea).collect(),
+            eligible: eligible_ships_in_sea(&state.catalogs, &state.board, state.current_power, sea).collect(),
         });
     }
     Some((land, seas))
@@ -59,7 +59,7 @@ pub fn land_needs_bombardment_select(
     catalogs: &Catalogs,
     turn_history: &TurnHistory,
     placements: &BoardPlacements,
-    current: Power,
+    current: PowerId,
     board: &BoardTopology,
     land: TerritoryId,
 ) -> bool {
@@ -91,7 +91,7 @@ fn validate_selection<'a>(state: &GameState, board: &BoardTopology, land: Territ
         if state.turn_history.has_combat_concluded(selection.sea) {
             return Err(CombatError::InvalidBombardmentSelection);
         }
-        if !is_eligible_firer(&state.catalogs, state.current_power(), &selection.stack) {
+        if !is_eligible_firer(&state.catalogs, state.current_power, &selection.stack) {
             return Err(CombatError::InvalidBombardmentSelection);
         }
     }
@@ -151,7 +151,7 @@ fn mark_fired<'a>(catalogs: &Catalogs, board: &mut BoardPlacements, selections: 
 }
 
 pub(crate) fn min_arrived(state: &GameState, board: &BoardTopology, sea: TerritoryId, land: TerritoryId) -> u16 {
-    let arrived = eligible_ships_in_sea(&state.catalogs, &state.board, state.current_power(), sea)
+    let arrived = eligible_ships_in_sea(&state.catalogs, &state.board, state.current_power, sea)
         .filter(|stack| stack.moved)
         .map(|stack| stack.count)
         .fold(0u16, u16::saturating_add);
@@ -176,14 +176,14 @@ fn remaining_other_unload_cap(state: &GameState, board: &BoardTopology, sea: Ter
 pub(crate) fn eligible_ships_in_sea<'a>(
     catalogs: &Catalogs,
     board: &'a BoardPlacements,
-    current: Power,
+    current: PowerId,
     sea: TerritoryId,
 ) -> impl Iterator<Item = &'a UnitStack> {
     board.stacks_in(sea).iter().filter(move |stack| is_eligible_firer(catalogs, current, stack))
 }
 
-fn is_eligible_firer(catalogs: &Catalogs, current: Power, stack: &UnitStack) -> bool {
-    stack.power == current.id && stack.unit.resolve(&catalogs).bombard_attack().is_some() && stack.abilities(catalogs).bombarded() != Some(true)
+fn is_eligible_firer(catalogs: &Catalogs, current: PowerId, stack: &UnitStack) -> bool {
+    stack.power == current && stack.unit.resolve(&catalogs).bombard_attack().is_some() && stack.abilities(catalogs).bombarded() != Some(true)
 }
 
 #[cfg(test)]

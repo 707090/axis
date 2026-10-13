@@ -18,8 +18,14 @@ use crate::domain::state::GameState;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Determines whether a territory is contested by enemy units. Expects disengaged array to be valid (cannot disengage a territory with non-passive enemy units).
-fn is_territory_contested(catalogs: &Catalogs, placements: &BoardPlacements, disengaged: &BTreeSet<TerritoryId>, territory: TerritoryId, power: Power) -> bool {
-    placements.stacks_in(territory).filter_units(catalogs, BattleSide::defending(power.id)).has_any() && !disengaged.contains(&territory)
+fn is_territory_contested(
+    catalogs: &Catalogs,
+    placements: &BoardPlacements,
+    disengaged: &BTreeSet<TerritoryId>,
+    territory: TerritoryId,
+    power: PowerId,
+) -> bool {
+    placements.stacks_in(territory).filter_units(catalogs, BattleSide::defending(power)).has_any() && !disengaged.contains(&territory)
 }
 
 /// Validate a single combat-move order with its batch as sibling context (no error laundering).
@@ -99,7 +105,7 @@ fn invalid_or_incomplete_combat_destination(state: &GameState, board: &BoardTopo
 fn is_uncontested_bombard_travel(catalogs: &Catalogs, board: &BoardPlacements, unit_move: &UnitMove, disengaged: &BTreeSet<TerritoryId>) -> bool {
     unit_move.traveled()
         && unit_move.stack.unit.resolve(&catalogs).bombard_attack().is_some()
-        && !is_territory_contested(catalogs, board, disengaged, unit_move.destination(), *unit_move.stack.power.resolve(&catalogs))
+        && !is_territory_contested(catalogs, board, disengaged, unit_move.destination(), unit_move.stack.power)
 }
 
 /// Combat Move exception: a transport may Travel into an uncontested sea when the path includes an
@@ -119,7 +125,7 @@ fn is_uncontested_amphibious_transport_travel(
     unit_move.traveled()
         && unit.has_ability(UnitAbilityTag::MoveLoading)
         && unit.cargo_profile().is_some()
-        && !is_territory_contested(catalogs, board, disengaged, unit_move.destination(), *unit_move.stack.power.resolve(&catalogs))
+        && !is_territory_contested(catalogs, board, disengaged, unit_move.destination(), unit_move.stack.power)
         && is_amphbious_hostile_unload_move(control, board, current, unit_move, catalogs)
 }
 
@@ -225,7 +231,7 @@ pub(super) fn validate_combat_move_orders(
     // failures are caught before any live mutation. Disengage checks use post-move positions.
     let mut post_move = state.clone();
     super::commit::commit_relocation(&mut post_move, board, &orders.moves, TurnPhase::CombatMove)?;
-    validate_disengaged_territories(&post_move.catalogs, &post_move.board, post_move.current_power(), &orders.disengaged_territories)?;
+    validate_disengaged_territories(&post_move.catalogs, &post_move.board, post_move.current_power, &orders.disengaged_territories)?;
     // Per-move escort estimate should already match post-move board positions.
     debug_assert!(validate_amphibious_ignored_sub_warship(&post_move, &orders.moves, &orders.disengaged_territories).is_ok());
     Ok(())
@@ -234,19 +240,19 @@ pub(super) fn validate_combat_move_orders(
 fn validate_disengaged_territories(
     catalogs: &Catalogs,
     board: &BoardPlacements,
-    attacker: Power,
+    attacker: PowerId,
     disengaged: &BTreeSet<TerritoryId>,
 ) -> Result<(), MovementError> {
     for &territory in disengaged {
         let stacks = board.stacks_in(territory);
-        if !stacks.filter_units(catalogs, BattleSide::defending(attacker.id)).has_any() {
+        if !stacks.filter_units(catalogs, BattleSide::defending(attacker)).has_any() {
             return Err(MovementError::DisengageNoEnemies { territory });
         }
-        if stacks.filter_units(catalogs, BattleSide::defending(attacker.id) & !UnitAbilityTag::Passive).has_any() {
+        if stacks.filter_units(catalogs, BattleSide::defending(attacker) & !UnitAbilityTag::Passive).has_any() {
             return Err(MovementError::DisengageNotEligible { territory });
         }
-        let attackers_present = stacks.filter_units(catalogs, BattleSide::attacking(attacker.id)).has_any()
-            || board.stacks_in_beaches(territory).filter_units(catalogs, BattleSide::attacking(attacker.id)).has_any();
+        let attackers_present = stacks.filter_units(catalogs, BattleSide::attacking(attacker)).has_any()
+            || board.stacks_in_beaches(territory).filter_units(catalogs, BattleSide::attacking(attacker)).has_any();
         if !attackers_present {
             return Err(MovementError::DisengageNoAttackers { territory });
         }

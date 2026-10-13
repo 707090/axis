@@ -194,7 +194,7 @@ pub fn capture_territory(
         if is_capital {
             control.insert(territory.id, original.id);
             revert_friendly_held_originals(control, original, catalogs);
-        } else if capital_controlled_by_original_owner(control, original, catalogs) {
+        } else if capital_controlled_by_original_owner(control, original.id, catalogs) {
             control.insert(territory.id, original.id);
         } else {
             control.insert(territory.id, current.id);
@@ -212,16 +212,16 @@ pub fn capture_territory(
     Ok(())
 }
 
-fn capital_controlled_by_original_owner(control: &BTreeMap<TerritoryId, PowerId>, power: Power, catalogs: &Catalogs) -> bool {
+fn capital_controlled_by_original_owner(control: &BTreeMap<TerritoryId, PowerId>, power: PowerId, catalogs: &Catalogs) -> bool {
     use crate::domain::api::openapi_gen::TerritoryTrait;
     let Some(capital) = control
         .keys()
         .map(|&id| id.resolve(&catalogs))
-        .find(|territory| territory.has_trait(TerritoryTrait::Capital) && territory.original_owner.is_some_and(|owner| owner.id == power.id))
+        .find(|territory| territory.has_trait(TerritoryTrait::Capital) && territory.original_owner.is_some_and(|owner| owner.id == power))
     else {
         return true;
     };
-    territory_status::owner(control, capital.id) == Some(power.id)
+    territory_status::owner(control, capital.id) == Some(power)
 }
 
 /// When a capital is liberated, originals of that power held by friendly powers revert immediately.

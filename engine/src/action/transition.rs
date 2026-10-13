@@ -258,9 +258,8 @@ impl<'a> GameState {
         let TurnPhase::StrandedAircraftLanding { power: acting_id } = self.phase else {
             return Err(NextPhaseError::WrongPhase { expected: self.phase });
         };
-        let Some(power) = movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power, &self.catalogs)
-            .into_iter()
-            .find(|owner| owner.id == acting_id)
+        let Some(power) =
+            movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power, &self.catalogs).into_iter().find(|owner| owner.id == acting_id)
         else {
             return Err(MovementError::NoStrandedAircraft.into());
         };
@@ -304,7 +303,7 @@ impl<'a> GameState {
         if kind == BattleKind::StrategicBombing {
             return self.begin_sbr_raid(board, dice_mode, escorts_allowed, rng);
         }
-        if land_step && combat::bombard::land_needs_bombardment_select(&self.catalogs, &self.turn_history, &self.board, self.current_power(), board, land) {
+        if land_step && combat::bombard::land_needs_bombardment_select(&self.catalogs, &self.turn_history, &self.board, self.current_power, board, land) {
             return self.after_combat_step(board, Some(CombatStep::SelectBombardment), dice_mode, escorts_allowed, rng);
         }
         self.attempt_aaa_defense(board, dice_mode, escorts_allowed, rng)
@@ -639,7 +638,10 @@ impl<'a> GameState {
         let battle_stacks = self.active_battle_stacks().ok_or(CombatError::NoActiveBattle)?;
         let attacker = self.current_power;
         if battle_stacks
-            .filter_units(&self.catalogs, BattleSide::attacking(attacker) & with_active_submersible(battle_stacks, attacker))
+            .filter_units(
+                &self.catalogs,
+                BattleSide::attacking(attacker) & with_active_submersible(battle_stacks, attacker),
+            )
             .has_any()
         {
             self.after_combat_step(
@@ -666,7 +668,10 @@ impl<'a> GameState {
         let battle_stacks = self.active_battle_stacks().ok_or(CombatError::NoActiveBattle)?;
         let attacker = self.current_power;
         if battle_stacks
-            .filter_units(&self.catalogs, BattleSide::defending(attacker) & with_active_submersible(battle_stacks, attacker))
+            .filter_units(
+                &self.catalogs,
+                BattleSide::defending(attacker) & with_active_submersible(battle_stacks, attacker),
+            )
             .has_any()
         {
             self.after_combat_step(
