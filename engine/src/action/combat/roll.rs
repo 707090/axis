@@ -279,4 +279,57 @@ mod tests {
         rng.constant(HIT);
         assert_eq!(roll_bombing_damage(&catalogs, &stacks, &mut rng, attacker), 3);
     }
+
+    /// Transport (attack 0) must not appear in `roll_batch.slots`; faces length matches slots.
+    #[cfg(feature = "trace")]
+    #[test]
+    fn roll_batch_omits_zero_attack_transport_slots() {
+        use crate::domain::active_battle::ActiveBattle;
+        use crate::domain::catalog::PowerId;
+        use crate::domain::catalog::test::{UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_TRANSPORT};
+        use crate::domain::combat::BattleKind;
+        use crate::trace::{self, PlayEvent};
+        use std::sync::{Arc, Mutex};
+
+        let game_config = GameConfigBuilder::new("trace-transport-slots")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_TRANSPORT, &UNIT_BATTLESHIP, &UNIT_DESTROYER])
+            .catalog_territories(vec![Territory::sea()])
+            .expect_build("trace-transport-slots");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let transport = UnitId::new(0).resolve(&catalogs);
+        let battleship = UnitId::new(1).resolve(&catalogs);
+        let destroyer = UnitId::new(2).resolve(&catalogs);
+        let stacks = vec![
+            UnitStack::new(red, transport.clone(), 1),
+            UnitStack::new(red, battleship.clone(), 1),
+            UnitStack::new(blue, destroyer.clone(), 1),
+        ];
+        let mut battle = ActiveBattle::new(crate::domain::catalog::TerritoryId::new(0), BattleKind::Regular, blue.id, None);
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&captured);
+        let _guard = trace::install_guarded(move |event| log.lock().unwrap().push(event));
+        let mut rng = TestGameRng::new();
+
+        roll_and_store_hits(&catalogs, &mut battle, &stacks, red.id, &mut rng, &DiceMode::Normal, "general");
+
+        let events = captured.lock().unwrap().clone();
+        let batch = events
+            .iter()
+            .find_map(|event| match event {
+                PlayEvent::RollBatch { purpose, faces, slots, .. } if purpose == "general" => Some((faces.clone(), slots.clone())),
+                _ => None,
+            })
+            .expect("general roll_batch emitted");
+        assert!(
+            batch.1.iter().all(|slot| slot.unit != transport.id.get()),
+            "transport must not consume a dice slot: {:?}",
+            batch.1
+        );
+        assert_eq!(batch.0.len(), batch.1.len(), "faces length must match slots");
+        assert_eq!(batch.1.len(), 2, "battleship + destroyer only");
+    }
 }
