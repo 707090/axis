@@ -1,19 +1,16 @@
 //! Client-facing query helpers over OpenAPI JSON (used by the WASM ABI).
 
+use crate::action::error::NextPhaseError;
 use crate::action::movement::load::{legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{
     GradedDestination, grade_unit_move, graded_load_destinations, graded_travel_destinations, graded_unload_destinations, legal_strategic_bombing_destinations,
     legal_travel_destinations, shortest_travel_path,
 };
-use crate::domain::api::convert::{
-    ConvertError, game_state_from_openapi, move_action_to_openapi, movement_error_to_openapi, next_phase_error_from_openapi, turn_phase_from_openapi,
-    unit_moves_from_openapi, unit_moves_from_openapi_for_search,
-};
+use crate::domain::api::convert::{ConvertError, game_state_from_openapi, move_action_to_openapi, unit_moves_from_openapi, unit_moves_from_openapi_for_search};
 use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
-use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, Territory, TerritoryId};
-use crate::domain::combat::BattleKind;
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitMoves, UnitPred, UnitStack, carrier_can_accept_cargoes, enemy_has_suppressor};
@@ -70,14 +67,6 @@ impl From<Vec<ValidateError>> for QueryError {
     }
 }
 
-fn battle_kind_to_openapi(kind: BattleKind) -> openapi_gen::BattleKind {
-    match kind {
-        BattleKind::Amphibious => openapi_gen::BattleKind::Amphibious,
-        BattleKind::StrategicBombing => openapi_gen::BattleKind::StrategicBombing,
-        BattleKind::Regular => openapi_gen::BattleKind::Regular,
-    }
-}
-
 /// Load catalogs + board from a GameConfig JSON document.
 pub fn load_game_config_json(ruleset_json: &str) -> Result<GameConfig, QueryError> {
     Ok(GameConfig::from_json(ruleset_json)?)
@@ -86,7 +75,7 @@ pub fn load_game_config_json(ruleset_json: &str) -> Result<GameConfig, QueryErro
 /// Format a wire `NextPhaseError` JSON value using the loaded game config's strings pack.
 pub fn format_next_phase_error_json(game_config: &GameConfig, error_json: &str, locale: &str) -> Result<String, QueryError> {
     let wire: openapi_gen::NextPhaseError = serde_json::from_str(error_json)?;
-    let err = next_phase_error_from_openapi(wire);
+    let err: NextPhaseError = wire.into();
     let Some(strings) = game_config.strings.as_ref() else {
         return Ok(err.to_string());
     };
@@ -101,7 +90,7 @@ fn decode_live_state<'a>(catalogs: &Catalogs, state_json: &str) -> Result<crate:
 fn pending_battle_to_openapi(battle: crate::domain::PendingBattle) -> openapi_gen::PendingBattle {
     openapi_gen::PendingBattle {
         territory: battle.territory.get(),
-        kind: battle_kind_to_openapi(battle.kind),
+        kind: battle.kind.into(),
         trivial: battle.trivial,
     }
 }
@@ -171,13 +160,6 @@ pub fn is_territory_attackable_json(game_config: &openapi_gen::GameConfig, state
     })
 }
 
-fn battle_side_from_openapi(side: openapi_gen::BattleSide) -> BattleSide {
-    match side {
-        openapi_gen::BattleSide::Attacker => BattleSide::Attacker,
-        openapi_gen::BattleSide::Defender => BattleSide::Defender,
-    }
-}
-
 #[cfg(any(feature = "wasm", test))]
 #[derive(serde::Serialize)]
 pub(crate) struct CombatRollSegmentWire {
@@ -217,7 +199,7 @@ pub(crate) struct CombatRollPreviewWire {
 fn roll_group_to_wire(catalogs: &crate::domain::catalog::Catalogs, group: crate::domain::combat::CombatRollGroup) -> CombatRollGroupWire {
     CombatRollGroupWire {
         stack: UnitStack::to_wire(&catalogs, &group.stack),
-        side: battle_side_to_openapi(group.side),
+        side: group.side.into(),
         segments: group
             .segments
             .iter()
@@ -244,7 +226,7 @@ pub(crate) fn combat_roll_preview_json(game_config: &openapi_gen::GameConfig, st
             .dice_slots
             .into_iter()
             .map(|slot| CombatDiceSlotWire {
-                side: battle_side_to_openapi(slot.side),
+                side: slot.side.into(),
                 power: slot.power.get(),
                 unit: slot.unit.map(|unit| unit.get()),
                 threshold: slot.threshold,
@@ -272,16 +254,9 @@ pub fn enemy_has_ability_json(game_config: &openapi_gen::GameConfig, state_json:
     let _ = game_config;
     let live = decode_live_state(&catalogs, state_json)?;
     let stacks = live.active_battle_stacks_owned().unwrap_or_default();
-    let side = battle_side_from_openapi(serde_json::from_str(holder_side_json)?);
+    let side: BattleSide = serde_json::from_str::<openapi_gen::BattleSide>(holder_side_json)?.into();
     let ability: openapi_gen::UnitAbilityTag = serde_json::from_str(ability_json)?;
     Ok(enemy_has_suppressor(&stacks, live.current_power(), side)(ability))
-}
-
-fn battle_side_to_openapi(side: crate::domain::BattleSide) -> openapi_gen::BattleSide {
-    match side {
-        crate::domain::BattleSide::Attacker => openapi_gen::BattleSide::Attacker,
-        crate::domain::BattleSide::Defender => openapi_gen::BattleSide::Defender,
-    }
 }
 
 /// Required casualty side/hits plus eligible stacks for the current phase.
@@ -294,7 +269,7 @@ pub fn casualty_selection_json(game_config: &openapi_gen::GameConfig, state_json
     let live = decode_live_state(&catalogs, state_json)?;
     let required = live.active_battle.as_ref().and_then(|battle| required_casualty_selection(live.phase, battle)).map(|selection| {
         openapi_gen::RequiredCasualtySelection {
-            side: battle_side_to_openapi(selection.side),
+            side: selection.side.into(),
             hits: combat_hits_to_openapi(&selection.hits),
             total: selection.hits.total(),
         }
@@ -382,7 +357,7 @@ pub fn action_signing_message_json(game_id: &str, history_len: u64, action_json:
 
 fn decode_move_phase(phase_json: &str) -> Result<TurnPhase, QueryError> {
     let wire: openapi_gen::TurnPhase = serde_json::from_str(phase_json)?;
-    Ok(turn_phase_from_openapi(wire))
+    Ok(wire.into())
 }
 
 fn decode_travel_search_inputs<'a>(
@@ -419,7 +394,7 @@ fn graded_to_wire(catalogs: &Catalogs, graded: Vec<GradedDestination>) -> Vec<Gr
         .into_iter()
         .map(|entry| GradedDestinationWire {
             path: entry.path.iter().map(|step| move_action_to_openapi(catalogs, step)).collect(),
-            error: entry.error.map(movement_error_to_openapi),
+            error: entry.error.map(Into::into),
         })
         .collect()
 }
@@ -436,14 +411,17 @@ struct DraftCombatMovesWire {
 fn decode_draft_combat_moves<'a>(
     game_config: &'a openapi_gen::GameConfig,
     draft_combat_moves_json: &str,
-) -> Result<(UnitMoves, BTreeSet<Territory>), QueryError> {
+) -> Result<(UnitMoves, BTreeSet<TerritoryId>), QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let wire: DraftCombatMovesWire = serde_json::from_str(draft_combat_moves_json)?;
     let moves = unit_moves_from_openapi_for_search(&catalogs, &wire.moves)?;
     let disengaged = wire
         .disengaged_territories
         .into_iter()
-        .map(|id| catalogs.try_territory(TerritoryId::new(id)).map(|t| t.clone()))
+        .map(|id| {
+            let territory_id = TerritoryId::new(id);
+            catalogs.try_territory(territory_id).map(|_| territory_id)
+        })
         .collect::<Result<BTreeSet<_>, _>>()?;
     Ok((moves, disengaged))
 }
@@ -452,7 +430,7 @@ fn decode_selected_draft<'a>(
     game_config: &'a openapi_gen::GameConfig,
     draft_combat_moves_json: &str,
     selected_index: usize,
-) -> Result<(UnitMoves, BTreeSet<Territory>, usize), QueryError> {
+) -> Result<(UnitMoves, BTreeSet<TerritoryId>, usize), QueryError> {
     let (moves, disengaged) = decode_draft_combat_moves(game_config, draft_combat_moves_json)?;
     if selected_index >= moves.moves.len() {
         return Err(QueryError::Convert(ConvertError::InvalidWire(format!(
@@ -571,9 +549,7 @@ pub fn grade_unit_move_json(
         escorts_allowed(game_config),
     ) {
         Ok(()) => Ok(GradeUnitMoveWire { error: None }),
-        Err(error) => Ok(GradeUnitMoveWire {
-            error: Some(movement_error_to_openapi(error)),
-        }),
+        Err(error) => Ok(GradeUnitMoveWire { error: Some(error.into()) }),
     }
 }
 

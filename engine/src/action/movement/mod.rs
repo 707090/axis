@@ -36,7 +36,7 @@ pub fn apply_combat_move_orders<'a>(
 ) -> Result<(), MovementError> {
     combat::validate_combat_move_orders(state, board, orders, escorts_allowed)?;
     let mut scratch = state.clone();
-    scratch.turn_history.disengaged_territories = orders.disengaged_territories.iter().map(|territory| territory.id).collect();
+    scratch.turn_history.disengaged_territories = orders.disengaged_territories.clone();
     commit::commit_relocation(&mut scratch, board, &orders.moves, TurnPhase::CombatMove)?;
     *state = scratch;
     Ok(())

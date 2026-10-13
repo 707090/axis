@@ -1,19 +1,95 @@
 use std::fmt;
 
+use crate::domain::api::openapi_gen::{
+    MobilizationError as ApiMobilizationError, MobilizationErrorDomainMismatch, MobilizationErrorExceedsMobilizeCapacity,
+    MobilizationErrorInvalidMobilizeDestination, MobilizationErrorInvalidStructurePlacement, MobilizationErrorNoMobilizeStructure,
+    MobilizationErrorNoSeaLanding, MobilizationErrorNotControlledSinceTurnStart, MobilizationErrorPurchaseMismatch, MobilizationErrorStructurePurchaseMismatch,
+    MobilizationErrorUnitCountOverflow, MobilizationErrorUnownedPlacement,
+};
 use crate::domain::catalog::{CatalogStrings, TerritoryId, UnitId};
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, o2o::o2o)]
+#[from_owned(ApiMobilizationError)]
+#[owned_into(ApiMobilizationError)]
 pub enum MobilizationError {
-    NoMobilizeStructure(TerritoryId),
-    ExceedsMobilizeCapacity { territory: TerritoryId, count: u16, cap: u16 },
-    InvalidMobilizeDestination { factory: TerritoryId, destination: TerritoryId },
+    #[pattern(ApiMobilizationError::MobilizationErrorNoMobilizeStructure(MobilizationErrorNoMobilizeStructure { territory }))]
+    #[into(ApiMobilizationError::MobilizationErrorNoMobilizeStructure(MobilizationErrorNoMobilizeStructure { territory: f0.get() }))]
+    NoMobilizeStructure(#[from(TerritoryId::new(territory))] TerritoryId),
+    #[pattern(ApiMobilizationError::MobilizationErrorExceedsMobilizeCapacity(MobilizationErrorExceedsMobilizeCapacity { territory, count, cap }))]
+    #[into(ApiMobilizationError::MobilizationErrorExceedsMobilizeCapacity(MobilizationErrorExceedsMobilizeCapacity {
+        territory: territory.get(),
+        count,
+        cap,
+    }))]
+    ExceedsMobilizeCapacity {
+        #[from(TerritoryId::new(territory))]
+        territory: TerritoryId,
+        count: u16,
+        cap: u16,
+    },
+    #[pattern(ApiMobilizationError::MobilizationErrorInvalidMobilizeDestination(MobilizationErrorInvalidMobilizeDestination {
+        factory,
+        destination,
+    }))]
+    #[into(ApiMobilizationError::MobilizationErrorInvalidMobilizeDestination(MobilizationErrorInvalidMobilizeDestination {
+        factory: factory.get(),
+        destination: destination.get(),
+    }))]
+    InvalidMobilizeDestination {
+        #[from(TerritoryId::new(factory))]
+        factory: TerritoryId,
+        #[from(TerritoryId::new(destination))]
+        destination: TerritoryId,
+    },
+    #[pattern(ApiMobilizationError::MobilizationErrorPurchaseMismatch(MobilizationErrorPurchaseMismatch {}))]
+    #[into(ApiMobilizationError::MobilizationErrorPurchaseMismatch(MobilizationErrorPurchaseMismatch {}))]
     PurchaseMismatch,
+    #[pattern(ApiMobilizationError::MobilizationErrorStructurePurchaseMismatch(MobilizationErrorStructurePurchaseMismatch {}))]
+    #[into(ApiMobilizationError::MobilizationErrorStructurePurchaseMismatch(MobilizationErrorStructurePurchaseMismatch {}))]
     StructurePurchaseMismatch,
-    InvalidStructurePlacement { territory: TerritoryId, reason: String },
-    UnownedPlacement(TerritoryId),
-    NotControlledSinceTurnStart(TerritoryId),
-    DomainMismatch { unit: UnitId, territory: TerritoryId },
-    NoSeaLanding { territory: TerritoryId, unit: UnitId },
+    #[pattern(ApiMobilizationError::MobilizationErrorInvalidStructurePlacement(MobilizationErrorInvalidStructurePlacement {
+        territory,
+        reason,
+    }))]
+    #[into(ApiMobilizationError::MobilizationErrorInvalidStructurePlacement(MobilizationErrorInvalidStructurePlacement {
+        territory: territory.get(),
+        reason,
+    }))]
+    InvalidStructurePlacement {
+        #[from(TerritoryId::new(territory))]
+        territory: TerritoryId,
+        reason: String,
+    },
+    #[pattern(ApiMobilizationError::MobilizationErrorUnownedPlacement(MobilizationErrorUnownedPlacement { territory }))]
+    #[into(ApiMobilizationError::MobilizationErrorUnownedPlacement(MobilizationErrorUnownedPlacement { territory: f0.get() }))]
+    UnownedPlacement(#[from(TerritoryId::new(territory))] TerritoryId),
+    #[pattern(ApiMobilizationError::MobilizationErrorNotControlledSinceTurnStart(MobilizationErrorNotControlledSinceTurnStart { territory }))]
+    #[into(ApiMobilizationError::MobilizationErrorNotControlledSinceTurnStart(MobilizationErrorNotControlledSinceTurnStart { territory: f0.get() }))]
+    NotControlledSinceTurnStart(#[from(TerritoryId::new(territory))] TerritoryId),
+    #[pattern(ApiMobilizationError::MobilizationErrorDomainMismatch(MobilizationErrorDomainMismatch { unit, territory }))]
+    #[into(ApiMobilizationError::MobilizationErrorDomainMismatch(MobilizationErrorDomainMismatch {
+        unit: unit.get(),
+        territory: territory.get(),
+    }))]
+    DomainMismatch {
+        #[from(UnitId::new(unit))]
+        unit: UnitId,
+        #[from(TerritoryId::new(territory))]
+        territory: TerritoryId,
+    },
+    #[pattern(ApiMobilizationError::MobilizationErrorNoSeaLanding(MobilizationErrorNoSeaLanding { territory, unit }))]
+    #[into(ApiMobilizationError::MobilizationErrorNoSeaLanding(MobilizationErrorNoSeaLanding {
+        territory: territory.get(),
+        unit: unit.get(),
+    }))]
+    NoSeaLanding {
+        #[from(TerritoryId::new(territory))]
+        territory: TerritoryId,
+        #[from(UnitId::new(unit))]
+        unit: UnitId,
+    },
+    #[pattern(ApiMobilizationError::MobilizationErrorUnitCountOverflow(MobilizationErrorUnitCountOverflow {}))]
+    #[into(ApiMobilizationError::MobilizationErrorUnitCountOverflow(MobilizationErrorUnitCountOverflow {}))]
     UnitCountOverflow,
 }
 
@@ -91,3 +167,48 @@ impl fmt::Display for MobilizationError {
 }
 
 impl std::error::Error for MobilizationError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::api::openapi_gen::MobilizationError as ApiMobilizationError;
+
+    #[test]
+    fn mobilization_error_wire_round_trips_through_every_variant() {
+        let cases = [
+            MobilizationError::NoMobilizeStructure(TerritoryId::new(1)),
+            MobilizationError::ExceedsMobilizeCapacity {
+                territory: TerritoryId::new(1),
+                count: 5,
+                cap: 3,
+            },
+            MobilizationError::InvalidMobilizeDestination {
+                factory: TerritoryId::new(1),
+                destination: TerritoryId::new(2),
+            },
+            MobilizationError::PurchaseMismatch,
+            MobilizationError::StructurePurchaseMismatch,
+            MobilizationError::InvalidStructurePlacement {
+                territory: TerritoryId::new(1),
+                reason: "bad".to_string(),
+            },
+            MobilizationError::UnownedPlacement(TerritoryId::new(1)),
+            MobilizationError::NotControlledSinceTurnStart(TerritoryId::new(1)),
+            MobilizationError::DomainMismatch {
+                unit: UnitId::new(0),
+                territory: TerritoryId::new(1),
+            },
+            MobilizationError::NoSeaLanding {
+                territory: TerritoryId::new(1),
+                unit: UnitId::new(0),
+            },
+            MobilizationError::UnitCountOverflow,
+        ];
+        for case in cases {
+            let wire: ApiMobilizationError = case.clone().into();
+            let json = serde_json::to_string(&wire).unwrap();
+            let wire: ApiMobilizationError = serde_json::from_str(&json).unwrap();
+            assert_eq!(MobilizationError::from(wire), case);
+        }
+    }
+}

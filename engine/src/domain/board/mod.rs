@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 use super::catalog::{Catalogs, Territory, TerritoryId};
 
@@ -16,9 +17,9 @@ impl Iterator for TerritoriesWithinRange<'_> {
     fn next(&mut self) -> Option<Self::Item> {
         let (current, distance) = self.queue.pop_front()?;
         if distance < self.max_distance {
-            for neighbor in self.board.neighbors(current) {
-                if self.visited.insert(neighbor.id) {
-                    self.queue.push_back((neighbor.id, distance + 1));
+            for &neighbor in self.board.neighbors(current) {
+                if self.visited.insert(neighbor) {
+                    self.queue.push_back((neighbor, distance + 1));
                 }
             }
         }
@@ -31,9 +32,9 @@ impl Iterator for TerritoriesWithinRange<'_> {
 pub struct Canal {
     pub id: String,
     pub name: String,
-    a: Territory,
-    b: Territory,
-    pub controllers: Vec<Territory>,
+    a: TerritoryId,
+    b: TerritoryId,
+    pub controllers: Vec<TerritoryId>,
 }
 
 impl Canal {
@@ -45,24 +46,33 @@ impl Canal {
         b: impl Into<TerritoryId>,
         controllers: impl IntoIterator<Item = impl Into<TerritoryId>>,
     ) -> Self {
-        let a = catalogs.expect_territory(a.into()).clone();
-        let b = catalogs.expect_territory(b.into()).clone();
-        let (a, b) = if a.id <= b.id { (a, b) } else { (b, a) };
+        let a = a.into();
+        let b = b.into();
+        catalogs.expect_territory(a);
+        catalogs.expect_territory(b);
+        let (a, b) = if a <= b { (a, b) } else { (b, a) };
         Self {
             id: id.into(),
             name: name.into(),
             a,
             b,
-            controllers: controllers.into_iter().map(|id| catalogs.expect_territory(id.into()).clone()).collect(),
+            controllers: controllers
+                .into_iter()
+                .map(|id| {
+                    let id = id.into();
+                    catalogs.expect_territory(id);
+                    id
+                })
+                .collect(),
         }
     }
 
-    pub fn endpoints(&self) -> (Territory, Territory) {
-        (self.a.clone(), self.b.clone())
+    pub fn endpoints(&self) -> (TerritoryId, TerritoryId) {
+        (self.a, self.b)
     }
 
     pub fn connects(&self, x: TerritoryId, y: TerritoryId) -> bool {
-        (self.a.id == x && self.b.id == y) || (self.a.id == y && self.b.id == x)
+        (self.a == x && self.b == y) || (self.a == y && self.b == x)
     }
 }
 
@@ -103,12 +113,15 @@ impl CanalSpec {
 
 /// Board topology: undirected adjacency plus optional control-gated sea passages.
 ///
-/// Built from [`Catalogs`] so neighbors and canal endpoints are [`Territory`]s.
-/// Every catalog territory is a map key (with an empty neighbor list when isolated).
+/// Built from [`Catalogs`] (always available by the time a [`Ruleset`](super::ruleset::Ruleset)
+/// is constructed), kept as an ambient [`Arc`] so [`Self::territory`] can resolve a bare id into
+/// a full [`Territory`] cheaply. Every catalog territory is a map key (with an empty neighbor
+/// list when isolated).
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoardTopology {
-    adjacency: BTreeMap<Territory, Vec<Territory>>,
+    adjacency: BTreeMap<TerritoryId, Vec<TerritoryId>>,
     canals: Vec<Canal>,
+    catalogs: Arc<Catalogs>,
 }
 
 impl BoardTopology {
@@ -118,32 +131,32 @@ impl BoardTopology {
         A: Into<TerritoryId>,
         B: Into<TerritoryId>,
     {
-        let mut adjacency: BTreeMap<Territory, Vec<Territory>> =
-            catalogs.iter_territories().map(|id| (catalogs.expect_territory(id).clone(), Vec::new())).collect();
+        let mut adjacency: BTreeMap<TerritoryId, Vec<TerritoryId>> = catalogs.iter_territories().map(|id| (id, Vec::new())).collect();
         for (a, b) in edges {
             let a = a.into();
             let b = b.into();
             if a == b {
                 continue;
             }
-            let Some(a_def) = adjacency.get_key_value(&a).map(|(territory, _)| territory.clone()) else {
-                continue;
-            };
-            let Some(b_def) = adjacency.get_key_value(&b).map(|(territory, _)| territory.clone()) else {
-                continue;
-            };
-            let neighbors_a = adjacency.get_mut(&a).expect("territory present");
-            if neighbors_a.iter().any(|neighbor| neighbor.id == b) {
+            if !adjacency.contains_key(&a) || !adjacency.contains_key(&b) {
                 continue;
             }
-            neighbors_a.push(b_def);
-            adjacency.get_mut(&b).expect("territory present").push(a_def);
+            let neighbors_a = adjacency.get_mut(&a).expect("territory present");
+            if neighbors_a.contains(&b) {
+                continue;
+            }
+            neighbors_a.push(b);
+            adjacency.get_mut(&b).expect("territory present").push(a);
         }
-        Self { adjacency, canals: Vec::new() }
+        Self {
+            adjacency,
+            canals: Vec::new(),
+            catalogs: Arc::new(catalogs.clone()),
+        }
     }
 
     pub fn territory(&self, id: TerritoryId) -> Territory {
-        self.adjacency.get_key_value(&id).map(|(territory, _)| territory.clone()).unwrap_or_else(|| panic!("unknown territory `{id}` after validation"))
+        *self.catalogs.expect_territory(id)
     }
 
     pub fn canals(&self) -> &[Canal] {
@@ -166,12 +179,12 @@ impl BoardTopology {
         self.adjacency.contains_key(&id)
     }
 
-    pub fn neighbors(&self, id: TerritoryId) -> &[Territory] {
+    pub fn neighbors(&self, id: TerritoryId) -> &[TerritoryId] {
         self.adjacency.get(&id).map(Vec::as_slice).unwrap_or_else(|| panic!("unknown territory `{id}` after validation"))
     }
 
     pub fn is_adjacent(&self, a: TerritoryId, b: TerritoryId) -> bool {
-        self.neighbors(a).iter().any(|n| n.id == b)
+        self.neighbors(a).contains(&b)
     }
 
     /// Iterate territories within `max_distance` hops of `origin` (inclusive), in BFS order.

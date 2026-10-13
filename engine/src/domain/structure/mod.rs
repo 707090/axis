@@ -4,32 +4,32 @@ use std::fmt;
 use educe::Educe;
 
 use super::board::BoardTopology;
-use super::catalog::{CatalogResolved, Catalogs, Structure, StructureId, Territory, TerritoryId};
+use super::catalog::{CatalogResolved, Catalogs, StructureId, Territory, TerritoryId};
 use super::purchases::StructureRepairs;
 use super::ruleset::ValidateError;
 use crate::action::MobilizationError;
-use crate::domain::api::openapi_gen::{StructureAbility, StructurePlacement, TerritoryKind};
+use crate::domain::api::openapi_gen::{StructureAbility, StructurePlacement, StructureRepairReason as ApiStructureRepairReason, TerritoryKind};
 use crate::domain::state::GameState;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StructureStack {
-    pub structure: Structure,
+    pub structure: StructureId,
     pub damage: u16,
 }
 
 impl StructureStack {
-    pub fn is_bombing_target(&self) -> bool {
-        self.structure.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityBombingTarget(_)))
+    pub fn is_bombing_target(&self, catalogs: &Catalogs) -> bool {
+        catalogs.expect_structure(self.structure).abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityBombingTarget(_)))
     }
 
     /// Maximum accumulated damage a bombing target structure may hold. None if the structure is not a bombing target.
-    pub fn bombing_damage_cap(&self, territory_ipc: u16) -> Option<u16> {
-        self.structure.bombing_target_max_damage(territory_ipc)
+    pub fn bombing_damage_cap(&self, catalogs: &Catalogs, territory_ipc: u16) -> Option<u16> {
+        catalogs.expect_structure(self.structure).bombing_target_max_damage(territory_ipc)
     }
 
-    pub fn mobilize_capacity(&self, territory_ipc: u16) -> Option<u16> {
+    pub fn mobilize_capacity(&self, catalogs: &Catalogs, territory_ipc: u16) -> Option<u16> {
         // Max units mobilizable at this IC: territory IPC minus bombing damage (0 if damage exceeds IPC).
-        self.structure.mobilize_max_capacity(territory_ipc).map(|cap| cap.saturating_sub(self.damage))
+        catalogs.expect_structure(self.structure).mobilize_max_capacity(territory_ipc).map(|cap| cap.saturating_sub(self.damage))
     }
 
     /// Apply raid hits to structure damage, ignoring excess above the cap.
@@ -47,15 +47,17 @@ impl CatalogResolved for StructureStack {
     type Output = StructureStack;
 
     fn from_wire(catalogs: &Catalogs, placement: &StructurePlacement) -> Result<StructureStack, ValidateError> {
+        let structure = StructureId::new(placement.structure);
+        catalogs.try_structure(structure)?;
         Ok(StructureStack {
-            structure: catalogs.try_structure(StructureId::new(placement.structure))?.clone(),
+            structure,
             damage: placement.damage,
         })
     }
 
     fn to_wire(_catalogs: &Catalogs, placement: &StructureStack) -> StructurePlacement {
         StructurePlacement {
-            structure: placement.structure.id.get(),
+            structure: placement.structure.get(),
             damage: placement.damage,
         }
     }
@@ -84,7 +86,8 @@ impl StructurePlacementReason {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, o2o::o2o)]
+#[map(ApiStructureRepairReason)]
 pub enum StructureRepairReason {
     NoStructure,
     StructureMismatch,
@@ -117,7 +120,7 @@ pub struct MobilizationSite {
 impl MobilizationSite {
     /// Whether units from this factory territory can be placed into an adjacent sea zone.
     fn site_can_mobilize_sea(board: &BoardTopology, factory_territory: TerritoryId) -> bool {
-        board.neighbors(factory_territory).iter().any(|neighbor| neighbor.kind == TerritoryKind::Sea)
+        board.neighbors(factory_territory).iter().any(|&neighbor| board.territory(neighbor).kind == TerritoryKind::Sea)
     }
 
     /// Resolve a single factory into a mobilize site, or the same errors action validation uses.
@@ -126,7 +129,7 @@ impl MobilizationSite {
             return Err(MobilizationError::NoMobilizeStructure(territory));
         };
         let ipc_value = state.catalogs.expect_territory(territory).ipc_value;
-        let Some(capacity) = placement.mobilize_capacity(ipc_value) else {
+        let Some(capacity) = placement.mobilize_capacity(&state.catalogs, ipc_value) else {
             return Err(MobilizationError::NoMobilizeStructure(territory));
         };
         if !state.is_territory_owned_by(territory, state.current_power()) {
@@ -159,15 +162,15 @@ pub fn purchase_deploy_caps(state: &GameState, board: &BoardTopology, repairs: &
     for site in MobilizationSite::all_mobilization_sites(state, board) {
         let repair = repairs
             .iter()
-            .find_map(|(&(territory, structure), &points)| (territory == site.territory && structure == site.placement.structure.id).then_some(points))
+            .find_map(|(&(territory, structure), &points)| (territory == site.territory && structure == site.placement.structure).then_some(points))
             .unwrap_or(0);
         let adjusted = StructureStack {
-            structure: site.placement.structure.clone(),
+            structure: site.placement.structure,
             damage: site.placement.damage.saturating_sub(repair),
         };
         // TODO: unwrap code smell
         let ipc_value = state.catalogs.expect_territory(site.territory).ipc_value;
-        let capacity = adjusted.mobilize_capacity(ipc_value).unwrap_or(0);
+        let capacity = adjusted.mobilize_capacity(&state.catalogs, ipc_value).unwrap_or(0);
         total = total.saturating_add(capacity);
         if site.can_mobilize_sea {
             sea = sea.saturating_add(capacity);
@@ -258,9 +261,11 @@ mod tests {
         let territories = BTreeMap::from([(TerritoryId::new(0), ApiTerritory::land(3, 0u16))]);
         let structures = BTreeMap::from([(StructureId::new(0), industrial_complex())]);
         let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("cap-test catalogs");
-        let ic = catalogs.expect_structure(StructureId::new(0)).clone();
-        let mut placement = StructureStack { structure: ic, damage: 0 };
-        let cap = placement.bombing_damage_cap(3).expect("IC supports bombing");
+        let mut placement = StructureStack {
+            structure: StructureId::new(0),
+            damage: 0,
+        };
+        let cap = placement.bombing_damage_cap(&catalogs, 3).expect("IC supports bombing");
         assert_eq!(cap, 6);
         placement.apply_bombing_damage(5, cap);
         assert_eq!(placement.damage, 5);

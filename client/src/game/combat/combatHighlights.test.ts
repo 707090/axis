@@ -28,7 +28,7 @@ function battle(
 }
 
 assert(isCombatFamilyPhase({ kind: 'CombatSelectBattle' }), 'select battle is combat family')
-assert(isCombatFamilyPhase({ kind: 'Combat', step: 'AttackerDecision' }), 'decision is combat family')
+assert(isCombatFamilyPhase({ kind: 'Combat', step: { kind: 'AttackerDecision' } }), 'decision is combat family')
 assert(
   isCombatFamilyPhase({ kind: 'Combat', step: { kind: 'Submerge', battleside: 'Attacker' } }),
   'submerge is combat family',
@@ -156,7 +156,7 @@ assert(inBattle.get(50) === SELECTED_HIGHLIGHT, 'active amphib seas stay highlig
 assert(!inBattle.has(10), 'retreat dests are not highlighted outside the decision phase')
 
 const decision = combatHighlights({
-  phase: { kind: 'Combat', step: 'AttackerDecision' },
+  phase: { kind: 'Combat', step: { kind: 'AttackerDecision' } },
   pending: [],
   resolvable: [],
   selectedTerritoryId: null,

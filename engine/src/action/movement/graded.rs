@@ -13,7 +13,7 @@ use super::path::{travel_budget, validate_canal_edge, validate_domain_on_territo
 use super::stranded::validate_stranded_move_order;
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Catalogs, Territory, TerritoryId};
+use crate::domain::catalog::{Catalogs, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoveInBatch, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
@@ -92,11 +92,11 @@ fn bfs_candidates_from_tip<'a>(
         if dist >= budget {
             continue;
         }
-        for &next_def in board.neighbors(current) {
-            let next = next_def.id;
+        for &next in board.neighbors(current) {
             if visited.contains(&next) {
                 continue;
             }
+            let next_def = board.territory(next);
             if validate_domain_on_territory(&stack.unit, next_def).is_err() {
                 continue;
             }
@@ -144,7 +144,7 @@ fn validate_one<'a>(
     board: &BoardTopology,
     phase: TurnPhase,
     ctx: UnitMoveInBatch<'_>,
-    disengaged: &BTreeSet<Territory>,
+    disengaged: &BTreeSet<TerritoryId>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     match phase {
@@ -167,7 +167,7 @@ pub fn graded_travel_destinations<'a>(
     board: &BoardTopology,
     ctx: UnitMoveInBatch<'_>,
     phase: TurnPhase,
-    disengaged: &BTreeSet<Territory>,
+    disengaged: &BTreeSet<TerritoryId>,
     escorts_allowed: bool,
 ) -> Vec<GradedDestination> {
     let mut out = Vec::new();
@@ -218,7 +218,7 @@ pub fn graded_unload_destinations<'a>(
     board: &BoardTopology,
     ctx: UnitMoveInBatch<'_>,
     phase: TurnPhase,
-    disengaged: &BTreeSet<Territory>,
+    disengaged: &BTreeSet<TerritoryId>,
     escorts_allowed: bool,
 ) -> Vec<GradedDestination> {
     let mut out = Vec::new();
@@ -249,7 +249,7 @@ pub fn graded_load_destinations<'a>(
     board: &BoardTopology,
     ctx: UnitMoveInBatch<'_>,
     phase: TurnPhase,
-    _disengaged: &BTreeSet<Territory>,
+    _disengaged: &BTreeSet<TerritoryId>,
     _escorts_allowed: bool,
 ) -> Vec<GradedDestination> {
     let mut out = Vec::new();
@@ -271,7 +271,7 @@ pub fn grade_unit_move<'a>(
     board: &BoardTopology,
     ctx: UnitMoveInBatch<'_>,
     phase: TurnPhase,
-    disengaged: &BTreeSet<Territory>,
+    disengaged: &BTreeSet<TerritoryId>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     validate_one(state, board, phase, ctx, disengaged, escorts_allowed)

@@ -26,7 +26,7 @@ fn mobilization_rejects_ic_not_controlled_since_turn_start() {
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     let westland = catalogs.expect_territory(TerritoryId::new(WESTLAND)).clone();
-    let ic = catalogs.expect_structure(StructureId::new(0)).clone();
+    let ic = StructureId::new(0);
 
     state
         .play_wire(

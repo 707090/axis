@@ -1,10 +1,16 @@
 use std::fmt;
 
 use crate::action::MovementError;
+use crate::domain::api::openapi_gen::{
+    ConvertError as ApiConvertError, ConvertErrorEmptyMovementPath, ConvertErrorInvalidStructureRepairKey, ConvertErrorInvalidTerritoryKey,
+    ConvertErrorInvalidWire, ConvertErrorMovementPathTooLong, ConvertErrorNonCarrierLoadUnload, ConvertErrorUnknownPower, ConvertErrorUnknownStructure,
+    ConvertErrorUnknownTerritory, ConvertErrorUnknownUnit, TerritoryKeyContext as ApiTerritoryKeyContext,
+};
 use crate::domain::catalog::{CatalogStrings, PowerId, StructureId, TerritoryId, UnitId};
 use crate::domain::ruleset::ValidateError;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, o2o::o2o)]
+#[map(ApiTerritoryKeyContext)]
 pub enum TerritoryKeyContext {
     UnitSetup,
     StructureSetup,
@@ -39,18 +45,47 @@ impl fmt::Display for TerritoryKeyContext {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, o2o::o2o)]
+#[from_owned(ApiConvertError)]
+#[owned_into(ApiConvertError)]
 pub enum ConvertError {
-    UnknownPower(PowerId),
-    UnknownUnit(UnitId),
-    UnknownTerritory(TerritoryId),
-    UnknownStructure(StructureId),
-    InvalidStructureRepairKey(String),
+    #[pattern(ApiConvertError::ConvertErrorUnknownPower(ConvertErrorUnknownPower { power }))]
+    #[into(ApiConvertError::ConvertErrorUnknownPower(ConvertErrorUnknownPower { power: f0.get() }))]
+    UnknownPower(#[from(PowerId::new(power))] PowerId),
+    #[pattern(ApiConvertError::ConvertErrorUnknownUnit(ConvertErrorUnknownUnit { unit }))]
+    #[into(ApiConvertError::ConvertErrorUnknownUnit(ConvertErrorUnknownUnit { unit: f0.get() }))]
+    UnknownUnit(#[from(UnitId::new(unit))] UnitId),
+    #[pattern(ApiConvertError::ConvertErrorUnknownTerritory(ConvertErrorUnknownTerritory { territory }))]
+    #[into(ApiConvertError::ConvertErrorUnknownTerritory(ConvertErrorUnknownTerritory { territory: f0.get() }))]
+    UnknownTerritory(#[from(TerritoryId::new(territory))] TerritoryId),
+    #[pattern(ApiConvertError::ConvertErrorUnknownStructure(ConvertErrorUnknownStructure { structure }))]
+    #[into(ApiConvertError::ConvertErrorUnknownStructure(ConvertErrorUnknownStructure { structure: f0.get() }))]
+    UnknownStructure(#[from(StructureId::new(structure))] StructureId),
+    #[pattern(ApiConvertError::ConvertErrorInvalidStructureRepairKey(ConvertErrorInvalidStructureRepairKey { key }))]
+    #[into(ApiConvertError::ConvertErrorInvalidStructureRepairKey(ConvertErrorInvalidStructureRepairKey { key: f0 }))]
+    InvalidStructureRepairKey(#[from(key)] String),
+    #[pattern(ApiConvertError::ConvertErrorEmptyMovementPath(ConvertErrorEmptyMovementPath {}))]
+    #[into(ApiConvertError::ConvertErrorEmptyMovementPath(ConvertErrorEmptyMovementPath {}))]
     EmptyMovementPath,
+    #[pattern(ApiConvertError::ConvertErrorMovementPathTooLong(ConvertErrorMovementPathTooLong {}))]
+    #[into(ApiConvertError::ConvertErrorMovementPathTooLong(ConvertErrorMovementPathTooLong {}))]
     MovementPathTooLong,
-    InvalidTerritoryKey { key: String, context: TerritoryKeyContext },
-    NonCarrierLoadUnload { unit: UnitId },
-    InvalidWire(String),
+    #[pattern(ApiConvertError::ConvertErrorInvalidTerritoryKey(ConvertErrorInvalidTerritoryKey { key, context }))]
+    #[into(ApiConvertError::ConvertErrorInvalidTerritoryKey(ConvertErrorInvalidTerritoryKey { key, context: context.into() }))]
+    InvalidTerritoryKey {
+        key: String,
+        #[from(context.into())]
+        context: TerritoryKeyContext,
+    },
+    #[pattern(ApiConvertError::ConvertErrorNonCarrierLoadUnload(ConvertErrorNonCarrierLoadUnload { unit }))]
+    #[into(ApiConvertError::ConvertErrorNonCarrierLoadUnload(ConvertErrorNonCarrierLoadUnload { unit: unit.get() }))]
+    NonCarrierLoadUnload {
+        #[from(UnitId::new(unit))]
+        unit: UnitId,
+    },
+    #[pattern(ApiConvertError::ConvertErrorInvalidWire(ConvertErrorInvalidWire { message }))]
+    #[into(ApiConvertError::ConvertErrorInvalidWire(ConvertErrorInvalidWire { message: f0 }))]
+    InvalidWire(#[from(message)] String),
 }
 
 impl ConvertError {
@@ -103,3 +138,33 @@ impl fmt::Display for ConvertError {
 }
 
 impl std::error::Error for ConvertError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn convert_error_wire_round_trips_through_every_variant() {
+        let cases = [
+            ConvertError::UnknownPower(PowerId::new(0)),
+            ConvertError::UnknownUnit(UnitId::new(0)),
+            ConvertError::UnknownTerritory(TerritoryId::new(1)),
+            ConvertError::UnknownStructure(StructureId::new(0)),
+            ConvertError::InvalidStructureRepairKey("bad".to_string()),
+            ConvertError::EmptyMovementPath,
+            ConvertError::MovementPathTooLong,
+            ConvertError::InvalidTerritoryKey {
+                key: "bad".to_string(),
+                context: TerritoryKeyContext::UnitSetup,
+            },
+            ConvertError::NonCarrierLoadUnload { unit: UnitId::new(0) },
+            ConvertError::InvalidWire("bad".to_string()),
+        ];
+        for case in cases {
+            let wire: ApiConvertError = case.clone().into();
+            let json = serde_json::to_string(&wire).unwrap();
+            let wire: ApiConvertError = serde_json::from_str(&json).unwrap();
+            assert_eq!(ConvertError::from(wire), case);
+        }
+    }
+}

@@ -1,6 +1,10 @@
 use std::fmt;
 
 use crate::domain::api::convert::ConvertError;
+use crate::domain::api::openapi_gen::{
+    NextPhaseError as ApiNextPhaseError, NextPhaseErrorCombat, NextPhaseErrorConvert, NextPhaseErrorGameOver, NextPhaseErrorInvalidWire,
+    NextPhaseErrorMobilization, NextPhaseErrorMovement, NextPhaseErrorPurchase, NextPhaseErrorResearch, NextPhaseErrorWrongPhase,
+};
 use crate::domain::catalog::AllianceId;
 
 use super::mobilization::MobilizationError;
@@ -10,20 +14,42 @@ use super::research::ResearchError;
 use crate::domain::combat::CombatError;
 use crate::domain::phase::TurnPhase;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, o2o::o2o)]
+#[from_owned(ApiNextPhaseError)]
+#[owned_into(ApiNextPhaseError)]
 pub enum NextPhaseError {
+    #[pattern(ApiNextPhaseError::NextPhaseErrorWrongPhase(NextPhaseErrorWrongPhase { expected }))]
+    #[into(ApiNextPhaseError::NextPhaseErrorWrongPhase(NextPhaseErrorWrongPhase { expected: expected.into() }))]
     WrongPhase {
+        #[from(expected.into())]
         expected: TurnPhase,
     },
-    MovementError(MovementError),
-    Mobilization(MobilizationError),
-    Purchase(PurchaseError),
-    Research(ResearchError),
-    Combat(CombatError),
-    Convert(ConvertError),
+    #[pattern(ApiNextPhaseError::NextPhaseErrorMovement(NextPhaseErrorMovement { error }))]
+    #[into(ApiNextPhaseError::NextPhaseErrorMovement(NextPhaseErrorMovement { error: f0.into() }))]
+    MovementError(#[from(error.into())] MovementError),
+    #[pattern(ApiNextPhaseError::NextPhaseErrorMobilization(NextPhaseErrorMobilization { error }))]
+    #[into(ApiNextPhaseError::NextPhaseErrorMobilization(NextPhaseErrorMobilization { error: f0.into() }))]
+    Mobilization(#[from(error.into())] MobilizationError),
+    #[pattern(ApiNextPhaseError::NextPhaseErrorPurchase(NextPhaseErrorPurchase { error }))]
+    #[into(ApiNextPhaseError::NextPhaseErrorPurchase(NextPhaseErrorPurchase { error: f0.into() }))]
+    Purchase(#[from(error.into())] PurchaseError),
+    #[pattern(ApiNextPhaseError::NextPhaseErrorResearch(NextPhaseErrorResearch { error }))]
+    #[into(ApiNextPhaseError::NextPhaseErrorResearch(NextPhaseErrorResearch { error: f0.into() }))]
+    Research(#[from(error.into())] ResearchError),
+    #[pattern(ApiNextPhaseError::NextPhaseErrorCombat(NextPhaseErrorCombat { error }))]
+    #[into(ApiNextPhaseError::NextPhaseErrorCombat(NextPhaseErrorCombat { error: f0.into() }))]
+    Combat(#[from(error.into())] CombatError),
+    #[pattern(ApiNextPhaseError::NextPhaseErrorConvert(NextPhaseErrorConvert { error }))]
+    #[into(ApiNextPhaseError::NextPhaseErrorConvert(NextPhaseErrorConvert { error: f0.into() }))]
+    Convert(#[from(error.into())] ConvertError),
     /// Malformed or invalid wire payload at runtime (e.g. SBR target validation).
-    InvalidWire(String),
+    #[pattern(ApiNextPhaseError::NextPhaseErrorInvalidWire(NextPhaseErrorInvalidWire { message }))]
+    #[into(ApiNextPhaseError::NextPhaseErrorInvalidWire(NextPhaseErrorInvalidWire { message: f0 }))]
+    InvalidWire(#[from(message)] String),
+    #[pattern(ApiNextPhaseError::NextPhaseErrorGameOver(NextPhaseErrorGameOver { victor }))]
+    #[into(ApiNextPhaseError::NextPhaseErrorGameOver(NextPhaseErrorGameOver { victor: victor.get() }))]
     GameOver {
+        #[from(AllianceId::new(victor))]
         victor: AllianceId,
     },
 }
@@ -105,3 +131,45 @@ impl fmt::Display for NextPhaseError {
 }
 
 impl std::error::Error for NextPhaseError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::action::movement::{NeedsCompanion, NeedsContinuation};
+    use crate::domain::catalog::{TerritoryId, UnitId};
+    use crate::domain::phase::TurnPhase;
+
+    #[test]
+    fn next_phase_error_wire_round_trips_through_every_variant() {
+        let cases = [
+            NextPhaseError::WrongPhase { expected: TurnPhase::Purchase },
+            NextPhaseError::MovementError(MovementError::NotAdjacent {
+                from: TerritoryId::new(1),
+                to: TerritoryId::new(2),
+            }),
+            NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::AircraftLanding {
+                unit: UnitId::new(0),
+                destination: TerritoryId::new(3),
+                remaining: 2,
+            })),
+            NextPhaseError::MovementError(MovementError::NeedsCompanion(NeedsCompanion::EscortWithoutBomber {
+                destination: TerritoryId::new(4),
+            })),
+            NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(TerritoryId::new(5)))),
+            NextPhaseError::Mobilization(MobilizationError::UnitCountOverflow),
+            NextPhaseError::Purchase(PurchaseError::UnitCountOverflow),
+            NextPhaseError::Research(ResearchError::InsufficientIpc { need: 5, have: 2 }),
+            NextPhaseError::Combat(CombatError::NoUnitsToRetreat(None)),
+            NextPhaseError::Combat(CombatError::NoUnitsToRetreat(Some(TerritoryId::new(9)))),
+            NextPhaseError::Convert(ConvertError::EmptyMovementPath),
+            NextPhaseError::InvalidWire("bad".to_string()),
+            NextPhaseError::GameOver { victor: AllianceId::new(0) },
+        ];
+        for case in cases {
+            let wire: ApiNextPhaseError = case.clone().into();
+            let json = serde_json::to_string(&wire).unwrap();
+            let wire: ApiNextPhaseError = serde_json::from_str(&json).unwrap();
+            assert_eq!(NextPhaseError::from(wire), case);
+        }
+    }
+}

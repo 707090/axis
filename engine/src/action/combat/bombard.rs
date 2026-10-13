@@ -61,7 +61,7 @@ pub fn land_needs_bombardment_select(
     board: &BoardTopology,
     land: TerritoryId,
 ) -> bool {
-    board.neighbors(land).iter().copied().map(|sea| sea.id).any(|sea| {
+    board.neighbors(land).iter().copied().any(|sea| {
         turn_history.combat_unloaded_between(sea, land)
             && !turn_history.has_combat_concluded(sea)
             && eligible_ships_in_sea(placements, current, sea).next().is_some()

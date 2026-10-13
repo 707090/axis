@@ -114,7 +114,7 @@ fn fired_bombard_groups<'a>(
     }
     let land = battle.territory;
     let mut groups = Vec::new();
-    for sea in board.neighbors(land).iter().copied().map(|sea| sea.id).filter(|&sea| turn_history.combat_unloaded_between(sea, land)) {
+    for sea in board.neighbors(land).iter().copied().filter(|&sea| turn_history.combat_unloaded_between(sea, land)) {
         for stack in placements.stacks_in(sea) {
             if stack.bombarded() != Some(true) {
                 continue;

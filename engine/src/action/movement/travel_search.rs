@@ -57,7 +57,7 @@ fn is_valid_strategic_bombing_destination(
     let Some(placement) = structures.get(&dest.id) else {
         return false;
     };
-    placement.is_bombing_target()
+    placement.is_bombing_target(catalogs)
 }
 
 /// BFS over legal Travel edges within an explicit hop `budget`.
@@ -98,11 +98,11 @@ fn bfs_travel<'a>(
         if dist >= budget {
             continue;
         }
-        for &next_def in board.neighbors(current) {
-            let next = next_def.id;
+        for &next in board.neighbors(current) {
             if visited.contains(&next) {
                 continue;
             }
+            let next_def = board.territory(next);
             if validate_domain_on_territory(&stack.unit, next_def).is_err() {
                 continue;
             }

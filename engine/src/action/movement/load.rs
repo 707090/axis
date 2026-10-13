@@ -120,10 +120,11 @@ pub fn legal_load_destinations<'a>(state: &GameState, board: &BoardTopology, at:
     let at_def = board.territory(at);
     let mut lands = Vec::new();
     for &land in board.neighbors(at) {
-        if land.kind != TerritoryKind::Land {
+        let land_def = board.territory(land);
+        if land_def.kind != TerritoryKind::Land {
             continue;
         }
-        let has_loadable = state.board.stacks_in(land.id).iter().any(|stack| {
+        let has_loadable = state.board.stacks_in(land).iter().any(|stack| {
             let mut probe = stack.clone();
             probe.count = 1;
             validate_load_step(
@@ -133,7 +134,7 @@ pub fn legal_load_destinations<'a>(state: &GameState, board: &BoardTopology, at:
                 board,
                 at_def,
                 carrier,
-                land,
+                land_def,
                 &probe,
                 phase,
                 &state.catalogs,
@@ -141,7 +142,7 @@ pub fn legal_load_destinations<'a>(state: &GameState, board: &BoardTopology, at:
             .is_ok()
         });
         if has_loadable {
-            lands.push(land.id);
+            lands.push(land);
         }
     }
     lands
@@ -161,6 +162,7 @@ pub fn legal_unload_destinations<'a>(state: &GameState, board: &BoardTopology, a
     let at_def = board.territory(at);
     let mut lands = Vec::new();
     for &land in board.neighbors(at) {
+        let land_def = board.territory(land);
         if validate_unload_step(
             &state.control,
             &state.board,
@@ -168,13 +170,13 @@ pub fn legal_unload_destinations<'a>(state: &GameState, board: &BoardTopology, a
             board,
             at_def,
             carrier,
-            land,
+            land_def,
             phase,
             &state.catalogs,
         )
         .is_ok()
         {
-            lands.push(land.id);
+            lands.push(land);
         }
     }
     lands

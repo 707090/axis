@@ -59,7 +59,7 @@ fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &Purchase
                 reason: StructureRepairReason::NoStructure,
             });
         };
-        if placement.structure.id != structure {
+        if placement.structure != structure {
             return Err(PurchaseError::InvalidStructureRepair {
                 territory,
                 structure,
@@ -99,7 +99,7 @@ fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &Purchase
     }
 
     // Total IPC cost must fit in the wallet.
-    let ipc_cost = action.orders.total_cost().ok_or(PurchaseError::CostOverflow)?;
+    let ipc_cost = action.orders.total_cost(&state.catalogs).ok_or(PurchaseError::CostOverflow)?;
     let have = state.ipc_of(state.current_power());
     if ipc_cost > have {
         return Err(PurchaseError::InsufficientIpc { need: ipc_cost, have });

@@ -128,7 +128,7 @@ fn plan_structure_placements<'a>(state: &GameState, action: &MobilizationAction)
     let mut remaining = state.pending_purchases.structures.clone();
     let mut planned = PlacedStructures::new();
     for (territory, placement) in action.structure_placements.iter() {
-        remaining.take(&placement.structure, 1).map_err(|StructureTakeError| MobilizationError::StructurePurchaseMismatch)?;
+        remaining.take(placement.structure, 1).map_err(|StructureTakeError| MobilizationError::StructurePurchaseMismatch)?;
         validate_new_ic_placement(state, &state.structures, *territory)?;
         if state.structures.get(territory).is_some() || planned.get(territory).is_some() {
             return Err(MobilizationError::InvalidStructurePlacement {
@@ -140,7 +140,7 @@ fn plan_structure_placements<'a>(state: &GameState, action: &MobilizationAction)
         planned.insert(
             territory_full,
             StructureStack {
-                structure: placement.structure.clone(),
+                structure: placement.structure,
                 damage: 0,
             },
         );
