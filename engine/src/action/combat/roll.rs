@@ -164,4 +164,24 @@ mod tests {
         rng.constant(HIT);
         assert_eq!(roll_bombing_damage(&catalogs, &stacks, &mut rng, attacker, &BTreeMap::new()), 3);
     }
+
+    #[test]
+    fn heavy_bombers_sbr_damage_keeps_higher_face() {
+        use crate::domain::tech::ids;
+        use std::collections::BTreeSet;
+
+        let game_config = sbr_config();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let stacks = vec![bomber_stack(&game_config, 1)];
+        let attacker = crate::domain::catalog::PowerId::new(RED);
+        let techs = BTreeMap::from([(attacker, BTreeSet::from([ids::HEAVY_BOMBERS]))]);
+        let mut rng = TestGameRng::new();
+        rng.begin_batch();
+
+        // Faces 1 then 6 → Heavy Bombers keep max (6); without tech only the first face is used.
+        rng.force_rolls_cycling([HIT, MISS]);
+        assert_eq!(roll_bombing_damage(&catalogs, &stacks, &mut rng, attacker, &techs), u16::from(MISS));
+        rng.force_rolls_cycling([HIT, MISS]);
+        assert_eq!(roll_bombing_damage(&catalogs, &stacks, &mut rng, attacker, &BTreeMap::new()), u16::from(HIT));
+    }
 }

@@ -584,8 +584,10 @@ mod tests {
         // Damage keeps the higher face.
         rng.force_rolls_cycling([HIT, MISS]);
         assert_eq!(roll_damage_die(&mut rng, RollPolicy::BestOfTwo), u16::from(MISS));
-        // Low Luck best-of-two at threshold 1: fav=11/36 per die; 36 dice → exactly 11 automatic.
+        // Low Luck best-of-two at threshold 1: fav = 36-(6-1)^2 = 11 over 36; 36 dice → 11 automatic.
+        // Naive dice*=2 would be 72 dice at t=1 → 12 automatic — must not match.
         assert_eq!(roll_hits_with_policy(&mut rng, 36, 1, &DiceMode::LowLuck, RollPolicy::BestOfTwo), 11);
+        assert_eq!(roll_hits(&mut rng, 72, 1, &DiceMode::LowLuck), 12);
     }
 
     #[test]

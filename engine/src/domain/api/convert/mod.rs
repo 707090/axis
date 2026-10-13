@@ -848,6 +848,50 @@ mod tests {
     }
 
     #[test]
+    fn game_state_techs_wire_round_trip() {
+        use crate::domain::catalog::TechId;
+        use crate::domain::ruleset::test::GameConfigBuilder;
+        use crate::domain::tech::ids;
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let mut game_config = GameConfigBuilder::new("techs-wire")
+            .alliance()
+            .power(0, 40)
+            .unit(crate::domain::catalog::test::UNIT_INFANTRY.clone())
+            .land(2, 0)
+            .expect_build("techs wire");
+        game_config.catalogs.techs = openapi_gen::CatalogsTechs {
+            additional_properties: BTreeMap::from([
+                (ids::JET_FIGHTERS.get().to_string(), openapi_gen::Tech {}),
+                (ids::HEAVY_BOMBERS.get().to_string(), openapi_gen::Tech {}),
+            ]),
+        };
+        if let Some(en) = game_config.strings.as_mut().and_then(|s| s.additional_properties.get_mut("en")) {
+            en.insert_tech(ids::JET_FIGHTERS.get(), "Jet Fighters");
+            en.insert_tech(ids::HEAVY_BOMBERS.get(), "Heavy Bombers");
+        }
+        game_config.validate().expect("techs wire validates");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
+        state.techs.insert(
+            PowerId::new(0),
+            BTreeSet::from([TechId::new(ids::JET_FIGHTERS.get()), TechId::new(ids::HEAVY_BOMBERS.get())]),
+        );
+
+        let wire = game_state_to_openapi(&catalogs, &state).unwrap();
+        assert_eq!(
+            wire.techs.additional_properties.get("0").map(|v| {
+                let mut sorted = v.clone();
+                sorted.sort_unstable();
+                sorted
+            }),
+            Some(vec![ids::JET_FIGHTERS.get(), ids::HEAVY_BOMBERS.get()])
+        );
+        let back = game_state_from_openapi(&catalogs, &wire).unwrap();
+        assert_eq!(back.techs, state.techs);
+    }
+
+    #[test]
     fn validate_wire_move_rejects_overlong_path() {
         let path = (0..=MAX_UNIT_MOVE_PATH_LEN).map(|id| wire_travel(TerritoryId::new(id as u16))).collect();
         let mv = openapi_gen::UnitMove {

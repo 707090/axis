@@ -416,4 +416,92 @@ mod tests {
         apply(&mut state, &ruleset.board, purchase, None).unwrap();
         assert!(state.pending_purchases.units.is_empty());
     }
+
+    fn shipyards_research_config() -> GameConfig {
+        use crate::domain::api::openapi_gen::{self, GameConfigOptionalRules, ResearchRules as WireResearchRules};
+        use crate::domain::catalog::test::{UNIT_DESTROYER, alliances_axis, powers_red};
+        use crate::domain::ruleset::test::GameConfigBuilder;
+        use crate::domain::structure::test::industrial_complex;
+        use crate::domain::tech::ids;
+        use std::collections::BTreeMap;
+
+        let mut game_config = GameConfigBuilder::new("shipyards-purchase")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units([&UNIT_DESTROYER])
+            .land(3, RED)
+            .sea()
+            .edge(0, 1)
+            .structure(industrial_complex())
+            .structure_at(0, 0)
+            .expect_build("shipyards purchase");
+        game_config.catalogs.techs = openapi_gen::CatalogsTechs {
+            additional_properties: BTreeMap::from([(ids::IMPROVED_SHIPYARDS.get().to_string(), openapi_gen::Tech {})]),
+        };
+        if let Some(en) = game_config.strings.as_mut().and_then(|s| s.additional_properties.get_mut("en")) {
+            en.insert_tech(ids::IMPROVED_SHIPYARDS.get(), "Improved Shipyards");
+        }
+        game_config.optional_rules = Some(GameConfigOptionalRules {
+            research: Some(WireResearchRules {
+                dice_cost: 5,
+                success_threshold: 1,
+                charts: vec![vec![ids::IMPROVED_SHIPYARDS.get()]],
+                shipyard_discounts: Some(openapi_gen::ResearchRulesShipyardDiscounts {
+                    additional_properties: BTreeMap::from([("0".into(), 2)]),
+                }),
+            }),
+            ..Default::default()
+        });
+        game_config.validate().expect("shipyards purchase validates");
+        game_config
+    }
+
+    #[test]
+    fn improved_shipyards_discount_applies_when_tech_owned() {
+        use crate::domain::catalog::CatalogResolved;
+        use crate::domain::research::ResearchRules;
+        use crate::domain::tech::ids;
+        use std::collections::BTreeSet;
+
+        let game_config = shipyards_research_config();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let research = ResearchRules::expect_from_wire(&catalogs, game_config.optional_rules.as_ref().unwrap().research.as_ref().unwrap());
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.techs.insert(PowerId::new(RED), BTreeSet::from([ids::IMPROVED_SHIPYARDS]));
+        let starting_ipc = state.ipc_of(PowerId::new(RED));
+        let destroyer_cost = catalogs.expect_unit(UnitId::new(0)).stats.cost;
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let destroyer = UnitId::new(0).resolve(&catalogs).clone();
+        let purchase = PurchaseAction::new(Purchases {
+            units: UnitStacks::single(UnitStack::new(red, destroyer, 1)),
+            structures: Default::default(),
+            repairs: StructureRepairs::new(),
+        });
+        apply(&mut state, &ruleset.board, purchase, Some(&research)).unwrap();
+        assert_eq!(state.ipc_of(PowerId::new(RED)), starting_ipc - (destroyer_cost - 2));
+    }
+
+    #[test]
+    fn improved_shipyards_no_discount_without_tech() {
+        use crate::domain::catalog::CatalogResolved;
+        use crate::domain::research::ResearchRules;
+
+        let game_config = shipyards_research_config();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let research = ResearchRules::expect_from_wire(&catalogs, game_config.optional_rules.as_ref().unwrap().research.as_ref().unwrap());
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let starting_ipc = state.ipc_of(PowerId::new(RED));
+        let destroyer_cost = catalogs.expect_unit(UnitId::new(0)).stats.cost;
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let destroyer = UnitId::new(0).resolve(&catalogs).clone();
+        let purchase = PurchaseAction::new(Purchases {
+            units: UnitStacks::single(UnitStack::new(red, destroyer, 1)),
+            structures: Default::default(),
+            repairs: StructureRepairs::new(),
+        });
+        apply(&mut state, &ruleset.board, purchase, Some(&research)).unwrap();
+        assert_eq!(state.ipc_of(PowerId::new(RED)), starting_ipc - destroyer_cost);
+    }
 }
