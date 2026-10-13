@@ -38,7 +38,7 @@ export type PurchaseSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onPurchase: (orders: Purchases) => void
+  onPurchase: (orders: Purchases) => Promise<boolean>
   /** Local editor emit only (does not run on inbound setDraft). */
   updateDraft?: (orders: Purchases | null) => void
   /** Opponent purchase draft while observing (read-only). */
@@ -194,11 +194,11 @@ export function PurchaseSubview({
     }
   }
 
-  function onConfirm() {
+  async function onConfirm() {
     if (!canAct || totalCost > bank) return
     if (unitsOrdered > deployCaps.total) return
     if (seaOrdered > deployCaps.sea) return
-    onPurchase(draft)
+    if (!(await onPurchase(draft))) return
     setUnitCounts(Array(unitSlotCount).fill(0))
     setStructureCounts(Array(structureSlotCount).fill(0))
     setRepairs({})
@@ -388,7 +388,7 @@ export function PurchaseSubview({
       disabled={confirmDisabled}
       onClick={(e) => {
         e.stopPropagation()
-        onConfirm()
+        void onConfirm()
       }}
     >
       Confirm purchase

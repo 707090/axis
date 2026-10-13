@@ -15,7 +15,7 @@ export type CommitInterceptorsSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onAction: (action: PhaseAction) => void | Promise<void>
+  onAction: (action: PhaseAction) => Promise<boolean>
 }
 
 type EligibleRow = {
