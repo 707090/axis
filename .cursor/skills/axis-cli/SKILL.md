@@ -41,6 +41,18 @@ Entities: `game` | `player` | `room` | `session`.
 | `put` | Path id must match JSON `id` (missing / null / `""` filled from path) |
 | `delete` / `get` | Non-zero exit if missing |
 
+### Game replay (play-trace)
+
+Step-replay a persisted game's `history` + `roll_log`. Progress lines go to stderr; structured `PlayEvent` JSONL goes to stdout (sink installed for the replay only).
+
+```bash
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- game replay <uuid>
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- game replay --file persisted.json
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- game replay <uuid> --until 19
+```
+
+Draft: only `action_start` events are emitted from the engine today.
+
 ## Scenario editor
 
 Offline scripted games → `PersistedGame` + seat keys on an **existing** lobby player (UUID required on `scenario run`). No Scott auto-upsert.

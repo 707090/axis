@@ -15,6 +15,7 @@ use clap::{Args, Parser, Subcommand};
 use uuid::Uuid;
 
 use crud::CrudCmd;
+use game::GameCmd;
 use store_open::StoreKind;
 
 #[derive(Debug, Parser)]
@@ -31,8 +32,7 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Commands {
     /// Persisted game event-log blobs (`games/{id}.json`).
-    #[command(subcommand)]
-    Game(CrudCmd),
+    Game(GameCmd),
     /// Lobby player blobs (`lobby/players/{id}.json`).
     #[command(subcommand)]
     Player(CrudCmd),
@@ -90,10 +90,7 @@ async fn main() -> ExitCode {
 async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     match cli.command {
         Commands::Scenario(cmd) => run_scenario(cli.store, cmd).await,
-        Commands::Game(cmd) => {
-            let opened = store_open::open_game_store(cli.store)?;
-            game::run(opened.store.as_ref(), cmd).await
-        }
+        Commands::Game(cmd) => game::run(cli.store, cmd.action).await,
         Commands::Player(cmd) => {
             let opened = store_open::open_game_store(cli.store)?;
             player::run(opened.store.as_ref(), cmd).await
