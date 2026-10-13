@@ -1,0 +1,11 @@
+allOf:
+  - $ref: './SetupOverlay.yaml'
+  - type: object
+    required:
+      - units
+      - structures
+description: >
+  Starting placements under `GameConfig.setup`: unit stacks and structures keyed
+  by territory catalog id. Live game state uses the same wire value types
+  ([`UnitStacks`](../catalogs/UnitStacks.yaml),
+  [`StructurePlacement`](../catalogs/StructurePlacement.yaml)).

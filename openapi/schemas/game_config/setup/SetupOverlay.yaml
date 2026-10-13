@@ -1,0 +1,21 @@
+type: object
+properties:
+  units:
+    type: object
+    additionalProperties:
+      $ref: '../catalogs/UnitStacks.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  structures:
+    type: object
+    additionalProperties:
+      $ref: '../catalogs/StructurePlacement.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+description: >
+  Partial Setup (`Partial<Setup>`): starting unit and structure placements, both
+  optional. Property definitions live here; [`Setup`](./Setup.yaml) is this
+  schema plus required fields. Maps are keyed by territory catalog id; merge
+  rules are defined by the engine (deep-merge by territory id).
