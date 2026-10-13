@@ -54,7 +54,7 @@ pub fn after_defender_intercept_casualties(state: &mut GameState, dice_mode: &Di
     let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
     battle.roll_seed = Some(seed);
     #[cfg(feature = "trace")]
-    super::roll::emit_simple_roll_trace("interceptor_return", seed, dice_mode, interceptor_count, 2, attacker.id.get(), None);
+    super::roll::trace::emit_simple("interceptor_return", seed, dice_mode, interceptor_count, 2, attacker.id.get(), None);
     if hits > 0 {
         let mut combat_hits = CombatHits::default();
         // TODO: UnitId 0 sentinel is a code smell — no firer unit for air-duel / facility AA;
@@ -100,7 +100,7 @@ fn start_air_duel_attacker_fire(state: &mut GameState, dice_mode: &DiceMode, rng
     let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
     battle.roll_seed = Some(seed);
     #[cfg(feature = "trace")]
-    super::roll::emit_simple_roll_trace("air_duel", seed, dice_mode, raider_count, 1, attacker.id.get(), None);
+    super::roll::trace::emit_simple("air_duel", seed, dice_mode, raider_count, 1, attacker.id.get(), None);
     if hits > 0 {
         let mut combat_hits = CombatHits::default();
         // TODO: UnitId 0 sentinel is a code smell — no firer unit for air-duel / facility AA;
@@ -126,7 +126,7 @@ fn facility_aaa_or_complete(state: &mut GameState, dice_mode: &DiceMode, rng: &m
         let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
         battle.roll_seed = Some(seed);
         #[cfg(feature = "trace")]
-        super::roll::emit_simple_roll_trace("facility_aaa", seed, dice_mode, num_bombers, 1, current_power.get(), None);
+        super::roll::trace::emit_simple("facility_aaa", seed, dice_mode, num_bombers, 1, current_power.get(), None);
         if hits > 0 {
             let mut combat_hits = CombatHits::default();
             // TODO: UnitId 0 sentinel is a code smell — no firer unit for industrial AA;
@@ -165,7 +165,7 @@ pub fn apply_structure_damage(state: &mut GameState, rng: &mut dyn GameRng) -> R
     {
         let bomber_count = battle_stacks.filter_units(&state.catalogs, current_power & UnitAbilityTag::StrategicBomber).count_units();
         // Bombing damage always rolls face 1..=6 (threshold unused); treat as threshold 6 for face count.
-        super::roll::emit_simple_roll_trace("bombing_damage", seed, &DiceMode::Normal, bomber_count, 6, current_power.get(), None);
+        super::roll::trace::emit_simple("bombing_damage", seed, &DiceMode::Normal, bomber_count, 6, current_power.get(), None);
     }
     placement.apply_bombing_damage(hits, cap);
     state.structures.insert(territory_id, placement);

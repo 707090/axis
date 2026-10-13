@@ -8,6 +8,9 @@ use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
 use crate::random::{GameRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterRng};
 
+#[cfg(feature = "trace")]
+mod trace;
+
 /// Live match built from an OpenAPI [`GameConfig`](openapi_gen::GameConfig), with its own owned
 /// catalogs, ruleset, and state -- nothing here borrows from the originating document.
 ///
@@ -33,11 +36,6 @@ pub struct Game {
     pub rng: GameRngBox,
     /// Per-game behavioral flags from [`GameConfig::optional_rules`](openapi_gen::GameConfig).
     pub optional_rules: openapi_gen::GameConfigOptionalRules,
-}
-
-#[cfg(feature = "trace")]
-fn wire_action_kind(wire: &openapi_gen::PhaseAction) -> String {
-    serde_json::to_value(wire).ok().and_then(|value| value.get("kind").and_then(|kind| kind.as_str()).map(str::to_owned)).unwrap_or_else(|| "?".to_owned())
 }
 
 /// Replaying recorded history against a recorded roll log went off the rails.
@@ -102,7 +100,7 @@ impl<'a> Game {
         #[cfg(feature = "trace")]
         let index = self.history.len();
         #[cfg(feature = "trace")]
-        let kind = wire_action_kind(&wire);
+        let kind = trace::wire_action_kind(&wire);
         #[cfg(feature = "trace")]
         crate::trace::emit(crate::trace::PlayEvent::ActionStart { index, kind: kind.clone() });
 

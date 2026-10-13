@@ -1,15 +1,14 @@
+#[cfg(feature = "trace")]
+pub(crate) mod trace;
+
 use crate::action::movement::BombardSelection;
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{DiceMode, UnitAbilityTag};
 use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Catalogs, Power, PowerId};
 use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
-#[cfg(feature = "trace")]
-use crate::domain::combat::{CombatHits, aaa_opening_fire_dice, support_roll_segments};
 use crate::domain::stack::{UnitStack, UnitStackSlice};
 use crate::random::{GameRng, roll_hits};
-#[cfg(feature = "trace")]
-use crate::random::{RollSeed, dice_from_seed};
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
 pub fn roll_aaa(catalogs: &Catalogs, battle: &mut ActiveBattle, battle_stacks: &[UnitStack], attacker: Power, rng: &mut dyn GameRng, mode: &DiceMode) -> bool {
@@ -20,8 +19,9 @@ pub fn roll_aaa(catalogs: &Catalogs, battle: &mut ActiveBattle, battle_stacks: &
     battle.defender_hits = hits;
     #[cfg(feature = "trace")]
     {
-        let slots = aaa_trace_slots(catalogs, battle_stacks, attacker);
-        emit_batch_trace("aaa", seed, mode, slots, &CombatHits::default(), &battle.defender_hits);
+        use crate::domain::combat::CombatHits;
+        let slots = trace::aaa_slots(catalogs, battle_stacks, attacker);
+        trace::emit_batch("aaa", seed, mode, slots, &CombatHits::default(), &battle.defender_hits);
     }
     has_hits
 }
@@ -43,8 +43,9 @@ pub fn roll_bombard(catalogs: &Catalogs, battle: &mut ActiveBattle, selections: 
     battle.attacker_hits = hits;
     #[cfg(feature = "trace")]
     {
-        let slots = bombard_trace_slots(&ships);
-        emit_batch_trace("bombard", seed, mode, slots, &battle.attacker_hits, &CombatHits::default());
+        use crate::domain::combat::CombatHits;
+        let slots = trace::bombard_slots(&ships);
+        trace::emit_batch("bombard", seed, mode, slots, &battle.attacker_hits, &CombatHits::default());
     }
     has_hits
 }
@@ -74,9 +75,9 @@ pub fn roll_and_store_hits(
     battle.defender_hits = defender_hits;
     #[cfg(feature = "trace")]
     {
-        let mut slots = side_trace_slots(catalogs, battle_stacks, current_power, BattleSide::Attacker);
-        slots.extend(side_trace_slots(catalogs, battle_stacks, current_power, BattleSide::Defender));
-        emit_batch_trace(purpose, seed, mode, slots, &battle.attacker_hits, &battle.defender_hits);
+        let mut slots = trace::side_slots(catalogs, battle_stacks, current_power, BattleSide::Attacker);
+        slots.extend(trace::side_slots(catalogs, battle_stacks, current_power, BattleSide::Defender));
+        trace::emit_batch(purpose, seed, mode, slots, &battle.attacker_hits, &battle.defender_hits);
     }
 }
 
@@ -100,111 +101,6 @@ pub(crate) fn roll_bombing_damage(catalogs: &Catalogs, stacks: &[UnitStack], rng
         }
     }
     hits
-}
-
-#[cfg(feature = "trace")]
-fn emit_batch_trace(purpose: &str, seed: RollSeed, mode: &DiceMode, slots: Vec<crate::trace::TraceDiceSlot>, attacker: &CombatHits, defender: &CombatHits) {
-    let faces = match mode {
-        DiceMode::Normal => dice_from_seed(seed, u16::try_from(slots.len()).unwrap_or(u16::MAX)),
-        DiceMode::LowLuck => Vec::new(),
-    };
-    crate::trace::emit_roll_batch(purpose, seed.to_hex(), faces, slots);
-    crate::trace::emit_hits_stored(purpose, attacker, defender);
-}
-
-#[cfg(feature = "trace")]
-fn aaa_trace_slots(catalogs: &Catalogs, battle_stacks: &[UnitStack], attacker: Power) -> Vec<crate::trace::TraceDiceSlot> {
-    aaa_opening_fire_dice(catalogs, battle_stacks, attacker)
-        .into_iter()
-        .map(|stack| crate::trace::TraceDiceSlot {
-            side: "defender".into(),
-            power: stack.power.get(),
-            unit: stack.unit.get(),
-            threshold: 1,
-        })
-        .collect()
-}
-
-#[cfg(feature = "trace")]
-fn bombard_trace_slots(ships: &[(UnitStack, u16)]) -> Vec<crate::trace::TraceDiceSlot> {
-    let mut slots = Vec::new();
-    for (stack, threshold) in ships {
-        if *threshold == 0 {
-            continue;
-        }
-        for _ in 0..stack.count {
-            slots.push(crate::trace::TraceDiceSlot {
-                side: "attacker".into(),
-                power: stack.power.get(),
-                unit: stack.unit.get(),
-                threshold: *threshold,
-            });
-        }
-    }
-    slots
-}
-
-#[cfg(feature = "trace")]
-fn side_trace_slots(catalogs: &Catalogs, battle_stacks: &[UnitStack], attacker: PowerId, side: BattleSide) -> Vec<crate::trace::TraceDiceSlot> {
-    let side_stacks: Vec<&UnitStack> = battle_stacks.filter_units(catalogs, side.relative_to(attacker)).collect();
-    let segments = support_roll_segments(catalogs, &side_stacks, battle_stacks, attacker, side);
-    let mut slots = Vec::new();
-    for (stack_idx, stack) in side_stacks.iter().enumerate() {
-        let unit = stack.unit.resolve(&catalogs);
-        let base = match side {
-            BattleSide::Attacker => unit.stats.attack,
-            BattleSide::Defender => unit.stats.defense,
-        };
-        let mut rolled = 0u16;
-        for &(count, bonus) in &segments[stack_idx] {
-            let threshold = base.saturating_add(bonus);
-            if threshold > 0 {
-                for _ in 0..count {
-                    slots.push(crate::trace::TraceDiceSlot {
-                        side: crate::trace::battle_side_name(side).into(),
-                        power: stack.power.get(),
-                        unit: stack.unit.get(),
-                        threshold,
-                    });
-                }
-            }
-            rolled = rolled.saturating_add(count);
-        }
-        let unsupported = stack.count.saturating_sub(rolled);
-        if unsupported > 0 && base > 0 {
-            for _ in 0..unsupported {
-                slots.push(crate::trace::TraceDiceSlot {
-                    side: crate::trace::battle_side_name(side).into(),
-                    power: stack.power.get(),
-                    unit: stack.unit.get(),
-                    threshold: base,
-                });
-            }
-        }
-    }
-    slots
-}
-
-/// Trace helper for SBR / air-duel batches: emits [`PlayEvent::RollBatch`] only (caller emits hits).
-#[cfg(feature = "trace")]
-pub(crate) fn emit_simple_roll_trace(purpose: &str, seed: RollSeed, mode: &DiceMode, dice: u16, threshold: u16, power: u16, unit: Option<u16>) {
-    let slots = if threshold == 0 {
-        Vec::new()
-    } else {
-        (0..dice)
-            .map(|_| crate::trace::TraceDiceSlot {
-                side: "neutral".into(),
-                power,
-                unit: unit.unwrap_or(u16::MAX),
-                threshold,
-            })
-            .collect()
-    };
-    let faces = match mode {
-        DiceMode::Normal => dice_from_seed(seed, u16::try_from(slots.len()).unwrap_or(u16::MAX)),
-        DiceMode::LowLuck => Vec::new(),
-    };
-    crate::trace::emit_roll_batch(purpose, seed.to_hex(), faces, slots);
 }
 
 #[cfg(test)]
@@ -278,58 +174,5 @@ mod tests {
         assert_eq!(roll_bombing_damage(&catalogs, &stacks, &mut rng, attacker), 18);
         rng.constant(HIT);
         assert_eq!(roll_bombing_damage(&catalogs, &stacks, &mut rng, attacker), 3);
-    }
-
-    /// Transport (attack 0) must not appear in `roll_batch.slots`; faces length matches slots.
-    #[cfg(feature = "trace")]
-    #[test]
-    fn roll_batch_omits_zero_attack_transport_slots() {
-        use crate::domain::active_battle::ActiveBattle;
-        use crate::domain::catalog::PowerId;
-        use crate::domain::catalog::test::{UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_TRANSPORT};
-        use crate::domain::combat::BattleKind;
-        use crate::trace::{self, PlayEvent};
-        use std::sync::{Arc, Mutex};
-
-        let game_config = GameConfigBuilder::new("trace-transport-slots")
-            .alliances(alliances_axis_allies())
-            .powers(powers_red_blue())
-            .units([&UNIT_TRANSPORT, &UNIT_BATTLESHIP, &UNIT_DESTROYER])
-            .catalog_territories(vec![Territory::sea()])
-            .expect_build("trace-transport-slots");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let red = *PowerId::new(RED).resolve(&catalogs);
-        let blue = *PowerId::new(BLUE).resolve(&catalogs);
-        let transport = UnitId::new(0).resolve(&catalogs);
-        let battleship = UnitId::new(1).resolve(&catalogs);
-        let destroyer = UnitId::new(2).resolve(&catalogs);
-        let stacks = vec![
-            UnitStack::new(red, transport.clone(), 1),
-            UnitStack::new(red, battleship.clone(), 1),
-            UnitStack::new(blue, destroyer.clone(), 1),
-        ];
-        let mut battle = ActiveBattle::new(crate::domain::catalog::TerritoryId::new(0), BattleKind::Regular, blue.id, None);
-        let captured = Arc::new(Mutex::new(Vec::new()));
-        let log = Arc::clone(&captured);
-        let _guard = trace::install_guarded(move |event| log.lock().unwrap().push(event));
-        let mut rng = TestGameRng::new();
-
-        roll_and_store_hits(&catalogs, &mut battle, &stacks, red.id, &mut rng, &DiceMode::Normal, "general");
-
-        let events = captured.lock().unwrap().clone();
-        let batch = events
-            .iter()
-            .find_map(|event| match event {
-                PlayEvent::RollBatch { purpose, faces, slots, .. } if purpose == "general" => Some((faces.clone(), slots.clone())),
-                _ => None,
-            })
-            .expect("general roll_batch emitted");
-        assert!(
-            batch.1.iter().all(|slot| slot.unit != transport.id.get()),
-            "transport must not consume a dice slot: {:?}",
-            batch.1
-        );
-        assert_eq!(batch.0.len(), batch.1.len(), "faces length must match slots");
-        assert_eq!(batch.1.len(), 2, "battleship + destroyer only");
     }
 }

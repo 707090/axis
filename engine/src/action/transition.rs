@@ -1,3 +1,6 @@
+#[cfg(feature = "trace")]
+mod trace;
+
 use crate::action::combat::ValidatedCasualties;
 use crate::action::movement::{CombatMoveOrders, MovementError, air_carrier, air_landing};
 use crate::action::{AttackOrder, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, combat, mobilization, movement, purchase, research};
@@ -415,35 +418,11 @@ impl<'a> GameState {
         match step {
             Some(step) => {
                 #[cfg(feature = "trace")]
-                self.emit_casualty_step_trace(&step);
+                trace::emit_casualty_step(self, &step);
                 Ok(TurnPhase::Combat { step })
             }
             None => self.end_battle(board, dice_mode, escorts_allowed, rng),
         }
-    }
-
-    #[cfg(feature = "trace")]
-    fn emit_casualty_step_trace(&self, step: &CombatStep) {
-        let Some(battle) = self.active_battle.as_ref() else {
-            return;
-        };
-        let (side, first_strike, required) = match *step {
-            CombatStep::AaaCasualties => ("attacker", false, battle.defender_hits.total()),
-            CombatStep::BombardCasualties => ("defender", false, battle.attacker_hits.total()),
-            CombatStep::Casualties { battleside, firststrike } => {
-                let required = match battleside {
-                    BattleSide::Attacker => battle.defender_hits.total(),
-                    BattleSide::Defender => battle.attacker_hits.total(),
-                };
-                (crate::trace::battle_side_name(battleside), firststrike, required)
-            }
-            _ => return,
-        };
-        crate::trace::emit(crate::trace::PlayEvent::CasualtyStep {
-            side: side.into(),
-            first_strike,
-            required_hits: required,
-        });
     }
 
     fn attempt_sbr_defender_casualties(
