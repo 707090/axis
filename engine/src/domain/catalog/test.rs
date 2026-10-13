@@ -120,6 +120,7 @@ pub static UNIT_FIGHTER: LazyLock<ApiUnit> = LazyLock::new(|| {
         [
             UnitAbility::named(UnitAbilityTag::BomberEscort),
             UnitAbility::named(UnitAbilityTag::BomberInterceptor),
+            UnitAbility::named(UnitAbilityTag::JetUpgradable),
         ],
     )
 });

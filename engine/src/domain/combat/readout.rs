@@ -12,7 +12,7 @@ use crate::domain::combat::BattleKind;
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, BoardPlacements, UnitPred, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
-use crate::domain::tech::{effective_attack, effective_defense};
+use crate::domain::tech::{effective_attack, effective_defense, owned_techs};
 use crate::domain::turn_history::TurnHistory;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -216,7 +216,7 @@ pub fn combat_roll_preview<'a>(state: &'a GameState, board: &BoardTopology) -> C
         let side_stacks: Vec<&UnitStack> = stacks.filter_units(catalogs, side.relative_to(attacker.id)).collect();
         let support = support_roll_segments(catalogs, &side_stacks, &stacks, attacker.id, side);
         for (idx, stack) in side_stacks.iter().enumerate() {
-            let owned = crate::domain::tech::owned_techs(&state.techs, stack.power);
+            let owned = owned_techs(&state.techs, stack.power);
             groups.push(CombatRollGroup {
                 stack: (*stack).clone(),
                 side,

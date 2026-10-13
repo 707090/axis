@@ -1,9 +1,10 @@
+use std::collections::BTreeSet;
 use std::ops::{Deref, Index};
 
 use super::error::StackError;
 use super::unit_stack::UnitStack;
 use crate::domain::api::openapi_gen;
-use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, Resolve};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, Resolve, TechId};
 use crate::domain::ruleset::ValidateError;
 
 #[derive(Clone, Debug, Eq, PartialEq, Default)]
@@ -137,7 +138,7 @@ impl UnitStacks {
     }
 
     /// Reset remaining fuel for stacks belonging to `power` (recurses into cargo).
-    pub fn refresh_fuel_for(&mut self, catalogs: &Catalogs, power: PowerId, owned_techs: &std::collections::BTreeSet<crate::domain::catalog::TechId>) {
+    pub fn refresh_fuel_for(&mut self, catalogs: &Catalogs, power: PowerId, owned_techs: &BTreeSet<TechId>) {
         for stack in &mut self.inner {
             if stack.power == power {
                 stack.refresh_fuel(catalogs, owned_techs);

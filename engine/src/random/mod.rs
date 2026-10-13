@@ -12,6 +12,8 @@ use rand_chacha::ChaCha20Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use sha2::Sha256;
 
+use crate::domain::tech::RollPolicy;
+
 /// Domain separation for batch-seed derivation. Bump if the derivation changes meaning.
 const BATCH_INFO: &[u8] = b"axis-roll-batch-v1";
 
@@ -58,23 +60,16 @@ pub trait GameRng {
 /// [`DiceMode::LowLuck`] resolves `floor(dice * threshold / 6)` automatic hits plus one remainder
 /// die against `dice * threshold % 6` (classic Low Luck expected-hit math).
 pub fn roll_hits(rng: &mut dyn GameRng, dice: u16, threshold: u16, mode: &crate::domain::api::openapi_gen::DiceMode) -> u16 {
-    roll_hits_with_policy(rng, dice, threshold, mode, crate::domain::tech::RollPolicy::Single)
+    roll_hits_with_policy(rng, dice, threshold, mode, RollPolicy::Single)
 }
 
-/// Like [`roll_hits`], but each unit may consume a [`RollPolicy`](crate::domain::tech::RollPolicy).
+/// Like [`roll_hits`], but each unit may consume a [`RollPolicy`].
 ///
-/// [`RollPolicy::BestOfTwo`](crate::domain::tech::RollPolicy::BestOfTwo) (Heavy Bombers combat):
-/// per unit, roll two dice and keep the minimum face (most favorable for `<= threshold` hits).
-/// Low Luck uses the best-of-two hit probability `1 - ((6-t)/6)^2` rather than doubling dice.
-pub fn roll_hits_with_policy(
-    rng: &mut dyn GameRng,
-    dice: u16,
-    threshold: u16,
-    mode: &crate::domain::api::openapi_gen::DiceMode,
-    policy: crate::domain::tech::RollPolicy,
-) -> u16 {
+/// [`RollPolicy::BestOfTwo`] (Heavy Bombers combat): per unit, roll two dice and keep the minimum
+/// face (most favorable for `<= threshold` hits). Low Luck uses the best-of-two hit probability
+/// `1 - ((6-t)/6)^2` rather than doubling dice.
+pub fn roll_hits_with_policy(rng: &mut dyn GameRng, dice: u16, threshold: u16, mode: &crate::domain::api::openapi_gen::DiceMode, policy: RollPolicy) -> u16 {
     use crate::domain::api::openapi_gen::DiceMode;
-    use crate::domain::tech::RollPolicy;
 
     if dice == 0 || threshold == 0 {
         return 0;
@@ -135,8 +130,7 @@ pub fn roll_hits_with_policy(
 }
 
 /// One industrial-damage face for SBR. [`RollPolicy::BestOfTwo`] keeps the higher face.
-pub fn roll_damage_die(rng: &mut dyn GameRng, policy: crate::domain::tech::RollPolicy) -> u16 {
-    use crate::domain::tech::RollPolicy;
+pub fn roll_damage_die(rng: &mut dyn GameRng, policy: RollPolicy) -> u16 {
     match policy {
         RollPolicy::Single => u16::from(rng.roll_d6()),
         RollPolicy::BestOfTwo => {
@@ -582,8 +576,6 @@ mod tests {
 
     #[test]
     fn best_of_two_keeps_min_face_for_hits_and_max_for_damage() {
-        use crate::domain::tech::RollPolicy;
-
         let mut rng = TestGameRng::new();
         rng.begin_batch();
         // Faces 6 then 1 → min 1 hits at threshold 1; single die of 6 would miss.

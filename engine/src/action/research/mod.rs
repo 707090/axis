@@ -78,11 +78,6 @@ fn grant_unowned_from_chart(state: &mut GameState, chart: &[Tech], rng: &mut dyn
     let pick = rng.roll_uniform(u16::try_from(candidates.len()).expect("candidate count fits u16"));
     let tech = candidates[pick as usize];
     state.techs.entry(power).or_default().insert(tech);
-    // Long-Range is granted after begin-turn fuel refresh; bump fuel so it applies this turn.
-    if tech == crate::domain::tech::ids::LONG_RANGE_AIRCRAFT {
-        let owned = crate::domain::tech::owned_techs(&state.techs, power).clone();
-        state.board.refresh_air_fuel_for_power(&state.catalogs, power, &owned);
-    }
 }
 
 #[cfg(test)]

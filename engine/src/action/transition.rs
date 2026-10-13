@@ -16,6 +16,7 @@ use crate::domain::research::ResearchRules;
 use crate::domain::ruleset::Ruleset;
 use crate::domain::stack::{BattleSide, LayeredUnitStacks, UnitMoves, UnitStackSlice};
 use crate::domain::state::GameState;
+use crate::domain::tech::owned_techs;
 use crate::domain::turn_history::TurnHistory;
 use crate::random::GameRng;
 
@@ -119,12 +120,12 @@ impl<'a> GameState {
         )
     }
 
-    /// Start the active power's turn: refresh air fuel, snapshot turn history, and enter Research
-    /// (when enabled) or Purchase — or skip straight to Combat Move when the capital is enemy-held
-    /// (1942 2e p.19).
+    /// Start the active power's turn: snapshot turn history, and enter Research (when enabled) or
+    /// Purchase — or skip straight to Combat Move when the capital is enemy-held (1942 2e p.19).
+    ///
+    /// Air fuel is refreshed at combat-move entry (after Research) so Long-Range granted this turn
+    /// applies immediately.
     pub(crate) fn begin_turn_state(&mut self, catalogs: &Catalogs, research_enabled: bool) -> TurnPhase {
-        let owned = crate::domain::tech::owned_techs(&self.techs, self.current_power).clone();
-        self.board.refresh_air_fuel_for_power(catalogs, self.current_power, &owned);
         self.turn_history = TurnHistory::begin_turn(
             &self.control,
             &self.board,
@@ -143,9 +144,12 @@ impl<'a> GameState {
         }
     }
 
-    /// Launch carrier aircraft and enter Combat Move (after Purchase, or when Purchase is skipped).
+    /// Refresh air fuel, launch carrier aircraft, and enter Combat Move (after Purchase / Research,
+    /// or when Purchase is skipped).
     fn begin_combat_move(&mut self) -> TurnPhase {
         let power = self.current_power();
+        let owned = owned_techs(&self.techs, power.id).clone();
+        self.board.refresh_air_fuel_for_power(&self.catalogs, power.id, &owned);
         air_carrier::launch_active_power_aircraft_from_carriers(&self.catalogs, &mut self.board, power);
         TurnPhase::CombatMove
     }

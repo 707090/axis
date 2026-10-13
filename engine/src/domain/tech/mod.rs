@@ -50,7 +50,7 @@ pub fn effective_attack(unit: &Unit, owned: &BTreeSet<TechId>) -> u16 {
     if owned.contains(&ids::SUPER_SUBMARINES) && unit.has_ability(UnitAbilityTag::Submersible) {
         attack = attack.max(3);
     }
-    if owned.contains(&ids::JET_FIGHTERS) && is_fighter(unit) {
+    if owned.contains(&ids::JET_FIGHTERS) && unit.has_ability(UnitAbilityTag::JetUpgradable) {
         attack = attack.max(4);
     }
     attack
@@ -104,10 +104,6 @@ pub fn effective_cost(unit: &Unit, owned: &BTreeSet<TechId>, research: Option<&R
     };
     let discount = research.shipyard_discounts.get(&unit.id).copied().unwrap_or(0);
     base.saturating_sub(discount)
-}
-
-fn is_fighter(unit: &Unit) -> bool {
-    unit.domain == UnitDomain::Air && !unit.has_ability(UnitAbilityTag::StrategicBomber)
 }
 
 #[cfg(test)]
