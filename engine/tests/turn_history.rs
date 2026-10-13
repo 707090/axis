@@ -8,7 +8,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId};
+use axis_engine::domain::catalog::{Catalogs, PowerId, Resolve, StructureId, TerritoryId};
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::Ruleset;
@@ -25,7 +25,7 @@ fn mobilization_rejects_ic_not_controlled_since_turn_start() {
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
-    let westland = catalogs.expect_territory(TerritoryId::new(WESTLAND)).clone();
+    let westland = TerritoryId::new(WESTLAND).resolve(&catalogs).clone();
     let ic = StructureId::new(0);
 
     state
@@ -72,7 +72,7 @@ fn air_landing_rejects_ally_territory_lost_since_turn_start() {
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
-    let blue_home = catalogs.expect_territory(TerritoryId::new(BLUE_HOME)).clone();
+    let blue_home = TerritoryId::new(BLUE_HOME).resolve(&catalogs).clone();
 
     state
         .play_wire(
@@ -482,7 +482,7 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
         }
     }
     assert!(
-        state.is_territory_friendly(catalogs.expect_territory(TerritoryId::new(SEA_B)).clone(), state.current_power()),
+        state.is_territory_friendly(TerritoryId::new(SEA_B).resolve(&catalogs).clone(), state.current_power()),
         "Sea B is empty/friendly on the live board after the first battle"
     );
 

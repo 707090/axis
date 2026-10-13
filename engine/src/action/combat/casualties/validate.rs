@@ -3,6 +3,7 @@ use crate::domain::catalog::{Catalogs, Power, UnitId};
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{BattleSide, CombatHits};
 use crate::domain::stack::{BoardLayer, LayeredUnitStacks, UnitStack, UnitStacks};
+use crate::domain::catalog::Resolve;
 
 use super::hits::assign_hits_allowing_overkill;
 use super::query::eligible_casualties;
@@ -65,7 +66,7 @@ fn expand_absorb_slots(catalogs: &Catalogs, stacks: &UnitStacks) -> Vec<UnitId> 
 ///
 /// Damaging a sustain unit leaves it on the board (damaged), so it still blocks transport casualties.
 fn validate_last_casualties_last(catalogs: &Catalogs, eligible: &[UnitStack], casualties: &[UnitStack]) -> Result<(), CombatError> {
-    if !casualties.iter().any(|stack| catalogs.expect_unit(stack.unit).has_ability(UnitAbilityTag::LastCasualty)) {
+    if !casualties.iter().any(|stack| stack.unit.resolve(&catalogs).has_ability(UnitAbilityTag::LastCasualty)) {
         return Ok(());
     }
 
@@ -74,7 +75,7 @@ fn validate_last_casualties_last(catalogs: &Catalogs, eligible: &[UnitStack], ca
         consume_casualty_intent(catalogs, &mut remaining, stack)?;
     }
 
-    if remaining.iter().any(|stack| !catalogs.expect_unit(stack.unit).has_ability(UnitAbilityTag::LastCasualty)) {
+    if remaining.iter().any(|stack| !stack.unit.resolve(&catalogs).has_ability(UnitAbilityTag::LastCasualty)) {
         return Err(CombatError::TransportBeforeWarship);
     }
     Ok(())
@@ -98,7 +99,7 @@ pub fn validate_casualties(
     let flat = casualties.flattened();
     let eligible_stacks: Vec<_> = eligible_casualties(catalogs, stacks, side.relative_to(attacker))
         .iter()
-        .filter(|stack| restrict_domain.is_none_or(|domain| catalogs.expect_unit(stack.unit).domain == domain))
+        .filter(|stack| restrict_domain.is_none_or(|domain| stack.unit.resolve(&catalogs).domain == domain))
         .cloned()
         .collect();
     let mut eligible = UnitStacks::from_vec(eligible_stacks);
@@ -119,7 +120,7 @@ pub fn validate_aaa_casualties(
     hits: &CombatHits,
     casualties: &LayeredUnitStacks,
 ) -> Result<(), CombatError> {
-    if casualties.flattened().iter().any(|stack| catalogs.expect_unit(stack.unit).domain != UnitDomain::Air) {
+    if casualties.flattened().iter().any(|stack| stack.unit.resolve(&catalogs).domain != UnitDomain::Air) {
         return Err(CombatError::BadCasualties);
     }
     validate_casualties(catalogs, stacks, attacker, hits, casualties, BattleSide::Attacker, Some(UnitDomain::Air))
@@ -152,7 +153,7 @@ pub fn validate_aaa(
     validate_aaa_casualties(catalogs, stacks, current_power, hits, casualties)?;
     let eligible: Vec<_> = eligible_casualties(catalogs, stacks, BattleSide::attacking(current_power))
         .iter()
-        .filter(|stack| catalogs.expect_unit(stack.unit).domain == UnitDomain::Air)
+        .filter(|stack| stack.unit.resolve(&catalogs).domain == UnitDomain::Air)
         .cloned()
         .collect();
     validate_last_casualties_last(catalogs, &eligible, &flat)

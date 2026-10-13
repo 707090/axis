@@ -5,6 +5,7 @@
 //! share the same rules as [`GameState`](super::state::GameState).
 
 use std::collections::BTreeMap;
+use crate::domain::catalog::Resolve;
 
 use super::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
 use super::stack::{BattleSide, BoardPlacements, UnitStackSlice};
@@ -31,7 +32,7 @@ pub fn is_territory_hostile(
     catalogs: &Catalogs,
 ) -> bool {
     match territory.kind {
-        TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| catalogs.expect_power(owner).alliance != to_power.alliance),
+        TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| owner.resolve(&catalogs).alliance != to_power.alliance),
         TerritoryKind::Sea => placements.stacks_in(territory.id).filter_units(catalogs, BattleSide::defending(to_power) & !UnitAbilityTag::Passive).has_any(),
     }
 }
@@ -49,7 +50,7 @@ pub fn is_territory_friendly(
     catalogs: &Catalogs,
 ) -> bool {
     match territory.kind {
-        TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| catalogs.expect_power(owner).alliance == to_power.alliance),
+        TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| owner.resolve(&catalogs).alliance == to_power.alliance),
         TerritoryKind::Sea => !is_territory_hostile(control, placements, territory, to_power, catalogs),
     }
 }

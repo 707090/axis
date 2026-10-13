@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use crate::domain::catalog::Resolve;
 
 use educe::Educe;
 
@@ -81,7 +82,7 @@ impl StructureOrders {
     /// IPC cost of these structure orders. `None` on `u16` overflow.
     pub fn total_cost(&self, catalogs: &Catalogs) -> Option<u16> {
         self.inner.iter().try_fold(0u16, |acc, order| {
-            let cost = catalogs.expect_structure(order.structure).cost;
+            let cost = order.structure.resolve(&catalogs).cost;
             cost.checked_mul(order.count).and_then(|cost| acc.checked_add(cost))
         })
     }

@@ -5,6 +5,7 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain}
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::stack::{BattleSide, BoardLayer, UnitStackSlice};
+use crate::domain::catalog::Resolve;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct PendingBattle {
@@ -140,7 +141,7 @@ impl<'a> GameState {
         }
         // Identifying AAA-only defenders via UnitAbilityTag::AntiAircraft (and "cannot fire" as
         // no attacking air) is 1942 rules overfitting — prefer an edition-generic model later.
-        let all_aaa = defenders.iter().all(|s| self.catalogs.expect_unit(s.unit).has_ability(UnitAbilityTag::AntiAircraft));
+        let all_aaa = defenders.iter().all(|s| s.unit.resolve(&self.catalogs).has_ability(UnitAbilityTag::AntiAircraft));
         all_aaa && !stacks.filter_units(&self.catalogs, attacker & UnitDomain::Air).has_any()
     }
 
@@ -155,12 +156,12 @@ impl<'a> GameState {
         if defenders.is_empty() {
             return false;
         }
-        let all_transports = defenders.iter().all(|s| self.catalogs.expect_unit(s.unit).is_1942_transport());
+        let all_transports = defenders.iter().all(|s| s.unit.resolve(&self.catalogs).is_1942_transport());
         if !all_transports {
             return false;
         }
         // Transport-only vs transport-only coexist; only warships (non-transports) sink them.
-        stacks.filter_units(&self.catalogs, BattleSide::attacking(attacker)).any(|s| !self.catalogs.expect_unit(s.unit).is_1942_transport())
+        stacks.filter_units(&self.catalogs, BattleSide::attacking(attacker)).any(|s| !s.unit.resolve(&self.catalogs).is_1942_transport())
     }
 }
 

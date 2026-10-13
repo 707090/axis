@@ -5,6 +5,7 @@ use crate::domain::catalog::{Catalogs, Power};
 use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
 use crate::domain::stack::{UnitStack, UnitStackSlice};
 use crate::random::{GameRng, roll_hits};
+use crate::domain::catalog::Resolve;
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
 pub fn roll_aaa(catalogs: &Catalogs, battle: &mut ActiveBattle, battle_stacks: &[UnitStack], attacker: Power, rng: &mut dyn GameRng, mode: &DiceMode) -> bool {
@@ -21,7 +22,7 @@ pub fn roll_aaa(catalogs: &Catalogs, battle: &mut ActiveBattle, battle_stacks: &
 pub fn roll_bombard(catalogs: &Catalogs, battle: &mut ActiveBattle, selections: &[BombardSelection], rng: &mut dyn GameRng, mode: &DiceMode) -> bool {
     let ships: Vec<(UnitStack, u16)> = selections
         .iter()
-        .filter_map(|selection| catalogs.expect_unit(selection.stack.unit).bombard_attack().map(|attack| (selection.stack.clone(), attack)))
+        .filter_map(|selection| selection.stack.unit.resolve(&catalogs).bombard_attack().map(|attack| (selection.stack.clone(), attack)))
         .collect();
     if ships.is_empty() {
         return false;
@@ -102,8 +103,8 @@ mod tests {
     fn bomber_stack(game_config: &GameConfig, count: u16) -> UnitStack {
         let catalogs = game_config.try_catalogs().expect("validated");
         UnitStack::new(
-            *catalogs.expect_power(crate::domain::catalog::PowerId::new(RED)),
-            catalogs.expect_unit(UnitId::new(BOMBER)).clone(),
+            *crate::domain::catalog::PowerId::new(RED).resolve(&catalogs),
+            UnitId::new(BOMBER).resolve(&catalogs).clone(),
             count,
         )
     }
@@ -126,7 +127,7 @@ mod tests {
         let game_config = sbr_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let stacks = vec![bomber_stack(&game_config, 5)];
-        let attacker = *catalogs.expect_power(crate::domain::catalog::PowerId::new(RED));
+        let attacker = *crate::domain::catalog::PowerId::new(RED).resolve(&catalogs);
         let mut rng = TestGameRng::new();
         rng.begin_batch();
 
@@ -141,7 +142,7 @@ mod tests {
         let game_config = sbr_config();
         let catalogs = game_config.try_catalogs().expect("validated");
         let stacks = vec![bomber_stack(&game_config, 3)];
-        let attacker = *catalogs.expect_power(crate::domain::catalog::PowerId::new(RED));
+        let attacker = *crate::domain::catalog::PowerId::new(RED).resolve(&catalogs);
         let mut rng = TestGameRng::new();
         rng.begin_batch();
 

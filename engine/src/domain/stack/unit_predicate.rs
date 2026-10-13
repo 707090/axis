@@ -1,4 +1,5 @@
 use std::ops::{BitAnd, BitOr, Not};
+use crate::domain::catalog::Resolve;
 
 use super::unit_stack::UnitStack;
 use super::unit_stacks::UnitStacks;
@@ -33,9 +34,9 @@ impl UnitPred for UnitPredicate {
     fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
         match &self.kind {
             UnitPredicateKind::FromPower(id) => stack.power == *id,
-            UnitPredicateKind::InAllianceWith(alliance) => catalogs.expect_power(stack.power).alliance == *alliance,
-            UnitPredicateKind::WithAbility(ability) => catalogs.expect_unit(stack.unit).has_ability(ability.clone()),
-            UnitPredicateKind::InDomain(domain) => catalogs.expect_unit(stack.unit).domain == *domain,
+            UnitPredicateKind::InAllianceWith(alliance) => stack.power.resolve(&catalogs).alliance == *alliance,
+            UnitPredicateKind::WithAbility(ability) => stack.unit.resolve(&catalogs).has_ability(ability.clone()),
+            UnitPredicateKind::InDomain(domain) => stack.unit.resolve(&catalogs).domain == *domain,
         }
     }
 }
@@ -80,7 +81,7 @@ impl From<UnitAbility> for UnitPredicate {
 
 impl UnitPred for AllianceId {
     fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
-        catalogs.expect_power(stack.power).alliance == *self
+        stack.power.resolve(&catalogs).alliance == *self
     }
 }
 
@@ -92,19 +93,19 @@ impl UnitPred for PowerId {
 
 impl UnitPred for UnitDomain {
     fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
-        catalogs.expect_unit(stack.unit).domain == *self
+        stack.unit.resolve(&catalogs).domain == *self
     }
 }
 
 impl UnitPred for UnitAbilityTag {
     fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
-        catalogs.expect_unit(stack.unit).has_ability(*self)
+        stack.unit.resolve(&catalogs).has_ability(*self)
     }
 }
 
 impl UnitPred for UnitAbility {
     fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
-        catalogs.expect_unit(stack.unit).has_ability(self.clone())
+        stack.unit.resolve(&catalogs).has_ability(self.clone())
     }
 }
 
@@ -243,7 +244,7 @@ impl UnitPred for ActiveAbilityPred<'_> {
         } else {
             BattleSide::Defender
         };
-        match catalogs.expect_unit(stack.unit).get_ability(self.ability.clone()) {
+        match stack.unit.resolve(&catalogs).get_ability(self.ability.clone()) {
             None => false,
             Some(ability) => match ability.suppressed_by {
                 Some(suppressor) => !self.stacks.filter_units(catalogs, holder_side.enemy().relative_to(self.attacker) & suppressor).has_any(),

@@ -7,6 +7,7 @@ use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, UnitMove, UnitMoveInBatch, UnitMoves};
 use crate::domain::state::GameState;
 use std::collections::BTreeSet;
+use crate::domain::catalog::Resolve;
 
 /// Validate Commit Interceptors `Move` orders: same-territory empty paths into
 /// `structure_airspace`, acting power's BomberInterceptor stacks on pending SBR territories.
@@ -35,7 +36,7 @@ pub fn validate_for_commit_interceptors<'a>(state: &GameState, board: &BoardTopo
         if unit_move.stack.power != acting.id {
             return Err(CombatError::NonActingPowerUnits);
         }
-        if !state.catalogs.expect_unit(unit_move.stack.unit).has_ability(UnitAbilityTag::BomberInterceptor) {
+        if !unit_move.stack.unit.resolve(&state.catalogs).has_ability(UnitAbilityTag::BomberInterceptor) {
             return Err(CombatError::InvalidUnitMovement);
         }
         let Some(default_stacks) = scratch.get_mut(&unit_move.origin) else {
@@ -49,16 +50,16 @@ pub fn validate_for_commit_interceptors<'a>(state: &GameState, board: &BoardTopo
 /// StructureAirspace combat-move destination: bomber/escort eligibility and a hostile bombing target.
 pub(super) fn validate_strategic_bombing_destination(state: &GameState, unit_move: &UnitMove, escorts_allowed: bool) -> Result<(), MovementError> {
     let dest_id = unit_move.destination();
-    let dest = *state.catalogs.expect_territory(dest_id);
-    if !state.catalogs.expect_unit(unit_move.stack.unit).has_ability(UnitAbilityTag::StrategicBomber)
-        && !(escorts_allowed && state.catalogs.expect_unit(unit_move.stack.unit).has_ability(UnitAbilityTag::BomberEscort))
+    let dest = *dest_id.resolve(&state.catalogs);
+    if !unit_move.stack.unit.resolve(&state.catalogs).has_ability(UnitAbilityTag::StrategicBomber)
+        && !(escorts_allowed && unit_move.stack.unit.resolve(&state.catalogs).has_ability(UnitAbilityTag::BomberEscort))
     {
         return Err(MovementError::IneligibleForStructureAirspace(unit_move.stack.unit));
     }
     if dest.kind != TerritoryKind::Land {
         return Err(MovementError::NotBombingTarget(dest_id));
     }
-    if !state.is_territory_hostile(dest, *state.catalogs.expect_power(unit_move.stack.power)) {
+    if !state.is_territory_hostile(dest, *unit_move.stack.power.resolve(&state.catalogs)) {
         return Err(MovementError::NotBombingTarget(dest_id));
     }
     let Some(placement) = state.structure_at(dest_id) else {
@@ -76,15 +77,15 @@ pub(super) fn validate_no_lone_escorts_without_bomber(catalogs: &Catalogs, ctx: 
     if unit_move.destination_layer != BoardLayer::StructureAirspace {
         return Ok(());
     }
-    if catalogs.expect_unit(unit_move.stack.unit).has_ability(UnitAbilityTag::StrategicBomber)
-        || !(escorts_allowed && catalogs.expect_unit(unit_move.stack.unit).has_ability(UnitAbilityTag::BomberEscort))
+    if unit_move.stack.unit.resolve(&catalogs).has_ability(UnitAbilityTag::StrategicBomber)
+        || !(escorts_allowed && unit_move.stack.unit.resolve(&catalogs).has_ability(UnitAbilityTag::BomberEscort))
     {
         return Ok(());
     }
     let has_bomber = ctx.others().any(|m| {
         m.destination_layer == BoardLayer::StructureAirspace
             && m.destination() == unit_move.destination()
-            && catalogs.expect_unit(m.stack.unit).has_ability(UnitAbilityTag::StrategicBomber)
+            && m.stack.unit.resolve(&catalogs).has_ability(UnitAbilityTag::StrategicBomber)
     });
     if has_bomber {
         Ok(())

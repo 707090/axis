@@ -11,13 +11,14 @@ use crate::domain::structure::PlacedStructures;
 use crate::domain::territory_status;
 use crate::domain::turn_history::TurnHistory;
 use std::collections::BTreeMap;
+use crate::domain::catalog::Resolve;
 
 /// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
 pub(super) fn travel_budget(catalogs: &Catalogs, stack: &UnitStack) -> u16 {
     if let Some(fuel) = stack.abilities(catalogs).fuel() {
         fuel
     } else {
-        catalogs.expect_unit(stack.unit).stats.movement
+        stack.unit.resolve(&catalogs).stats.movement
     }
 }
 
@@ -62,10 +63,10 @@ pub(super) fn validate_canal_edge(
 }
 
 fn validate_unit_domain_on_path(unit_move: &UnitMove, catalogs: &Catalogs) -> Result<(), MovementError> {
-    let unit = catalogs.expect_unit(unit_move.stack.unit);
-    validate_domain_on_territory(unit, *catalogs.expect_territory(unit_move.origin))?;
+    let unit = unit_move.stack.unit.resolve(&catalogs);
+    validate_domain_on_territory(unit, *unit_move.origin.resolve(&catalogs))?;
     for territory in unit_move.travel_steps() {
-        validate_domain_on_territory(unit, *catalogs.expect_territory(territory))?;
+        validate_domain_on_territory(unit, *territory.resolve(&catalogs))?;
     }
     Ok(())
 }
@@ -95,8 +96,8 @@ fn validate_canal_passages(turn_history: &TurnHistory, board: &BoardTopology, un
             board,
             current,
             *dest,
-            catalogs.expect_unit(unit_move.stack.unit),
-            *catalogs.expect_power(unit_move.stack.power),
+            unit_move.stack.unit.resolve(&catalogs),
+            *unit_move.stack.power.resolve(&catalogs),
             catalogs,
         )?;
         current = *dest;
@@ -106,7 +107,7 @@ fn validate_canal_passages(turn_history: &TurnHistory, board: &BoardTopology, un
 
 fn validate_movement_limit(unit_move: &UnitMove, catalogs: &Catalogs) -> Result<(), MovementError> {
     let hops = unit_move.distance_travelled();
-    let movement_limit = catalogs.expect_unit(unit_move.stack.unit).stats.movement;
+    let movement_limit = unit_move.stack.unit.resolve(&catalogs).stats.movement;
     if let Some(fuel) = unit_move.stack.abilities(catalogs).fuel()
         && hops > fuel
     {
@@ -136,7 +137,7 @@ pub(super) fn is_blitzable_territory(
     catalogs: &Catalogs,
 ) -> bool {
     unit.has_ability(UnitAbilityTag::Blitz)
-        && territory_status::owner(control, territory.id).is_some_and(|owner| catalogs.expect_power(owner).alliance != power.alliance)
+        && territory_status::owner(control, territory.id).is_some_and(|owner| owner.resolve(&catalogs).alliance != power.alliance)
         && board.stacks_in(territory.id).is_empty()
         && structures.get(&territory.id).is_none()
 }
@@ -149,9 +150,9 @@ pub(super) fn path_has_blitz_intermediate(state: &GameState, unit_move: &UnitMov
             &state.control,
             &state.board,
             &state.structures,
-            *state.catalogs.expect_territory(territory),
-            *state.catalogs.expect_power(unit_move.stack.power),
-            state.catalogs.expect_unit(unit_move.stack.unit),
+            *territory.resolve(&state.catalogs),
+            *unit_move.stack.power.resolve(&state.catalogs),
+            unit_move.stack.unit.resolve(&state.catalogs),
             &state.catalogs,
         ) {
             return true;
@@ -194,9 +195,9 @@ pub(super) fn validate_path_intermediates_passable(state: &GameState, unit_move:
     while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
         validate_territory_passable(
             state,
-            *state.catalogs.expect_territory(territory),
-            *state.catalogs.expect_power(unit_move.stack.power),
-            state.catalogs.expect_unit(unit_move.stack.unit),
+            *territory.resolve(&state.catalogs),
+            *unit_move.stack.power.resolve(&state.catalogs),
+            unit_move.stack.unit.resolve(&state.catalogs),
             allow_blitz,
         )?;
     }
@@ -215,13 +216,13 @@ pub(super) fn is_valid_travel_destination(
     phase: TurnPhase,
     via_blitz: bool,
 ) -> bool {
-    let origin = *state.catalogs.expect_territory(origin);
-    let dest = *state.catalogs.expect_territory(dest);
+    let origin = *origin.resolve(&state.catalogs);
+    let dest = *dest.resolve(&state.catalogs);
     if dest.has_trait(TerritoryTrait::Impassable) {
         return false;
     }
-    let unit = state.catalogs.expect_unit(stack.unit);
-    let power = *state.catalogs.expect_power(stack.power);
+    let unit = stack.unit.resolve(&state.catalogs);
+    let power = *stack.power.resolve(&state.catalogs);
     if validate_domain_on_territory(unit, dest).is_err() {
         return false;
     }
@@ -271,7 +272,7 @@ pub(super) fn is_valid_travel_destination(
 /// Reject moves whose destination is impassable.
 pub(super) fn validate_destination_passable(unit_move: &UnitMove, catalogs: &Catalogs) -> Result<(), MovementError> {
     let dest = unit_move.destination();
-    if catalogs.expect_territory(dest).has_trait(TerritoryTrait::Impassable) {
+    if dest.resolve(&catalogs).has_trait(TerritoryTrait::Impassable) {
         return Err(MovementError::ImpassableTerritory(dest));
     }
     Ok(())
@@ -306,7 +307,9 @@ pub(super) fn validate_unit_move_travel_path(state: &GameState, board: &BoardTop
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+
+    use crate::domain::catalog::Resolve;
+        use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use crate::action::{MovementError, NextPhaseError};
@@ -518,8 +521,8 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
-        let middle = catalogs.expect_territory(TerritoryId::new(1)).clone();
-        let red = *catalogs.expect_power(PowerId::new(RED));
+        let middle = TerritoryId::new(1).resolve(&catalogs).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
         assert_eq!(state.owner(middle.id), Some(red), "blitz intermediate is captured on commit");
         assert!(
             !state.pending_battles(&ruleset.board).iter().any(|b| b.territory == TerritoryId::new(1)),
@@ -535,9 +538,9 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let middle = catalogs.expect_territory(TerritoryId::new(1)).clone();
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
+        let middle = TerritoryId::new(1).resolve(&catalogs).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
         assert_eq!(state.owner(middle.id), Some(blue));
         state.phase = TurnPhase::CombatMove;
 
@@ -565,8 +568,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let middle = catalogs.expect_territory(TerritoryId::new(1)).clone();
-        let red = *catalogs.expect_power(PowerId::new(RED));
+        let middle = TerritoryId::new(1).resolve(&catalogs).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
         state.phase = TurnPhase::CombatMove;
 
         state
@@ -759,7 +762,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(3))[0].count, 1);
-        let red = *catalogs.expect_power(PowerId::new(RED));
+        let red = *PowerId::new(RED).resolve(&catalogs);
         assert_eq!(state.owner(TerritoryId::new(1)), Some(red));
         assert_eq!(state.owner(TerritoryId::new(2)), Some(red));
     }
@@ -1202,9 +1205,9 @@ mod tests {
             })
         );
 
-        let destroyer = catalogs.expect_unit(UnitId::new(0)).clone();
-        let east_sea = catalogs.expect_territory(TerritoryId::new(1)).clone();
-        let red = *catalogs.expect_power(PowerId::new(RED));
+        let destroyer = UnitId::new(0).resolve(&catalogs).clone();
+        let east_sea = TerritoryId::new(1).resolve(&catalogs).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
         state.board.stacks_mut().merge(&catalogs, east_sea, UnitStack::new(red, destroyer, 1)).unwrap();
 
         let east_to_west = state

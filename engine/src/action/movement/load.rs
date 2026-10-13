@@ -7,6 +7,7 @@ use crate::domain::stack::{BoardLayer, BoardPlacements, MoveAction, UnitMove, Un
 use crate::domain::state::GameState;
 use crate::domain::{UnitStacks, territory_status};
 use std::collections::BTreeMap;
+use crate::domain::catalog::Resolve;
 
 /// Ally guest Load XOR Unload on a same-alliance carrier (1942 2e p.19 / p.30).
 ///
@@ -20,7 +21,7 @@ pub fn validate_carrier_control<'a>(catalogs: &Catalogs, current: Power, unit_mo
     if !has_load && !has_unload {
         return Err(MovementError::ForeignStack { unit: carrier.unit });
     }
-    if catalogs.expect_power(carrier.power).alliance != current.alliance {
+    if carrier.power.resolve(&catalogs).alliance != current.alliance {
         return Err(MovementError::ForeignCarrier);
     }
     if unit_move.traveled() {
@@ -41,7 +42,7 @@ pub fn is_amphbious_hostile_unload_move(
     catalogs: &Catalogs,
 ) -> bool {
     unit_move.path().iter().any(|step| {
-        matches!(step, MoveAction::Unload(territory) if territory_status::is_territory_hostile(control, placements, *catalogs.expect_territory(*territory), current, catalogs))
+        matches!(step, MoveAction::Unload(territory) if territory_status::is_territory_hostile(control, placements, *territory.resolve(&catalogs), current, catalogs))
     })
 }
 
@@ -62,7 +63,7 @@ pub fn validate_in_combat_any_loads_or_unloads_must_result_in_attack(
             MoveAction::Unload(territory) => Some(*territory),
             _ => None,
         })
-        .any(|territory| territory_status::is_territory_hostile(control, placements, *catalogs.expect_territory(territory), current, catalogs))
+        .any(|territory| territory_status::is_territory_hostile(control, placements, *territory.resolve(&catalogs), current, catalogs))
         .then_some(())
         .ok_or(MovementError::NeedsContinuation(NeedsContinuation::HostileUnload))
 }
@@ -118,7 +119,7 @@ pub fn legal_load_destinations<'a>(state: &GameState, board: &BoardTopology, at:
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();
     }
-    if !state.catalogs.expect_unit(carrier.unit).has_ability(UnitAbilityTag::MoveLoading) || state.catalogs.expect_unit(carrier.unit).cargo_profile().is_none()
+    if !carrier.unit.resolve(&state.catalogs).has_ability(UnitAbilityTag::MoveLoading) || carrier.unit.resolve(&state.catalogs).cargo_profile().is_none()
     {
         return Vec::new();
     }
@@ -161,7 +162,7 @@ pub fn legal_unload_destinations<'a>(state: &GameState, board: &BoardTopology, a
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();
     }
-    if !state.catalogs.expect_unit(carrier.unit).has_ability(UnitAbilityTag::MoveLoading) || state.catalogs.expect_unit(carrier.unit).cargo_profile().is_none()
+    if !carrier.unit.resolve(&state.catalogs).has_ability(UnitAbilityTag::MoveLoading) || carrier.unit.resolve(&state.catalogs).cargo_profile().is_none()
     {
         return Vec::new();
     }
@@ -206,7 +207,7 @@ pub fn legal_load_cargo<'a>(
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();
     }
-    let Some(profile) = state.catalogs.expect_unit(carrier.unit).cargo_profile() else {
+    let Some(profile) = carrier.unit.resolve(&state.catalogs).cargo_profile() else {
         return Vec::new();
     };
     let Some(hold) = carrier.abilities(&state.catalogs).cargo() else {
@@ -285,10 +286,10 @@ pub fn validate_load_step<'a>(
     phase: TurnPhase,
     catalogs: &Catalogs,
 ) -> Result<(), MovementError> {
-    if !catalogs.expect_unit(carrier.unit).has_ability(UnitAbilityTag::MoveLoading) {
+    if !carrier.unit.resolve(&catalogs).has_ability(UnitAbilityTag::MoveLoading) {
         return Err(MovementError::NoMoveLoading { unit: carrier.unit });
     }
-    if catalogs.expect_unit(carrier.unit).cargo_profile().is_none() {
+    if carrier.unit.resolve(&catalogs).cargo_profile().is_none() {
         return Err(MovementError::NonCarrierUnit { unit: carrier.unit });
     }
     if land_from.kind != TerritoryKind::Land {
@@ -300,7 +301,7 @@ pub fn validate_load_step<'a>(
     if !territory_status::is_territory_friendly(control, placements, at, current, catalogs) {
         return Err(MovementError::LoadInNonFriendlySea { territory: at.id });
     }
-    if catalogs.expect_power(carrier.power).alliance != current.alliance {
+    if carrier.power.resolve(&catalogs).alliance != current.alliance {
         return Err(MovementError::ForeignCarrier);
     }
     if cargo.power != current.id {
@@ -310,7 +311,7 @@ pub fn validate_load_step<'a>(
         return Err(MovementError::UnitAlreadyMoved { unit: cargo.unit });
     }
     // Units with NoCombatMovement may ride only if loaded on a prior turn — no Combat Move load.
-    if phase == TurnPhase::CombatMove && catalogs.expect_unit(cargo.unit).has_ability(UnitAbilityTag::NoCombatMovement) {
+    if phase == TurnPhase::CombatMove && cargo.unit.resolve(&catalogs).has_ability(UnitAbilityTag::NoCombatMovement) {
         return Err(MovementError::NoCombatMovement { unit: cargo.unit });
     }
     let mut cargo_origin_stacks = UnitStacks::from_vec(placements.stacks_in(land_from.id).to_vec());
@@ -337,10 +338,10 @@ pub fn validate_unload_step<'a>(
     phase: TurnPhase,
     catalogs: &Catalogs,
 ) -> Result<(), MovementError> {
-    if !catalogs.expect_unit(carrier.unit).has_ability(UnitAbilityTag::MoveLoading) {
+    if !carrier.unit.resolve(&catalogs).has_ability(UnitAbilityTag::MoveLoading) {
         return Err(MovementError::NoMoveLoading { unit: carrier.unit });
     }
-    if catalogs.expect_unit(carrier.unit).cargo_profile().is_none() {
+    if carrier.unit.resolve(&catalogs).cargo_profile().is_none() {
         return Err(MovementError::NonCarrierUnit { unit: carrier.unit });
     }
     if land_to.kind != TerritoryKind::Land {
@@ -349,7 +350,7 @@ pub fn validate_unload_step<'a>(
     if !topology.is_adjacent(at.id, land_to.id) {
         return Err(MovementError::LandNotAdjacent { at: at.id, land: land_to.id });
     }
-    if catalogs.expect_power(carrier.power).alliance != current.alliance {
+    if carrier.power.resolve(&catalogs).alliance != current.alliance {
         return Err(MovementError::ForeignCarrier);
     }
     let cargo = carrier.abilities(catalogs).cargo().ok_or(MovementError::EmptyCargo)?;
@@ -359,7 +360,7 @@ pub fn validate_unload_step<'a>(
     // Full unload only: NoCombatMovement cargo blocks Combat Move unload (prior-turn carry).
     if phase == TurnPhase::CombatMove
         && let Some(blocked) =
-            cargo.iter().find(|stack| stack.power == current.id && catalogs.expect_unit(stack.unit).has_ability(UnitAbilityTag::NoCombatMovement))
+            cargo.iter().find(|stack| stack.power == current.id && stack.unit.resolve(&catalogs).has_ability(UnitAbilityTag::NoCombatMovement))
     {
         return Err(MovementError::NoCombatMovement { unit: blocked.unit });
     }
@@ -395,9 +396,9 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, board: &BoardTopo
                     &state.board,
                     state.current_power(),
                     board,
-                    *state.catalogs.expect_territory(current_territory),
+                    *current_territory.resolve(&state.catalogs),
                     &carrier_through_trip,
-                    *state.catalogs.expect_territory(*territory),
+                    *territory.resolve(&state.catalogs),
                     cargo,
                     state.phase,
                     &state.catalogs,
@@ -413,9 +414,9 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, board: &BoardTopo
                     &state.board,
                     state.current_power(),
                     board,
-                    *state.catalogs.expect_territory(current_territory),
+                    *current_territory.resolve(&state.catalogs),
                     &carrier_through_trip,
-                    *state.catalogs.expect_territory(*territory),
+                    *territory.resolve(&state.catalogs),
                     state.phase,
                     &state.catalogs,
                 )?;
@@ -437,7 +438,9 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, board: &BoardTopo
 
 #[cfg(test)]
 mod tests {
-    use super::{legal_load_cargo, legal_unload_destinations};
+
+    use crate::domain::catalog::Resolve;
+        use super::{legal_load_cargo, legal_unload_destinations};
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::test::{
         combat_move, empty_combat_move, noncombat_move, unit_stacks_from_wire, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions,

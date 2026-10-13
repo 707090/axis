@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::Arc;
+use crate::domain::catalog::Resolve;
 
 use super::catalog::{Catalogs, Territory, TerritoryId};
 
@@ -48,8 +49,8 @@ impl Canal {
     ) -> Self {
         let a = a.into();
         let b = b.into();
-        catalogs.expect_territory(a);
-        catalogs.expect_territory(b);
+        a.resolve(&catalogs);
+        b.resolve(&catalogs);
         let (a, b) = if a <= b { (a, b) } else { (b, a) };
         Self {
             id: id.into(),
@@ -60,7 +61,7 @@ impl Canal {
                 .into_iter()
                 .map(|id| {
                     let id = id.into();
-                    catalogs.expect_territory(id);
+                    id.resolve(&catalogs);
                     id
                 })
                 .collect(),
@@ -156,7 +157,7 @@ impl BoardTopology {
     }
 
     pub fn territory(&self, id: TerritoryId) -> Territory {
-        *self.catalogs.expect_territory(id)
+        *id.resolve(&self.catalogs)
     }
 
     pub fn canals(&self) -> &[Canal] {

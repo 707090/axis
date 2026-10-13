@@ -13,6 +13,7 @@ use crate::domain::catalog::{Catalogs, Power, PowerId, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitMoveInBatch, UnitMoves, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
+use crate::domain::catalog::Resolve;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,7 +33,7 @@ pub(super) fn validate_combat_move(
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
-    if state.catalogs.expect_unit(unit_move.stack.unit).has_ability(UnitAbilityTag::NoCombatMovement) {
+    if unit_move.stack.unit.resolve(&state.catalogs).has_ability(UnitAbilityTag::NoCombatMovement) {
         return Err(MovementError::NoCombatMovement { unit: unit_move.stack.unit });
     }
     validate_unit_move_travel_path(state, board, unit_move, true)?;
@@ -97,13 +98,13 @@ fn invalid_or_incomplete_combat_destination(state: &GameState, board: &BoardTopo
 /// clear sea with no unload cap.
 fn is_uncontested_bombard_travel(catalogs: &Catalogs, board: &BoardPlacements, unit_move: &UnitMove, disengaged: &BTreeSet<TerritoryId>) -> bool {
     unit_move.traveled()
-        && catalogs.expect_unit(unit_move.stack.unit).bombard_attack().is_some()
+        && unit_move.stack.unit.resolve(&catalogs).bombard_attack().is_some()
         && !is_territory_contested(
             catalogs,
             board,
             disengaged,
             unit_move.destination(),
-            *catalogs.expect_power(unit_move.stack.power),
+            *unit_move.stack.power.resolve(&catalogs),
         )
 }
 
@@ -120,7 +121,7 @@ fn is_uncontested_amphibious_transport_travel(
     disengaged: &BTreeSet<TerritoryId>,
     catalogs: &Catalogs,
 ) -> bool {
-    let unit = catalogs.expect_unit(unit_move.stack.unit);
+    let unit = unit_move.stack.unit.resolve(&catalogs);
     unit_move.traveled()
         && unit.has_ability(UnitAbilityTag::MoveLoading)
         && unit.cargo_profile().is_some()
@@ -129,7 +130,7 @@ fn is_uncontested_amphibious_transport_travel(
             board,
             disengaged,
             unit_move.destination(),
-            *catalogs.expect_power(unit_move.stack.power),
+            *unit_move.stack.power.resolve(&catalogs),
         )
         && is_amphbious_hostile_unload_move(control, board, current, unit_move, catalogs)
 }
@@ -196,7 +197,7 @@ fn validate_escort_for_move(state: &GameState, ctx: UnitMoveInBatch<'_>, disenga
         let staying = if take_ok {
             remaining
                 .filter_units(&state.catalogs, BattleSide::attacking(attacker) & UnitDomain::Sea)
-                .filter(|stack| !state.catalogs.expect_unit(stack.unit).is_1942_transport())
+                .filter(|stack| !stack.unit.resolve(&state.catalogs).is_1942_transport())
                 .map(|stack| stack.count)
                 .fold(0u16, u16::saturating_add)
         } else {
@@ -207,7 +208,7 @@ fn validate_escort_for_move(state: &GameState, ctx: UnitMoveInBatch<'_>, disenga
             .moves
             .iter()
             .filter(|m| {
-                let unit = state.catalogs.expect_unit(m.stack.unit);
+                let unit = m.stack.unit.resolve(&state.catalogs);
                 m.destination() == sea && unit.domain == UnitDomain::Sea && !unit.is_1942_transport() && (m.origin != sea || m.traveled())
             })
             .map(|m| m.stack.count)
@@ -292,7 +293,7 @@ fn validate_amphibious_ignored_sub_warship(state: &GameState, movement: &UnitMov
             }
             let has_warship = stacks
                 .filter_units(&state.catalogs, BattleSide::attacking(attacker) & UnitDomain::Sea)
-                .any(|stack| !state.catalogs.expect_unit(stack.unit).is_1942_transport());
+                .any(|stack| !stack.unit.resolve(&state.catalogs).is_1942_transport());
             if !has_warship {
                 return Err(MovementError::NeedsCompanion(NeedsCompanion::LoneTransportDisengagingSub { sea }));
             }
@@ -303,7 +304,9 @@ fn validate_amphibious_ignored_sub_warship(state: &GameState, movement: &UnitMov
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+
+    use crate::domain::catalog::Resolve;
+        use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use crate::action::{MovementError, NeedsCompanion, NeedsContinuation, NextPhaseError};

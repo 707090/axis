@@ -7,7 +7,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, TerritoryId};
+use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, Resolve, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
@@ -226,8 +226,8 @@ fn combat_unload_onto_friendly_land_fails() {
 
     // Step validation itself uses UnloadToNonHostileInCombat (legal_unload_destinations / commit).
     let carrier = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
-    let at = catalogs.expect_territory(TerritoryId::new(1)).clone();
-    let land = catalogs.expect_territory(TerritoryId::new(2)).clone();
+    let at = TerritoryId::new(1).resolve(&catalogs).clone();
+    let land = TerritoryId::new(2).resolve(&catalogs).clone();
     let step_err = axis_engine::action::movement::load::validate_unload_step(
         &state.control,
         &state.board,
@@ -283,8 +283,8 @@ fn combat_unload_onto_neutral_land_fails() {
     ));
 
     let carrier = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
-    let at = catalogs.expect_territory(TerritoryId::new(1)).clone();
-    let land = catalogs.expect_territory(TerritoryId::new(2)).clone();
+    let at = TerritoryId::new(1).resolve(&catalogs).clone();
+    let land = TerritoryId::new(2).resolve(&catalogs).clone();
     let step_err = axis_engine::action::movement::load::validate_unload_step(
         &state.control,
         &state.board,

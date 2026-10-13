@@ -43,7 +43,7 @@ mod tests {
     use crate::domain::api::convert::test::{phase_action_move, resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+    use crate::domain::catalog::{PowerId, Resolve, TerritoryId, UnitId};
     use crate::domain::combat::BattleSide;
     use crate::domain::combat::CombatError;
     use crate::domain::phase::{CombatStep, TurnPhase};
@@ -105,8 +105,8 @@ mod tests {
             )
             .unwrap();
 
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let sub = catalogs.expect_unit(UnitId::new(SUB));
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let sub = UnitId::new(SUB).resolve(&catalogs);
         let sea = TerritoryId::new(SEA);
         let movement = UnitMoves::new(vec![
             UnitMove::new(sea, vec![], UnitStack::new(blue, sub.clone(), 1), BoardLayer::StructureAirspace, &catalogs).expect("empty path ok"),

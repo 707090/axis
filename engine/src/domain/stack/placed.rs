@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use crate::domain::catalog::Resolve;
 
 use educe::Educe;
 
@@ -44,7 +45,7 @@ impl PlacedUnitStacks {
 
     /// Merge `stack` into `territory` when the unit domain is compatible with the territory.
     pub fn merge(&mut self, catalogs: &Catalogs, territory: Territory, stack: UnitStack) -> Result<(), MovementError> {
-        let domain = catalogs.expect_unit(stack.unit).domain;
+        let domain = stack.unit.resolve(&catalogs).domain;
         if !domain.allowed_on(territory.kind) {
             return Err(MovementError::DomainMismatch {
                 unit: stack.unit,
@@ -63,11 +64,11 @@ impl CatalogResolved for PlacedUnitStacks {
     fn from_wire(catalogs: &Catalogs, placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> Result<PlacedUnitStacks, ValidateError> {
         let mut placed = PlacedUnitStacks::new();
         for (territory_id, stacks) in placements {
-            let territory = catalogs.expect_territory(*territory_id).clone();
+            let territory = territory_id.resolve(&catalogs).clone();
             let stacks = UnitStacks::from_wire(&catalogs, stacks)?;
             for stack in stacks {
                 let unit_id = stack.unit;
-                let domain = catalogs.expect_unit(unit_id).domain;
+                let domain = unit_id.resolve(&catalogs).domain;
                 placed.merge(catalogs, territory, stack).map_err(|err| match err {
                     MovementError::DomainMismatch { .. } => ValidateError::DomainMismatch {
                         unit: unit_id,
@@ -118,8 +119,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let mut placed = PlacedUnitStacks::new();
         let sea = catalogs.try_territory(TerritoryId::new(2)).map(|t| t.clone()).unwrap();
-        let red = *catalogs.expect_power(PowerId::new(0));
-        let infantry = UnitStack::new(red, catalogs.expect_unit(UnitId::new(0)).clone(), 1);
+        let red = *PowerId::new(0).resolve(&catalogs);
+        let infantry = UnitStack::new(red, UnitId::new(0).resolve(&catalogs).clone(), 1);
         let err = placed.merge(&catalogs, sea, infantry).unwrap_err();
         assert!(matches!(err, MovementError::DomainMismatch { .. }));
     }
@@ -130,8 +131,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let mut placed = PlacedUnitStacks::new();
         let eastland = catalogs.try_territory(TerritoryId::new(0)).map(|t| t.clone()).unwrap();
-        let red = *catalogs.expect_power(PowerId::new(0));
-        let infantry = UnitStack::new(red, catalogs.expect_unit(UnitId::new(0)).clone(), 2);
+        let red = *PowerId::new(0).resolve(&catalogs);
+        let infantry = UnitStack::new(red, UnitId::new(0).resolve(&catalogs).clone(), 2);
         placed.merge(&catalogs, eastland, infantry).unwrap();
         assert_eq!(placed.len(), 1);
         assert_eq!(placed.get(&TerritoryId::new(0)).unwrap()[0].count, 2);

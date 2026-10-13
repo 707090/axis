@@ -1,4 +1,5 @@
 use std::debug_assert;
+use crate::domain::catalog::Resolve;
 
 use super::board::BoardTopology;
 use super::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
@@ -119,8 +120,8 @@ pub fn choose_defender_actor_from_stacks(catalogs: &Catalogs, stacks: &[UnitStac
     let mut best: Option<Power> = None;
     for stack in stacks.filter_units(catalogs, BattleSide::defending(attacker)) {
         match best {
-            None => best = Some(*catalogs.expect_power(stack.power)),
-            Some(current) if stack.power < current.id => best = Some(*catalogs.expect_power(stack.power)),
+            None => best = Some(*stack.power.resolve(&catalogs)),
+            Some(current) if stack.power < current.id => best = Some(*stack.power.resolve(&catalogs)),
             Some(_) => {}
         }
     }
@@ -184,9 +185,9 @@ mod tests {
         state.phase = TurnPhase::Combat {
             step: CombatStep::AttackerDecision,
         };
-        let defender = *catalogs.expect_power(PowerId::new(BLUE));
+        let defender = *PowerId::new(BLUE).resolve(&catalogs);
         state.active_battle = Some(ActiveBattle::new(
-            catalogs.expect_territory(TerritoryId::new(HOME_A)).clone(),
+            TerritoryId::new(HOME_A).resolve(&catalogs).clone(),
             BattleKind::Regular,
             defender,
             None,
@@ -215,9 +216,9 @@ mod tests {
     fn choose_defender_actor_picks_lowest_power_id_among_defenders() {
         let game_config = sea_battle_config();
         let catalogs = game_config.try_catalogs().expect("validated");
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let destroyer = catalogs.expect_unit(UnitId::new(0));
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let destroyer = UnitId::new(0).resolve(&catalogs);
         let stacks = vec![UnitStack::new(red, destroyer.clone(), 1), UnitStack::new(blue, destroyer.clone(), 2)];
         let actor = choose_defender_actor_from_stacks(&catalogs, &stacks, red).unwrap();
         assert_eq!(actor.id, blue.id);
@@ -227,8 +228,8 @@ mod tests {
     fn choose_defender_actor_errors_when_no_defenders() {
         let game_config = sea_battle_config();
         let catalogs = game_config.try_catalogs().expect("validated");
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let destroyer = catalogs.expect_unit(UnitId::new(0));
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let destroyer = UnitId::new(0).resolve(&catalogs);
         let stacks = vec![UnitStack::new(red, destroyer.clone(), 1)];
         assert_eq!(
             choose_defender_actor_from_stacks(&catalogs, &stacks, red).unwrap_err(),

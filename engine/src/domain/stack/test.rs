@@ -2,6 +2,7 @@ use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::test::RED;
 use crate::domain::catalog::{Catalogs, Power, PowerId, TerritoryId, Unit};
 use crate::domain::state::GameState;
+use crate::domain::catalog::Resolve;
 
 use super::UnitStack;
 
@@ -10,14 +11,14 @@ pub fn red_fighter_fuel(state: &GameState, territory: u16) -> Option<u16> {
         .board
         .stacks_in(TerritoryId::new(territory))
         .iter()
-        .find(|s| s.power == PowerId::new(RED) && state.catalogs.expect_unit(s.unit).domain == UnitDomain::Air)
+        .find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&state.catalogs).domain == UnitDomain::Air)
         .and_then(|s| s.abilities(&state.catalogs).fuel())
 }
 
 pub fn air_fuel_in_carrier_cargo(state: &GameState, territory: u16) -> Option<u16> {
     state.board.stacks_in(TerritoryId::new(territory)).iter().find_map(|stack| {
         stack.abilities(&state.catalogs).cargo().and_then(|cargo| {
-            cargo.iter().find(|unit| state.catalogs.expect_unit(unit.unit).domain == UnitDomain::Air).and_then(|unit| unit.abilities(&state.catalogs).fuel())
+            cargo.iter().find(|unit| unit.unit.resolve(&state.catalogs).domain == UnitDomain::Air).and_then(|unit| unit.abilities(&state.catalogs).fuel())
         })
     })
 }
@@ -27,7 +28,7 @@ pub fn air_fuel_on_map(state: &GameState, territory: u16) -> Option<u16> {
         .board
         .stacks_in(TerritoryId::new(territory))
         .iter()
-        .find(|stack| state.catalogs.expect_unit(stack.unit).domain == UnitDomain::Air)
+        .find(|stack| stack.unit.resolve(&state.catalogs).domain == UnitDomain::Air)
         .and_then(|s| s.abilities(&state.catalogs).fuel())
 }
 

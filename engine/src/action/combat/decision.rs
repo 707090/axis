@@ -5,6 +5,7 @@ use crate::domain::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{BoardLayer, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
+use crate::domain::catalog::Resolve;
 
 use crate::domain::combat::CombatError;
 use crate::domain::territory_status;
@@ -65,7 +66,7 @@ fn validate_retreat_location<'a>(
     // surface warships then). Live-board friendliness is wrong: an earlier battle this turn
     // can clear a zone that was hostile at the start. Land destinations keep the attack-source
     // + adjacency rules only.
-    let destination_territory = state.catalogs.expect_territory(destination);
+    let destination_territory = destination.resolve(&state.catalogs);
     if destination_territory.kind == TerritoryKind::Sea && !state.turn_history.sea_was_friendly_at_turn_start(destination) {
         return Err(CombatError::InvalidRetreat(destination));
     }
@@ -75,7 +76,7 @@ fn validate_retreat_location<'a>(
     // side control at turn start). Territory control does not change during combat.
 
     for stack in attacker_stacks {
-        if !state.catalogs.expect_unit(stack.unit).domain.allowed_on(destination_territory.kind) {
+        if !stack.unit.resolve(&state.catalogs).domain.allowed_on(destination_territory.kind) {
             return Err(CombatError::InvalidRetreat(destination));
         }
     }
@@ -145,14 +146,14 @@ pub fn retreat_attackers<'a>(state: &mut GameState, destination: Option<Territor
             if nonair_to_retreat.is_empty() {
                 return Err(CombatError::NoUnitsToRetreat(Some(destination)));
             }
-            let destination = *state.catalogs.expect_territory(destination);
+            let destination = *destination.resolve(&state.catalogs);
             for stack in nonair_to_retreat {
                 state.remove_matching_in_active_battle(&stack)?;
                 state.board.add_stack(&state.catalogs, destination, stack).map_err(|_| CombatError::InvalidUnitMovement)?;
             }
         }
     }
-    let battle_territory = *state.catalogs.expect_territory(battle_territory);
+    let battle_territory = *battle_territory.resolve(&state.catalogs);
     for stack in air_to_retreat {
         state
             .board
@@ -215,7 +216,7 @@ fn capital_controlled_by_original_owner(control: &BTreeMap<TerritoryId, PowerId>
     use crate::domain::api::openapi_gen::TerritoryTrait;
     let Some(capital) = control
         .keys()
-        .map(|&id| catalogs.expect_territory(id))
+        .map(|&id| id.resolve(&catalogs))
         .find(|territory| territory.has_trait(TerritoryTrait::Capital) && territory.original_owner.is_some_and(|owner| owner.id == power.id))
     else {
         return true;
@@ -226,8 +227,8 @@ fn capital_controlled_by_original_owner(control: &BTreeMap<TerritoryId, PowerId>
 /// When a capital is liberated, originals of that power held by friendly powers revert immediately.
 fn revert_friendly_held_originals(control: &mut BTreeMap<TerritoryId, PowerId>, power: Power, catalogs: &Catalogs) {
     for (&territory, controller) in control.iter_mut() {
-        let original_owner = catalogs.expect_territory(territory).original_owner;
-        if original_owner.is_some_and(|owner| owner.id == power.id) && catalogs.expect_power(*controller).alliance == power.alliance {
+        let original_owner = territory.resolve(&catalogs).original_owner;
+        if original_owner.is_some_and(|owner| owner.id == power.id) && controller.resolve(&catalogs).alliance == power.alliance {
             *controller = power.id;
         }
     }

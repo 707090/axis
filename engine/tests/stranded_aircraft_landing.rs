@@ -11,7 +11,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, UnitDomain};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{PowerId, Resolve, TerritoryId, UnitId};
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
@@ -75,7 +75,7 @@ fn resolve_sink_carrier_fighter_survives<'a>(
 
     // Defender aircraft take off before casualties.
     assert!(
-        state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| catalogs.expect_unit(s.unit).domain == UnitDomain::Air && s.power == PowerId::new(BLUE)),
+        state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit.resolve(&catalogs).domain == UnitDomain::Air && s.power == PowerId::new(BLUE)),
         "fighter should be free on the sea after battle opens"
     );
 
@@ -162,7 +162,7 @@ fn sunk_carrier_leaves_launched_fighter_for_stranded_landing_then_noncombat() {
         )
         .unwrap();
 
-    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| catalogs.expect_unit(s.unit).domain != UnitDomain::Air));
+    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit.resolve(&catalogs).domain != UnitDomain::Air));
     assert!(state.board.stacks_in(TerritoryId::new(BLUE_LAND)).iter().any(|s| s.unit == UnitId::new(AIR_FIGHTER) && s.power == PowerId::new(BLUE)));
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert_eq!(state.acting_power().id, PowerId::new(RED));

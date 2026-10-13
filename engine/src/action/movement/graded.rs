@@ -17,6 +17,7 @@ use crate::domain::catalog::{Catalogs, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoveInBatch, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
+use crate::domain::catalog::Resolve;
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -82,8 +83,8 @@ fn bfs_candidates_from_tip<'a>(
     if budget == 0 || !board.has_territory(tip) {
         return (destinations, parent);
     }
-    let unit = state.catalogs.expect_unit(stack.unit);
-    let power = *state.catalogs.expect_power(stack.power);
+    let unit = stack.unit.resolve(&state.catalogs);
+    let power = *stack.power.resolve(&state.catalogs);
     if validate_domain_on_territory(unit, board.territory(tip)).is_err() {
         return (destinations, parent);
     }
@@ -184,8 +185,8 @@ pub fn graded_travel_destinations<'a>(
         return out;
     }
     if unit_move.destination_layer == BoardLayer::StructureAirspace
-        && !state.catalogs.expect_unit(unit_move.stack.unit).has_ability(UnitAbilityTag::StrategicBomber)
-        && !(escorts_allowed && state.catalogs.expect_unit(unit_move.stack.unit).has_ability(UnitAbilityTag::BomberEscort))
+        && !unit_move.stack.unit.resolve(&state.catalogs).has_ability(UnitAbilityTag::StrategicBomber)
+        && !(escorts_allowed && unit_move.stack.unit.resolve(&state.catalogs).has_ability(UnitAbilityTag::BomberEscort))
     {
         return out;
     }

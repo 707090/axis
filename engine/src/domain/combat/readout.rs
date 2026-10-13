@@ -10,6 +10,7 @@ use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, BoardPlacements, UnitPred, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::turn_history::TurnHistory;
+use crate::domain::catalog::Resolve;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CombatRollSegment {
@@ -62,7 +63,7 @@ fn active_ability_tags(catalogs: &Catalogs, stacks: &[UnitStack], attacker: Powe
 }
 
 fn segments_for_stack(catalogs: &Catalogs, stack: &UnitStack, side: BattleSide, support: &[(u16, u16)]) -> Vec<CombatRollSegment> {
-    let unit = catalogs.expect_unit(stack.unit);
+    let unit = stack.unit.resolve(&catalogs);
     let base = match side {
         BattleSide::Attacker => unit.stats.attack,
         BattleSide::Defender => unit.stats.defense,
@@ -127,7 +128,7 @@ fn fired_bombard_groups<'a>(
             if stack.abilities(catalogs).bombarded() != Some(true) {
                 continue;
             }
-            let Some(attack) = catalogs.expect_unit(stack.unit).bombard_attack() else {
+            let Some(attack) = stack.unit.resolve(&catalogs).bombard_attack() else {
                 continue;
             };
             groups.push(CombatRollGroup {
@@ -265,11 +266,11 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let land = catalogs.expect_territory(crate::domain::catalog::TerritoryId::new(HOME_A)).clone();
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let infantry = catalogs.expect_unit(UnitId::new(0));
-        let artillery = catalogs.expect_unit(UnitId::new(1));
+        let land = crate::domain::catalog::TerritoryId::new(HOME_A).resolve(&catalogs).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let infantry = UnitId::new(0).resolve(&catalogs);
+        let artillery = UnitId::new(1).resolve(&catalogs);
         state.board.add_stack(&catalogs, land, UnitStack::new(red, infantry.clone(), 3)).unwrap();
         state.board.add_stack(&catalogs, land, UnitStack::new(red, artillery.clone(), 1)).unwrap();
         state.board.add_stack(&catalogs, land, UnitStack::new(blue, infantry.clone(), 1)).unwrap();
@@ -316,11 +317,11 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let sea = catalogs.expect_territory(crate::domain::catalog::TerritoryId::new(0)).clone();
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let blue = *catalogs.expect_power(PowerId::new(BLUE));
-        let destroyer = catalogs.expect_unit(UnitId::new(0));
-        let sub = catalogs.expect_unit(UnitId::new(1));
+        let sea = crate::domain::catalog::TerritoryId::new(0).resolve(&catalogs).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&catalogs);
+        let destroyer = UnitId::new(0).resolve(&catalogs);
+        let sub = UnitId::new(1).resolve(&catalogs);
         state.board.add_stack(&catalogs, sea, UnitStack::new(red, destroyer.clone(), 1)).unwrap();
         state.board.add_stack(&catalogs, sea, UnitStack::new(blue, sub.clone(), 1)).unwrap();
         state.phase = TurnPhase::Combat {

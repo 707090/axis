@@ -4,11 +4,12 @@ use crate::domain::combat::BattleSide;
 use crate::domain::stack::UnitPred;
 use crate::domain::stack::{BoardPlacements, UnitStack, UnitStacks};
 use crate::domain::stack::{cargo_accepts_unit, cargo_has_capacity_for_unit, cargo_remaining_capacity_for_unit};
+use crate::domain::catalog::Resolve;
 
 const DEFENDER_COMBAT_TAKEOFF_FUEL: u16 = 1;
 
 fn is_aircraft(catalogs: &Catalogs, stack: &UnitStack) -> bool {
-    catalogs.expect_unit(stack.unit).domain == UnitDomain::Air
+    stack.unit.resolve(&catalogs).domain == UnitDomain::Air
 }
 
 /// Move matching aircraft out of carrier cargo; return launched stacks.
@@ -64,7 +65,7 @@ pub fn launch_active_power_aircraft_from_carriers(catalogs: &Catalogs, board: &m
         let launched = launch_from_territory_carriers(
             catalogs,
             stacks,
-            |carrier| catalogs.expect_power(carrier.power).alliance == power.alliance,
+            |carrier| carrier.power.resolve(&catalogs).alliance == power.alliance,
             |aircraft| aircraft.power == power.id,
             |_, aircraft| aircraft,
         );
@@ -107,13 +108,13 @@ pub(crate) enum CarrierStowPolicy {
 
 fn carrier_remaining(catalogs: &Catalogs, carrier: &UnitStack, aircraft: &UnitStack, policy: CarrierStowPolicy) -> u16 {
     let eligible = match policy {
-        CarrierStowPolicy::Allied => catalogs.expect_power(carrier.power).alliance == catalogs.expect_power(aircraft.power).alliance,
+        CarrierStowPolicy::Allied => carrier.power.resolve(&catalogs).alliance == aircraft.power.resolve(&catalogs).alliance,
         CarrierStowPolicy::OwnPower => carrier.power == aircraft.power,
     };
     if !eligible {
         return 0;
     }
-    let Some(profile) = catalogs.expect_unit(carrier.unit).cargo_profile() else {
+    let Some(profile) = carrier.unit.resolve(&catalogs).cargo_profile() else {
         return 0;
     };
     if !cargo_accepts_unit(profile, aircraft.unit) {
@@ -145,7 +146,7 @@ pub(crate) fn split_stacked_cargo_units(catalogs: &Catalogs, stacks: &mut UnitSt
     let old = std::mem::take(stacks);
     let mut expanded = UnitStacks::new();
     for stack in old {
-        if catalogs.expect_unit(stack.unit).cargo_profile().is_none() || stack.count <= 1 {
+        if stack.unit.resolve(&catalogs).cargo_profile().is_none() || stack.count <= 1 {
             expanded.push(stack);
             continue;
         }
@@ -221,6 +222,7 @@ pub fn stow_aircraft_on_carriers_for(catalogs: &Catalogs, board: &mut BoardPlace
 
 #[cfg(test)]
 mod tests {
+
     use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::ruleset::test::GameConfigBuilder;
 

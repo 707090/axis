@@ -5,6 +5,7 @@ use crate::domain::phase::SbrRaidStep;
 use crate::domain::stack::{BattleSide, BoardLayer, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::random::{GameRng, roll_hits};
+use crate::domain::catalog::Resolve;
 
 use super::roll::{roll_bombing_damage, roll_facility_aaa};
 use crate::domain::combat::CombatError;
@@ -20,7 +21,7 @@ pub fn begin_raid(state: &mut GameState, escorts_allowed: bool, dice_mode: &Dice
         if interceptor_count > 0 {
             return start_air_duel_attacker_fire(state, dice_mode, rng);
         }
-        let territory = *state.catalogs.expect_territory(battle.territory);
+        let territory = *battle.territory.resolve(&state.catalogs);
         let escorts: Vec<_> =
             state.board.stacks_in_airspace(territory.id).filter_units(&state.catalogs, attacker & UnitAbilityTag::BomberEscort).cloned().collect();
         state
@@ -34,7 +35,7 @@ pub fn begin_raid(state: &mut GameState, escorts_allowed: bool, dice_mode: &Dice
 /// After defender intercept casualties: roll interceptor return fire @2, then withdraw/AA.
 pub fn after_defender_intercept_casualties(state: &mut GameState, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-    let territory = *state.catalogs.expect_territory(battle.territory);
+    let territory = *battle.territory.resolve(&state.catalogs);
     let battle_stacks = state.board.stacks_in_airspace(territory.id);
     let attacker = state.current_power();
     let interceptor_count = battle_stacks.filter_units(&state.catalogs, BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor).count_units();
@@ -72,7 +73,7 @@ pub fn after_defender_intercept_casualties(state: &mut GameState, dice_mode: &Di
 /// After attacker intercept casualties: withdraw escorts and continue to facility AA.
 pub fn after_attacker_intercept_casualties(state: &mut GameState, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-    let territory = *state.catalogs.expect_territory(battle.territory);
+    let territory = *battle.territory.resolve(&state.catalogs);
     let attacker = state.current_power();
     let escorts: Vec<_> =
         state.board.stacks_in_airspace(territory.id).filter_units(&state.catalogs, attacker & UnitAbilityTag::BomberEscort).cloned().collect();
@@ -134,7 +135,7 @@ pub fn apply_structure_damage(state: &mut GameState, rng: &mut dyn GameRng) -> R
         let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         (battle.territory, state.board.stacks_in_airspace(battle.territory).to_vec())
     };
-    let territory = *state.catalogs.expect_territory(territory_id);
+    let territory = *territory_id.resolve(&state.catalogs);
 
     let Some(mut placement) = state.structure_at(territory_id) else {
         return Err(CombatError::InvalidBombingTarget(territory_id));

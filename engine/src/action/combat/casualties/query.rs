@@ -5,6 +5,7 @@ use crate::domain::combat::{BattleKind, BattleSide};
 use crate::domain::phase::{CombatStep, SbrRaidStep, TurnPhase};
 use crate::domain::stack::{BattleSidePred, BoardLayer, LayeredUnitStacks, UnitStack, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
+use crate::domain::catalog::Resolve;
 
 use super::RequiredCasualtySelection;
 use super::hits::{hit_can_apply, lookup_firer};
@@ -84,7 +85,7 @@ pub fn eligible_casualty_stacks<'a>(state: &'a GameState) -> LayeredUnitStacks {
             eligible
                 .iter()
                 .filter(|stack| {
-                    if aaa_phase && state.catalogs.expect_unit(stack.unit).domain != UnitDomain::Air {
+                    if aaa_phase && stack.unit.resolve(&state.catalogs).domain != UnitDomain::Air {
                         return false;
                     }
                     required.hits.by_unit.keys().any(|&firer_id| {

@@ -9,6 +9,7 @@ use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
+use crate::domain::catalog::Resolve;
 
 /// Apply outcomes for one trivial pending battle without opening an [`ActiveBattle`](crate::domain::active_battle::ActiveBattle).
 pub fn resolve_trivial_battle<'a>(state: &mut GameState, board: &BoardTopology, battle: PendingBattle) -> Result<(), CombatError> {
@@ -80,7 +81,7 @@ fn resolve_trivial_transport_sea<'a>(catalogs: &Catalogs, board: &mut BoardPlace
     let transports: Vec<UnitStack> = board
         .stacks_in(territory.id)
         .filter_units(catalogs, BattleSide::defending(attacker))
-        .filter(|s| catalogs.expect_unit(s.unit).is_1942_transport())
+        .filter(|s| s.unit.resolve(&catalogs).is_1942_transport())
         .cloned()
         .collect();
     for stack in transports {

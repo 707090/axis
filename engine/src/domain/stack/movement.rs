@@ -1,5 +1,6 @@
 use std::iter::FusedIterator;
 use std::slice;
+use crate::domain::catalog::Resolve;
 
 use super::board_placements::BoardLayer;
 use super::unit_stack::UnitStack;
@@ -45,7 +46,7 @@ impl UnitMove {
 
     fn validate_carrier_actions_only_on_carrier_units(path: &[MoveAction], stack: &UnitStack, catalogs: &Catalogs) -> Result<(), MovementError> {
         let has_load_unload = path.iter().any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_)));
-        if has_load_unload && catalogs.expect_unit(stack.unit).cargo_profile().is_none() {
+        if has_load_unload && stack.unit.resolve(&catalogs).cargo_profile().is_none() {
             return Err(MovementError::NonCarrierUnit { unit: stack.unit });
         }
         Ok(())
@@ -55,7 +56,7 @@ impl UnitMove {
         for step in path {
             match step {
                 MoveAction::Load { territory, .. } | MoveAction::Unload(territory) => {
-                    if catalogs.expect_territory(*territory).kind != TerritoryKind::Land {
+                    if territory.resolve(&catalogs).kind != TerritoryKind::Land {
                         return Err(MovementError::InvalidPath);
                     }
                 }

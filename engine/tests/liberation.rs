@@ -7,7 +7,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Power as ApiPower, Territory as ApiTerritory, TerritoryTrait};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{Catalogs, PowerId, TerritoryId};
+use axis_engine::domain::catalog::{Catalogs, PowerId, Resolve, TerritoryId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
@@ -43,7 +43,7 @@ fn set_control(state: &mut GameState, territory: u16, power: u16) {
 }
 
 fn ipc(state: &GameState, catalogs: &Catalogs, power: u16) -> u16 {
-    state.ipc_of(*catalogs.expect_power(PowerId::new(power)))
+    state.ipc_of(*PowerId::new(power).resolve(&catalogs))
 }
 
 /// Moscow (Soviet capital), Ukraine (Soviet original), Britain (UK home / capital). Britain–Ukraine adjacent.
@@ -123,7 +123,7 @@ fn liberating_capital_reverts_friendly_held_originals_without_ipc_theft() {
     let uk_ipc = ipc(&state, &catalogs, UK);
 
     begin_as_power(&mut state, &catalogs, UK);
-    let moscow = catalogs.expect_territory(TerritoryId::new(MOSCOW)).clone();
+    let moscow = TerritoryId::new(MOSCOW).resolve(&catalogs).clone();
     let current = state.current_power();
     capture_territory(&mut state.control, &mut state.ipc, current, moscow, &catalogs).unwrap();
 
@@ -143,14 +143,14 @@ fn conquering_enemy_capital_steals_ipc() {
     assert_eq!(ipc(&state, &catalogs, SOVIET), 15);
 
     begin_as_power(&mut state, &catalogs, GERMANY);
-    let moscow = catalogs.expect_territory(TerritoryId::new(MOSCOW)).clone();
+    let moscow = TerritoryId::new(MOSCOW).resolve(&catalogs).clone();
     let current = state.current_power();
     capture_territory(&mut state.control, &mut state.ipc, current, moscow, &catalogs).unwrap();
 
     assert_eq!(state.owner(TerritoryId::new(MOSCOW)).unwrap().id, PowerId::new(GERMANY));
     assert_eq!(ipc(&state, &catalogs, SOVIET), 0);
     assert_eq!(ipc(&state, &catalogs, GERMANY), 35);
-    assert!(!state.capital_controlled_by_original_owner(*catalogs.expect_power(PowerId::new(SOVIET))));
+    assert!(!state.capital_controlled_by_original_owner(*PowerId::new(SOVIET).resolve(&catalogs)));
 }
 
 #[test]
@@ -279,7 +279,7 @@ fn capital_held_skips_purchase_mobilization_and_income() {
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     // UK holds Berlin; Germany still controls Western Europe but cannot collect.
     set_control(&mut state, 0, UK);
-    assert!(!state.capital_controlled_by_original_owner(*catalogs.expect_power(PowerId::new(GERMANY))));
+    assert!(!state.capital_controlled_by_original_owner(*PowerId::new(GERMANY).resolve(&catalogs)));
 
     // Finish UK's turn so Germany becomes active with capital held → skip Purchase.
     begin_as_power(&mut state, &catalogs, UK);

@@ -6,6 +6,7 @@ use crate::domain::purchases::Purchases;
 use crate::domain::stack::UnitPred;
 use crate::domain::state::GameState;
 use crate::domain::structure::{StructureRepairReason, purchase_deploy_caps};
+use crate::domain::catalog::Resolve;
 
 pub use error::PurchaseError;
 
@@ -81,7 +82,7 @@ fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &Purchase
         .orders
         .units
         .iter()
-        .filter(|stack| state.catalogs.expect_unit(stack.unit).domain == UnitDomain::Sea)
+        .filter(|stack| stack.unit.resolve(&state.catalogs).domain == UnitDomain::Sea)
         .try_fold(0u16, |acc, stack| acc.checked_add(stack.count))
         .ok_or(PurchaseError::UnitCountOverflow)?;
     let (total_cap, sea_cap) = purchase_deploy_caps(state, board, &action.orders.repairs);
@@ -135,7 +136,9 @@ pub fn apply<'a>(state: &mut GameState, board: &BoardTopology, action: PurchaseA
 
 #[cfg(test)]
 mod tests {
-    use super::apply;
+
+    use crate::domain::catalog::Resolve;
+        use super::apply;
     use crate::action::{NextPhaseError, PurchaseAction, PurchaseError};
     use crate::domain::api::convert::test::{purchase as wire_purchase, purchase_stack};
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
@@ -166,12 +169,12 @@ mod tests {
             )
             .unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
-        assert_eq!(state.ipc_of(*catalogs.expect_power(PowerId::new(RED))), 17);
+        assert_eq!(state.ipc_of(*PowerId::new(RED).resolve(&catalogs)), 17);
         assert_eq!(
             state.pending_purchases.units,
             UnitStacks::single(UnitStack::new(
-                *catalogs.expect_power(PowerId::new(RED)),
-                catalogs.expect_unit(UnitId::new(INFANTRY)).clone(),
+                *PowerId::new(RED).resolve(&catalogs),
+                UnitId::new(INFANTRY).resolve(&catalogs).clone(),
                 1,
             ))
         );
@@ -185,8 +188,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
-        let ic = catalogs.expect_structure(StructureId::new(0)).clone();
+        let eastland = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
+        let ic = StructureId::new(0).resolve(&catalogs).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         let purchase = PurchaseAction::new(Purchases {
@@ -207,8 +210,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
-        let ic = catalogs.expect_structure(StructureId::new(0)).clone();
+        let eastland = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
+        let ic = StructureId::new(0).resolve(&catalogs).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 1;
 
         let purchase = PurchaseAction::new(Purchases {
@@ -358,7 +361,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
+        let eastland = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         let err = state
@@ -372,9 +375,9 @@ mod tests {
             .unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 2, cap: 1 }));
 
-        let ic = catalogs.expect_structure(StructureId::new(0)).clone();
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let infantry = catalogs.expect_unit(UnitId::new(INFANTRY)).clone();
+        let ic = StructureId::new(0).resolve(&catalogs).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let infantry = UnitId::new(INFANTRY).resolve(&catalogs).clone();
         let purchase = PurchaseAction::new(Purchases {
             units: UnitStacks::single(UnitStack::new(red, infantry, 2)),
             structures: Default::default(),
@@ -393,8 +396,8 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = catalogs.expect_territory(TerritoryId::new(EASTLAND)).clone();
-        let ic = catalogs.expect_structure(StructureId::new(0)).clone();
+        let eastland = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
+        let ic = StructureId::new(0).resolve(&catalogs).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         let purchase = PurchaseAction::new(Purchases {

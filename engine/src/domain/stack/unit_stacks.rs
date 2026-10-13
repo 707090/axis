@@ -3,7 +3,7 @@ use std::ops::{Deref, Index};
 use super::error::StackError;
 use super::unit_stack::UnitStack;
 use crate::domain::api::openapi_gen;
-use crate::domain::catalog::{CatalogResolved, Catalogs, Power};
+use crate::domain::catalog::{CatalogResolved, Catalogs, Power, Resolve};
 use crate::domain::ruleset::ValidateError;
 
 #[derive(Clone, Debug, Eq, PartialEq, Default)]
@@ -229,8 +229,8 @@ mod tests {
     fn merges_identical_carrier_stacks() {
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
-        let red = *catalogs.expect_power(PowerId::new(0));
-        let transport = catalogs.expect_unit(UnitId::new(2)).clone();
+        let red = *PowerId::new(0).resolve(&catalogs);
+        let transport = UnitId::new(2).resolve(&catalogs).clone();
         let carrier = UnitStack::with_cargo(&catalogs, red, transport.clone(), 1, UnitStacks::new());
         let mut stacks = UnitStacks::new();
         stacks.merge(carrier.clone());
@@ -243,8 +243,8 @@ mod tests {
     fn from_wire_merges_compatible_stacks() {
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
-        let red = *catalogs.expect_power(PowerId::new(0));
-        let infantry = catalogs.expect_unit(UnitId::new(0)).clone();
+        let red = *PowerId::new(0).resolve(&catalogs);
+        let infantry = UnitId::new(0).resolve(&catalogs).clone();
         let wire = crate::domain::api::convert::test::unit_stacks_from_wire([
             UnitStack::to_wire(&catalogs, &UnitStack::new(red, infantry.clone(), 2)),
             UnitStack::to_wire(&catalogs, &UnitStack::new(red, infantry.clone(), 3)),

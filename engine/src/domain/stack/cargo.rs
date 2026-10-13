@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use crate::domain::catalog::Resolve;
 
 use super::{UnitStack, UnitStacks};
 use crate::domain::api::openapi_gen::{
@@ -42,7 +43,7 @@ pub fn cargo_matches(profile: &UnitAbilityCargo, cargo: &UnitStacks) -> bool {
 
 /// Whether `carrier`'s hold plus `additions` still matches its cargo profile.
 pub fn carrier_can_accept_cargoes(catalogs: &Catalogs, carrier: &UnitStack, additions: &[UnitStack]) -> bool {
-    let Some(profile) = catalogs.expect_unit(carrier.unit).cargo_profile() else {
+    let Some(profile) = carrier.unit.resolve(&catalogs).cargo_profile() else {
         return false;
     };
     let Some(hold) = carrier.abilities(catalogs).cargo() else {

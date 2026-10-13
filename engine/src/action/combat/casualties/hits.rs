@@ -3,9 +3,10 @@ use crate::domain::catalog::{Catalogs, Power, Unit, UnitId};
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{BattleSide, CombatHits};
 use crate::domain::stack::{UnitStack, enemy_has_suppressor};
+use crate::domain::catalog::Resolve;
 
 pub(super) fn lookup_firer<'a>(catalogs: &'a Catalogs, stacks: &'a [UnitStack], unit_id: UnitId) -> Option<&'a Unit> {
-    stacks.iter().find(|s| s.unit == unit_id).map(|s| catalogs.expect_unit(s.unit))
+    stacks.iter().find(|s| s.unit == unit_id).map(|s| s.unit.resolve(&catalogs))
 }
 
 fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
@@ -36,7 +37,7 @@ pub(super) fn hit_can_apply(
     attacker: Power,
     target_side: BattleSide,
 ) -> bool {
-    let target_unit = catalogs.expect_unit(target);
+    let target_unit = target.resolve(&catalogs);
     if !constraint.can_hit(target_unit) {
         return false;
     }

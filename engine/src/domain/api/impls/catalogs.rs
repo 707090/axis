@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::mem::{Discriminant, discriminant};
+use crate::domain::catalog::Resolve;
 
 use super::super::openapi_gen::{self, CargoSlot, StructureAbility, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude};
 use crate::domain::catalog::{Catalogs, UnitId};
@@ -43,7 +44,7 @@ fn reference_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
 
     for power_id in catalogs.iter_powers() {
-        let power = catalogs.expect_power(power_id);
+        let power = power_id.resolve(&catalogs);
         if catalogs.try_alliance(power.alliance).is_err() {
             errors.push(ValidateError::UnknownAlliance {
                 power: power_id,

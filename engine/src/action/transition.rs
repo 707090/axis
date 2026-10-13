@@ -17,6 +17,7 @@ use crate::domain::stack::{BattleSide, LayeredUnitStacks, UnitMoves, UnitStackSl
 use crate::domain::state::GameState;
 use crate::domain::turn_history::TurnHistory;
 use crate::random::GameRng;
+use crate::domain::catalog::Resolve;
 
 impl<'a> GameState {
     /// Apply one action. `rng` supplies combat dice; it mints a fresh public sub-seed per roll
@@ -125,7 +126,7 @@ impl<'a> GameState {
             &self.control,
             &self.board,
             self.current_power,
-            catalogs.iter_territories().map(|id| *catalogs.expect_territory(id)),
+            catalogs.iter_territories().map(|id| *id.resolve(&catalogs)),
             catalogs,
         );
         if self.capital_controlled_by_original_owner(self.current_power) {
@@ -153,7 +154,7 @@ impl<'a> GameState {
             self.collect_income();
         }
         self.board.merge_up_moved(catalogs, self.current_power);
-        let next = *catalogs.expect_power(catalogs.next_power_after(self.current_power.id));
+        let next = *catalogs.next_power_after(self.current_power.id).resolve(&catalogs);
         if next.id.as_usize() == 0 {
             if let Some(victor) = self.concluding_victor(&ruleset.victory_cities_to_win) {
                 return TurnPhase::GameOver { victor };
@@ -802,12 +803,12 @@ impl<'a> GameState {
 
         let battle = self.active_battle.take().ok_or(CombatError::NoActiveBattle)?;
         let territory_id = battle.territory;
-        let territory = *self.catalogs.expect_territory(territory_id);
+        let territory = *territory_id.resolve(&self.catalogs);
         self.turn_history.record_concluded_combat(territory_id);
 
         // If the active battle has an amphibious target, it means the battle is part of an amphibious assault and we need to resolve the next step of that assault.
         if let Some(land) = battle.amphibious_target {
-            let land = *self.catalogs.expect_territory(land);
+            let land = *land.resolve(&self.catalogs);
             return self.attempt_resolve_combat(board, land, BattleKind::Amphibious, dice_mode, escorts_allowed, rng);
         }
 

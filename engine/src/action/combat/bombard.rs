@@ -1,6 +1,7 @@
 //! Shore bombardment selection at amphibious land-battle open (Conduct Combat step 2).
 
 use std::collections::BTreeMap;
+use crate::domain::catalog::Resolve;
 
 use crate::action::movement::BombardSelection;
 use crate::domain::board::BoardTopology;
@@ -37,7 +38,7 @@ pub fn bombard_selection_options<'a>(state: &'a GameState, board: &BoardTopology
         return None;
     }
     let land = battle.territory;
-    let land_territory = *state.catalogs.expect_territory(land);
+    let land_territory = *land.resolve(&state.catalogs);
     let mut seas = Vec::new();
     for sea in state.invading_sea_zones(&land_territory, board) {
         if state.turn_history.has_combat_concluded(sea) {
@@ -111,7 +112,7 @@ fn validate_selection<'a>(state: &GameState, board: &BoardTopology, land: Territ
         }
     }
 
-    let land_territory = *state.catalogs.expect_territory(land);
+    let land_territory = *land.resolve(&state.catalogs);
     for sea in state.invading_sea_zones(&land_territory, board) {
         if state.turn_history.has_combat_concluded(sea) {
             continue;
@@ -142,7 +143,7 @@ fn mark_fired<'a>(catalogs: &Catalogs, board: &mut BoardPlacements, selections: 
         if let Some(bombarded) = fired.abilities_mut(catalogs).bombarded_mut() {
             *bombarded = true;
         }
-        let sea = *catalogs.expect_territory(selection.sea);
+        let sea = *selection.sea.resolve(&catalogs);
         board.add_stack(catalogs, sea, fired).map_err(|_| CombatError::InvalidBombardmentSelection)?;
     }
     board.consolidate_stacks(catalogs);
@@ -182,7 +183,7 @@ pub(crate) fn eligible_ships_in_sea<'a>(
 }
 
 fn is_eligible_firer(catalogs: &Catalogs, current: Power, stack: &UnitStack) -> bool {
-    stack.power == current.id && catalogs.expect_unit(stack.unit).bombard_attack().is_some() && stack.abilities(catalogs).bombarded() != Some(true)
+    stack.power == current.id && stack.unit.resolve(&catalogs).bombard_attack().is_some() && stack.abilities(catalogs).bombarded() != Some(true)
 }
 
 #[cfg(test)]

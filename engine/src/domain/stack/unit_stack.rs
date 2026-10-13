@@ -1,4 +1,5 @@
 use std::ops::{Add, Sub};
+use crate::domain::catalog::Resolve;
 
 use super::error::StackError;
 use super::unit_stacks::UnitStacks;
@@ -134,14 +135,14 @@ pub struct UnitStack {
 impl UnitStack {
     /// IPC cost for this stack (`cost * count`). `None` on `u16` overflow.
     pub fn total_cost(&self, catalogs: &Catalogs) -> Option<u16> {
-        catalogs.expect_unit(self.unit).stats.cost.checked_mul(self.count)
+        self.unit.resolve(&catalogs).stats.cost.checked_mul(self.count)
     }
 
     /// View onto this stack's ability-gated state (fuel, cargo, sustain damage, bombarded),
     /// resolved against `catalogs` once so each accessor reads it directly.
     pub fn abilities<'a>(&'a self, catalogs: &'a Catalogs) -> UnitAbilityView<'a> {
         UnitAbilityView {
-            unit: catalogs.expect_unit(self.unit),
+            unit: self.unit.resolve(&catalogs),
             abilities: &self.abilities,
         }
     }
@@ -149,7 +150,7 @@ impl UnitStack {
     /// Mutable view onto this stack's ability-gated state. See [`Self::abilities`].
     pub fn abilities_mut<'a>(&'a mut self, catalogs: &'a Catalogs) -> UnitAbilityViewMut<'a> {
         UnitAbilityViewMut {
-            unit: catalogs.expect_unit(self.unit),
+            unit: self.unit.resolve(&catalogs),
             abilities: &mut self.abilities,
         }
     }
@@ -183,7 +184,7 @@ impl UnitStack {
 
     /// Reset remaining movement fuel to the unit's movement stat.
     pub fn refresh_fuel(&mut self, catalogs: &Catalogs) {
-        let movement = catalogs.expect_unit(self.unit).stats.movement;
+        let movement = self.unit.resolve(&catalogs).stats.movement;
         if let Some(fuel) = self.abilities_mut(catalogs).fuel_mut() {
             *fuel = movement;
         }
@@ -332,9 +333,9 @@ mod tests {
     fn spends_fuel_for_air_stacks_only() {
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
-        let red = *catalogs.expect_power(PowerId::new(0));
-        let fighter = catalogs.expect_unit(UnitId::new(1));
-        let infantry = catalogs.expect_unit(UnitId::new(0));
+        let red = *PowerId::new(0).resolve(&catalogs);
+        let fighter = UnitId::new(1).resolve(&catalogs);
+        let infantry = UnitId::new(0).resolve(&catalogs);
         assert!(UnitStack::new(red, fighter.clone(), 1).abilities(&catalogs).fuel().is_some());
         assert!(UnitStack::new(red, infantry.clone(), 1).abilities(&catalogs).fuel().is_none());
     }
@@ -343,8 +344,8 @@ mod tests {
     fn with_moved_is_noop_for_fuel_stacks() {
         let game_config = GameConfig::example_tiny();
         let catalogs = game_config.try_catalogs().expect("validated");
-        let red = *catalogs.expect_power(PowerId::new(0));
-        let fighter = catalogs.expect_unit(UnitId::new(1));
+        let red = *PowerId::new(0).resolve(&catalogs);
+        let fighter = UnitId::new(1).resolve(&catalogs);
         let stack = UnitStack::with_fuel(&catalogs, red, fighter.clone(), 1, 4);
         assert!(!stack.with_moved(&catalogs, true).moved);
     }
@@ -353,9 +354,9 @@ mod tests {
     fn sustain_damage_seeds_undamaged_for_battleship_only() {
         let game_config = red_land_sea().units([&UNIT_BATTLESHIP, &UNIT_CRUISER]).expect_build("battleship sustain");
         let catalogs = game_config.try_catalogs().expect("validated");
-        let power = *catalogs.expect_power(PowerId::new(0));
-        let battleship = catalogs.expect_unit(UnitId::new(0));
-        let cruiser = catalogs.expect_unit(UnitId::new(1));
+        let power = *PowerId::new(0).resolve(&catalogs);
+        let battleship = UnitId::new(0).resolve(&catalogs);
+        let cruiser = UnitId::new(1).resolve(&catalogs);
         assert!(battleship.has_ability(UnitAbilityTag::SustainDamage));
         assert!(!cruiser.has_ability(UnitAbilityTag::SustainDamage));
         assert_eq!(UnitStack::new(power, battleship.clone(), 1).abilities(&catalogs).sustain_damage(), Some(false));
@@ -366,10 +367,10 @@ mod tests {
     fn bombarded_seeds_unfired_for_bombard_ships() {
         let game_config = red_land_sea().units([&UNIT_BATTLESHIP, &UNIT_CRUISER, &UNIT_INFANTRY]).expect_build("bombard seed");
         let catalogs = game_config.try_catalogs().expect("validated");
-        let power = *catalogs.expect_power(PowerId::new(0));
-        let battleship = catalogs.expect_unit(UnitId::new(0));
-        let cruiser = catalogs.expect_unit(UnitId::new(1));
-        let infantry = catalogs.expect_unit(UnitId::new(2));
+        let power = *PowerId::new(0).resolve(&catalogs);
+        let battleship = UnitId::new(0).resolve(&catalogs);
+        let cruiser = UnitId::new(1).resolve(&catalogs);
+        let infantry = UnitId::new(2).resolve(&catalogs);
         assert_eq!(UnitStack::new(power, battleship.clone(), 1).abilities(&catalogs).bombarded(), Some(false));
         assert_eq!(UnitStack::new(power, cruiser.clone(), 1).abilities(&catalogs).bombarded(), Some(false));
         assert_eq!(UnitStack::new(power, infantry.clone(), 1).abilities(&catalogs).bombarded(), None);

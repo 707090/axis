@@ -16,6 +16,7 @@ use crate::domain::stack::{MoveAction, UnitMove, UnitMoves, UnitStack};
 use crate::domain::state::GameState;
 use crate::domain::structure::PlacedStructures;
 use crate::domain::territory_status;
+use crate::domain::catalog::Resolve;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
@@ -26,9 +27,9 @@ fn allow_blitz(phase: TurnPhase) -> bool {
 
 fn search_supported(catalogs: &Catalogs, phase: TurnPhase, stack: &UnitStack) -> bool {
     match phase {
-        TurnPhase::CombatMove => !catalogs.expect_unit(stack.unit).has_ability(UnitAbilityTag::NoCombatMovement),
+        TurnPhase::CombatMove => !stack.unit.resolve(&catalogs).has_ability(UnitAbilityTag::NoCombatMovement),
         TurnPhase::NoncombatMove => true,
-        TurnPhase::StrandedAircraftLanding { .. } => catalogs.expect_unit(stack.unit).domain == UnitDomain::Air,
+        TurnPhase::StrandedAircraftLanding { .. } => stack.unit.resolve(&catalogs).domain == UnitDomain::Air,
         _ => false,
     }
 }
@@ -42,7 +43,7 @@ fn is_valid_strategic_bombing_destination(
     escorts_allowed: bool,
     catalogs: &Catalogs,
 ) -> bool {
-    let unit = catalogs.expect_unit(stack.unit);
+    let unit = stack.unit.resolve(&catalogs);
     let is_bomber = unit.has_ability(UnitAbilityTag::StrategicBomber);
     let is_escort = escorts_allowed && unit.has_ability(UnitAbilityTag::BomberEscort);
     if !is_bomber && !is_escort {
@@ -52,7 +53,7 @@ fn is_valid_strategic_bombing_destination(
         return false;
     }
     // Land hostility is control-only.
-    if !territory_status::owner(control, dest.id).is_some_and(|owner| catalogs.expect_power(owner).alliance != catalogs.expect_power(stack.power).alliance) {
+    if !territory_status::owner(control, dest.id).is_some_and(|owner| owner.resolve(&catalogs).alliance != stack.power.resolve(&catalogs).alliance) {
         return false;
     }
     let Some(placement) = structures.get(&dest.id) else {
@@ -83,8 +84,8 @@ fn bfs_travel<'a>(
     }
 
     let origin_def = board.territory(origin);
-    let unit = state.catalogs.expect_unit(stack.unit);
-    let power = *state.catalogs.expect_power(stack.power);
+    let unit = stack.unit.resolve(&state.catalogs);
+    let power = *stack.power.resolve(&state.catalogs);
     if validate_domain_on_territory(unit, origin_def).is_err() {
         return (destinations, parent);
     }
@@ -167,7 +168,7 @@ fn bfs_strategic_bombing_travel<'a>(
     stack: &UnitStack,
     escorts_allowed: bool,
 ) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
-    let unit = state.catalogs.expect_unit(stack.unit);
+    let unit = stack.unit.resolve(&state.catalogs);
     let is_bomber = unit.has_ability(UnitAbilityTag::StrategicBomber);
     let is_escort = escorts_allowed && unit.has_ability(UnitAbilityTag::BomberEscort);
     if !is_bomber && !is_escort {
@@ -231,8 +232,8 @@ fn air_landing_ok<'a>(state: &GameState, board: &BoardTopology, stack: &UnitStac
             aircraft_can_safely_land_here(
                 &state.control,
                 &state.board,
-                *state.catalogs.expect_power(stack.power),
-                state.catalogs.expect_unit(stack.unit),
+                *stack.power.resolve(&state.catalogs),
+                stack.unit.resolve(&state.catalogs),
                 dest,
                 stack.count,
                 &state.catalogs,
@@ -319,7 +320,7 @@ pub fn shortest_travel_path<'a>(
         return None;
     }
     let dest_def = board.territory(destination);
-    if validate_domain_on_territory(state.catalogs.expect_unit(stack.unit), dest_def).is_err() {
+    if validate_domain_on_territory(stack.unit.resolve(&state.catalogs), dest_def).is_err() {
         return None;
     }
     if dest_def.has_trait(TerritoryTrait::Impassable) {

@@ -10,7 +10,7 @@ pub use casualties::{ValidatedCasualties, eligible_casualties};
 pub use decision::{AttackOrder, legal_retreat_destinations};
 pub use trivial::{drain_resolvable_trivial_battles, resolve_trivial_battle};
 
-use crate::domain::catalog::{Catalogs, Power, TerritoryId};
+use crate::domain::catalog::{Catalogs, Power, Resolve, TerritoryId};
 use crate::domain::stack::{BoardLayer, BoardPlacements};
 
 /// Mark current-power land/sea stacks in this battle as spent-movement so they cannot Noncombat Move.
@@ -41,7 +41,7 @@ mod tests {
     use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+    use crate::domain::catalog::{PowerId, Resolve, TerritoryId, UnitId};
     use crate::domain::stack::{BoardLayer, UnitStack};
     use crate::domain::state::GameState;
 
@@ -57,9 +57,9 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let sea = catalogs.expect_territory(TerritoryId::new(0u16)).clone();
-        let red = *catalogs.expect_power(PowerId::new(RED));
-        let sub = catalogs.expect_unit(UnitId::new(0u16)).clone();
+        let sea = TerritoryId::new(0u16).resolve(&catalogs).clone();
+        let red = *PowerId::new(RED).resolve(&catalogs);
+        let sub = UnitId::new(0u16).resolve(&catalogs).clone();
         state.board.add_stack_to_layer(&catalogs, BoardLayer::Retreated, sea, UnitStack::new(red, sub, 1)).unwrap();
 
         let power = state.current_power();
