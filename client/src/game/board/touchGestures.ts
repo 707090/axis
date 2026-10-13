@@ -5,11 +5,15 @@
  * the pressed destination, chips queue a move onto their own territory. Pixi
  * layers arm the press on `pointerdown`; the viewport feeds pointer movement and
  * release, since it already tracks the pan/pinch gesture.
+ *
+ * `x`/`y` are DOM client coordinates (`clientX`/`clientY`), not Pixi `event.global`
+ * (canvas-local after resolution). Arm and `trackLongPressMove` must share that space
+ * or the first `pointermove` looks like a pan and cancels the timer.
  */
 const LONG_PRESS_MS = 450
 const LONG_PRESS_MOVE_TOLERANCE_PX = 12
 
-let timer: number | undefined
+let timer: ReturnType<typeof setTimeout> | undefined
 let origin: { x: number; y: number } | null = null
 let fired = false
 
@@ -17,7 +21,7 @@ export function beginLongPress(x: number, y: number, onFire: () => void): void {
   cancelLongPress()
   fired = false
   origin = { x, y }
-  timer = window.setTimeout(() => {
+  timer = setTimeout(() => {
     timer = undefined
     origin = null
     fired = true
@@ -34,7 +38,7 @@ export function trackLongPressMove(x: number, y: number): void {
 
 export function cancelLongPress(): void {
   if (timer !== undefined) {
-    window.clearTimeout(timer)
+    clearTimeout(timer)
     timer = undefined
   }
   origin = null
@@ -47,4 +51,12 @@ export function longPressJustFired(): boolean {
 
 export function clearLongPressFired(): void {
   fired = false
+}
+
+/**
+ * Non-mouse tap acts as RMB queue-to-destination when a stack is already selected.
+ * Mouse LMB/RMB stay unchanged.
+ */
+export function touchTapQueuesMove(pointerType: string, hasSelection: boolean): boolean {
+  return pointerType !== 'mouse' && hasSelection
 }

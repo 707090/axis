@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import type { IntersectionDot, Point2 } from './editorTypes'
 import {
   partitionTerritoryOptions,
@@ -160,11 +161,9 @@ export function TerritoryPanel({
 
       <button
         type="button"
-        className={
-          pendingLabelPlacement
-            ? 'tool-btn assign-btn label-place-btn label-place-btn--armed'
-            : 'tool-btn assign-btn label-place-btn'
-        }
+        className={clsx('tool-btn', 'assign-btn', 'label-place-btn', {
+          'label-place-btn--armed': pendingLabelPlacement,
+        })}
         onClick={onArmLabelPlacement}
         title="Arm placement, then click the map to set this territory's label"
       >
@@ -261,11 +260,9 @@ export function TerritoryPanel({
             return (
               <li
                 key={`${dotId}-${index}`}
-                className={
-                  isSelected
-                    ? 'territory-dot-item territory-dot-item--selected'
-                    : 'territory-dot-item'
-                }
+                className={clsx('territory-dot-item', {
+                  'territory-dot-item--selected': isSelected,
+                })}
               >
                 <button
                   type="button"

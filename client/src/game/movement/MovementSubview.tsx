@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import clsx from 'clsx'
 import type { BoardLayer, GameState, PhaseAction, TerritoryId, UnitMove } from '../api/types'
 import type { GradeUnitMoveResult } from '../engine'
 import { useGame } from '../GameContext'
@@ -372,21 +373,21 @@ export function MovementSubview({
                 move.path.length === first.move.path.length &&
                 JSON.stringify(move.path) === JSON.stringify(first.move.path),
             )?.grade ?? null
-          const rowStatusClass =
-            rowGrade === null
-              ? ''
-              : rowGrade.error === null
-                ? ' is-legal'
-                : rowGrade.error.kind === 'NeedsCompanion'
-                  ? ' is-needs-companion'
-                  : ' is-needs-continuation'
           return (
             <li key={group.key}>
               <div
-                className={
-                  (isRowSel ? 'movement-dock-row is-selected' : 'movement-dock-row') +
-                  rowStatusClass
-                }
+                className={clsx('movement-dock-row', {
+                  'is-selected': isRowSel,
+                  'is-legal': rowGrade !== null && rowGrade.error === null,
+                  'is-needs-companion':
+                    rowGrade !== null &&
+                    rowGrade.error !== null &&
+                    rowGrade.error.kind === 'NeedsCompanion',
+                  'is-needs-continuation':
+                    rowGrade !== null &&
+                    rowGrade.error !== null &&
+                    rowGrade.error.kind !== 'NeedsCompanion',
+                })}
                 role={canAct ? 'button' : undefined}
                 tabIndex={canAct ? 0 : undefined}
                 title={canAct ? 'Select a stack on this path' : undefined}
@@ -425,11 +426,7 @@ export function MovementSubview({
                       return (
                         <span
                           key={key}
-                          className={
-                            isChipSel
-                              ? 'movement-dock-row-unit is-selected'
-                              : 'movement-dock-row-unit'
-                          }
+                          className={clsx('movement-dock-row-unit', { 'is-selected': isChipSel })}
                           onClick={(e) => {
                             e.stopPropagation()
                             selectQueuedRow(key, move)
@@ -543,7 +540,7 @@ export function MovementSubview({
         <DockHeader
           title={title}
           meta={count === 0 ? 'No moves yet' : `${count} queued`}
-          onDone={() => onExpandedChange(false)}
+          onCollapse={() => onExpandedChange(false)}
         />
       ) : (
         <div className="dock-toolbar">
@@ -565,9 +562,7 @@ export function MovementSubview({
             <div className="dock-toolbar">
               <strong className="dock-title">Queued</strong>
               <span
-                className={
-                  filterOn ? 'dock-meta grow movement-dock-filter-active' : 'dock-meta grow'
-                }
+                className={clsx('dock-meta', 'grow', { 'movement-dock-filter-active': filterOn })}
               >
                 {filterOn ? listFilterLabel(gameConfig, listFilter) : count === 0 ? 'None' : `${count}`}
               </span>
@@ -590,11 +585,9 @@ export function MovementSubview({
             <div className="movement-dock-pills" role="group" aria-label="Combat move order type">
               <button
                 type="button"
-                className={
-                  destinationLayer === 'default'
-                    ? 'movement-dock-pill is-active'
-                    : 'movement-dock-pill'
-                }
+                className={clsx('movement-dock-pill', {
+                  'is-active': destinationLayer === 'default',
+                })}
                 disabled={busy}
                 aria-pressed={destinationLayer === 'default'}
                 onClick={() => onSetDestinationLayer('default')}
@@ -603,11 +596,9 @@ export function MovementSubview({
               </button>
               <button
                 type="button"
-                className={
-                  destinationLayer === 'structure_airspace'
-                    ? 'movement-dock-pill is-active'
-                    : 'movement-dock-pill'
-                }
+                className={clsx('movement-dock-pill', {
+                  'is-active': destinationLayer === 'structure_airspace',
+                })}
                 disabled={busy}
                 aria-pressed={destinationLayer === 'structure_airspace'}
                 onClick={() => onSetDestinationLayer('structure_airspace')}
@@ -735,7 +726,8 @@ export function MovementSubview({
                   </>
                 ) : (
                   <p className="muted movement-dock-hint">
-                    Select a stack on the board, peel count, then right-click a destination.
+                    Select a stack on the board, peel count, then{' '}
+                    {compact ? 'tap' : 'right-click'} a destination.
                     Transports can also Load/Unload from the dock.
                   </p>
                 )}
@@ -787,9 +779,9 @@ export function MovementSubview({
                 <div className="dock-toolbar">
                   <strong className="dock-title">Queued</strong>
                   <span
-                    className={
-                      filterOn ? 'dock-meta grow movement-dock-filter-active' : 'dock-meta grow'
-                    }
+                    className={clsx('dock-meta', 'grow', {
+                      'movement-dock-filter-active': filterOn,
+                    })}
                   >
                     {filterOn
                       ? listFilterLabel(gameConfig, listFilter)

@@ -31,65 +31,6 @@
   margin-bottom: 0.15rem;
 }
 
-.bombard-trays {
-  display: flex;
-  flex-direction: row;
-  gap: 1rem;
-  align-items: stretch;
-}
-
-.bombard-trays.is-stacked {
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.bombard-tray {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.bombard-tray-divider {
-  width: 1px;
-  align-self: stretch;
-  background: #b8c4d0;
-  flex-shrink: 0;
-}
-
-.bombard-trays.is-stacked .bombard-tray-divider {
-  width: auto;
-  height: 1px;
-  align-self: stretch;
-}
-
-.bombard-tray-label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #5a6a7a;
-  margin-bottom: 0.25rem;
-}
-
-.bombard-tray-label-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.25rem;
-}
-
-.bombard-tray-label-row .bombard-tray-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin-bottom: 0;
-}
-
-.bombard-tray-chips {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 0.55rem 0.65rem;
-  min-height: 2.75rem;
-  align-items: flex-start;
-}
-
 .bombard-confirm {
   width: 100%;
   margin-top: 0.65rem;

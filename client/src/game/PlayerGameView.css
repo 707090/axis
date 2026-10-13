@@ -41,11 +41,3 @@
   width: auto;
   height: auto;
 }
-
-/* Mobile expanded purchase dock: tap board (not chips) to collapse. */
-.player-game-view .dock-board-dismiss {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  cursor: pointer;
-}

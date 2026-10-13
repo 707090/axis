@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import clsx from 'clsx'
 import type { Purchases } from '../api/types'
 import { useGame } from '../GameContext'
 import { Chip } from '../ui/Chip'
@@ -37,11 +38,7 @@ export function PendingPurchasesPopout({
     <div className="board-game-header-pending-wrap">
       <button
         type="button"
-        className={
-          pendingQty > 0
-            ? 'board-game-header-icon-btn has-pending'
-            : 'board-game-header-icon-btn'
-        }
+        className={clsx('board-game-header-icon-btn', { 'has-pending': pendingQty > 0 })}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={

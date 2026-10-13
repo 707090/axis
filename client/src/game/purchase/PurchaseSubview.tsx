@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import clsx from 'clsx'
 import type { GameState, Purchases } from '../api/types'
 import { catalogEntryIds } from '../board/gameConfig'
 import { mobilizationSites } from '../engine'
@@ -339,7 +340,7 @@ export function PurchaseSubview({
           <DockHeader
             title="Production"
             meta={`${bank - observedCost} IPC left`}
-            onDone={() => onExpandedChange(false)}
+            onCollapse={() => onExpandedChange(false)}
           />
         ) : null}
         <p className="muted purchase-dock-hint">Observing purchase draft.</p>
@@ -419,7 +420,7 @@ export function PurchaseSubview({
         <DockHeader
           title="Production"
           meta={`${remainingIpc} IPC left`}
-          onDone={() => onExpandedChange(false)}
+          onCollapse={() => onExpandedChange(false)}
         />
       ) : null}
       <DockProgressBar
@@ -438,7 +439,7 @@ export function PurchaseSubview({
           <button
             key={c.id}
             type="button"
-            className={category === c.id ? 'purchase-dock-pill is-active' : 'purchase-dock-pill'}
+            className={clsx('purchase-dock-pill', { 'is-active': category === c.id })}
             disabled={busy}
             onClick={() => {
               setCategory(c.id)

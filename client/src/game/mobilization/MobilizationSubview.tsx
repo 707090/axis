@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
+import clsx from 'clsx'
 import type { GameState, MobilizationAction, TerritoryId, UnitStack } from '../api/types'
 import { MOVE_HIGHLIGHT, paintsForIds, type Highlight } from '../board/boardHighlights'
 import type { GameConfig } from '../board/gameConfig'
-import { ChipStepper } from '../ui/ChipStepper'
-import { Chip, chipFromUnit } from '../ui/Chip'
+import { chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
-import { usePortraitLayout } from '../ui/useMediaQuery'
+import { UnitTransfer, type UnitTransferChipPair } from '../ui/UnitTransfer'
 import { useGame } from '../GameContext'
 import type { EngineQueries } from '../engine'
 import {
@@ -92,8 +92,6 @@ export function MobilizationSubview({
   onBoardClickHandled,
 }: MobilizationSubviewProps) {
   const { config: gameConfig, queries } = useGame()
-  const portrait = usePortraitLayout()
-  const stackTrays = compact && portrait
   const [uiMode, setUiMode] = useState<MobilizationUiMode>('units')
   const [siteId, setSiteId] = useState<TerritoryId | null>(null)
   const [destId, setDestId] = useState<TerritoryId | null>(null)
@@ -290,7 +288,6 @@ export function MobilizationSubview({
 
   if (!canAct || !inMobilization || !data) return null
 
-  const chipMode = compact ? 'mobile' : 'desktop'
   const viaClause =
     dest && producersForZone(gameConfig, sites, dest.id).length > 1 && site
       ? ` via ${gameConfig.describeTerritory(site.territory).name}`
@@ -300,23 +297,41 @@ export function MobilizationSubview({
     : `Deployed to ${gameConfig.describeTerritory(dest.id).name}${viaClause}`
 
   const focusStack = pendingUnits.find((s) => String(s.unit) === focusedId) ?? null
-  const focusHere =
-    focusStack && site && dest
-      ? countAtPlacement(site.territory, dest.id, focusStack, counts)
-      : 0
-  const focusCanPlace =
-    !!focusStack &&
-    !!dest &&
-    !!site &&
-    remainingForUnit(focusStack, counts) > 0 &&
-    siteRem > 0 &&
-    unitAllowedAt(gameConfig, focusStack.unit, dest, state, counts)
   const focusTitle =
     focusStack && dest
       ? producersForZone(gameConfig, sites, dest.id).length > 1 && site
         ? `${gameConfig.unitName(focusStack.unit)} → ${gameConfig.describeTerritory(dest.id).name} via ${gameConfig.describeTerritory(site.territory).name}`
         : `${gameConfig.unitName(focusStack.unit)} → ${gameConfig.describeTerritory(dest.id).name}`
       : undefined
+
+  const transferPairs: UnitTransferChipPair[] = pendingUnits.map((stack) => {
+    const rem = remainingForUnit(stack, counts)
+    const here =
+      site && dest ? countAtPlacement(site.territory, dest.id, stack, counts) : 0
+    const compatible =
+      dest !== null && unitAllowedAt(gameConfig, stack.unit, dest, state, counts)
+    const canPlace = dest !== null && rem > 0 && siteRem > 0 && compatible
+    const canUndeploy = dest !== null && here > 0 && compatible
+    return {
+      id: String(stack.unit),
+      item: chipFromUnit(gameConfig, stack.unit, {
+        id: String(stack.unit),
+        costLabel: gameConfig.unitAbbrev(stack.unit),
+      }),
+      fromQty: rem,
+      toQty: here,
+      from: {
+        canAdd: canPlace,
+        canRemove: canUndeploy,
+        enabled: compatible && dest !== null,
+      },
+      to: {
+        canAdd: canPlace,
+        canRemove: here > 0,
+        enabled: compatible,
+      },
+    }
+  })
 
   const confirmButton = (
     <button
@@ -354,7 +369,7 @@ export function MobilizationSubview({
         <DockHeader
           title="Mobilize"
           meta={`${placedTotal}/${pendingTotal}`}
-          onDone={() => onExpandedChange(false)}
+          onCollapse={() => onExpandedChange(false)}
         />
       ) : null}
       <div className="dock-toolbar">
@@ -368,7 +383,7 @@ export function MobilizationSubview({
         <div className="mobilization-dock-categories">
           <button
             type="button"
-            className={uiMode === 'units' ? 'mobilization-dock-pill is-active' : 'mobilization-dock-pill'}
+            className={clsx('mobilization-dock-pill', { 'is-active': uiMode === 'units' })}
             disabled={busy}
             onClick={() => setUiMode('units')}
           >
@@ -376,9 +391,7 @@ export function MobilizationSubview({
           </button>
           <button
             type="button"
-            className={
-              uiMode === 'facilities' ? 'mobilization-dock-pill is-active' : 'mobilization-dock-pill'
-            }
+            className={clsx('mobilization-dock-pill', { 'is-active': uiMode === 'facilities' })}
             disabled={busy || structureSlotCount === 0}
             onClick={() => setUiMode('facilities')}
           >
@@ -403,11 +416,7 @@ export function MobilizationSubview({
                 <button
                   key={index}
                   type="button"
-                  className={
-                    tid !== undefined
-                      ? 'mobilization-dock-pill is-active'
-                      : 'mobilization-dock-pill'
-                  }
+                  className={clsx('mobilization-dock-pill', { 'is-active': tid !== undefined })}
                   disabled={busy || tid === undefined}
                   onClick={() => {
                     if (tid === undefined) return
@@ -436,11 +445,9 @@ export function MobilizationSubview({
                 <button
                   key={s.territory}
                   type="button"
-                  className={
-                    siteId === s.territory
-                      ? 'mobilization-dock-pill is-active'
-                      : 'mobilization-dock-pill'
-                  }
+                  className={clsx('mobilization-dock-pill', {
+                    'is-active': siteId === s.territory,
+                  })}
                   disabled={busy}
                   onClick={() => selectSite(s.territory)}
                 >
@@ -451,137 +458,22 @@ export function MobilizationSubview({
             })}
           </div>
 
-          <div
-            className={
-              stackTrays ? 'mobilization-dock-trays is-stacked' : 'mobilization-dock-trays'
-            }
-          >
-            <div className="mobilization-dock-tray">
-              <div className="mobilization-dock-section-label">Pending</div>
-              <div className="mobilization-dock-chips">
-                {pendingUnits.map((stack) => {
-                  const rem = remainingForUnit(stack, counts)
-                  const here =
-                    site && dest ? countAtPlacement(site.territory, dest.id, stack, counts) : 0
-                  const compatible =
-                    dest !== null && unitAllowedAt(gameConfig, stack.unit, dest, state, counts)
-                  const canPlace =
-                    dest !== null && rem > 0 && siteRem > 0 && compatible
-                  const canUndeploy = dest !== null && here > 0 && compatible
-                  const item = chipFromUnit(gameConfig, stack.unit, {
-                    id: String(stack.unit),
-                    costLabel: gameConfig.unitAbbrev(stack.unit),
-                  })
-                  return (
-                    <Chip
-                      key={`p-${stack.unit}`}
-                      item={item}
-                      qty={rem}
-                      canAdd={canPlace}
-                      canRemove={canUndeploy}
-                      enabled={compatible && dest !== null}
-                      busy={busy}
-                      mode={chipMode}
-                      focused={focusedId === String(stack.unit)}
-                      onAdjust={
-                        chipMode === 'desktop' ? (delta) => adjust(stack, delta) : undefined
-                      }
-                      onFocus={
-                        chipMode === 'mobile'
-                          ? () =>
-                              setFocusedId(
-                                focusedId === String(stack.unit) ? null : String(stack.unit),
-                              )
-                          : undefined
-                      }
-                    />
-                  )
-                })}
-              </div>
-            </div>
-
-            <div className="mobilization-dock-tray-divider" aria-hidden="true" />
-
-            <div className="mobilization-dock-tray">
-              <div className="mobilization-dock-section-label-row">
-                <span className="mobilization-dock-section-label">{deployedLabel}</span>
-                {site ? (
-                  <span className="dock-meta">
-                    {siteUsed}/{site.capacity}
-                  </span>
-                ) : null}
-              </div>
-              <div className="mobilization-dock-chips">
-                {dest && site
-                  ? pendingUnits
-                      .map((stack) => ({
-                        stack,
-                        here: countAtPlacement(site.territory, dest.id, stack, counts),
-                      }))
-                      .filter((row) => row.here > 0)
-                      .map(({ stack, here }) => {
-                        const rem = remainingForUnit(stack, counts)
-                        const compatible = unitAllowedAt(gameConfig, stack.unit, dest, state, counts)
-                        const canPlace = rem > 0 && siteRem > 0 && compatible
-                        const item = chipFromUnit(gameConfig, stack.unit, {
-                          id: `d-${stack.unit}`,
-                          costLabel: gameConfig.unitAbbrev(stack.unit),
-                        })
-                        return (
-                          <Chip
-                            key={`d-${stack.unit}`}
-                            item={item}
-                            qty={here}
-                            canAdd={canPlace}
-                            canRemove={here > 0}
-                            enabled={compatible}
-                            busy={busy}
-                            mode={chipMode}
-                            focused={focusedId === String(stack.unit)}
-                            onAdjust={
-                              chipMode === 'desktop'
-                                ? (delta) => adjust(stack, delta)
-                                : undefined
-                            }
-                            onFocus={
-                              chipMode === 'mobile'
-                                ? () =>
-                                    setFocusedId(
-                                      focusedId === String(stack.unit)
-                                        ? null
-                                        : String(stack.unit),
-                                    )
-                                : undefined
-                            }
-                          />
-                        )
-                      })
-                  : null}
-              </div>
-            </div>
-          </div>
-
-          {compact ? (
-            <ChipStepper
-              item={
-                focusStack
-                  ? chipFromUnit(gameConfig, focusStack.unit, {
-                      id: String(focusStack.unit),
-                      costLabel: '',
-                    })
-                  : null
-              }
-              title={focusTitle}
-              qty={focusHere}
-              canAdd={focusCanPlace}
-              canRemove={focusHere > 0}
-              busy={busy}
-              onAdjust={(delta) => {
-                if (!focusStack) return
-                adjust(focusStack, delta)
-              }}
-            />
-          ) : null}
+          <UnitTransfer
+            fromLabel="Pending"
+            toLabel={deployedLabel}
+            toMeta={site ? `${siteUsed}/${site.capacity}` : undefined}
+            pairs={transferPairs}
+            compact={compact}
+            busy={busy}
+            focusedId={focusedId}
+            onFocusedIdChange={setFocusedId}
+            onAdjust={(id, delta) => {
+              const stack = pendingUnits.find((s) => String(s.unit) === id)
+              if (!stack) return
+              adjust(stack, delta)
+            }}
+            stepperTitle={focusTitle}
+          />
         </>
       )}
 

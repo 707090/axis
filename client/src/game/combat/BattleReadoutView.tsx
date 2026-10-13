@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import clsx from 'clsx'
 import type { GameState } from '../api/types'
 import { combatDice, combatRollPreview } from '../engine'
 import { useGame } from '../GameContext'
@@ -104,7 +105,10 @@ function DiePips({ face }: { face: number }) {
   return (
     <span className="combat-dock-die-pips" aria-hidden="true">
       {Array.from({ length: 9 }, (_, cell) => (
-        <span key={cell} className={on.includes(cell) ? 'combat-dock-pip is-on' : 'combat-dock-pip'} />
+        <span
+          key={cell}
+          className={clsx('combat-dock-pip', { 'is-on': on.includes(cell) })}
+        />
       ))}
     </span>
   )
@@ -124,9 +128,10 @@ function ReadoutCellView({ keyLabel, cell }: { keyLabel: string; cell: ReadoutCe
           {diceStacks(cell.dice).map((stack) => (
             <span key={`die-${stack.face}`} className="combat-dock-die-stack" aria-label={`${stack.count} showing ${stack.face}`}>
               <span
-                className={['combat-dock-die', stack.hit === true ? 'is-hit' : stack.hit === false ? 'is-miss' : '']
-                  .filter(Boolean)
-                  .join(' ')}
+                className={clsx('combat-dock-die', {
+                  'is-hit': stack.hit === true,
+                  'is-miss': stack.hit === false,
+                })}
                 aria-hidden="true"
               >
                 <DiePips face={stack.face} />

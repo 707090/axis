@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { Application, Container } from 'pixi.js'
+import clsx from 'clsx'
 import type {
   BoardLayer,
   GameState,
@@ -50,6 +51,7 @@ import {
   cancelLongPress,
   clearLongPressFired,
   longPressJustFired,
+  touchTapQueuesMove,
   trackLongPressMove,
 } from './touchGestures'
 import './Board.css'
@@ -169,7 +171,7 @@ type BoardProps = {
     stackIndex: number,
     delta: number,
   ) => void
-  onQueueMoveTo: (destination: TerritoryId) => void
+  onQueueMoveTo: (destination: TerritoryId) => boolean
   /** Click a drafted travel trail segment to filter the move list. */
   onSelectMoveEdge?: (from: TerritoryId, to: TerritoryId) => void
 }
@@ -285,7 +287,7 @@ export function Board({
     setInfoTerritoryIdRef.current((prev) => (prev === id ? null : id))
   }
 
-  /** A pan or pinch swallows the tap Pixi emits on release. */
+  /** A pan, pinch, or long-press swallows the tap Pixi emits on release. */
   function tapSuppressed(): boolean {
     return suppressTapRef.current || longPressJustFired()
   }
@@ -749,8 +751,8 @@ export function Board({
                 inspectTerritory(territoryId)
               },
               onQueueMoveTo: (id) => {
-                if (suppressQueueRef.current) return
-                onQueueMoveToRef.current(id)
+                if (suppressQueueRef.current) return false
+                return onQueueMoveToRef.current(id)
               },
               onHover: (id) => {
                 const current = runtimeRef.current
@@ -774,6 +776,7 @@ export function Board({
         }
         suppressHoverStackClearRef.current = false
         syncMovePathLayer(this.movePathLayer, this.draftMoves, (from, to) => {
+          if (tapSuppressed()) return
           onSelectMoveEdgeRef.current?.(from, to)
         })
         this.app.render()
@@ -829,6 +832,14 @@ export function Board({
           }
           if (event.ctrlKey || event.metaKey) {
             inspectTerritory(id)
+            return
+          }
+          // Touch tap on a destination queues like RMB; illegal dests fall through to LMB.
+          if (
+            touchTapQueuesMove(event.pointerType, selectedStackRef.current !== null) &&
+            !suppressQueueRef.current &&
+            onQueueMoveToRef.current(id)
+          ) {
             return
           }
           onSelectTerritoryRef.current(id)
@@ -962,9 +973,7 @@ export function Board({
   return (
     <div className="board">
       <div
-        className={
-          isPanning ? 'board-map-wrap board-map-wrap--panning' : 'board-map-wrap'
-        }
+        className={clsx('board-map-wrap', { 'board-map-wrap--panning': isPanning })}
         ref={viewportRef}
         onContextMenu={(event) => event.preventDefault()}
         onPointerDown={handlePointerDown}
