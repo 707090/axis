@@ -4,10 +4,12 @@
  */
 import type { GameState, UnitMove, UnitStack } from '../api/types'
 import {
+  clampLoadCandidatesToDraftPool,
   draftEntriesFromMoves,
   draftedByStackFromMoves,
   isMoveDraftAction,
   movesFromPhaseAction,
+  undraftedCountForIdentity,
 } from './draftOverlay'
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -30,10 +32,19 @@ const tank: UnitStack = {
   abilities: {},
 }
 
+const transport: UnitStack = {
+  power: 0,
+  unit: 2,
+  count: 1,
+  moved: false,
+  abilities: { cargo: [] },
+}
+
 const state = {
   board: {
     default: {
       '10': [infantry, tank],
+      '20': [transport],
     },
     beaches: {},
     structure_airspace: {},
@@ -109,5 +120,37 @@ assert(
 const sbrEntries = draftEntriesFromMoves(moves)
 assert(sbrEntries[1]?.key.endsWith(':structure_airspace'), 'SBR entry key suffix')
 assert(sbrEntries[0]?.key.endsWith(':default'), 'assault entry key suffix')
+
+// Load cargo claims the same land pool as origin peels.
+const loadTwo: UnitMove = {
+  origin: 20,
+  stack: transport,
+  path: [{ kind: 'Load', territory: 10, cargo: { ...infantry, count: 2 } }],
+}
+const afterLoad = draftedByStackFromMoves(state, [loadTwo])
+assert(afterLoad.get('10:0') === 2, 'load claims two infantry from land')
+assert(afterLoad.get('20:0') === 1, 'carrier itself is still an origin draft claim')
+
+const landThenLoad = draftedByStackFromMoves(state, [twoInfantry, loadTwo])
+assert(landThenLoad.get('10:0') === 3, 'land move + load share the infantry pool')
+assert(
+  undraftedCountForIdentity(state, 10, infantry, landThenLoad) === 0,
+  'no infantry left after 2 moved + 2 loaded (capped at 3)',
+)
+
+const allMoved: UnitMove = {
+  origin: 10,
+  stack: { ...infantry, count: 3 },
+  path: [{ kind: 'Travel', territory: 11 }],
+}
+const afterAllMoved = draftedByStackFromMoves(state, [allMoved])
+const engineCandidates = [{ ...infantry, count: 2 }]
+const clamped = clampLoadCandidatesToDraftPool(state, 10, engineCandidates, afterAllMoved)
+assert(clamped.length === 0, 'load menu empty when all infantry are pending land moves')
+
+const oneMoved = draftedByStackFromMoves(state, [twoInfantry])
+const clampedPartial = clampLoadCandidatesToDraftPool(state, 10, engineCandidates, oneMoved)
+assert(clampedPartial.length === 1, 'one load candidate remains')
+assert(clampedPartial[0]?.count === 1, 'load max is undrafted leftover (3-2=1)')
 
 console.log('draftOverlay.test.ts: ok')
