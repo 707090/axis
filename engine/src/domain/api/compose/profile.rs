@@ -61,7 +61,7 @@ mod tests {
     use super::super::compose_derivation;
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::catalog::{AllianceId, TerritoryId};
-    use crate::domain::ruleset::test::edition_fixture_library;
+    use crate::domain::ruleset::test::{edition_fixture_library, tiny_profile_library};
 
     fn layer_component(layer: &GameConfigDerivationLayer) -> Option<&str> {
         match layer {
@@ -157,5 +157,41 @@ mod tests {
 
         let err = expand_profile(&library, "edition", &BTreeMap::from([("initial_setup".to_string(), "nope".to_string())])).expect_err("unknown choice");
         assert!(err.to_string().contains("unknown choice"));
+    }
+
+    #[test]
+    fn tiny_research_off_by_default() {
+        let library = tiny_profile_library();
+        let derivation = expand_profile(&library, "tiny", &BTreeMap::new()).expect("expand");
+        assert_eq!(derivation.layers.len(), 1);
+        assert_eq!(layer_component(&derivation.layers[0]), Some("tiny/base"));
+
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        assert!(file.optional_rules.as_ref().and_then(|r| r.research.as_ref()).is_none());
+        assert_eq!(file.catalogs.techs.additional_properties.len(), 5);
+        assert!(file.catalogs.units.additional_properties.contains_key("4"));
+        assert!(file.catalogs.units.additional_properties.contains_key("5"));
+        let catalogs = file.try_catalogs().expect("validated catalogs");
+        assert!(catalogs.expect_unit(crate::domain::catalog::UnitId::new(1)).has_ability(crate::domain::api::openapi_gen::UnitAbilityTag::JetUpgradable));
+    }
+
+    #[test]
+    fn tiny_research_on_composes_rules_and_charts() {
+        let library = tiny_profile_library();
+        let selections = BTreeMap::from([("research".to_string(), "on".to_string())]);
+        let derivation = expand_profile(&library, "tiny", &selections).expect("expand");
+        assert_eq!(derivation.layers.len(), 2);
+        assert_eq!(layer_component(&derivation.layers[1]), Some("tiny/research_and_development"));
+
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        let research = file.optional_rules.as_ref().and_then(|r| r.research.as_ref()).expect("research on");
+        assert_eq!(research.dice_cost, 5);
+        assert_eq!(research.success_threshold, 1);
+        assert_eq!(research.charts, vec![vec![0, 1, 2, 3, 4]]);
+        let discounts = research.shipyard_discounts.as_ref().expect("shipyard_discounts");
+        assert_eq!(discounts.additional_properties.get("2"), Some(&1));
+        assert_eq!(discounts.additional_properties.get("3"), Some(&2));
+        assert_eq!(discounts.additional_properties.get("5"), Some(&1));
+        file.validate().expect("tiny+research validates");
     }
 }

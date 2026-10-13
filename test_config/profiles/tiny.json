@@ -4,6 +4,9 @@
   "layers": [
     {
       "slot": "force"
+    },
+    {
+      "slot": "research"
     }
   ],
   "options": {
@@ -15,6 +18,15 @@
         },
         "solo": {
           "component": "tiny/solo"
+        }
+      }
+    },
+    "research": {
+      "default": "off",
+      "choices": {
+        "off": null,
+        "on": {
+          "component": "tiny/research_and_development"
         }
       }
     }

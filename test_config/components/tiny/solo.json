@@ -104,6 +104,58 @@
         },
         "hit_constraint": "Any",
         "abilities": []
+      },
+      "4": {
+        "domain": "Air",
+        "stats": {
+          "attack": 4,
+          "defense": 1,
+          "movement": 6,
+          "cost": 12
+        },
+        "hit_constraint": "Any",
+        "abilities": [
+          {
+            "ability": {
+              "ability": "StrategicBomber"
+            }
+          }
+        ]
+      },
+      "5": {
+        "domain": "Sea",
+        "stats": {
+          "attack": 2,
+          "defense": 1,
+          "movement": 2,
+          "cost": 6
+        },
+        "hit_constraint": "Sea",
+        "abilities": [
+          {
+            "ability": {
+              "ability": "Submersible"
+            },
+            "suppressed_by": "AntiSubmarine"
+          },
+          {
+            "ability": {
+              "ability": "FirstStrike"
+            },
+            "suppressed_by": "AntiSubmarine"
+          },
+          {
+            "ability": {
+              "ability": "Passive"
+            }
+          },
+          {
+            "ability": {
+              "ability": "SubnauticalMovement"
+            },
+            "suppressed_by": "AntiSubmarine"
+          }
+        ]
       }
     },
     "territories": {
@@ -145,7 +197,13 @@
         ]
       }
     },
-    "techs": {}
+    "techs": {
+      "0": {},
+      "1": {},
+      "2": {},
+      "3": {},
+      "4": {}
+    }
   },
   "ruleset": {
     "name": "tiny",
@@ -224,6 +282,14 @@
           "3": {
             "name": "Destroyer",
             "abbrev": "DD"
+          },
+          "4": {
+            "name": "Bomber",
+            "abbrev": "Bmr"
+          },
+          "5": {
+            "name": "Submarine",
+            "abbrev": "Sub"
           }
         },
         "territories": {
@@ -243,7 +309,23 @@
             "abbrev": "IC"
           }
         },
-        "techs": {}
+        "techs": {
+          "0": {
+            "name": "Jet Fighters"
+          },
+          "1": {
+            "name": "Super Submarines"
+          },
+          "2": {
+            "name": "Long-Range Aircraft"
+          },
+          "3": {
+            "name": "Improved Shipyards"
+          },
+          "4": {
+            "name": "Heavy Bombers"
+          }
+        }
       }
     }
   }
