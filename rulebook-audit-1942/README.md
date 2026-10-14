@@ -15,7 +15,7 @@ finding that needs attention in one place.
 | Files | 10 section audits + this index |
 | Rules audited | 108 |
 | Book references quoted | 268 (core page citations; a handful of additional brief cross-references into other sections are noted inline but not double-counted) |
-| Fit distribution | 96 `match` · 4 `partial` · 2 `gap` · 1 `missing` · 5 `n/a` (no sensible digital analog) |
+| Fit distribution | 97 `match` · 3 `partial` · 2 `gap` · 1 `missing` · 5 `n/a` (no sensible digital analog) |
 
 **Not in scope** (per the audit's instructions): other rulebook editions (1941, Europe 1940, Pacific
 1940), frontend/client code, and browser-based testing. Verification was done by reading engine
@@ -40,7 +40,7 @@ it deferred and to where, so nothing in the rulebook was silently skipped betwee
 | --- | --- | --- | --- | --- |
 | [territory-status-and-movement.md](territory-status-and-movement.md) | pp. 8–9, 11–13, 20 (territory/sea-zone status, blitz, loading, submarines, retreats, liberation, canals, plus added movement-sequencing rules) | 22 | 99 | 22 match |
 | [victory-conditions-economy.md](victory-conditions-economy.md) | pp. 6–7, 22 (victory cities, combatants, income, Collect Income, capital-capture income block) | 14 | 25 | 9 match · 1 missing · 4 n/a |
-| [purchase-and-mobilization.md](purchase-and-mobilization.md) | pp. 10, 21 (Purchase Units, Mobilize New Units) | 11 | 24 | 10 match · 1 partial |
+| [purchase-and-mobilization.md](purchase-and-mobilization.md) | pp. 10, 21 (Purchase Units, Mobilize New Units) | 11 | 24 | 11 match |
 | [strategic-bombing-raids.md](strategic-bombing-raids.md) | p. 14 (SBR base rule + optional escort/interceptor sub-system) | 12 | 14 | 12 match |
 | [amphibious-assaults.md](amphibious-assaults.md) | p. 15 + air split on p. 16 (sequence steps, bombardment, forced round) | 5 | 11 | 4 match · 1 partial |
 | [general-combat-sequence.md](general-combat-sequence.md) | pp. 16–18 (battle strip, surprise strike, hit allocation, press/retreat, conclude combat) | 10 | 24 | 9 match · 1 partial |
@@ -51,7 +51,7 @@ it deferred and to where, so nothing in the rulebook was silently skipped betwee
 
 ## Findings that need attention
 
-Seven rules came back as something other than a clean `match`, in rulebook page order. Each was
+Six rules came back as something other than a clean `match`, in rulebook page order. Each was
 confirmed by reading the relevant code and, in most cases, by an empirical throwaway test (written,
 run, and deleted during the audit — not left in the repo).
 
@@ -61,15 +61,7 @@ The book requires that a player controlling more than one power keep all of them
 `server/src/lobby/mod.rs::claim_seat` has no `AllianceId` concept at all — nothing stops one player
 from claiming both an Axis and an Allied seat in the same room.
 
-### 2. Over-purchased units can't be refunded (`partial`)
-**[purchase-and-mobilization.md § "The book lets you over-purchase and return units for a refund; the engine never lets the order through"](purchase-and-mobilization.md#the-book-lets-you-over-purchase-and-return-units-for-a-refund-the-engine-never-lets-the-order-through)**
-The book treats over-buying as a correctable mistake, discovered and refunded at Mobilization time.
-The engine instead hard-rejects such purchases up front against an *aggregate* deploy cap — but that
-cap can still pass while a specific per-complex assignment later fails Mobilization's stricter
-per-complex cap, with **no refund path at all**: IPCs can be spent and then stranded on unplaceable
-units mid-turn.
-
-### 3. Cargo can never be lost to a failed sea battle (`partial`)
+### 2. Cargo can never be lost to a failed sea battle (`partial`)
 **[amphibious-assaults.md § "A beaten sea battle still forces one round of land combat for the survivors"](amphibious-assaults.md#a-beaten-sea-battle-still-forces-one-round-of-land-combat-for-the-survivors)**
 The engine physically unloads cargo onto the landing territory at Combat Move time, before Conduct
 Combat's sea battle is ever fought. This makes two book rules structurally unreachable: cargo can
@@ -77,7 +69,7 @@ never be destroyed by a sunk transport (p. 13), and the "no land units survived 
 trigger for the forced round (p. 15) can never actually fire from a sea-combat loss — the forced
 round always happens, but never for the reason the book gives.
 
-### 4. Defenseless-transports shortcut only runs before combat, not during it (`partial`)
+### 3. Defenseless-transports shortcut only runs before combat, not during it (`partial`)
 **[general-combat-sequence.md § "Defenseless Transports: an unrolled auto-destroy shortcut"](general-combat-sequence.md#defenseless-transports-an-unrolled-auto-destroy-shortcut)**
 The book's sidebar rule (p. 17) says that the moment a defender is reduced to transports-only against
 an attacker that can still hit them, the transports are destroyed immediately, no more rolling. The
@@ -85,7 +77,7 @@ engine only applies this as a *pre-battle* shortcut; if a side is reduced to tra
 the attacker must keep explicitly pressing and rolling dice round after round instead. Outcomes end up
 the same either way, but the book's time-saving shortcut isn't honored once combat is already underway.
 
-### 5. No mutual-agreement/arbitration for multinational defenders' casualties (`gap`)
+### 4. No mutual-agreement/arbitration for multinational defenders' casualties (`gap`)
 **[multinational-forces-and-liberation.md § "Multinational defense: casualty agreement among allied defenders"](multinational-forces-and-liberation.md#multinational-defense-casualty-agreement-among-allied-defenders)**
 When a defending force on one side belongs to more than one power, the book requires those players to
 *mutually* decide casualty assignment, with the attacker arbitrating disagreement. The engine instead
@@ -93,7 +85,7 @@ appoints a single power (lowest `PowerId` among the defending stacks) as the sol
 authorized seat for all defender-casualty choices — there is no agreement or arbitration mechanism of
 any kind.
 
-### 6. Antiaircraft-artillery auto-destroy is wrong in two of its four cases (`partial`)
+### 5. Antiaircraft-artillery auto-destroy is wrong in two of its four cases (`partial`)
 **[unit-profiles-land-and-aaa.md § "AAA-only defense is auto-destroyed after firing — unless the attack is air-only, where a survivor is required"](unit-profiles-land-and-aaa.md#aaa-only-defense-is-auto-destroyed-after-firing--unless-the-attack-is-air-only-where-a-survivor-is-required)**
 The book's rule has a simple structure: an AAA-only defense is always destroyed after firing, *except*
 when the attack is air-only, in which case at least one attacking air unit must survive AAA fire for
@@ -105,7 +97,7 @@ attacking air killed by AAA: AAA survives) but gets both mixed/edge cases wrong:
   immediately retreat from, leaving the AAA alive — directly contradicting "if at least one of them
   must survive the Air Defense in order to destroy the AAA."
 
-### 7. A carrier isn't required to chase down its own already-landed fighter (`gap`)
+### 6. A carrier isn't required to chase down its own already-landed fighter (`gap`)
 **[unit-profiles-air.md § "A carrier must move to meet a fighter that already ended its move in a sea zone, and cannot move farther that turn"](unit-profiles-air.md#a-carrier-must-move-to-meet-a-fighter-that-already-ended-its-move-in-a-sea-zone-and-cannot-move-farther-that-turn)**
 The book (p. 26) says a carrier *must* move to a sea zone where one of its own fighters has already
 ended its move, if it is able, and then cannot move any farther that turn. No code anywhere checks a
@@ -124,7 +116,7 @@ it silently in production. Worth a second look, not urgent.
 
 ## Clean sections
 
-Three of the ten audits came back with **no findings at all** — every rule in scope matched the
+Four of the ten audits came back with **no findings at all** — every rule in scope matched the
 engine exactly, including some of the most mechanically dense pages in the book:
 
 - **strategic-bombing-raids.md** — all 12 rules match, including the optional escort/interceptor
@@ -136,3 +128,10 @@ engine exactly, including some of the most mechanically dense pages in the book:
 - **unit-profiles-sea.md** — all 13 rules match, including confirming the battleship's "Two Hits to
   Destroy" mechanic is genuinely in the 1942 2e text (not assumed from another edition) and correctly
   modeled via a per-`UnitStack` sustain-damage flag.
+- **purchase-and-mobilization.md** — all 11 rules match. The book's "return over-purchased units
+  for a refund" rule (p. 21) is the physical game's mitigation for a human miscount, not a second
+  legal path the rule intends; the engine correctly enforces the underlying "you may only purchase
+  what you can mobilize" constraint up front instead of implementing a refund feature. A follow-up
+  review also proved (and empirically confirmed) that Purchase's aggregate deploy-cap check is
+  mathematically sufficient to guarantee a feasible per-complex split always exists at Mobilization
+  — the two-complex scenario originally flagged as a possible gap here was not actually one.

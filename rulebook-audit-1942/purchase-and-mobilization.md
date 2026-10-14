@@ -8,7 +8,7 @@ pages 14, 18, and 23 for industrial-complex repair timing and captured/liberated
 | --- | --- |
 | Edition | Axis & Allies 1942 Second Edition (printed rulebook) |
 | Engine baseline | `cc2cd119d39f64ac4d2f8183834d8b6da5efc429` |
-| Rules | 11 |
+| Rules | 11 (all match) |
 | Book references | 24 |
 
 Each rule has:
@@ -24,7 +24,7 @@ Each rule has:
 - [Purchases are paid from the treasury; nothing requires spending it all](#purchases-are-paid-from-the-treasury-nothing-requires-spending-it-all)
 - [Purchased units sit in the mobilization zone until Phase 5](#purchased-units-sit-in-the-mobilization-zone-until-phase-5)
 - [Repairing a damaged industrial complex happens during Purchase, at 1 IPC per point, effective immediately](#repairing-a-damaged-industrial-complex-happens-during-purchase-at-1-ipc-per-point-effective-immediately)
-- [The book lets you over-purchase and return units for a refund; the engine never lets the order through](#the-book-lets-you-over-purchase-and-return-units-for-a-refund-the-engine-never-lets-the-order-through)
+- [The book's over-purchase refund is a human-error mitigation; the engine correctly enforces the underlying constraint instead](#the-books-over-purchase-refund-is-a-human-error-mitigation-the-engine-correctly-enforces-the-underlying-constraint-instead)
 - [Mobilize only through your own industrial complexes, controlled since the start of your turn](#mobilize-only-through-your-own-industrial-complexes-controlled-since-the-start-of-your-turn)
 - [Per-complex mobilize cap is the territory's IPC value minus damage, shared by its territory and adjacent sea zones](#per-complexes-mobilize-cap-is-the-territorys-ipc-value-minus-damage-shared-by-its-territory-and-adjacent-sea-zones)
 - [New sea units may enter an adjacent hostile sea zone; no combat results](#new-sea-units-may-enter-an-adjacent-hostile-sea-zone-no-combat-results)
@@ -154,49 +154,59 @@ Mobilization.
 
 > The plastic chips, each representing a damage point, can be removed at a cost of 1 IPC each. These repairs are paid for (and the chips are removed) during the Purchase Units phase of the turn.
 
-## The book lets you over-purchase and return units for a refund; the engine never lets the order through
+## The book's over-purchase refund is a human-error mitigation; the engine correctly enforces the underlying constraint instead
 
-**Fit:** partial
+**Fit:** match
 
 ### Engine
 
-Purchase validation computes an aggregate deploy cap across every industrial complex the current
-power could mobilize from — each site's `IPC value − damage (net of any repair in the same
-order)` — and rejects the whole purchase order with `ExceedsDeployCapacity` (and, for sea units
-specifically, `ExceedsSeaDeployCapacity`) if the requested unit count would exceed it. This is a
-hard pre-check at Purchase time, computed before any IPC is spent or any unit is placed.
+Step 1 says you may buy "as many units... as you... will have the ability to mobilize." Read
+against a physical board game, that line has to do double duty: it's the rule, *and* it has to
+tolerate a human miscounting, hence Phase 5's explicit fallback — if a player "inadvertently
+purchased more units than you can actually mobilize due to production limitations," they return
+the excess to the box for a refund. That fallback is a mitigation for human error, not a second
+legal path the rule intends; a correctly-functioning agent (or engine) never needs it, because it
+never miscounts in the first place. The right digital analog of "you may purchase units you will
+have the ability to mobilize" is therefore a hard constraint enforced at purchase time, with no
+refund path required — which is exactly what `axis-engine` does: Purchase validation computes a
+deploy cap across every industrial complex the current power could mobilize from — each site's
+`IPC value − damage (net of any repair in the same order)` — and rejects the whole order with
+`ExceedsDeployCapacity` (and, for sea units specifically, `ExceedsSeaDeployCapacity`) before any
+IPC is spent or any unit is placed. There is no purchase one can submit that later needs
+correcting at Mobilization, so there being no "return units, refund IPC" path in
+`MobilizationError` is the correct absence, not a missing feature.
 
-The book's model is different: Step 1 says you may buy "as many units... as you... will have the
-ability to mobilize," but it is phrased as player guidance, not a hard constraint the game
-enforces at purchase time — and Phase 5 explicitly provides for violating it: if a player
-"inadvertently purchased more units than you can actually mobilize due to production
-limitations," the fix is to return the excess units to the box for a refund, discovered and
-corrected at *Mobilization* time. The engine has no equivalent "return units, refund IPC" path in
-`MobilizationError` — it instead makes the mistake structurally impossible by refusing the
-purchase outright. The end state the book cares about (a player never ends up with units they
-can't place) is preserved, but the only way to "overshoot and self-correct" that the book
-describes cannot occur in the engine — there is no purchase one can submit that later needs
-correcting, because capacity-exceeding purchases are rejected synchronously.
+This requires Purchase's two aggregate numbers (total capacity across *all* eligible complexes,
+and sea-only capacity across the *coastal* subset) to actually guarantee a feasible per-complex
+split later, and they do: land units can mobilize through any eligible complex, sea units only
+through a coastal one, and new fighters always have an unconstrained land-placement fallback at
+their own complex (so they impose no coastal requirement either, even when destined for a
+carrier). Given that, any order with `sea_count ≤ sea_cap` and `total_count ≤ total_cap` is always
+satisfiable: route sea demand into coastal sites up to `sea_cap` first (which fits, by
+hypothesis), then the remaining capacity across *every* site — coastal leftovers plus every
+non-coastal site — is at least the land demand, and land has no site restriction to violate. This
+was confirmed empirically, not just by inspection: a throwaway integration test reproducing the
+exact two-complex example once suspected as a gap here (two coastal ICs, capacity 3 each,
+purchasing 6 destroyers) passed Purchase validation and then mobilized cleanly with the natural
+3/3 split — there is no order that clears Purchase's caps and then gets stuck at Mobilization.
 
-One genuine gap worth noting: the aggregate cap computed at Purchase time sums capacity across
-*all* of a power's eligible complexes (so a purchase can pass Purchase validation while still
-being infeasible to mobilize as a single IC-to-sea-zone assignment — e.g. two complexes with
-capacity 3 each let you purchase 6 sea units in aggregate, but no single complex can place more
-than 3). `Mobilization`'s per-complex `ExceedsMobilizeCapacity` check is the actual enforcement of
-the book's real per-complex rule; Purchase's aggregate check is only a conservative early
-rejection, not itself a correct implementation of "the IPC income value of the territory
-containing the industrial complex." A purchase that passes the aggregate check can still fail at
-Mobilization — which the player discovers only after Combat Move/Noncombat Move, with IPC already
-spent and no refund mechanism (since, again, there is no over-purchase-refund feature at all).
+The `sea_and_land_placements_share_ic_production_cap` test cited below is not a counterexample to
+this: it uses a *single* complex (capacity 3) and tries to mobilize 4 units (3 infantry + 1
+destroyer) through it — a request that Purchase's own aggregate cap (3) would already have
+rejected outright, independent of any multi-complex aggregation question. It bypasses `Purchase`
+only for setup convenience, to isolate Mobilization's (separate, and separately correct) rule that
+a single complex's capacity is shared between its own-territory land placements and its adjacent
+sea placements — see "Per-complex mobilize cap is the territory's IPC value minus damage, shared
+by its territory and adjacent sea zones" below, which that test actually belongs to.
 
 ### Code
 
 - `engine/src/action/purchase/mod.rs` — `plan_purchase` (`unit_count > total_cap` → `ExceedsDeployCapacity`; `sea_count > sea_cap` → `ExceedsSeaDeployCapacity`)
-- `engine/src/domain/structure/mod.rs` — `purchase_deploy_caps` (aggregate across `MobilizationSite::all_mobilization_sites`)
-- `engine/src/action/mobilization/mod.rs` — `plan_unit_placements` (`count > site.capacity` → `MobilizationError::ExceedsMobilizeCapacity`, the actual per-complex enforcement)
-- `engine/src/action/mobilization/error.rs` — `MobilizationError` variants (no "return for refund" variant exists)
+- `engine/src/domain/structure/mod.rs` — `purchase_deploy_caps` (aggregate across `MobilizationSite::all_mobilization_sites`; land is unrestricted by site, sea is restricted to sites where `can_mobilize_sea` is true)
+- `engine/src/action/mobilization/mod.rs` — `plan_unit_placements` (`count > site.capacity` → `MobilizationError::ExceedsMobilizeCapacity`, the per-complex enforcement that Purchase's aggregate caps are proven sufficient to never contradict)
+- `engine/src/action/mobilization/error.rs` — `MobilizationError` variants (correctly has no "return for refund" variant, since no purchase can reach Mobilization already knowing it's infeasible)
 - Tests: `engine/src/action/purchase/mod.rs` — `purchase_rejects_exceeding_deploy_capacity`, `purchase_allows_full_deploy_capacity`, `purchase_rejects_exceeding_sea_deploy_capacity`, `purchase_rejects_damage_reduced_capacity_without_repair`
-- Test confirming purchase can pass while Mobilization still rejects per-complex: `engine/src/action/mobilization/mod.rs` — `sea_and_land_placements_share_ic_production_cap` (injects a `pending_purchases` state directly rather than going through `Purchase`, since the real Purchase aggregate check would not by itself catch this particular over-commitment)
+- `engine/src/action/mobilization/mod.rs` — `sea_and_land_placements_share_ic_production_cap` (single-complex land+sea capacity sharing — belongs to the "shared by its territory and adjacent sea zones" rule below, not this one)
 
 ### Book
 
@@ -548,3 +558,18 @@ mechanism, once it has been theirs since the start of one of their own turns.
 - `engine/Cargo.toml` shows as modified in the working tree solely because other agents running
   this same parallelized audit registered their own scratch test files there; this audit neither
   made nor relies on that change.
+- **Correction (post-review):** the first rule in this file originally carried `Fit: partial`,
+  on the reasoning that the book's over-purchase refund describes a legal path the engine
+  doesn't implement. On review, that read the refund as a second rule rather than as the
+  physical game's mitigation for a human miscount of a single hard constraint — software that
+  never miscounts needs no refund path, so enforcing the constraint up front (as the engine
+  does) *is* the correct implementation, not a partial one. The review also re-examined the
+  "genuine gap" this file originally claimed (that Purchase's aggregate caps could pass an order
+  that Mobilization's per-complex cap would then reject) and found it unsupported: the two
+  aggregate numbers Purchase checks are mathematically sufficient to guarantee a feasible
+  per-complex split always exists, given how land/sea mobilization eligibility actually works in
+  this engine, and the specific two-complex example originally cited was verified empirically
+  (via a throwaway test, since deleted) to purchase *and* mobilize cleanly with no error. The
+  cited `sea_and_land_placements_share_ic_production_cap` test was also re-attributed — it tests
+  a single complex's land/sea capacity sharing (a different, correctly-matched rule in this same
+  file), not a multi-complex aggregate/per-complex mismatch.
