@@ -137,7 +137,7 @@ fn validate_selection(state: &GameState, land: TerritoryId, selections: &[Bombar
     Ok(())
 }
 
-fn mark_fired<'a>(rules: &Rules, board: &mut BoardPlacements, selections: &[BombardSelection]) -> Result<(), CombatError> {
+fn mark_fired(rules: &Rules, board: &mut BoardPlacements, selections: &[BombardSelection]) -> Result<(), CombatError> {
     for selection in selections {
         board.take_stack(rules, selection.sea, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
         let mut fired = selection.stack.clone().with_moved(rules, true);
@@ -230,7 +230,7 @@ mod tests {
             .expect_build("bombard-select ruleset")
     }
 
-    fn power<'a>(game_config: &'a GameConfig, id: u16) -> Power {
+    fn power(game_config: &GameConfig, id: u16) -> Power {
         *game_config.try_rules().expect("validated").expect_power(PowerId::new(id))
     }
 
@@ -238,20 +238,20 @@ mod tests {
         game_config.try_rules().expect("validated").expect_unit(UnitId::new(id)).clone()
     }
 
-    fn territory<'a>(game_config: &'a GameConfig, id: u16) -> Territory {
+    fn territory(game_config: &GameConfig, id: u16) -> Territory {
         game_config.try_rules().expect("validated").expect_territory(TerritoryId::new(id)).clone()
     }
 
-    fn place<'a>(state: &mut GameState, at: Territory, power: Power, unit: Unit, count: u16, moved: bool) {
+    fn place(state: &mut GameState, at: Territory, power: Power, unit: Unit, count: u16, moved: bool) {
         let rules = state.rules.clone();
         state.board.layer_mut(BoardLayer::Default).merge(&rules, at, UnitStack::new(power, unit, count).with_moved(&rules, moved)).unwrap();
     }
 
-    fn set_unload<'a>(state: &mut GameState, count: u16) {
+    fn set_unload(state: &mut GameState, count: u16) {
         state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), count)];
     }
 
-    fn beach_assault<'a>(game_config: &'a GameConfig, state: &mut GameState, unload: u16) {
+    fn beach_assault(game_config: &GameConfig, state: &mut GameState, unload: u16) {
         let beach = territory(game_config, BEACH);
         let red = power(game_config, RED);
         let blue = power(game_config, BLUE);

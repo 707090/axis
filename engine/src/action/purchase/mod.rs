@@ -16,7 +16,7 @@ pub struct PurchaseAction {
     pub orders: Purchases,
 }
 
-impl<'a> PurchaseAction {
+impl PurchaseAction {
     pub fn new(orders: Purchases) -> Self {
         Self { orders }
     }

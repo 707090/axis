@@ -43,7 +43,7 @@ pub struct ActiveBattle {
     pub amphibious_target: Option<TerritoryId>,
 }
 
-impl<'a> ActiveBattle {
+impl ActiveBattle {
     pub fn new(territory: TerritoryId, kind: BattleKind, defender_actor: PowerId, amphibious_target: Option<TerritoryId>) -> Self {
         Self {
             territory,

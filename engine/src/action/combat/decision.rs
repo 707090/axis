@@ -127,7 +127,7 @@ pub fn begin_next_round(battle: &mut ActiveBattle) {
 /// Retreat Default-layer attackers: land/sea to `destination` when `Some`, attacking air onto
 /// [`BoardLayer::Retreated`] in place. Beached attackers on [`BoardLayer::Beaches`] stay put.
 /// `destination == None` is air-only (no land/sea to move).
-pub fn retreat_attackers<'a>(state: &mut GameState, destination: Option<TerritoryId>) -> Result<(), CombatError> {
+pub fn retreat_attackers(state: &mut GameState, destination: Option<TerritoryId>) -> Result<(), CombatError> {
     let battle_territory = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
     let attackers: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
     let nonair_to_retreat = attackers.filter_units(&state.rules, !UnitDomain::Air).collect_stacks();

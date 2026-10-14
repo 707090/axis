@@ -181,7 +181,7 @@ pub fn purchase_deploy_caps(state: &GameState, repairs: &StructureRepairs) -> (u
     (total, sea)
 }
 
-pub fn validate_new_ic_placement<'a>(state: &GameState, structures: &PlacedStructures, territory: TerritoryId) -> Result<(), MobilizationError> {
+pub fn validate_new_ic_placement(state: &GameState, structures: &PlacedStructures, territory: TerritoryId) -> Result<(), MobilizationError> {
     let resolved = *territory.resolve(&state.rules);
     if resolved.kind != TerritoryKind::Land {
         return Err(MobilizationError::InvalidStructurePlacement {

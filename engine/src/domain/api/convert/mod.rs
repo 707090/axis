@@ -105,7 +105,7 @@ fn turn_history_to_openapi(history: &TurnHistory) -> openapi_gen::TurnHistory {
 }
 
 /// Rebuild live [`TurnHistory`] from the OpenAPI wire snapshot.
-pub fn turn_history_from_openapi<'a>(rules: &Rules, wire: &openapi_gen::TurnHistory) -> Result<TurnHistory, ConvertError> {
+pub fn turn_history_from_openapi(rules: &Rules, wire: &openapi_gen::TurnHistory) -> Result<TurnHistory, ConvertError> {
     let mut control_at_turn_start = BTreeMap::new();
     for (key, power_id) in &wire.control_at_turn_start.additional_properties {
         let territory_id = parse_territory_key(key, TerritoryKeyContext::TurnHistoryControl)?;
@@ -235,7 +235,7 @@ fn techs_from_openapi(rules: &Rules, wire: &openapi_gen::GameStateTechs) -> Resu
     Ok(out)
 }
 
-fn control_from_openapi<'a>(
+fn control_from_openapi(
     rules: &Rules,
     control: &openapi_gen::GameStateControl,
     context: TerritoryKeyContext,
@@ -250,7 +250,7 @@ fn control_from_openapi<'a>(
     Ok(out)
 }
 
-fn game_state_stacks_from_openapi<'a>(
+fn game_state_stacks_from_openapi(
     rules: &Rules,
     stacks: &BTreeMap<String, Box<openapi_gen::UnitStacks>>,
     context: TerritoryKeyContext,
@@ -266,7 +266,7 @@ fn game_state_stacks_from_openapi<'a>(
     PlacedUnitStacks::from_wire(&rules, &placements).map_err(ConvertError::from_validate)
 }
 
-fn board_from_openapi<'a>(rules: &Rules, board: &openapi_gen::GameStateBoard) -> Result<BoardPlacements, ConvertError> {
+fn board_from_openapi(rules: &Rules, board: &openapi_gen::GameStateBoard) -> Result<BoardPlacements, ConvertError> {
     let mut out = empty_board_placements();
     out[BoardLayer::Default] = game_state_stacks_from_openapi(rules, &board.default.additional_properties, TerritoryKeyContext::GameStateBoardDefault)?;
     out[BoardLayer::StructureAirspace] = game_state_stacks_from_openapi(
@@ -279,7 +279,7 @@ fn board_from_openapi<'a>(rules: &Rules, board: &openapi_gen::GameStateBoard) ->
     Ok(out)
 }
 
-fn structures_from_openapi<'a>(rules: &Rules, structures: &openapi_gen::GameStateStructures) -> Result<PlacedStructures, ConvertError> {
+fn structures_from_openapi(rules: &Rules, structures: &openapi_gen::GameStateStructures) -> Result<PlacedStructures, ConvertError> {
     let mut placements = BTreeMap::new();
     for (key, placement) in &structures.additional_properties {
         let territory = parse_territory_key(key, TerritoryKeyContext::GameStateStructures)?;
@@ -302,7 +302,7 @@ fn parse_roll_seed(hex: &str) -> Result<RollSeed, ConvertError> {
     RollSeed::from_hex(hex).ok_or_else(|| ConvertError::InvalidWire(format!("invalid roll seed {hex:?}")))
 }
 
-fn active_battle_from_openapi<'a>(rules: &Rules, battle: &openapi_gen::ActiveBattle) -> Result<ActiveBattle, ConvertError> {
+fn active_battle_from_openapi(rules: &Rules, battle: &openapi_gen::ActiveBattle) -> Result<ActiveBattle, ConvertError> {
     let territory = TerritoryId::new(battle.territory);
     rules.try_territory(territory).map_err(ConvertError::from_validate)?;
     let defender_actor = rules.try_power(PowerId::new(battle.defender_actor)).map_err(ConvertError::from_validate)?.id;
@@ -329,7 +329,7 @@ fn active_battle_from_openapi<'a>(rules: &Rules, battle: &openapi_gen::ActiveBat
 /// Rebuild live [`GameState`] from an OpenAPI wire snapshot.
 ///
 /// Derived pending battles are not on the wire; use [`GameState::pending_battles`] after decode.
-pub fn game_state_from_openapi<'a>(rules: &Rules, wire: &openapi_gen::GameState) -> Result<GameState, ConvertError> {
+pub fn game_state_from_openapi(rules: &Rules, wire: &openapi_gen::GameState) -> Result<GameState, ConvertError> {
     if wire.ipc.len() != rules.power_index_span() {
         return Err(ConvertError::InvalidWire(format!(
             "ipc length {} does not match power index span {}",
@@ -561,7 +561,7 @@ pub fn mobilization_placements_to_openapi(placements: &WireMobilizationPlacement
 }
 
 /// Resolve a wire unit move into catalog borrows from `rules`.
-pub fn unit_move_from_openapi<'a>(rules: &Rules, mv: &openapi_gen::UnitMove) -> Result<UnitMove, ConvertError> {
+pub fn unit_move_from_openapi(rules: &Rules, mv: &openapi_gen::UnitMove) -> Result<UnitMove, ConvertError> {
     let stack = UnitStack::from_wire(&rules, mv.stack.as_ref()).map_err(ConvertError::from_validate)?;
     let origin = TerritoryId::new(mv.origin);
     rules.try_territory(origin).map_err(ConvertError::from_validate)?;
@@ -574,7 +574,7 @@ pub fn unit_move_from_openapi<'a>(rules: &Rules, mv: &openapi_gen::UnitMove) -> 
 }
 
 /// Like [`unit_move_from_openapi`] but allows empty path + default layer (graded search seeds).
-pub fn unit_move_from_openapi_for_search<'a>(rules: &Rules, mv: &openapi_gen::UnitMove) -> Result<UnitMove, ConvertError> {
+pub fn unit_move_from_openapi_for_search(rules: &Rules, mv: &openapi_gen::UnitMove) -> Result<UnitMove, ConvertError> {
     let stack = UnitStack::from_wire(&rules, mv.stack.as_ref()).map_err(ConvertError::from_validate)?;
     let origin = TerritoryId::new(mv.origin);
     rules.try_territory(origin).map_err(ConvertError::from_validate)?;
@@ -586,7 +586,7 @@ pub fn unit_move_from_openapi_for_search<'a>(rules: &Rules, mv: &openapi_gen::Un
     UnitMove::for_search(origin, path, stack, destination_layer, rules).map_err(ConvertError::from_movement_wire)
 }
 
-fn bombard_selection_from_openapi<'a>(rules: &Rules, selection: &openapi_gen::BombardSelection) -> Result<BombardSelection, ConvertError> {
+fn bombard_selection_from_openapi(rules: &Rules, selection: &openapi_gen::BombardSelection) -> Result<BombardSelection, ConvertError> {
     let sea = TerritoryId::new(selection.sea);
     let land = TerritoryId::new(selection.land);
     rules.try_territory(sea).map_err(ConvertError::from_validate)?;
@@ -598,7 +598,7 @@ fn bombard_selection_from_openapi<'a>(rules: &Rules, selection: &openapi_gen::Bo
     })
 }
 
-fn move_action_from_openapi<'a>(rules: &Rules, step: &openapi_gen::MoveAction) -> Result<MoveAction, ConvertError> {
+fn move_action_from_openapi(rules: &Rules, step: &openapi_gen::MoveAction) -> Result<MoveAction, ConvertError> {
     Ok(match step {
         openapi_gen::MoveAction::MoveActionTravel(travel) => {
             let territory = TerritoryId::new(travel.territory);
@@ -633,7 +633,7 @@ pub(crate) fn move_action_to_openapi(rules: &Rules, step: &MoveAction) -> openap
 }
 
 /// Resolve wire unit moves into catalog borrows from `rules`.
-pub fn unit_moves_from_openapi<'a>(rules: &Rules, moves: &[openapi_gen::UnitMove]) -> Result<UnitMoves, ConvertError> {
+pub fn unit_moves_from_openapi(rules: &Rules, moves: &[openapi_gen::UnitMove]) -> Result<UnitMoves, ConvertError> {
     let mut out = Vec::with_capacity(moves.len());
     for unit_move in moves {
         out.push(unit_move_from_openapi(&rules, unit_move)?);
@@ -642,7 +642,7 @@ pub fn unit_moves_from_openapi<'a>(rules: &Rules, moves: &[openapi_gen::UnitMove
 }
 
 /// Like [`unit_moves_from_openapi`] but allows empty path + default layer (graded search seeds).
-pub fn unit_moves_from_openapi_for_search<'a>(rules: &Rules, moves: &[openapi_gen::UnitMove]) -> Result<UnitMoves, ConvertError> {
+pub fn unit_moves_from_openapi_for_search(rules: &Rules, moves: &[openapi_gen::UnitMove]) -> Result<UnitMoves, ConvertError> {
     let mut out = Vec::with_capacity(moves.len());
     for unit_move in moves {
         out.push(unit_move_from_openapi_for_search(&rules, unit_move)?);
@@ -650,7 +650,7 @@ pub fn unit_moves_from_openapi_for_search<'a>(rules: &Rules, moves: &[openapi_ge
     Ok(UnitMoves::new(out))
 }
 
-pub fn combat_move_orders_from_openapi<'a>(rules: &Rules, action: &openapi_gen::PhaseActionCombatMove) -> Result<CombatMoveOrders, ConvertError> {
+pub fn combat_move_orders_from_openapi(rules: &Rules, action: &openapi_gen::PhaseActionCombatMove) -> Result<CombatMoveOrders, ConvertError> {
     let mut disengaged = BTreeSet::new();
     for &id in &action.disengaged_territories {
         let territory_id = TerritoryId::new(id);
@@ -661,12 +661,12 @@ pub fn combat_move_orders_from_openapi<'a>(rules: &Rules, action: &openapi_gen::
 }
 
 /// Resolve wire purchase orders into catalog borrows from `rules`.
-pub fn purchase_action_from_openapi<'a>(rules: &Rules, orders: &openapi_gen::Purchases) -> Result<PurchaseAction, ConvertError> {
+pub fn purchase_action_from_openapi(rules: &Rules, orders: &openapi_gen::Purchases) -> Result<PurchaseAction, ConvertError> {
     Ok(PurchaseAction::new(Purchases::from_wire(&rules, orders).map_err(ConvertError::from_validate)?))
 }
 
 /// Resolve wire mobilization placements into catalog borrows from `rules`.
-pub fn mobilization_action_from_openapi<'a>(
+pub fn mobilization_action_from_openapi(
     rules: &Rules,
     placements: &WireMobilizationPlacements,
     structure_placements: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
@@ -687,7 +687,7 @@ pub fn mobilization_action_from_openapi<'a>(
 }
 
 /// Resolve a wire attack order into catalog borrows from `rules`.
-pub fn attack_order_from_openapi<'a>(rules: &Rules, order: &openapi_gen::AttackOrder) -> Result<AttackOrder, ConvertError> {
+pub fn attack_order_from_openapi(rules: &Rules, order: &openapi_gen::AttackOrder) -> Result<AttackOrder, ConvertError> {
     match attack_order_wire_from_openapi(order) {
         AttackOrderWire::Press => Ok(AttackOrder::Press),
         AttackOrderWire::Retreat(None) => Ok(AttackOrder::Retreat(None)),
@@ -782,7 +782,7 @@ pub fn layered_unit_stacks_to_openapi(rules: &Rules, layered: &LayeredUnitStacks
     openapi_gen::LayeredUnitStacks { additional_properties }
 }
 
-pub fn layered_unit_stacks_from_openapi<'a>(rules: &Rules, wire: &openapi_gen::LayeredUnitStacks) -> Result<LayeredUnitStacks, ConvertError> {
+pub fn layered_unit_stacks_from_openapi(rules: &Rules, wire: &openapi_gen::LayeredUnitStacks) -> Result<LayeredUnitStacks, ConvertError> {
     let mut out = LayeredUnitStacks::new();
     for (key, stacks) in &wire.additional_properties {
         let layer = BoardLayer::parse(key).ok_or_else(|| ConvertError::InvalidWire(format!("invalid board layer `{key}`")))?;

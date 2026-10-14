@@ -176,7 +176,7 @@ fn bfs_reachability(state: &GameState, origin: TerritoryId, stack: &UnitStack) -
     bfs_travel(state, origin, stack, travel_budget(&state.rules, stack), |_| false).1
 }
 
-fn travel_unit_move<'a>(path: &[TerritoryId], stack: &UnitStack, rules: &Rules) -> Option<UnitMove> {
+fn travel_unit_move(path: &[TerritoryId], stack: &UnitStack, rules: &Rules) -> Option<UnitMove> {
     if path.len() < 2 {
         return None;
     }
@@ -338,11 +338,11 @@ mod tests {
         UnitMoves::new(vec![])
     }
 
-    fn stack_from_wire<'a>(rules: &'a crate::domain::rules::Rules, power: u16, unit: u16, count: u16) -> UnitStack {
+    fn stack_from_wire(rules: &crate::domain::rules::Rules, power: u16, unit: u16, count: u16) -> UnitStack {
         UnitStack::from_wire(&rules, &wire_stack_new(power, unit, count)).expect("stack")
     }
 
-    fn aircraft_from_wire<'a>(rules: &'a crate::domain::rules::Rules, power: u16, unit: u16, count: u16, fuel: u16) -> UnitStack {
+    fn aircraft_from_wire(rules: &crate::domain::rules::Rules, power: u16, unit: u16, count: u16, fuel: u16) -> UnitStack {
         UnitStack::from_wire(&rules, &wire_stack_aircraft(power, unit, count, fuel)).expect("aircraft")
     }
 

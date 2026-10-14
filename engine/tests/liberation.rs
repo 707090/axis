@@ -63,7 +63,7 @@ fn liberation_board(units: Vec<(u16, axis_engine::domain::api::openapi_gen::Unit
         .expect_build("liberation ruleset")
 }
 
-fn uk_takes_ukraine_trivial<'a>(state: &mut GameState, rules: &Rules) {
+fn uk_takes_ukraine_trivial(state: &mut GameState, rules: &Rules) {
     let mut rng = TestGameRng::new();
     begin_as_power(state, &rules, UK);
     state.phase = TurnPhase::CombatMove;

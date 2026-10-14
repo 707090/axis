@@ -16,7 +16,7 @@ pub use error::ResearchError;
 /// are configured, the player picks a chart; otherwise a tech is chosen immediately from the sole
 /// chart. The tech is drawn uniformly from chart entries the active power does not already own
 /// (no grant when every entry is already owned).
-pub fn apply_buy<'a>(
+pub fn apply_buy(
     state: &mut GameState,
     research: &ResearchRules,
     dice_count: u16,
@@ -53,7 +53,7 @@ pub fn apply_buy<'a>(
 }
 
 /// Choose a breakthrough chart after a successful research roll and grant one unowned tech.
-pub fn apply_select_chart<'a>(state: &mut GameState, research: &ResearchRules, chart: u16, rng: &mut dyn GameRng) -> Result<TurnPhase, ResearchError> {
+pub fn apply_select_chart(state: &mut GameState, research: &ResearchRules, chart: u16, rng: &mut dyn GameRng) -> Result<TurnPhase, ResearchError> {
     let n_charts = u16::try_from(research.charts.len()).unwrap_or(u16::MAX);
     let Some(techs) = research.charts.get(chart as usize) else {
         return Err(ResearchError::InvalidChart { chart, n_charts });

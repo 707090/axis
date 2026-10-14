@@ -242,7 +242,7 @@ fn retreat_rejects_air_only_attack_source() {
 }
 
 /// Play one regular combat round of all-misses through to press/retreat (no first-strike units).
-fn resolve_sea_to_attacker_decision<'a>(state: &mut GameState, rules: &Rules, ruleset: &Rules, battle: TerritoryId, rng: &mut TestGameRng) {
+fn resolve_sea_to_attacker_decision(state: &mut GameState, rules: &Rules, ruleset: &Rules, battle: TerritoryId, rng: &mut TestGameRng) {
     rng.constant(MISS);
     state.play_wire(&rules, &resolve_combat(battle), rng).unwrap();
     assert_eq!(

@@ -28,7 +28,7 @@ pub struct MobilizationAction {
     pub structure_placements: BTreeMap<TerritoryId, StructureStack>,
 }
 
-impl<'a> MobilizationAction {
+impl MobilizationAction {
     pub fn new(placements: MobilizationPlacements, structure_placements: BTreeMap<TerritoryId, StructureStack>) -> Self {
         Self {
             placements,
@@ -48,7 +48,7 @@ fn valid_mobilize_destination(board: &Board, factory: TerritoryId, destination: 
     destination.id == factory || (destination.kind == TerritoryKind::Sea && board.is_adjacent(factory, destination.id))
 }
 
-fn validate_sea_air_landing<'a>(rules: &Rules, board: &BoardPlacements, territory: TerritoryId, planned: &UnitStacks) -> Result<(), MobilizationError> {
+fn validate_sea_air_landing(rules: &Rules, board: &BoardPlacements, territory: TerritoryId, planned: &UnitStacks) -> Result<(), MobilizationError> {
     let mut air = Vec::new();
     let mut rest = UnitStacks::new();
     for stack in planned.iter().cloned() {
@@ -123,7 +123,7 @@ fn plan_unit_placements(state: &GameState, action: &MobilizationAction) -> Resul
     Ok(planned)
 }
 
-fn plan_structure_placements<'a>(state: &GameState, action: &MobilizationAction) -> Result<PlacedStructures, MobilizationError> {
+fn plan_structure_placements(state: &GameState, action: &MobilizationAction) -> Result<PlacedStructures, MobilizationError> {
     if state.mobilization_zone.structures.is_empty() && action.structure_placements.is_empty() {
         return Ok(PlacedStructures::new());
     }

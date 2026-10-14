@@ -22,7 +22,7 @@ use crate::domain::rules::Rules;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 /// Carrier hold after applying Load/Unload steps on the selected move's path (tip stack for load/unload search).
-fn stack_after_path<'a>(rules: &Rules, unit_move: &UnitMove) -> UnitStack {
+fn stack_after_path(rules: &Rules, unit_move: &UnitMove) -> UnitStack {
     let mut stack = unit_move.stack.clone();
     let Some(mut cargo) = stack.cargo(rules).cloned() else {
         return stack;
@@ -51,7 +51,7 @@ pub struct GradedDestination {
     pub error: Option<MovementError>,
 }
 
-fn push_result<'a>(out: &mut Vec<GradedDestination>, path: Vec<MoveAction>, result: Result<(), MovementError>) {
+fn push_result(out: &mut Vec<GradedDestination>, path: Vec<MoveAction>, result: Result<(), MovementError>) {
     match result {
         Ok(()) => out.push(GradedDestination { path, error: None }),
         Err(error @ MovementError::NeedsContinuation(_)) | Err(error @ MovementError::NeedsCompanion(_)) => {
@@ -126,11 +126,11 @@ fn reconstruct_path(tip: TerritoryId, destination: TerritoryId, parent: &HashMap
 }
 
 /// Travel suffix from tip→dest (`tip_to_dest` is tip-first including tip).
-fn travel_suffix<'a>(tip_to_dest: &[TerritoryId]) -> Vec<MoveAction> {
+fn travel_suffix(tip_to_dest: &[TerritoryId]) -> Vec<MoveAction> {
     tip_to_dest.iter().skip(1).map(|&id| MoveAction::Travel(id)).collect()
 }
 
-fn extend_with_suffix<'a>(unit_move: &UnitMove, suffix: &[MoveAction], rules: &Rules) -> Result<UnitMove, MovementError> {
+fn extend_with_suffix(unit_move: &UnitMove, suffix: &[MoveAction], rules: &Rules) -> Result<UnitMove, MovementError> {
     let mut path = unit_move.path().to_vec();
     path.extend(suffix.iter().cloned());
     UnitMove::for_search(unit_move.origin, path, unit_move.stack.clone(), unit_move.destination_layer, rules)

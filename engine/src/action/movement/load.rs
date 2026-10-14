@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 /// Ally guest Load XOR Unload on a same-alliance carrier (1942 2e p.19 / p.30).
 ///
 /// Caller must already know the moving stack is not the active power (`validate_stack_ownership`).
-pub fn validate_carrier_control<'a>(rules: &Rules, current: Power, unit_move: &UnitMove) -> Result<(), MovementError> {
+pub fn validate_carrier_control(rules: &Rules, current: Power, unit_move: &UnitMove) -> Result<(), MovementError> {
     let carrier = &unit_move.stack;
     debug_assert_ne!(carrier.power, current.id);
 
@@ -69,7 +69,7 @@ pub fn validate_in_combat_any_loads_or_unloads_must_result_in_attack(
         .ok_or(MovementError::NeedsContinuation(NeedsContinuation::HostileUnload))
 }
 
-pub fn apply_load_step<'a>(
+pub fn apply_load_step(
     rules: &Rules,
     board: &mut BoardPlacements,
     carrier: &mut UnitStack,
@@ -83,7 +83,7 @@ pub fn apply_load_step<'a>(
     Ok(())
 }
 
-pub fn apply_unload_step<'a>(
+pub fn apply_unload_step(
     rules: &Rules,
     board: &mut BoardPlacements,
     current: PowerId,
@@ -272,7 +272,7 @@ pub fn validate_unloads_only_as_final_step(unit_move: &UnitMove) -> Result<(), M
     Ok(())
 }
 
-pub fn validate_load_step<'a>(
+pub fn validate_load_step(
     control: &BTreeMap<TerritoryId, PowerId>,
     placements: &BoardPlacements,
     current: Power,
@@ -325,7 +325,7 @@ pub fn validate_load_step<'a>(
     Ok(())
 }
 
-pub fn validate_unload_step<'a>(
+pub fn validate_unload_step(
     control: &BTreeMap<TerritoryId, PowerId>,
     placements: &BoardPlacements,
     current: Power,

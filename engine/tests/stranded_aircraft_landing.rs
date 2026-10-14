@@ -53,7 +53,7 @@ fn carrier_fighter_sea_config() -> GameConfig {
 /// Sink the defending carrier in round 1; mutual annihilation of the destroyer vs fighter avoided by
 /// assigning the carrier (not the fighter) as the defender casualty and the destroyer as the
 /// attacker casualty so the fighter remains free on the sea.
-fn resolve_sink_carrier_fighter_survives<'a>(state: &mut GameState, rules: &'a axis_engine::domain::rules::Rules, ruleset: &axis_engine::domain::rules::Rules) {
+fn resolve_sink_carrier_fighter_survives(state: &mut GameState, rules: &axis_engine::domain::rules::Rules, ruleset: &axis_engine::domain::rules::Rules) {
     let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, HIT]);
     state.phase = TurnPhase::CombatMove;

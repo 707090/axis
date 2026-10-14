@@ -19,7 +19,7 @@ use crate::domain::tech::owned_techs;
 use crate::domain::turn_history::TurnHistory;
 use crate::random::GameRng;
 
-impl<'a> GameState {
+impl GameState {
     /// Apply one action. `rng` supplies combat dice; it mints a fresh public sub-seed per roll
     /// batch (see [`crate::random`]).
     pub fn next_phase(&mut self, rules: &Rules, action: PhaseAction, rng: &mut dyn GameRng) -> Result<(), NextPhaseError> {

@@ -678,7 +678,7 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
 
 #[test]
 fn same_master_seed_replays_the_same_combat() {
-    fn run_combat<'a>(game_config: &GameConfig, master: [u8; 32]) -> (GameState, Vec<RollSeed>) {
+    fn run_combat(game_config: &GameConfig, master: [u8; 32]) -> (GameState, Vec<RollSeed>) {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut source = TestGameRng::from_master(master);
         let mut roll_log = Vec::new();

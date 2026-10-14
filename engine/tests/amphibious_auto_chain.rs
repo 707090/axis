@@ -57,7 +57,7 @@ fn build(name: &str, territories: Vec<Territory>, edges: Vec<(u16, u16)>, stacks
 /// sea-to-land transition reaches `CombatDefenderCasualties` again immediately, within the very
 /// call that answers the previous one. The next fight's dice are rolled inside that same call,
 /// so re-force rolls *before* answering when the chained battle's die count differs.
-fn answer_defender_casualties<'a>(state: &mut GameState, rules: &Rules, ruleset: &Rules, rng: &mut TestGameRng) {
+fn answer_defender_casualties(state: &mut GameState, rules: &Rules, ruleset: &Rules, rng: &mut TestGameRng) {
     assert_eq!(
         state.phase,
         TurnPhase::Combat {

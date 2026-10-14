@@ -404,7 +404,7 @@ fn beach_assault_config(with_overland_neighbor: bool) -> GameConfig {
         .expect_build("beach assault ruleset")
 }
 
-fn play_to_attacker_decision_on_land<'a>(state: &mut GameState, rules: &Rules, ruleset: &Rules, land: TerritoryId, rng: &mut TestGameRng) {
+fn play_to_attacker_decision_on_land(state: &mut GameState, rules: &Rules, ruleset: &Rules, land: TerritoryId, rng: &mut TestGameRng) {
     rng.constant(MISS);
     state.play_wire(&rules, &resolve_combat_kind(land, BattleKind::Amphibious), rng).unwrap();
     while state.phase

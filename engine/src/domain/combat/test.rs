@@ -7,14 +7,7 @@ use crate::domain::stack::BattleSide;
 use crate::domain::state::GameState;
 use crate::random::GameRng;
 
-pub fn resolve_regular_battle_to_noncombat<'a>(
-    state: &mut GameState,
-    rules: &Rules,
-    territory: TerritoryId,
-    red_unit: u16,
-    blue_unit: u16,
-    rng: &mut dyn GameRng,
-) {
+pub fn resolve_regular_battle_to_noncombat(state: &mut GameState, rules: &Rules, territory: TerritoryId, red_unit: u16, blue_unit: u16, rng: &mut dyn GameRng) {
     const BLUE: u16 = 1;
     const RED: u16 = 0;
 

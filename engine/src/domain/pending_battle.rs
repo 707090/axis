@@ -46,7 +46,7 @@ impl PendingBattle {
     }
 }
 
-impl<'a> GameState {
+impl GameState {
     /// Pending battles for the current power, ordered by [`BattleKind`] resolve priority
     /// (then territory id).
     ///

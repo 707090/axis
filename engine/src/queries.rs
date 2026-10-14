@@ -83,7 +83,7 @@ pub fn format_next_phase_error_json(game_config: &GameConfig, error_json: &str, 
     Ok(err.format_with_strings(strings, locale))
 }
 
-fn decode_live_state<'a>(rules: &Rules, state_json: &str) -> Result<crate::domain::state::GameState, QueryError> {
+fn decode_live_state(rules: &Rules, state_json: &str) -> Result<crate::domain::state::GameState, QueryError> {
     let wire: openapi_gen::GameState = serde_json::from_str(state_json)?;
     Ok(game_state_from_openapi(&rules, &wire)?)
 }
@@ -355,7 +355,7 @@ pub fn action_signing_message_json(game_id: &str, history_len: u64, action_json:
     Ok(crate::domain::api::action_signing::action_signing_message(game_id, history_len, &action)?)
 }
 
-fn decode_other_moves<'a>(game_config: &'a openapi_gen::GameConfig, other_moves_json: &str) -> Result<crate::domain::stack::UnitMoves, QueryError> {
+fn decode_other_moves(game_config: &openapi_gen::GameConfig, other_moves_json: &str) -> Result<crate::domain::stack::UnitMoves, QueryError> {
     let rules = game_config.try_rules()?;
     let wire: Vec<openapi_gen::UnitMove> = serde_json::from_str(other_moves_json)?;
     Ok(unit_moves_from_openapi(&rules, &wire)?)
@@ -387,10 +387,7 @@ struct DraftCombatMovesWire {
 }
 
 /// Decode a graded draft batch (`moves` includes the selected move; empty-path seeds allowed).
-fn decode_draft_combat_moves<'a>(
-    game_config: &'a openapi_gen::GameConfig,
-    draft_combat_moves_json: &str,
-) -> Result<(UnitMoves, BTreeSet<TerritoryId>), QueryError> {
+fn decode_draft_combat_moves(game_config: &openapi_gen::GameConfig, draft_combat_moves_json: &str) -> Result<(UnitMoves, BTreeSet<TerritoryId>), QueryError> {
     let rules = game_config.try_rules()?;
     let wire: DraftCombatMovesWire = serde_json::from_str(draft_combat_moves_json)?;
     let moves = unit_moves_from_openapi_for_search(&rules, &wire.moves)?;
@@ -405,8 +402,8 @@ fn decode_draft_combat_moves<'a>(
     Ok((moves, disengaged))
 }
 
-fn decode_selected_draft<'a>(
-    game_config: &'a openapi_gen::GameConfig,
+fn decode_selected_draft(
+    game_config: &openapi_gen::GameConfig,
     draft_combat_moves_json: &str,
     selected_index: usize,
 ) -> Result<(UnitMoves, BTreeSet<TerritoryId>, usize), QueryError> {
@@ -542,8 +539,8 @@ pub fn shortest_travel_path_json(
     )
 }
 
-fn decode_sbr_search_inputs<'a>(
-    game_config: &'a openapi_gen::GameConfig,
+fn decode_sbr_search_inputs(
+    game_config: &openapi_gen::GameConfig,
     state_json: &str,
     origin: u16,
     stack_json: &str,
