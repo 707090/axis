@@ -3,7 +3,6 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Power, PowerId, Territory, TerritoryId};
 use crate::domain::phase::{CombatStep, TurnPhase};
-use crate::domain::rules::Board;
 use crate::domain::stack::{BoardLayer, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 
@@ -20,7 +19,7 @@ pub enum AttackOrder {
 }
 
 /// Validate press/retreat order (no casualty assignment — that is a prior phase).
-pub fn validate(state: &GameState, board: &Board, order: AttackOrder) -> Result<(), CombatError> {
+pub fn validate(state: &GameState, order: AttackOrder) -> Result<(), CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
 
     if let AttackOrder::Retreat(destination) = order {
@@ -41,7 +40,7 @@ pub fn validate(state: &GameState, board: &Board, order: AttackOrder) -> Result<
                 if nonair.is_empty() {
                     return Err(CombatError::NoUnitsToRetreat(Some(destination)));
                 }
-                validate_retreat_location(state, board, territory, destination, nonair.iter())?;
+                validate_retreat_location(state, territory, destination, nonair.iter())?;
             }
         }
     }
@@ -50,12 +49,11 @@ pub fn validate(state: &GameState, board: &Board, order: AttackOrder) -> Result<
 
 fn validate_retreat_location<'a>(
     state: &GameState,
-    board: &Board,
     territory: TerritoryId,
     destination: TerritoryId,
     attacker_stacks: impl Iterator<Item = &'a UnitStack>,
 ) -> Result<(), CombatError> {
-    if !board.is_adjacent(territory, destination) {
+    if !state.rules.board.is_adjacent(territory, destination) {
         return Err(CombatError::InvalidRetreat(destination));
     }
 
@@ -89,7 +87,7 @@ fn validate_retreat_location<'a>(
 /// Each entry is either `Some(territory)` (Default-layer land/sea move to an attack source) or
 /// `None` (air-only in-place retreat onto the Retreated overlay). Empty outside
 /// [`TurnPhase::Combat`] with [`CombatStep::AttackerDecision`], or when no option is legal.
-pub fn legal_retreat_destinations(state: &GameState, board: &Board) -> Vec<Option<TerritoryId>> {
+pub fn legal_retreat_destinations(state: &GameState) -> Vec<Option<TerritoryId>> {
     if !matches!(
         state.phase,
         TurnPhase::Combat {
@@ -112,8 +110,8 @@ pub fn legal_retreat_destinations(state: &GameState, board: &Board) -> Vec<Optio
 
     let territory = battle.territory;
     let mut destinations = Vec::new();
-    for &destination in board.neighbors(territory) {
-        if validate_retreat_location(state, board, territory, destination, nonair.iter()).is_ok() {
+    for &destination in state.rules.board.neighbors(territory) {
+        if validate_retreat_location(state, territory, destination, nonair.iter()).is_ok() {
             destinations.push(Some(destination));
         }
     }

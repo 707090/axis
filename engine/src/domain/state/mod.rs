@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::active_battle::ActiveBattle;
 use super::catalog::{AllianceId, Power, PowerId, TechId, Territory, TerritoryId};
-use super::rules::{Board, Rules};
+use super::rules::Rules;
 use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitStack, UnitStackSlice, empty_board_placements};
 use super::structure::{PlacedStructures, StructureStack};
 use super::territory_status;
@@ -227,10 +227,10 @@ impl<'a> GameState {
     ///
     /// Only meaningful when the game has entered [`TurnPhase::CommitInterceptors`] (SBR escorts /
     /// interceptors optional rule on). Combat move skips that phase when the option is off.
-    pub fn powers_needing_sbr_interceptor_commit(&self, board: &Board) -> Vec<Power> {
+    pub fn powers_needing_sbr_interceptor_commit(&self) -> Vec<Power> {
         let attacker = self.current_power;
         let mut owners = BTreeSet::<Power>::new();
-        for battle in self.pending_battles(board) {
+        for battle in self.pending_battles() {
             if battle.kind != BattleKind::StrategicBombing {
                 continue;
             }
@@ -288,26 +288,26 @@ impl<'a> GameState {
     /// Sea zones the active power unloaded combat units into `land` from this turn — contested or
     /// not. This is what makes `land` "an amphibious assault target"; whether any of those zones
     /// still needs a sea battle fought is a separate question (see `next_contested_invading_sea`).
-    pub(crate) fn invading_sea_zones<'b>(&'b self, land: TerritoryId, board: &'b Board) -> impl Iterator<Item = TerritoryId> + 'b {
-        board.neighbors(land).iter().copied().filter(move |&sea| self.turn_history.combat_unloaded_between(sea, land))
+    pub(crate) fn invading_sea_zones(&self, land: TerritoryId) -> impl Iterator<Item = TerritoryId> + '_ {
+        self.rules.board.neighbors(land).iter().copied().filter(move |&sea| self.turn_history.combat_unloaded_between(sea, land))
     }
 
-    pub(crate) fn was_amphibious_assault_target(&self, land: TerritoryId, board: &Board) -> bool {
-        self.invading_sea_zones(land, board).next().is_some()
+    pub(crate) fn was_amphibious_assault_target(&self, land: TerritoryId) -> bool {
+        self.invading_sea_zones(land).next().is_some()
     }
 
     // TODO: hardcoded to lowest territory id; should let the player choose which
     // contested invading sea zone to resolve first when a land has more than one.
-    pub(crate) fn next_contested_invading_sea(&self, land: TerritoryId, board: &Board) -> Option<Territory> {
-        self.invading_sea_zones(land, board).filter(|&sea| self.is_battle_contested(sea)).map(|sea_id| *board.expect_territory(sea_id)).next()
+    pub(crate) fn next_contested_invading_sea(&self, land: TerritoryId) -> Option<Territory> {
+        self.invading_sea_zones(land).filter(|&sea| self.is_battle_contested(sea)).map(|sea_id| *self.rules.board.expect_territory(sea_id)).next()
     }
 
     /// The next concrete step to resolve `land`'s amphibious assault: another contested invading
     /// sea zone, or (once those are clear — including immediately, if none were ever contested)
     /// the land battle itself if it's still contested or still needs a trivial capture.
     /// `None` once the whole assault is done.
-    pub(crate) fn next_amphibious_step(&self, land: Territory, board: &Board) -> Option<Territory> {
-        if let Some(sea) = self.next_contested_invading_sea(land.id, board) {
+    pub(crate) fn next_amphibious_step(&self, land: Territory) -> Option<Territory> {
+        if let Some(sea) = self.next_contested_invading_sea(land.id) {
             Some(sea)
         } else if self.is_battle_contested(land.id) || self.is_trivial_land_takeover(land) {
             Some(land)

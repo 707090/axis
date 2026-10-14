@@ -20,17 +20,13 @@ use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestGameRng;
 
 fn assert_pending_battles_parity(rules: &Rules, ruleset: &Rules, state: &GameState) {
-    let live = state.pending_battles(&rules.board);
+    let live = state.pending_battles();
     let wire = game_state_to_openapi(&rules, state).expect("encode");
     let restored = game_state_from_openapi(&rules, &wire).expect("decode");
+    assert_eq!(restored.pending_battles(), live, "reconstructed state must recompute the same pending_battles");
     assert_eq!(
-        restored.pending_battles(&rules.board),
-        live,
-        "reconstructed state must recompute the same pending_battles"
-    );
-    assert_eq!(
-        restored.resolvable_battles(&rules.board),
-        state.resolvable_battles(&rules.board),
+        restored.resolvable_battles(),
+        state.resolvable_battles(),
         "reconstructed state must recompute the same resolvable_battles"
     );
 }
@@ -44,7 +40,7 @@ fn regular_contested_pending_survives_wire_round_trip() {
     state.phase = TurnPhase::CombatMove;
     state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
 
-    assert_eq!(state.pending_battles(&rules.board), vec![PendingBattle::new(HOME_A, BattleKind::Regular)]);
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(HOME_A, BattleKind::Regular)]);
     assert_pending_battles_parity(&rules, &rules, &state);
 }
 
@@ -79,7 +75,7 @@ fn amphibious_pending_survives_wire_round_trip() {
         )
         .unwrap();
 
-    let pending = state.pending_battles(&rules.board);
+    let pending = state.pending_battles();
     assert!(
         pending.iter().any(|b| b.territory == TerritoryId::new(2) && b.kind == BattleKind::Amphibious),
         "amphibious assault is keyed by the land territory being invaded, not the sea zone"
@@ -107,7 +103,7 @@ fn sbr_pending_survives_wire_round_trip() {
         .unwrap();
 
     assert_eq!(
-        state.pending_battles(&rules.board),
+        state.pending_battles(),
         vec![PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)]
     );
     assert_pending_battles_parity(&rules, &rules, &state);
@@ -130,7 +126,7 @@ fn split_sbr_and_regular_pending_survives_wire_round_trip() {
         )
         .unwrap();
 
-    let pending = state.pending_battles(&rules.board);
+    let pending = state.pending_battles();
     assert_eq!(
         pending,
         vec![
@@ -212,7 +208,7 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
         )
         .unwrap();
 
-    let pending = state.pending_battles(&rules.board);
+    let pending = state.pending_battles();
     assert!(
         pending.iter().any(|b| b.territory == TerritoryId::new(GREEN_ISLE) && b.kind == BattleKind::Amphibious),
         "Green Isle must be the genuinely amphibious battle, keyed by the invaded land"
@@ -260,7 +256,7 @@ fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip
         )
         .unwrap();
 
-    let pending = state.pending_battles(&rules.board);
+    let pending = state.pending_battles();
     assert!(pending.iter().any(|b| b.territory == TerritoryId::new(BLUE_BEACH) && b.kind == BattleKind::Regular));
     assert!(!pending.iter().any(|b| b.kind == BattleKind::Amphibious));
     assert_pending_battles_parity(&rules, &rules, &state);

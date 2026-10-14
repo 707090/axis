@@ -142,14 +142,8 @@ impl WasmQueries {
     /// Returns `GradedDestinationWire[]` JSON (`[{ path, error }]` — `error` null when legal).
     /// Format wire `error` values with [`Self::format_next_phase_error`] (wrap as `Movement`).
     #[wasm_bindgen]
-    pub fn graded_travel_destinations(
-        &self,
-        state_json: &str,
-        draft_combat_moves_json: &str,
-        selected_index: usize,
-        phase_json: &str,
-    ) -> Result<String, JsValue> {
-        let dests = graded_travel_destinations_json(&self.game_config, state_json, draft_combat_moves_json, selected_index, phase_json).map_err(to_js_err)?;
+    pub fn graded_travel_destinations(&self, state_json: &str, draft_combat_moves_json: &str, selected_index: usize) -> Result<String, JsValue> {
+        let dests = graded_travel_destinations_json(&self.game_config, state_json, draft_combat_moves_json, selected_index).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
@@ -157,8 +151,8 @@ impl WasmQueries {
     ///
     /// Format non-null `error` with [`Self::format_next_phase_error`] (wrap as `Movement`).
     #[wasm_bindgen]
-    pub fn grade_unit_move(&self, state_json: &str, draft_combat_moves_json: &str, selected_index: usize, phase_json: &str) -> Result<String, JsValue> {
-        let grade = grade_unit_move_json(&self.game_config, state_json, draft_combat_moves_json, selected_index, phase_json).map_err(to_js_err)?;
+    pub fn grade_unit_move(&self, state_json: &str, draft_combat_moves_json: &str, selected_index: usize) -> Result<String, JsValue> {
+        let grade = grade_unit_move_json(&self.game_config, state_json, draft_combat_moves_json, selected_index).map_err(to_js_err)?;
         serde_json::to_string(&grade).map_err(to_js_err)
     }
 
@@ -167,14 +161,8 @@ impl WasmQueries {
     /// Same draft JSON as [`Self::graded_travel_destinations`]. Prefer over flat
     /// [`Self::legal_unload_destinations`] for tentative UI.
     #[wasm_bindgen]
-    pub fn graded_unload_destinations(
-        &self,
-        state_json: &str,
-        draft_combat_moves_json: &str,
-        selected_index: usize,
-        phase_json: &str,
-    ) -> Result<String, JsValue> {
-        let dests = graded_unload_destinations_json(&self.game_config, state_json, draft_combat_moves_json, selected_index, phase_json).map_err(to_js_err)?;
+    pub fn graded_unload_destinations(&self, state_json: &str, draft_combat_moves_json: &str, selected_index: usize) -> Result<String, JsValue> {
+        let dests = graded_unload_destinations_json(&self.game_config, state_json, draft_combat_moves_json, selected_index).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
@@ -183,52 +171,29 @@ impl WasmQueries {
     /// Eligible lands carry `NeedsContinuation(Incomplete)` (empty path; land on the error). Prefer over flat
     /// [`Self::legal_load_destinations`] for tentative UI.
     #[wasm_bindgen]
-    pub fn graded_load_destinations(
-        &self,
-        state_json: &str,
-        draft_combat_moves_json: &str,
-        selected_index: usize,
-        phase_json: &str,
-    ) -> Result<String, JsValue> {
-        let dests = graded_load_destinations_json(&self.game_config, state_json, draft_combat_moves_json, selected_index, phase_json).map_err(to_js_err)?;
+    pub fn graded_load_destinations(&self, state_json: &str, draft_combat_moves_json: &str, selected_index: usize) -> Result<String, JsValue> {
+        let dests = graded_load_destinations_json(&self.game_config, state_json, draft_combat_moves_json, selected_index).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
     /// Travel-only legal destinations for `origin` + OpenAPI `UnitStack` JSON.
     ///
     /// Prefer [`Self::graded_travel_destinations`]. Kept for current client callers until migration.
-    /// `phase_json` is an OpenAPI `TurnPhase` JSON object (e.g. `{"kind":"CombatMove"}`).
-    /// `other_moves_json` is an OpenAPI `UnitMove[]` for air landing ACC (`"[]"` when none).
+    /// Uses `state.phase`. `other_moves_json` is an OpenAPI `UnitMove[]` for air landing ACC (`"[]"` when none).
     /// Returns a JSON array of territory ids (excluding origin).
     #[wasm_bindgen]
-    pub fn legal_travel_destinations(
-        &self,
-        state_json: &str,
-        origin: u16,
-        stack_json: &str,
-        phase_json: &str,
-        other_moves_json: &str,
-    ) -> Result<String, JsValue> {
-        let dests = legal_travel_destinations_json(&self.game_config, state_json, origin, stack_json, phase_json, other_moves_json).map_err(to_js_err)?;
+    pub fn legal_travel_destinations(&self, state_json: &str, origin: u16, stack_json: &str, other_moves_json: &str) -> Result<String, JsValue> {
+        let dests = legal_travel_destinations_json(&self.game_config, state_json, origin, stack_json, other_moves_json).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
     /// Shortest Travel-only path including `origin`, as JSON `null` or `number[]`.
     ///
-    /// Topology-generic. `phase_json` is an OpenAPI `TurnPhase` JSON string.
+    /// Topology-generic. Uses `state.phase`.
     /// `other_moves_json` is an OpenAPI `UnitMove[]` for air landing. Client Travel hops are `path[1..]`.
     #[wasm_bindgen]
-    pub fn shortest_travel_path(
-        &self,
-        state_json: &str,
-        origin: u16,
-        destination: u16,
-        stack_json: &str,
-        phase_json: &str,
-        other_moves_json: &str,
-    ) -> Result<String, JsValue> {
-        let path =
-            shortest_travel_path_json(&self.game_config, state_json, origin, destination, stack_json, phase_json, other_moves_json).map_err(to_js_err)?;
+    pub fn shortest_travel_path(&self, state_json: &str, origin: u16, destination: u16, stack_json: &str, other_moves_json: &str) -> Result<String, JsValue> {
+        let path = shortest_travel_path_json(&self.game_config, state_json, origin, destination, stack_json, other_moves_json).map_err(to_js_err)?;
         serde_json::to_string(&path).map_err(to_js_err)
     }
 
@@ -242,21 +207,21 @@ impl WasmQueries {
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
-    /// Legal load lands adjacent to `at` for a carrier stack in `phase`.
+    /// Legal load lands adjacent to `at` for a carrier stack (uses `state.phase`).
     ///
     /// Returns a JSON array of territory ids.
     #[wasm_bindgen]
-    pub fn legal_load_destinations(&self, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
-        let dests = legal_load_destinations_json(&self.game_config, state_json, at, stack_json, phase_json).map_err(to_js_err)?;
+    pub fn legal_load_destinations(&self, state_json: &str, at: u16, stack_json: &str) -> Result<String, JsValue> {
+        let dests = legal_load_destinations_json(&self.game_config, state_json, at, stack_json).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
-    /// Legal unload lands adjacent to `at` for a carrier stack in `phase`.
+    /// Legal unload lands adjacent to `at` for a carrier stack (uses `state.phase`).
     ///
     /// Returns a JSON array of territory ids.
     #[wasm_bindgen]
-    pub fn legal_unload_destinations(&self, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
-        let dests = legal_unload_destinations_json(&self.game_config, state_json, at, stack_json, phase_json).map_err(to_js_err)?;
+    pub fn legal_unload_destinations(&self, state_json: &str, at: u16, stack_json: &str) -> Result<String, JsValue> {
+        let dests = legal_unload_destinations_json(&self.game_config, state_json, at, stack_json).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
@@ -264,8 +229,8 @@ impl WasmQueries {
     ///
     /// Returns a JSON array of OpenAPI `UnitStack` objects.
     #[wasm_bindgen]
-    pub fn legal_load_cargo(&self, state_json: &str, at: u16, land: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
-        let cargo = legal_load_cargo_json(&self.game_config, state_json, at, land, stack_json, phase_json).map_err(to_js_err)?;
+    pub fn legal_load_cargo(&self, state_json: &str, at: u16, land: u16, stack_json: &str) -> Result<String, JsValue> {
+        let cargo = legal_load_cargo_json(&self.game_config, state_json, at, land, stack_json).map_err(to_js_err)?;
         serde_json::to_string(&cargo).map_err(to_js_err)
     }
 

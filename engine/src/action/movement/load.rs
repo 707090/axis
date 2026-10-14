@@ -116,7 +116,9 @@ pub fn apply_unload_step<'a>(
 pub fn validate_load_context() {}
 
 /// Adjacent land territories where `carrier` at `at` can load at least one cargo unit.
-pub fn legal_load_destinations<'a>(state: &GameState, board: &Board, at: TerritoryId, carrier: &UnitStack, phase: TurnPhase) -> Vec<TerritoryId> {
+pub fn legal_load_destinations(state: &GameState, at: TerritoryId, carrier: &UnitStack) -> Vec<TerritoryId> {
+    let board = &state.rules.board;
+    let phase = state.phase;
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();
     }
@@ -158,7 +160,9 @@ pub fn legal_load_destinations<'a>(state: &GameState, board: &Board, at: Territo
 }
 
 /// Adjacent land territories where `carrier` at `at` can unload in `phase`.
-pub fn legal_unload_destinations<'a>(state: &GameState, board: &Board, at: TerritoryId, carrier: &UnitStack, phase: TurnPhase) -> Vec<TerritoryId> {
+pub fn legal_unload_destinations(state: &GameState, at: TerritoryId, carrier: &UnitStack) -> Vec<TerritoryId> {
+    let board = &state.rules.board;
+    let phase = state.phase;
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();
     }
@@ -193,9 +197,11 @@ pub fn legal_unload_destinations<'a>(state: &GameState, board: &Board, at: Terri
 
 /// Land stacks that can embark onto `carrier` at `at` from `land`, with `count` set to the
 /// maximum loadable amount of that identity alone (given current hold).
-pub fn legal_load_cargo<'a>(state: &GameState, board: &Board, at: TerritoryId, land: TerritoryId, carrier: &UnitStack, phase: TurnPhase) -> Vec<UnitStack> {
+pub fn legal_load_cargo(state: &GameState, at: TerritoryId, land: TerritoryId, carrier: &UnitStack) -> Vec<UnitStack> {
     use crate::domain::stack::cargo_remaining_capacity_for_unit;
 
+    let board = &state.rules.board;
+    let phase = state.phase;
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();
     }
@@ -367,7 +373,8 @@ pub fn validate_unload_step<'a>(
 }
 
 /// Validate a unit move path cargo load/unload segments. Travel segments are validated separately, and travel destination is validated separately.
-pub(super) fn validate_unit_move_cargo_path(state: &GameState, board: &Board, unit_move: &UnitMove) -> Result<(), MovementError> {
+pub(super) fn validate_unit_move_cargo_path(state: &GameState, unit_move: &UnitMove) -> Result<(), MovementError> {
+    let board = &state.rules.board;
     validate_only_one_unload_per_path(unit_move)?;
     validate_unloads_only_as_final_step(unit_move)?;
     if state.phase == TurnPhase::CombatMove {
@@ -715,16 +722,10 @@ mod tests {
             (BEACH, wire_stack_new(BLUE, INF, 1)),
         ]);
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
         let carrier = UnitStack::from_wire(&rules, &wire_stack_carrier(RED, TRANSPORT, Vec::new())).expect("carrier");
-        let cargo = legal_load_cargo(
-            &state,
-            &rules.board,
-            TerritoryId::new(SEA),
-            TerritoryId::new(SHORE),
-            &carrier,
-            TurnPhase::CombatMove,
-        );
+        let cargo = legal_load_cargo(&state, TerritoryId::new(SEA), TerritoryId::new(SHORE), &carrier);
         assert!(cargo.iter().all(|s| s.unit.get() != AAA), "AAA omitted from combat load candidates: {cargo:?}");
         assert!(cargo.iter().any(|s| s.unit.get() == INF), "infantry still loadable");
     }
@@ -736,9 +737,10 @@ mod tests {
             (BEACH, wire_stack_new(BLUE, INF, 1)),
         ]);
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
         let carrier = UnitStack::from_wire(&rules, &wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, AAA, 1)))).expect("carrier");
-        let lands = legal_unload_destinations(&state, &rules.board, TerritoryId::new(SEA), &carrier, TurnPhase::CombatMove);
+        let lands = legal_unload_destinations(&state, TerritoryId::new(SEA), &carrier);
         assert!(lands.is_empty(), "no combat unload lands with AAA aboard: {lands:?}");
     }
 }

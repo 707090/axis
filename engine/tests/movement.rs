@@ -294,7 +294,7 @@ fn allows_destroyer_contested_sea_escape() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert!(state.pending_battles(&rules.board).is_empty());
+    assert!(state.pending_battles().is_empty());
     assert_eq!(state.board.stacks_in(TerritoryId::new(1))[0].count, 1);
 }
 
@@ -324,7 +324,7 @@ fn allows_contested_sea_escape_from_destroyer() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert!(state.pending_battles(&rules.board).is_empty());
+    assert!(state.pending_battles().is_empty());
     assert_eq!(state.board.stacks_in(TerritoryId::new(1))[0].count, 1);
 }
 
@@ -353,10 +353,7 @@ fn allows_hostile_sea_leave_and_return_to_fight() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    assert_eq!(
-        state.pending_battles(&rules.board),
-        vec![PendingBattle::new(TerritoryId::new(0), BattleKind::Regular)]
-    );
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(TerritoryId::new(0), BattleKind::Regular)]);
     assert!(state.board.stacks_in(TerritoryId::new(0)).iter().any(|s| s.power == PowerId::new(RED)));
 }
 
@@ -398,7 +395,7 @@ fn allows_combat_load_unload_in_friendly_passive_only_sea() {
         )
         .unwrap();
 
-    assert!(state.pending_battles(&rules.board).iter().any(|b| b.territory == TerritoryId::new(2) && b.kind == BattleKind::Amphibious));
+    assert!(state.pending_battles().iter().any(|b| b.territory == TerritoryId::new(2) && b.kind == BattleKind::Amphibious));
 }
 
 #[test]

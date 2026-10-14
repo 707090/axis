@@ -3,7 +3,6 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::catalog::Resolve;
 use crate::domain::combat::{BattleKind, CombatError};
 use crate::domain::phase::TurnPhase;
-use crate::domain::rules::Board;
 use crate::domain::rules::Rules;
 use crate::domain::stack::{BoardLayer, UnitMove, UnitMoveInBatch, UnitMoves};
 use crate::domain::state::GameState;
@@ -11,16 +10,16 @@ use std::collections::BTreeSet;
 
 /// Validate Commit Interceptors `Move` orders: same-territory empty paths into
 /// `structure_airspace`, acting power's BomberInterceptor stacks on pending SBR territories.
-pub fn validate_for_commit_interceptors<'a>(state: &GameState, board: &Board, movement: &UnitMoves) -> Result<(), CombatError> {
+pub fn validate_for_commit_interceptors(state: &GameState, movement: &UnitMoves) -> Result<(), CombatError> {
     let TurnPhase::CommitInterceptors { power: acting_id } = state.phase else {
         return Err(CombatError::InvalidUnitMovement);
     };
-    let Some(acting) = state.powers_needing_sbr_interceptor_commit(board).into_iter().find(|power| power.id == acting_id) else {
+    let Some(acting) = state.powers_needing_sbr_interceptor_commit().into_iter().find(|power| power.id == acting_id) else {
         return Err(CombatError::InvalidUnitMovement);
     };
 
     let pending_sbr: BTreeSet<_> =
-        state.pending_battles(board).into_iter().filter(|battle| battle.kind == BattleKind::StrategicBombing).map(|battle| battle.territory).collect();
+        state.pending_battles().into_iter().filter(|battle| battle.kind == BattleKind::StrategicBombing).map(|battle| battle.territory).collect();
 
     let mut scratch = state.board.layer(BoardLayer::Default).clone();
     for unit_move in &movement.moves {

@@ -6,8 +6,6 @@ use super::path::{validate_destination_passable, validate_unit_move_travel_path}
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Power, PowerId, Territory, TerritoryId, Unit, UnitId};
-use crate::domain::phase::TurnPhase;
-use crate::domain::rules::Board;
 use crate::domain::rules::Rules;
 use crate::domain::stack::{BoardLayer, BoardPlacements, UnitMove, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
 use crate::domain::state::GameState;
@@ -93,14 +91,16 @@ pub fn restow_non_active_aircraft_onto_carriers(rules: &Rules, board: &mut Board
     }
 }
 
-fn stranded_landing_reachable_from(state: &GameState, board: &Board, power: Power, unit: UnitId, origin: Territory, remaining: u16, count: u16) -> bool {
-    board
+fn stranded_landing_reachable_from(state: &GameState, power: Power, unit: UnitId, origin: Territory, remaining: u16, count: u16) -> bool {
+    state
+        .rules
+        .board
         .territories_within(origin.id, remaining)
         .any(|(territory, _)| aircraft_can_safely_land_here(&state.control, &state.board, power, unit.resolve(&state.rules), territory, count, &state.rules))
 }
 
 /// Validate a single stranded-aircraft landing move (no sibling context needed).
-pub(super) fn validate_stranded_move_order<'a>(state: &GameState, board: &Board, power: Power, unit_move: &UnitMove) -> Result<(), MovementError> {
+pub(super) fn validate_stranded_move_order(state: &GameState, power: Power, unit_move: &UnitMove) -> Result<(), MovementError> {
     if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
         return Err(MovementError::InvalidDestinationLayer {
             layer: unit_move.destination_layer,
@@ -115,7 +115,7 @@ pub(super) fn validate_stranded_move_order<'a>(state: &GameState, board: &Board,
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
     }
-    validate_unit_move_travel_path(state, board, unit_move, false)?;
+    validate_unit_move_travel_path(state, unit_move, false)?;
     validate_destination_passable(unit_move, &state.rules)?;
     let dest = *unit_move.destination().resolve(&state.rules);
     let unit = unit_move.stack.unit.resolve(&state.rules);
@@ -125,7 +125,7 @@ pub(super) fn validate_stranded_move_order<'a>(state: &GameState, board: &Board,
     if aircraft_can_safely_land_here(&state.control, &state.board, power, unit, dest, count, &state.rules) {
         return Ok(());
     }
-    if stranded_landing_reachable_from(state, board, power, unit.id, dest, remaining, count) {
+    if stranded_landing_reachable_from(state, power, unit.id, dest, remaining, count) {
         return Err(MovementError::NeedsContinuation(NeedsContinuation::AircraftLanding {
             unit: unit.id,
             destination: dest.id,
@@ -139,9 +139,9 @@ pub(super) fn validate_stranded_move_order<'a>(state: &GameState, board: &Board,
     })
 }
 
-fn validate_stranded_moves<'a>(state: &GameState, board: &Board, power: Power, movement: &UnitMoves) -> Result<(), MovementError> {
+fn validate_stranded_moves(state: &GameState, power: Power, movement: &UnitMoves) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
-        validate_stranded_move_order(state, board, power, unit_move)?;
+        validate_stranded_move_order(state, power, unit_move)?;
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {
@@ -155,13 +155,13 @@ fn validate_stranded_moves<'a>(state: &GameState, board: &Board, power: Power, m
 ///
 /// Validation runs against live state; relocation, stow, and destroy run on a scratch copy
 /// that replaces live state only when the full sequence succeeds.
-pub fn apply_stranded_aircraft_landing<'a>(state: &mut GameState, board: &Board, power: Power, movement: &UnitMoves) -> Result<(), MovementError> {
+pub fn apply_stranded_aircraft_landing(state: &mut GameState, power: Power, movement: &UnitMoves) -> Result<(), MovementError> {
     if !stranded_aircraft_owners(&state.control, &state.board, state.current_power, &state.rules).iter().any(|owner| owner.id == power.id) {
         return Err(MovementError::NoStrandedAircraft);
     }
-    validate_stranded_moves(state, board, power, movement)?;
+    validate_stranded_moves(state, power, movement)?;
     let mut scratch = state.clone();
-    super::commit::commit_relocation(&mut scratch, board, movement, TurnPhase::StrandedAircraftLanding { power: power.id })?;
+    super::commit::commit_relocation(&mut scratch, movement)?;
     air_carrier::stow_aircraft_on_carriers_for(&scratch.rules, &mut scratch.board, power.id);
     destroy_unlanded_stranded_aircraft(&mut scratch, power);
     *state = scratch;

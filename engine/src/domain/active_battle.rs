@@ -4,7 +4,6 @@ use std::debug_assert;
 use super::catalog::{PowerId, Territory, TerritoryId};
 use super::combat::CombatHits;
 use super::pending_battle::{PendingBattle, validate_battle_order};
-use super::rules::Board;
 use super::stack::{BattleSide, LayeredUnitStacks, UnitStack, UnitStackSlice};
 use super::state::GameState;
 use crate::action::movement::air_carrier;
@@ -59,8 +58,8 @@ impl<'a> ActiveBattle {
     }
 
     /// Validates that `territory` and `kind` match a pending battle and battle order is respected.
-    pub fn validate(state: &GameState, board: &Board, territory_id: TerritoryId, kind: BattleKind) -> Result<PendingBattle, CombatError> {
-        let pending = state.pending_battles(board);
+    pub fn validate(state: &GameState, territory_id: TerritoryId, kind: BattleKind) -> Result<PendingBattle, CombatError> {
+        let pending = state.pending_battles();
         let chosen =
             pending.iter().find(|battle| battle.territory == territory_id && battle.kind == kind).copied().ok_or(CombatError::NotContested(territory_id))?;
         validate_battle_order(&pending, &chosen)?;
@@ -76,8 +75,8 @@ impl<'a> ActiveBattle {
     /// contested). Resolve that here, independent of the caller-supplied `kind` label, and tag the
     /// opened battle with `amphibious_target` whenever it's part of an amphibious assault — set
     /// uniformly whether this step needed a preceding sea battle or not.
-    pub fn create(state: &mut GameState, board: &Board, territory: Territory, kind: BattleKind) -> Result<Self, CombatError> {
-        Self::validate(state, board, territory.id, kind)?;
+    pub fn create(state: &mut GameState, territory: Territory, kind: BattleKind) -> Result<Self, CombatError> {
+        Self::validate(state, territory.id, kind)?;
         if kind == BattleKind::StrategicBombing {
             debug_assert!(
                 state.active_battle.is_none(),
@@ -93,7 +92,7 @@ impl<'a> ActiveBattle {
                 territory.kind == TerritoryKind::Land,
                 "Amphibious battle kind is only valid for land territories. Sea territories will be automatically resolved as a part of resolving the land battle, and regular battles are never automatically chained together."
             );
-            if let Some(next_sea_territory) = state.next_contested_invading_sea(territory.id, board) {
+            if let Some(next_sea_territory) = state.next_contested_invading_sea(territory.id) {
                 let defender_actor = choose_defender_actor_from_stacks(&state.rules, state.board.stacks_in(next_sea_territory.id), state.current_power().id)?;
                 Ok(Self::new(next_sea_territory.id, kind, defender_actor, Some(territory.id)))
             } else {

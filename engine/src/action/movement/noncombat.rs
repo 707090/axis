@@ -2,41 +2,32 @@ use super::air_landing::validate_air_noncombat_destination;
 use super::error::MovementError;
 use super::load::validate_unit_move_cargo_path;
 use super::path::{is_valid_travel_destination, validate_destination_passable, validate_unit_move_travel_path};
-use crate::domain::phase::TurnPhase;
-use crate::domain::rules::Board;
 use crate::domain::stack::{UnitMoveInBatch, UnitMoves};
 use crate::domain::state::GameState;
 
 /// Validate a single noncombat move with its batch as sibling context (ACC capacity, etc.).
-pub(super) fn validate_noncombat_move_order(state: &GameState, board: &Board, ctx: UnitMoveInBatch<'_>) -> Result<(), MovementError> {
+pub(super) fn validate_noncombat_move_order(state: &GameState, ctx: UnitMoveInBatch<'_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
         return Err(MovementError::InvalidDestinationLayer {
             layer: unit_move.destination_layer,
         });
     }
-    validate_unit_move_travel_path(state, board, unit_move, false)?;
-    validate_unit_move_cargo_path(state, board, unit_move)?;
+    validate_unit_move_travel_path(state, unit_move, false)?;
+    validate_unit_move_cargo_path(state, unit_move)?;
     validate_destination_passable(unit_move, &state.rules)?;
-    if !is_valid_travel_destination(
-        state,
-        unit_move.origin,
-        unit_move.destination(),
-        &unit_move.stack,
-        TurnPhase::NoncombatMove,
-        false,
-    ) {
+    if !is_valid_travel_destination(state, unit_move.origin, unit_move.destination(), &unit_move.stack, false) {
         return Err(MovementError::InvalidMovementDestination(unit_move.destination()));
     }
     if unit_move.stack.abilities(&state.rules).fuel().is_some() {
-        validate_air_noncombat_destination(state, board, ctx.batch(), unit_move)?;
+        validate_air_noncombat_destination(state, ctx.batch(), unit_move)?;
     }
     Ok(())
 }
 
-pub(super) fn validate_noncombat_moves(state: &GameState, board: &Board, movement: &UnitMoves) -> Result<(), MovementError> {
+pub(super) fn validate_noncombat_moves(state: &GameState, movement: &UnitMoves) -> Result<(), MovementError> {
     for index in 0..movement.moves.len() {
-        validate_noncombat_move_order(state, board, movement.select(index))?;
+        validate_noncombat_move_order(state, movement.select(index))?;
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {

@@ -7,15 +7,14 @@ use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{PowerId, Territory, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
-use crate::domain::rules::Board;
 use crate::domain::rules::Rules;
 use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 
 /// Apply outcomes for one trivial pending battle without opening an [`ActiveBattle`](crate::domain::active_battle::ActiveBattle).
-pub fn resolve_trivial_battle<'a>(state: &mut GameState, board: &Board, battle: PendingBattle) -> Result<(), CombatError> {
+pub fn resolve_trivial_battle(state: &mut GameState, battle: PendingBattle) -> Result<(), CombatError> {
     debug_assert!(battle.trivial, "resolve_trivial_battle called for non-trivial pending battle");
-    let territory = *board.expect_territory(battle.territory);
+    let territory = *state.rules.board.expect_territory(battle.territory);
     let power = state.current_power();
     super::mark_participating_stacks_moved(&state.rules, &mut state.board, power, territory.id);
 
@@ -33,14 +32,14 @@ pub fn resolve_trivial_battle<'a>(state: &mut GameState, board: &Board, battle: 
 }
 
 /// Drain every currently-resolvable trivial pending battle (battle-order aware).
-pub fn drain_resolvable_trivial_battles<'a>(state: &mut GameState, board: &Board) -> Result<(), CombatError> {
+pub fn drain_resolvable_trivial_battles(state: &mut GameState) -> Result<(), CombatError> {
     loop {
-        let trivial: Vec<PendingBattle> = state.resolvable_battles(board).into_iter().filter(|b| b.trivial).collect();
+        let trivial: Vec<PendingBattle> = state.resolvable_battles().into_iter().filter(|b| b.trivial).collect();
         if trivial.is_empty() {
             return Ok(());
         }
         for battle in trivial {
-            resolve_trivial_battle(state, board, battle)?;
+            resolve_trivial_battle(state, battle)?;
         }
     }
 }

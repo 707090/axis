@@ -4,7 +4,6 @@ use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::Resolve;
 use crate::domain::purchases::Purchases;
 use crate::domain::research::ResearchRules;
-use crate::domain::rules::Board;
 use crate::domain::stack::UnitPred;
 use crate::domain::state::GameState;
 use crate::domain::structure::{StructureRepairReason, purchase_deploy_caps};
@@ -28,7 +27,7 @@ struct PlannedPurchase {
     pending: Purchases,
 }
 
-fn plan_purchase(state: &GameState, board: &Board, action: &PurchaseAction, research: Option<&ResearchRules>) -> Result<PlannedPurchase, PurchaseError> {
+fn plan_purchase(state: &GameState, action: &PurchaseAction, research: Option<&ResearchRules>) -> Result<PlannedPurchase, PurchaseError> {
     // Unit orders must belong to the active power and carriers must have empty cargo.
     for stack in action.orders.units.iter() {
         if !state.current_power().matches(&state.rules, stack) {
@@ -87,7 +86,7 @@ fn plan_purchase(state: &GameState, board: &Board, action: &PurchaseAction, rese
         .filter(|stack| stack.unit.resolve(&state.rules).domain == UnitDomain::Sea)
         .try_fold(0u16, |acc, stack| acc.checked_add(stack.count))
         .ok_or(PurchaseError::UnitCountOverflow)?;
-    let (total_cap, sea_cap) = purchase_deploy_caps(state, board, &action.orders.repairs);
+    let (total_cap, sea_cap) = purchase_deploy_caps(state, &action.orders.repairs);
     if unit_count > total_cap {
         return Err(PurchaseError::ExceedsDeployCapacity {
             count: unit_count,
@@ -121,8 +120,8 @@ fn plan_purchase(state: &GameState, board: &Board, action: &PurchaseAction, rese
 /// mutation. Planning checks unit ownership, carrier cargo, repair eligibility,
 /// deploy capacity, and total IPC; commit deducts IPC, applies repairs, and records
 /// pending mobilization orders only when planning succeeds.
-pub fn apply(state: &mut GameState, board: &Board, action: PurchaseAction, research: Option<&ResearchRules>) -> Result<(), PurchaseError> {
-    let planned = plan_purchase(state, board, &action, research)?;
+pub fn apply(state: &mut GameState, action: PurchaseAction, research: Option<&ResearchRules>) -> Result<(), PurchaseError> {
+    let planned = plan_purchase(state, &action, research)?;
 
     // Deduct IPC and apply immediate structure repairs.
     *state.ipc_mut_of(state.current_power) -= planned.ipc_cost;
@@ -190,7 +189,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
-        apply(&mut state, &rules.board, purchase, None).unwrap();
+        apply(&mut state, purchase, None).unwrap();
         assert_eq!(state.ipc_of(state.current_power), 18);
         assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 0);
     }
@@ -211,7 +210,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
-        let err = apply(&mut state, &rules.board, purchase, None).unwrap_err();
+        let err = apply(&mut state, purchase, None).unwrap_err();
         assert!(matches!(err, PurchaseError::InvalidStructureRepair { .. }));
     }
 
@@ -326,7 +325,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 1),
         });
-        apply(&mut state, &rules.board, purchase, None).unwrap();
+        apply(&mut state, purchase, None).unwrap();
         assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(2));
         assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 1);
     }
@@ -347,7 +346,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
-        apply(&mut state, &rules.board, purchase, None).unwrap();
+        apply(&mut state, purchase, None).unwrap();
         assert!(state.pending_purchases.units.is_empty());
     }
 
@@ -411,7 +410,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::new(),
         });
-        apply(&mut state, &rules.board, purchase, Some(&research)).unwrap();
+        apply(&mut state, purchase, Some(&research)).unwrap();
         assert_eq!(state.ipc_of(PowerId::new(RED)), starting_ipc - (destroyer_cost - 2));
     }
 
@@ -433,7 +432,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::new(),
         });
-        apply(&mut state, &rules.board, purchase, Some(&research)).unwrap();
+        apply(&mut state, purchase, Some(&research)).unwrap();
         assert_eq!(state.ipc_of(PowerId::new(RED)), starting_ipc - destroyer_cost);
     }
 }

@@ -126,7 +126,7 @@ impl MobilizationSite {
     }
 
     /// Resolve a single factory into a mobilize site, or the same errors action validation uses.
-    pub fn at_location<'a>(state: &GameState, board: &Board, territory: TerritoryId) -> Result<MobilizationSite, MobilizationError> {
+    pub fn at_location(state: &GameState, territory: TerritoryId) -> Result<MobilizationSite, MobilizationError> {
         let Some(placement) = state.structure_at(territory) else {
             return Err(MobilizationError::NoMobilizeStructure(territory));
         };
@@ -144,13 +144,13 @@ impl MobilizationSite {
             territory,
             placement: placement.clone(),
             capacity,
-            can_mobilize_sea: Self::site_can_mobilize_sea(board, territory),
+            can_mobilize_sea: Self::site_can_mobilize_sea(&state.rules.board, territory),
         })
     }
 
     /// All factories the current power may mobilize from (shared by action validation and WASM queries).
-    pub fn all_mobilization_sites<'a>(state: &GameState, board: &Board) -> Vec<MobilizationSite> {
-        state.structures.iter().filter_map(|(&territory, _)| Self::at_location(state, board, territory).ok()).collect()
+    pub fn all_mobilization_sites(state: &GameState) -> Vec<MobilizationSite> {
+        state.structures.iter().filter_map(|(&territory, _)| Self::at_location(state, territory).ok()).collect()
     }
 }
 
@@ -158,10 +158,10 @@ impl MobilizationSite {
 ///
 /// Capacity uses the same sites as mobilize. Damage is reduced by repairs in the current
 /// purchase order so buy+repair combos that are legal at mobilize are accepted at purchase.
-pub fn purchase_deploy_caps(state: &GameState, board: &Board, repairs: &StructureRepairs) -> (u16, u16) {
+pub fn purchase_deploy_caps(state: &GameState, repairs: &StructureRepairs) -> (u16, u16) {
     let mut total = 0u16;
     let mut sea = 0u16;
-    for site in MobilizationSite::all_mobilization_sites(state, board) {
+    for site in MobilizationSite::all_mobilization_sites(state) {
         let repair = repairs
             .iter()
             .find_map(|(&(territory, structure), &points)| (territory == site.territory && structure == site.placement.structure).then_some(points))

@@ -10,8 +10,6 @@ use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Power, PowerId, TerritoryId};
-use crate::domain::phase::TurnPhase;
-use crate::domain::rules::Board;
 use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitMoveInBatch, UnitMoves, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
 
@@ -28,7 +26,6 @@ fn is_territory_contested(rules: &Rules, placements: &BoardPlacements, disengage
 /// Shared travel/cargo checks, then destination rules by [`BoardLayer`] (assault vs SBR).
 pub(super) fn validate_combat_move(
     state: &GameState,
-    board: &Board,
     ctx: UnitMoveInBatch<'_>,
     disengaged: &BTreeSet<TerritoryId>,
     escorts_allowed: bool,
@@ -37,11 +34,11 @@ pub(super) fn validate_combat_move(
     if unit_move.stack.unit.resolve(&state.rules).has_ability(UnitAbilityTag::NoCombatMovement) {
         return Err(MovementError::NoCombatMovement { unit: unit_move.stack.unit });
     }
-    validate_unit_move_travel_path(state, board, unit_move, true)?;
-    validate_unit_move_cargo_path(state, board, unit_move)?;
+    validate_unit_move_travel_path(state, unit_move, true)?;
+    validate_unit_move_cargo_path(state, unit_move)?;
     validate_destination_passable(unit_move, &state.rules)?;
     if unit_move.stack.abilities(&state.rules).fuel().is_some() {
-        validate_air_combat_landing_reachable(state, board, ctx.batch(), unit_move)?;
+        validate_air_combat_landing_reachable(state, ctx.batch(), unit_move)?;
     }
     match unit_move.destination_layer {
         BoardLayer::Default => {
@@ -51,18 +48,11 @@ pub(super) fn validate_combat_move(
                 !unit_move.traveled() && is_amphbious_hostile_unload_move(&state.control, &state.board, state.current_power(), unit_move, &state.rules);
             let via_blitz = path_has_blitz_intermediate(state, unit_move);
             let valid_movement = amphibious_assault_from_sea
-                || is_valid_travel_destination(
-                    state,
-                    unit_move.origin,
-                    unit_move.destination(),
-                    &unit_move.stack,
-                    TurnPhase::CombatMove,
-                    via_blitz,
-                )
+                || is_valid_travel_destination(state, unit_move.origin, unit_move.destination(), &unit_move.stack, via_blitz)
                 || is_uncontested_bombard_travel(&state.rules, &state.board, unit_move, disengaged)
                 || is_uncontested_amphibious_transport_travel(&state.control, &state.board, state.current_power(), unit_move, disengaged, &state.rules);
             if !valid_movement {
-                return invalid_or_incomplete_combat_destination(state, board, ctx);
+                return invalid_or_incomplete_combat_destination(state, ctx);
             }
         }
         BoardLayer::StructureAirspace => {
@@ -76,7 +66,7 @@ pub(super) fn validate_combat_move(
 
 /// When the tip is not a legal combat-move end: Incomplete if a legal end is still reachable with
 /// remaining hops, else [`MovementError::InvalidMovementDestination`].
-fn invalid_or_incomplete_combat_destination(state: &GameState, board: &Board, ctx: UnitMoveInBatch<'_>) -> Result<(), MovementError> {
+fn invalid_or_incomplete_combat_destination(state: &GameState, ctx: UnitMoveInBatch<'_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     let tip = unit_move.destination();
     let remaining = travel_budget(&state.rules, &unit_move.stack).saturating_sub(unit_move.distance_travelled());
@@ -85,7 +75,7 @@ fn invalid_or_incomplete_combat_destination(state: &GameState, board: &Board, ct
         *fuel = remaining;
     }
     let other = UnitMoves::new(ctx.others().cloned().collect());
-    if !legal_travel_destinations_with_budget(state, board, tip, &search_stack, TurnPhase::CombatMove, &other, remaining).is_empty() {
+    if !legal_travel_destinations_with_budget(state, tip, &search_stack, &other, remaining).is_empty() {
         return Err(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(tip)));
     }
     Err(MovementError::InvalidMovementDestination(tip))
@@ -209,9 +199,9 @@ fn validate_escort_for_move(state: &GameState, ctx: UnitMoveInBatch<'_>, disenga
     Ok(())
 }
 
-pub(super) fn validate_combat_move_orders(state: &GameState, board: &Board, orders: &CombatMoveOrders, escorts_allowed: bool) -> Result<(), MovementError> {
+pub(super) fn validate_combat_move_orders(state: &GameState, orders: &CombatMoveOrders, escorts_allowed: bool) -> Result<(), MovementError> {
     for index in 0..orders.moves.moves.len() {
-        validate_combat_move(state, board, orders.moves.select(index), &orders.disengaged_territories, escorts_allowed)?;
+        validate_combat_move(state, orders.moves.select(index), &orders.disengaged_territories, escorts_allowed)?;
     }
     let mut scratch = state.clone();
     for unit_move in &orders.moves.moves {
@@ -220,7 +210,7 @@ pub(super) fn validate_combat_move_orders(state: &GameState, board: &Board, orde
     // Dry-run the full relocation (assault + SBR) so commit-time load/unload and layer
     // failures are caught before any live mutation. Disengage checks use post-move positions.
     let mut post_move = state.clone();
-    super::commit::commit_relocation(&mut post_move, board, &orders.moves, TurnPhase::CombatMove)?;
+    super::commit::commit_relocation(&mut post_move, &orders.moves)?;
     validate_disengaged_territories(&post_move.rules, &post_move.board, post_move.current_power, &orders.disengaged_territories)?;
     // Per-move escort estimate should already match post-move board positions.
     debug_assert!(validate_amphibious_ignored_sub_warship(&post_move, &orders.moves, &orders.disengaged_territories).is_ok());
@@ -704,10 +694,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-        assert_eq!(
-            state.pending_battles(&rules.board),
-            vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
-        );
+        assert_eq!(state.pending_battles(), vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]);
     }
 
     #[test]
@@ -740,10 +727,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-        assert_eq!(
-            state.pending_battles(&rules.board),
-            vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
-        );
+        assert_eq!(state.pending_battles(), vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]);
     }
 
     #[test]
@@ -775,10 +759,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-        assert_eq!(
-            state.pending_battles(&rules.board),
-            vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
-        );
+        assert_eq!(state.pending_battles(), vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]);
     }
 
     const SHORE: u16 = 0;
@@ -847,7 +828,7 @@ mod tests {
 
         let land = TerritoryId::new(BEACH);
         assert!(
-            state.pending_battles(&rules.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious),
+            state.pending_battles().iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious),
             "unload onto hostile land creates an amphibious pending battle"
         );
         let transport = state
@@ -888,7 +869,7 @@ mod tests {
             .unwrap();
 
         let land = TerritoryId::new(BEACH);
-        assert!(state.pending_battles(&rules.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
+        assert!(state.pending_battles().iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
         assert!(state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().any(|s| s.unit == UnitId::new(ARRIVAL_TRANSPORT) && s.moved));
     }
 
@@ -1157,7 +1138,7 @@ mod tests {
         assert!(state.turn_history.is_disengaged(TerritoryId::new(CHANNEL)));
         let land = TerritoryId::new(BEACH);
         assert!(
-            state.pending_battles(&rules.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious),
+            state.pending_battles().iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious),
             "unload onto hostile land creates an amphibious pending battle"
         );
         assert!(

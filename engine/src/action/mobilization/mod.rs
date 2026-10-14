@@ -78,7 +78,8 @@ fn validate_sea_air_landing<'a>(rules: &Rules, board: &BoardPlacements, territor
     Ok(())
 }
 
-fn plan_unit_placements<'a>(state: &GameState, board: &Board, action: &MobilizationAction) -> Result<PlacedUnitStacks, MobilizationError> {
+fn plan_unit_placements(state: &GameState, action: &MobilizationAction) -> Result<PlacedUnitStacks, MobilizationError> {
+    let board = &state.rules.board;
     if state.pending_purchases.units.is_empty() && action.placements.is_empty() {
         return Ok(PlacedUnitStacks::new());
     }
@@ -86,7 +87,7 @@ fn plan_unit_placements<'a>(state: &GameState, board: &Board, action: &Mobilizat
     let mut remaining = state.pending_purchases.units.clone();
     let mut planned = PlacedUnitStacks::new();
     for (factory, destinations) in &action.placements {
-        let site = MobilizationSite::at_location(state, board, *factory)?;
+        let site = MobilizationSite::at_location(state, *factory)?;
         let mut count = 0u16;
         for (destination, stacks) in destinations.iter() {
             if !valid_mobilize_destination(board, *factory, *destination) {
@@ -173,8 +174,8 @@ fn plan_structure_placements<'a>(state: &GameState, action: &MobilizationAction)
 /// - the structure exists in pending structure purchases (exact match, no leftovers)
 /// - the territory is eligible for a new IC (land, IPC, control, no existing IC)
 /// - at most one new structure per territory in this action
-pub fn apply<'a>(state: &mut GameState, board: &Board, action: MobilizationAction) -> Result<(), MobilizationError> {
-    let unit_placements = plan_unit_placements(state, board, &action)?;
+pub fn apply(state: &mut GameState, action: MobilizationAction) -> Result<(), MobilizationError> {
+    let unit_placements = plan_unit_placements(state, &action)?;
     let structure_placements = plan_structure_placements(state, &action)?;
 
     for (territory, stacks) in unit_placements {

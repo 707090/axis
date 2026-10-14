@@ -237,7 +237,7 @@ export function gradedMoveDestinations(
         ? selected
         : searchUnitMove(origin, stack, [], 'structure_airspace')
     const batch = replaceSelectedMove(moves, selectedIndex, seed)
-    return gradedTravelDestinations(queries, state, batch, selectedIndex, phase, disengaged)
+    return gradedTravelDestinations(queries, state, batch, selectedIndex, disengaged)
   }
 
   const seed =
@@ -248,12 +248,12 @@ export function gradedMoveDestinations(
       : searchUnitMove(origin, stack, [], 'default')
 
   const batch = replaceSelectedMove(moves, selectedIndex, seed)
-  const travel = gradedTravelDestinations(queries, state, batch, selectedIndex, phase, disengaged)
+  const travel = gradedTravelDestinations(queries, state, batch, selectedIndex, disengaged)
   const withCarrier = isCarrierStack(stack)
     ? mergeGradedDestinations(
         travel,
-        gradedLoadDestinations(queries, state, batch, selectedIndex, phase, disengaged),
-        gradedUnloadDestinations(queries, state, batch, selectedIndex, phase, disengaged),
+        gradedLoadDestinations(queries, state, batch, selectedIndex, disengaged),
+        gradedUnloadDestinations(queries, state, batch, selectedIndex, disengaged),
       )
     : travel
 
@@ -266,7 +266,6 @@ export function gradedMoveDestinations(
       state,
       sbrBatch,
       selectedIndex,
-      phase,
       disengaged,
     )
     return mergeGradedDestinations(withCarrier, sbr)
@@ -294,19 +293,18 @@ export function classifyCarrierDestination(
   moves: readonly UnitMove[],
   selectedIndex: number,
   destination: TerritoryId,
-  phase: MovePhase,
 ): DestinationKind | null {
   if (!moves[selectedIndex]) return null
   const loads = gradedTerritoryIds(
-    gradedLoadDestinations(queries, state, moves, selectedIndex, phase),
+    gradedLoadDestinations(queries, state, moves, selectedIndex),
   )
   const unloads = gradedTerritoryIds(
-    gradedUnloadDestinations(queries, state, moves, selectedIndex, phase),
+    gradedUnloadDestinations(queries, state, moves, selectedIndex),
   )
   if (loads.includes(destination)) return 'load'
   if (unloads.includes(destination)) return 'unload'
   const travel = gradedTerritoryIds(
-    gradedTravelDestinations(queries, state, moves, selectedIndex, phase),
+    gradedTravelDestinations(queries, state, moves, selectedIndex),
   )
   if (travel.includes(destination)) return 'travel'
   return null
@@ -331,7 +329,6 @@ export function appendTravelToMove(
   state: GameState,
   move: UnitMove,
   destination: TerritoryId,
-  phase: MovePhase,
   otherMoves: readonly UnitMove[] = [],
 ): UnitMove | null {
   const tip = pathSeaTip(move)
@@ -349,7 +346,7 @@ export function appendTravelToMove(
           },
         }
       : carrier
-  const path = shortestTravelPath(queries, state, tip, destination, searchStack, phase, otherMoves)
+  const path = shortestTravelPath(queries, state, tip, destination, searchStack, otherMoves)
   if (!path || path.length < 2) return null
   if (path.length - 1 > remaining) return null
   const travelSteps: MoveAction[] = path.slice(1).map((territory) => ({
@@ -366,11 +363,10 @@ export function replaceTravelMove(
   origin: TerritoryId,
   stack: UnitStack,
   destination: TerritoryId,
-  phase: MovePhase,
   otherMoves: readonly UnitMove[] = [],
 ): UnitMove | null {
   if (destination === origin) return null
-  const path = shortestTravelPath(queries, state, origin, destination, stack, phase, otherMoves)
+  const path = shortestTravelPath(queries, state, origin, destination, stack, otherMoves)
   if (!path || path.length < 2 || path[0] !== origin) return null
   return {
     origin,
@@ -390,7 +386,7 @@ export function replaceStrategicBombingMove(
 ): UnitMove | null {
   if (destination === origin) return null
   // Topology-generic path; caller must gate with graded SBR destinations.
-  const path = shortestTravelPath(queries, state, origin, destination, stack, { kind: 'CombatMove' }, otherMoves)
+  const path = shortestTravelPath(queries, state, origin, destination, stack, otherMoves)
   if (!path || path.length < 2 || path[0] !== origin) return null
   return {
     origin,
@@ -449,9 +445,8 @@ export function loadCargoCandidates(
   tip: TerritoryId,
   land: TerritoryId,
   carrier: UnitStack,
-  phase: MovePhase,
 ): UnitStack[] {
-  return legalLoadCargo(queries, state, tip, land, carrier, phase)
+  return legalLoadCargo(queries, state, tip, land, carrier)
 }
 
 export function carrierLoadLands(
@@ -459,9 +454,8 @@ export function carrierLoadLands(
   state: GameState,
   moves: readonly UnitMove[],
   selectedIndex: number,
-  phase: MovePhase,
 ): TerritoryId[] {
-  return gradedTerritoryIds(gradedLoadDestinations(queries, state, moves, selectedIndex, phase))
+  return gradedTerritoryIds(gradedLoadDestinations(queries, state, moves, selectedIndex))
 }
 
 export function carrierUnloadLands(
@@ -469,9 +463,8 @@ export function carrierUnloadLands(
   state: GameState,
   moves: readonly UnitMove[],
   selectedIndex: number,
-  phase: MovePhase,
 ): TerritoryId[] {
-  return gradedTerritoryIds(gradedUnloadDestinations(queries, state, moves, selectedIndex, phase))
+  return gradedTerritoryIds(gradedUnloadDestinations(queries, state, moves, selectedIndex))
 }
 
 /** Travel destinations from tip that fit remaining hop budget (all graded buckets). */
@@ -481,11 +474,10 @@ export function carrierTravelLands(
   state: GameState,
   moves: readonly UnitMove[],
   selectedIndex: number,
-  phase: MovePhase,
 ): TerritoryId[] {
   const move = moves[selectedIndex]
   if (!move) return []
   const remaining = remainingTravelHops(gameConfig, move.stack, move)
   if (remaining === 0) return []
-  return gradedTerritoryIds(gradedTravelDestinations(queries, state, moves, selectedIndex, phase))
+  return gradedTerritoryIds(gradedTravelDestinations(queries, state, moves, selectedIndex))
 }

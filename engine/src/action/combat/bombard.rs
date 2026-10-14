@@ -26,7 +26,7 @@ pub struct BombardSeaOption<'a> {
 /// Per-sea eligible firers, unload caps, and min-arrived for `CombatSelectBombardment`.
 ///
 /// Returns `None` outside that phase or when there is no amphibious land battle open.
-pub fn bombard_selection_options<'a>(state: &'a GameState, board: &Board) -> Option<(TerritoryId, Vec<BombardSeaOption<'a>>)> {
+pub fn bombard_selection_options<'a>(state: &'a GameState) -> Option<(TerritoryId, Vec<BombardSeaOption<'a>>)> {
     if state.phase
         != (TurnPhase::Combat {
             step: CombatStep::SelectBombardment,
@@ -41,14 +41,14 @@ pub fn bombard_selection_options<'a>(state: &'a GameState, board: &Board) -> Opt
     let land = battle.territory;
     let land_territory = *land.resolve(&state.rules);
     let mut seas = Vec::new();
-    for sea in state.invading_sea_zones(land_territory.id, board) {
+    for sea in state.invading_sea_zones(land_territory.id) {
         if state.turn_history.has_combat_concluded(sea) {
             continue;
         }
         seas.push(BombardSeaOption {
             sea,
             unload_cap: state.turn_history.combat_unload_count(sea, land),
-            min_arrived: min_arrived(state, board, sea, land),
+            min_arrived: min_arrived(state, sea, land),
             eligible: eligible_ships_in_sea(&state.rules, &state.board, state.current_power, sea).collect(),
         });
     }
@@ -71,17 +71,17 @@ pub fn land_needs_bombardment_select(
     })
 }
 
-pub fn apply_selection<'a>(state: &mut GameState, board: &Board, selections: &[BombardSelection]) -> Result<(), CombatError> {
+pub fn apply_selection(state: &mut GameState, selections: &[BombardSelection]) -> Result<(), CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     if battle.kind != BattleKind::Amphibious || battle.amphibious_target.is_some() {
         return Err(CombatError::InvalidBombardmentSelection);
     }
     let land = battle.territory;
-    validate_selection(state, board, land, selections)?;
+    validate_selection(state, land, selections)?;
     mark_fired(&state.rules, &mut state.board, selections)
 }
 
-fn validate_selection<'a>(state: &GameState, board: &Board, land: TerritoryId, selections: &[BombardSelection]) -> Result<(), CombatError> {
+fn validate_selection(state: &GameState, land: TerritoryId, selections: &[BombardSelection]) -> Result<(), CombatError> {
     for selection in selections {
         if selection.land != land {
             return Err(CombatError::InvalidBombardmentSelection);
@@ -114,7 +114,7 @@ fn validate_selection<'a>(state: &GameState, board: &Board, land: TerritoryId, s
     }
 
     let land_territory = *land.resolve(&state.rules);
-    for sea in state.invading_sea_zones(land_territory.id, board) {
+    for sea in state.invading_sea_zones(land_territory.id) {
         if state.turn_history.has_combat_concluded(sea) {
             continue;
         }
@@ -123,7 +123,7 @@ fn validate_selection<'a>(state: &GameState, board: &Board, land: TerritoryId, s
         if selected > cap {
             return Err(CombatError::BombardOverCap { sea, land, selected, cap });
         }
-        let min_arrived = min_arrived(state, board, sea, land);
+        let min_arrived = min_arrived(state, sea, land);
         let arrived = selected_arrived.get(&sea).copied().unwrap_or(0);
         if arrived < min_arrived {
             return Err(CombatError::BombardBelowMinArrived {
@@ -151,23 +151,23 @@ fn mark_fired<'a>(rules: &Rules, board: &mut BoardPlacements, selections: &[Bomb
     Ok(())
 }
 
-pub(crate) fn min_arrived(state: &GameState, board: &Board, sea: TerritoryId, land: TerritoryId) -> u16 {
+pub(crate) fn min_arrived(state: &GameState, sea: TerritoryId, land: TerritoryId) -> u16 {
     let arrived = eligible_ships_in_sea(&state.rules, &state.board, state.current_power, sea)
         .filter(|stack| stack.moved)
         .map(|stack| stack.count)
         .fold(0u16, u16::saturating_add);
-    let other_cap = remaining_other_unload_cap(state, board, sea, land);
+    let other_cap = remaining_other_unload_cap(state, sea, land);
     arrived.saturating_sub(other_cap)
 }
 
-fn remaining_other_unload_cap(state: &GameState, board: &Board, sea: TerritoryId, this_land: TerritoryId) -> u16 {
+fn remaining_other_unload_cap(state: &GameState, sea: TerritoryId, this_land: TerritoryId) -> u16 {
     let mut cap = 0u16;
     for &(from, land, count) in &state.turn_history.combat_unloads {
         if from != sea || land == this_land {
             continue;
         }
-        let other = *board.expect_territory(land);
-        if state.next_amphibious_step(other, board).is_some() {
+        let other = *state.rules.board.expect_territory(land);
+        if state.next_amphibious_step(other).is_some() {
             cap = cap.saturating_add(count);
         }
     }
