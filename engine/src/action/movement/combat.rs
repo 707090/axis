@@ -10,7 +10,6 @@ use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{Power, PowerId, TerritoryId};
-use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitMoveInBatch, UnitMoves, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
 
@@ -49,14 +48,7 @@ pub(super) fn validate_combat_move(
                 !unit_move.traveled() && is_amphbious_hostile_unload_move(&state.control, &state.board, state.current_power(), unit_move, &state.rules);
             let via_blitz = path_has_blitz_intermediate(state, unit_move);
             let valid_movement = amphibious_assault_from_sea
-                || is_valid_travel_destination(
-                    state,
-                    unit_move.origin,
-                    unit_move.destination(),
-                    &unit_move.stack,
-                    TurnPhase::CombatMove,
-                    via_blitz,
-                )
+                || is_valid_travel_destination(state, unit_move.origin, unit_move.destination(), &unit_move.stack, via_blitz)
                 || is_uncontested_bombard_travel(&state.rules, &state.board, unit_move, disengaged)
                 || is_uncontested_amphibious_transport_travel(&state.control, &state.board, state.current_power(), unit_move, disengaged, &state.rules);
             if !valid_movement {

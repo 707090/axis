@@ -210,14 +210,7 @@ pub(super) fn validate_path_intermediates_passable(state: &GameState, unit_move:
 ///
 /// `via_blitz` is true when the path includes a blitzable intermediate; Combat Move then allows
 /// ending in a friendly territory (including returning to the origin).
-pub(super) fn is_valid_travel_destination(
-    state: &GameState,
-    origin: TerritoryId,
-    dest: TerritoryId,
-    stack: &UnitStack,
-    phase: TurnPhase,
-    via_blitz: bool,
-) -> bool {
+pub(super) fn is_valid_travel_destination(state: &GameState, origin: TerritoryId, dest: TerritoryId, stack: &UnitStack, via_blitz: bool) -> bool {
     let origin = *origin.resolve(&state.rules);
     let dest = *dest.resolve(&state.rules);
     if dest.has_trait(TerritoryTrait::Impassable) {
@@ -228,7 +221,7 @@ pub(super) fn is_valid_travel_destination(
     if validate_domain_on_territory(unit, dest).is_err() {
         return false;
     }
-    match phase {
+    match state.phase {
         TurnPhase::CombatMove => {
             if unit.has_ability(UnitAbilityTag::NoCombatMovement) {
                 return false;

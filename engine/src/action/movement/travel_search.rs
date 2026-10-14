@@ -146,13 +146,11 @@ fn reconstruct_path(origin: TerritoryId, destination: TerritoryId, parent: &Hash
 }
 
 fn bfs_assault_travel(state: &GameState, origin: TerritoryId, stack: &UnitStack, budget: u16) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
-    let board = &state.rules.board;
-    let phase = state.phase;
-    if !board.has_territory(origin) {
+    if !state.rules.board.has_territory(origin) {
         return (Vec::new(), HashMap::new());
     }
     bfs_travel(state, origin, stack, budget, |dest| {
-        is_valid_travel_destination(state, origin, dest.id, stack, phase, false)
+        is_valid_travel_destination(state, origin, dest.id, stack, false)
     })
 }
 

@@ -2,7 +2,6 @@ use super::air_landing::validate_air_noncombat_destination;
 use super::error::MovementError;
 use super::load::validate_unit_move_cargo_path;
 use super::path::{is_valid_travel_destination, validate_destination_passable, validate_unit_move_travel_path};
-use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{UnitMoveInBatch, UnitMoves};
 use crate::domain::state::GameState;
 
@@ -17,14 +16,7 @@ pub(super) fn validate_noncombat_move_order(state: &GameState, ctx: UnitMoveInBa
     validate_unit_move_travel_path(state, unit_move, false)?;
     validate_unit_move_cargo_path(state, unit_move)?;
     validate_destination_passable(unit_move, &state.rules)?;
-    if !is_valid_travel_destination(
-        state,
-        unit_move.origin,
-        unit_move.destination(),
-        &unit_move.stack,
-        TurnPhase::NoncombatMove,
-        false,
-    ) {
+    if !is_valid_travel_destination(state, unit_move.origin, unit_move.destination(), &unit_move.stack, false) {
         return Err(MovementError::InvalidMovementDestination(unit_move.destination()));
     }
     if unit_move.stack.abilities(&state.rules).fuel().is_some() {
