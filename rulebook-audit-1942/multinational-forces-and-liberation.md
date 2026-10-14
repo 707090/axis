@@ -8,7 +8,7 @@ Rules-compliance audit slice covering **Multinational Forces** (p. 19, with supp
 | --- | --- |
 | Edition | Axis & Allies 1942 Second Edition (printed rulebook) |
 | Engine baseline | `cc2cd119d39f64ac4d2f8183834d8b6da5efc429` (HEAD) |
-| Rules | 3 (2 match, 1 gap) |
+| Rules | 3 (2 match, 1 gap — an accepted divergence, not a bug; see that section) |
 | Book references | 17 |
 
 Each rule has:
@@ -241,7 +241,7 @@ while Combat Move, Conduct Combat and Noncombat Move are unaffected.
 
 ## Multinational defense: casualty agreement among allied defenders
 
-**Fit:** gap
+**Fit:** gap — **accepted divergence, not a bug** (see "Why this is accepted" below)
 
 ### Engine
 
@@ -254,19 +254,55 @@ deterministically appoints a single `defender_actor` — the lowest `PowerId` am
 defender-casualty selection for the whole multinational force, for every round of that battle. There is no step where a
 second defending power's player is consulted, no representation of agreement/disagreement, and no fallback that hands the
 choice to the attacker. In a game where two different human players control two allied powers sharing a defended
-territory, the engine's rule is effectively "the lower-numbered power's seat always decides, unconditionally" rather than
-the book's "the defending players agree, or the attacker decides." In practice this likely has to be worked around
-out-of-band (the human players privately coordinate on which seat submits the casualty action), which the rulebook's
-procedure was written to avoid needing.
+territory, the engine's rule is effectively "one appointed seat always decides, unconditionally" rather than the book's
+"the defending players agree, or the attacker decides."
 
 This is a narrower and more clear-cut gap than it might first appear: it is not a bug in the single-defending-power case
 (the overwhelmingly common one), and the alliance-based defender-matching, no-ally-losses-in-sea-combat, and no-effect-on-
 submarines pieces of the broader Multinational Forces rule are all correctly implemented (see the section above). The gap
 is specifically the casualty-selection authority when *multiple different powers* defend the same battle together.
 
+### Why this is accepted, not a bug to fix
+
+On review with the project owner: the book's "those players mutually determine the casualties, and if they cannot agree
+the attacker chooses" is written for a physical game where negotiation is free and needs no protocol — two people talking
+is the whole mechanism. A faithful digital implementation of that same rule is a different order of problem: it needs a
+proposal/counter-proposal exchange between the two (or more) defending seats, a way to detect and represent disagreement,
+and some arbitration or timeout handoff to the attacker when they don't converge — real multi-party state machinery, for
+a rule that only engages when two *different human players* happen to be defending the same battle together, which is a
+comparatively rare table shape. The project has decided this complexity isn't worth it for the edge case it serves, and is
+deliberately diverging from the book here rather than building that machinery. That makes this a different category of
+finding from the rest of this audit's `gap`/`partial`/`missing` entries: those are implementation defects to fix; this one
+is a conscious, accepted trade-off for a digital adaptation. It's still tracked as a divergence from the printed rule (so
+future readers of this audit know the book and the engine disagree here, and why), not quietly reclassified as `match`.
+
+### The compromise itself is worth a second pass
+
+Accepting the divergence doesn't mean the *specific* single-seat stand-in chosen is the best available one. The current
+tie-break — lowest `PowerId` among the defending powers, i.e. whichever power happens to have been declared first in the
+`GameConfig` — has no connection to anything about the battle. It isn't the power with more at stake, isn't the power
+whose territory it is, and isn't influenced by troop presence in any way; it's an accident of catalog ordering that two
+players would have no way to predict or reason about.
+
+A better single-seat stand-in would tie the choice to something about the actual battle. Two candidates considered:
+
+- **Territory ownership** — give the decision to whichever defending power owns the land territory under attack. This
+  reads naturally for land battles (it's your land, you lead its defense) but has no analog for sea zones, which aren't
+  owned by any power in this ruleset — a sea-battle multinational defense would still need a fallback rule, reintroducing
+  a special case.
+- **Most IPC value of defending units committed to this specific battle** — give the decision to whichever defending
+  power has the most value at stake in *this* fight (sum of unit cost × count among its defending stacks there), ties
+  broken by lowest `PowerId` for determinism. This has the most intuitive, defensible story — the power with the most to
+  lose has the least incentive to assign casualties badly for itself, and it's the only candidate that applies uniformly
+  to both land and sea battles without a territory-ownership special case.
+
+"Most value committed" looks like the stronger default of the two, but this audit intentionally stops at the
+recommendation: implementing it is an engine code change, out of scope for an audit, and a better call for the project
+owner to make deliberately (including whether to track it as its own backlog item) rather than something to fold in here.
+
 ### Code
 
-- `engine/src/domain/active_battle.rs` — `choose_defender_actor_from_stacks`: picks the lowest `PowerId` among all stacks matching `BattleSide::defending(attacker)` in the battle's territory; used for every `ActiveBattle::resolve` path (regular land/sea battles, strategic bombing, and the sea-then-land steps of an amphibious assault)
+- `engine/src/domain/active_battle.rs` — `choose_defender_actor_from_stacks`: picks the lowest `PowerId` among all stacks matching `BattleSide::defending(attacker)` in the battle's territory; used for every `ActiveBattle::resolve` path (regular land/sea battles, strategic bombing, and the sea-then-land steps of an amphibious assault). This is the specific tie-break logic the "worth a second pass" discussion above is about.
 - `engine/src/domain/active_battle.rs` — `ActiveBattle::defender_actor` field, set once at battle creation and never revisited mid-battle even if casualties change who else is present
 - `engine/src/domain/state/mod.rs` — `acting_power()`: routes every defender-casualty-bearing phase (`CombatStep::Casualties { battleside: Defender }`, `CombatStep::BombardCasualties`, `SbrRaidStep::DefenderCasualties`, and the defender's `Submerge` decision) to `battle.defender_actor`, not to each defending power individually
 - `server/src/lib.rs` — `verify_play_signature`: looks up the Ed25519 seat key for `game.state.acting_power()` only, so the server will accept a signed defender-casualty action only from the one appointed `defender_actor`'s seat — there is no code path for a second defending power's seat to submit or countersign that choice, and no attacker-arbitration fallback

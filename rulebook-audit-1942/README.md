@@ -51,9 +51,11 @@ it deferred and to where, so nothing in the rulebook was silently skipped betwee
 
 ## Findings that need attention
 
-Six rules came back as something other than a clean `match`, in rulebook page order. Each was
-confirmed by reading the relevant code and, in most cases, by an empirical throwaway test (written,
-run, and deleted during the audit — not left in the repo).
+Five rules came back as implementation defects — a clean `match` is possible and the engine doesn't
+hit it — in rulebook page order. Each was confirmed by reading the relevant code and, in most cases,
+by an empirical throwaway test (written, run, and deleted during the audit — not left in the repo).
+A sixth finding, covered separately under "Accepted divergences from the rulebook" below, is a
+deliberate, reviewed trade-off rather than a defect.
 
 ### 1. Multi-power-per-side is not enforced (`missing`)
 **[victory-conditions-economy.md § "Up to five players, each side gets one or more; multi-power players stay on one side"](victory-conditions-economy.md#up-to-five-players-each-side-gets-one-or-more-multi-power-players-stay-on-one-side)**
@@ -77,15 +79,7 @@ engine only applies this as a *pre-battle* shortcut; if a side is reduced to tra
 the attacker must keep explicitly pressing and rolling dice round after round instead. Outcomes end up
 the same either way, but the book's time-saving shortcut isn't honored once combat is already underway.
 
-### 4. No mutual-agreement/arbitration for multinational defenders' casualties (`gap`)
-**[multinational-forces-and-liberation.md § "Multinational defense: casualty agreement among allied defenders"](multinational-forces-and-liberation.md#multinational-defense-casualty-agreement-among-allied-defenders)**
-When a defending force on one side belongs to more than one power, the book requires those players to
-*mutually* decide casualty assignment, with the attacker arbitrating disagreement. The engine instead
-appoints a single power (lowest `PowerId` among the defending stacks) as the sole, cryptographically
-authorized seat for all defender-casualty choices — there is no agreement or arbitration mechanism of
-any kind.
-
-### 5. Antiaircraft-artillery auto-destroy is wrong in two of its four cases (`partial`)
+### 4. Antiaircraft-artillery auto-destroy is wrong in two of its four cases (`partial`)
 **[unit-profiles-land-and-aaa.md § "AAA-only defense is auto-destroyed after firing — unless the attack is air-only, where a survivor is required"](unit-profiles-land-and-aaa.md#aaa-only-defense-is-auto-destroyed-after-firing--unless-the-attack-is-air-only-where-a-survivor-is-required)**
 The book's rule has a simple structure: an AAA-only defense is always destroyed after firing, *except*
 when the attack is air-only, in which case at least one attacking air unit must survive AAA fire for
@@ -97,12 +91,40 @@ attacking air killed by AAA: AAA survives) but gets both mixed/edge cases wrong:
   immediately retreat from, leaving the AAA alive — directly contradicting "if at least one of them
   must survive the Air Defense in order to destroy the AAA."
 
-### 6. A carrier isn't required to chase down its own already-landed fighter (`gap`)
+### 5. A carrier isn't required to chase down its own already-landed fighter (`gap`)
 **[unit-profiles-air.md § "A carrier must move to meet a fighter that already ended its move in a sea zone, and cannot move farther that turn"](unit-profiles-air.md#a-carrier-must-move-to-meet-a-fighter-that-already-ended-its-move-in-a-sea-zone-and-cannot-move-farther-that-turn)**
 The book (p. 26) says a carrier *must* move to a sea zone where one of its own fighters has already
 ended its move, if it is able, and then cannot move any farther that turn. No code anywhere checks a
 carrier's path against its own power's already-landed fighters — a carrier can sail straight past (or
 through) its own stranded fighter with no obligation to stop and no cap on continuing.
+
+## Accepted divergences from the rulebook
+
+Unlike the five findings above, this one is not a defect to fix — it's a deliberate, reviewed choice
+to diverge from the printed rule because a faithful implementation is disproportionately complex for
+what it buys. It's still tracked here (and `Fit: gap` in its file) so the divergence is visible and
+explained, rather than silently reclassified as `match`.
+
+### Multinational defense casualty authority (`gap`, accepted)
+**[multinational-forces-and-liberation.md § "Multinational defense: casualty agreement among allied defenders"](multinational-forces-and-liberation.md#multinational-defense-casualty-agreement-among-allied-defenders)**
+The book has defenders belonging to different players *mutually* decide casualty assignment, with the
+attacker arbitrating disagreement — free-form negotiation a physical game can lean on for what is a
+comparatively rare table shape (two different human players sharing one defended battle). A faithful
+digital version needs real multi-party protocol (proposals, disagreement detection, an arbitration or
+timeout handoff) for that edge case, and the project has decided that complexity isn't worth building.
+The engine instead appoints a single power as the sole, cryptographically authorized seat for all
+defender-casualty choices, unconditionally.
+
+Accepting the divergence doesn't mean the current stand-in is the right one, though: it picks the
+**lowest `PowerId`** among the defending powers — an accident of catalog declaration order, unrelated
+to anything about the battle. The audit file works through two more meaningful alternatives and
+recommends **most IPC value of defending units committed to that battle** (ties broken by lowest
+`PowerId`) as the stronger default: it gives the decision to whichever power has the most at stake and
+the least incentive to assign casualties badly for itself, and — unlike giving it to whichever power
+owns the territory — it applies the same way to land and sea battles alike, since sea zones have no
+owner. That's a recommendation only; it isn't implemented, since changing the tie-break is an engine
+code change outside this audit's scope and worth a deliberate decision rather than folding into a docs
+pass.
 
 ## Lower-priority observation (not a Fit downgrade)
 
