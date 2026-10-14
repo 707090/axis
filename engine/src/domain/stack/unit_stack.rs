@@ -10,6 +10,8 @@ use crate::domain::catalog::{CatalogResolved, Power, PowerId, TechId, Unit, Unit
 use crate::domain::rules::Rules;
 use crate::domain::rules::ValidateError;
 use crate::domain::tech::effective_movement;
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::wasm_bindgen;
 
 /// Per-stack runtime payload for catalog abilities that carry stack-specific data.
 ///
@@ -125,14 +127,61 @@ impl<'a> UnitAbilityViewMut<'a> {
     }
 }
 
+/// Opaque to wasm-bindgen (`wasm` feature): `power`/`unit`/`count`/`moved` are plain `readonly`
+/// fields -- `PowerId`/`UnitId` are themselves wasm-exported value types (see `ids.rs`), so no
+/// hand-written flattened getter is needed for them, unlike the ability-gated accessors below,
+/// which take `&Rules` as a plain parameter, same as native code's `stack.abilities(rules).fuel()`
+/// -- just flattened to one call per field, since a type with a borrowed lifetime (like
+/// `UnitAbilityView`) can't cross the wasm-bindgen boundary.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "wasm", wasm_bindgen)]
 pub struct UnitStack {
+    #[cfg_attr(feature = "wasm", wasm_bindgen(readonly))]
     pub power: PowerId,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(readonly))]
     pub unit: UnitId,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(readonly))]
     pub count: u16,
     /// Spent combat or noncombat movement this turn. Part of merge identity.
+    #[cfg_attr(feature = "wasm", wasm_bindgen(readonly))]
     pub moved: bool,
     abilities: AbilityState,
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+impl UnitStack {
+    /// Remaining movement fuel, or `None` if this unit has no fuel ability.
+    pub fn fuel(&self, rules: &Rules) -> Option<u16> {
+        self.abilities(rules).fuel()
+    }
+
+    /// Whether this unit sustains damage, and whether it's currently damaged -- `None` if the
+    /// unit has no `SustainDamage` ability.
+    pub fn sustain_damage(&self, rules: &Rules) -> Option<bool> {
+        self.abilities(rules).sustain_damage()
+    }
+
+    /// Whether this unit has already bombarded this turn -- `None` if it has no bombard attack.
+    pub fn bombarded(&self, rules: &Rules) -> Option<bool> {
+        self.abilities(rules).bombarded()
+    }
+
+    /// Cargo hold contents, or `None` if this unit has no Cargo ability.
+    pub fn cargo(&self, rules: &Rules) -> Option<Vec<UnitStack>> {
+        self.abilities(rules).cargo().map(|cargo| cargo.as_slice().to_vec())
+    }
+
+    /// Parse + validate a wire `UnitStack` JSON string directly into a native handle.
+    ///
+    /// Fused parse-and-convert rather than two wasm-exported steps: the wire `openapi_gen::UnitStack`
+    /// has no use once converted, so there's no reason to pay for a second boxed handle just to
+    /// discard it immediately. Lets the frontend decode once and reuse the resulting `UnitStack`
+    /// across further real-type calls instead of passing JSON into every query.
+    pub fn from_json(rules: &Rules, json: &str) -> Result<UnitStack, wasm_bindgen::JsValue> {
+        let wire: openapi_gen::UnitStack = serde_json::from_str(json).map_err(|err| wasm_bindgen::JsValue::from_str(&err.to_string()))?;
+        UnitStack::from_wire(rules, &wire).map_err(|err| wasm_bindgen::JsValue::from_str(&err.to_string()))
+    }
 }
 
 impl UnitStack {

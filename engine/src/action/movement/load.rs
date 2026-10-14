@@ -9,6 +9,8 @@ use crate::domain::stack::{BoardLayer, BoardPlacements, MoveAction, UnitMove, Un
 use crate::domain::state::GameState;
 use crate::domain::{UnitStacks, territory_status};
 use std::collections::BTreeMap;
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::wasm_bindgen;
 
 /// Ally guest Load XOR Unload on a same-alliance carrier (1942 2e p.19 / p.30).
 ///
@@ -197,6 +199,12 @@ pub fn legal_unload_destinations(state: &GameState, at: TerritoryId, carrier: &U
 
 /// Land stacks that can embark onto `carrier` at `at` from `land`, with `count` set to the
 /// maximum loadable amount of that identity alone (given current hold).
+///
+/// Exported directly to wasm (`wasm` feature) -- every parameter and the return type are already
+/// real engine types (`GameState`, `TerritoryId`, `UnitStack`), so there's no JSON-decoding
+/// wrapper to maintain; the frontend builds `state`/`carrier` once via `from_json` and calls this
+/// the same way native Rust code does.
+#[cfg_attr(feature = "wasm", wasm_bindgen)]
 pub fn legal_load_cargo(state: &GameState, at: TerritoryId, land: TerritoryId, carrier: &UnitStack) -> Vec<UnitStack> {
     use crate::domain::stack::cargo_remaining_capacity_for_unit;
 

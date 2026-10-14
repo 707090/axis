@@ -3,15 +3,25 @@
 use wasm_bindgen::prelude::*;
 
 use crate::domain::api::openapi_gen::GameConfig;
+use crate::domain::rules::Rules;
+use crate::domain::stack::UnitStack;
 use crate::queries::{
     ability_is_active_json, acting_power_json, action_signing_message_json, bombard_selection_json, carrier_can_accept_cargoes_json, casualty_selection_json,
     combat_roll_preview_json, enemy_has_ability_json, format_next_phase_error_json, grade_unit_move_json, graded_load_destinations_json,
     graded_travel_destinations_json, graded_unload_destinations_json, is_territory_attackable_json, is_territory_friendly_json, is_territory_hostile_json,
-    legal_load_cargo_json, legal_load_destinations_json, legal_retreat_destinations_json, legal_strategic_bombing_destinations_json,
-    legal_travel_destinations_json, legal_unload_destinations_json, load_game_config_json, mobilization_sites_json, pending_battles_json,
-    resolvable_battles_json, shortest_travel_path_json, submerge_selection_json,
+    legal_load_destinations_json, legal_retreat_destinations_json, legal_strategic_bombing_destinations_json, legal_travel_destinations_json,
+    legal_unload_destinations_json, load_game_config_json, mobilization_sites_json, pending_battles_json, resolvable_battles_json, shortest_travel_path_json,
+    submerge_selection_json,
 };
 use crate::random::{RollSeed, dice_from_seed};
+
+/// Pilot real-type export: whether `carrier` plus `additions` still match the cargo profile, on
+/// the actual engine types instead of JSON. Prefer this over [`WasmQueries::carrier_can_accept_cargoes`]
+/// (JSON-string, kept for existing callers during migration).
+#[wasm_bindgen]
+pub fn carrier_can_accept_cargoes(rules: &Rules, carrier: &UnitStack, additions: Vec<UnitStack>) -> bool {
+    crate::domain::stack::carrier_can_accept_cargoes(rules, carrier, &additions)
+}
 
 fn to_js_err(err: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&err.to_string())
@@ -225,13 +235,13 @@ impl WasmQueries {
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
-    /// Max loadable land stacks from `land` onto carrier at `at` (solo capacity maxima).
-    ///
-    /// Returns a JSON array of OpenAPI `UnitStack` objects.
+    /// The validated [`Rules`] handle -- pass this into real-type query functions (e.g.
+    /// [`carrier_can_accept_cargoes`], [`crate::action::movement::load::legal_load_cargo`]) that
+    /// need catalog/board lookups or to construct a [`crate::domain::state::GameState`] via
+    /// `GameState::from_json`.
     #[wasm_bindgen]
-    pub fn legal_load_cargo(&self, state_json: &str, at: u16, land: u16, stack_json: &str) -> Result<String, JsValue> {
-        let cargo = legal_load_cargo_json(&self.game_config, state_json, at, land, stack_json).map_err(to_js_err)?;
-        serde_json::to_string(&cargo).map_err(to_js_err)
+    pub fn rules(&self) -> Rules {
+        self.game_config.try_rules().expect("validated")
     }
 
     /// Whether `carrier` plus `additions` still match the cargo profile.

@@ -17,17 +17,35 @@ use std::collections::BTreeMap;
 use crate::domain::api::openapi_gen::{self, Structure as ApiStructure, Tech as ApiTech, Territory as ApiTerritory, Unit as ApiUnit};
 use crate::domain::board::CanalSpec;
 use crate::domain::catalog::{Alliance, AllianceId, Power, PowerId, Structure, StructureId, Tech, TechId, Territory, TerritoryId, Unit, UnitId};
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::wasm_bindgen;
 
 /// Owned domain view of `GameConfig.rules` after catalog parse + board graph construction.
+///
+/// Opaque to wasm-bindgen (`wasm` feature): no fields are exposed to JS, only the catalog-lookup
+/// methods added in a `wasm`-gated impl block. The frontend holds this as a handle and passes it
+/// back into other exported functions, exactly as native engine code passes `&Rules`.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "wasm", wasm_bindgen)]
 pub struct Rules {
+    // `#[wasm_bindgen]` would otherwise auto-expose every `pub` field as a JS getter/setter pair,
+    // which fails to compile here (none of these types are wasm-abi-convertible) -- every field
+    // is skipped, so this is a fully opaque handle from JS, same as native code's `&Rules`.
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub alliances: BTreeMap<AllianceId, Alliance>,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub powers: BTreeMap<PowerId, Power>,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub units: BTreeMap<UnitId, Unit>,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub structures: BTreeMap<StructureId, Structure>,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub techs: BTreeMap<TechId, Tech>,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub board: Board,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub options: Option<openapi_gen::Options>,
 }
 

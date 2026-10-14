@@ -72,22 +72,62 @@ type WasmQueriesCtor = new (gameConfigJson: string) => {
     draftCombatMovesJson: string,
     selectedIndex: number,
   ): string
-  legal_load_cargo(
-    stateJson: string,
-    at: number,
-    land: number,
-    stackJson: string,
-  ): string
   carrier_can_accept_cargoes(carrierJson: string, additionsJson: string): boolean
   combat_dice(seedHex: string, count: number): Uint8Array
   combat_roll_preview(stateJson: string): string
   ability_is_active(stateJson: string, stackJson: string, abilityJson: string): boolean
   enemy_has_ability(stateJson: string, holderSideJson: string, abilityJson: string): boolean
+  /** Real engine handle -- pass into real-type query functions (e.g. {@link legalLoadCargo}'s internals). */
+  rules(): WasmRulesInstance
 }
+
+/** Opaque real-engine `Rules` handle (catalog + board), obtained via {@link WasmQueriesCtor.rules}. */
+type WasmRulesInstance = object
+
+/** Opaque real-engine `PowerId`/`UnitId` handle -- `.value()` is the only thing read off these today. */
+type WasmIdInstance = { value(): number }
+
+/** Real engine `UnitStack` handle -- ability-gated accessors take the `Rules` handle, same as native Rust. */
+type WasmUnitStackInstance = {
+  readonly power: WasmIdInstance
+  readonly unit: WasmIdInstance
+  readonly count: number
+  readonly moved: boolean
+  fuel(rules: WasmRulesInstance): number | undefined
+  sustain_damage(rules: WasmRulesInstance): boolean | undefined
+  bombarded(rules: WasmRulesInstance): boolean | undefined
+  cargo(rules: WasmRulesInstance): WasmUnitStackInstance[] | undefined
+}
+
+type WasmUnitStackCtor = {
+  /** Parse + validate a wire `UnitStack` JSON string directly into a native handle. */
+  from_json(rules: WasmRulesInstance, json: string): WasmUnitStackInstance
+}
+
+/** Opaque real-engine `GameState` handle -- constructed once per query, never read into from JS. */
+type WasmGameStateInstance = object
+
+type WasmGameStateCtor = {
+  /** Parse + validate a wire `GameState` JSON string directly into a native handle. */
+  from_json(rules: WasmRulesInstance, json: string): WasmGameStateInstance
+}
+
+/** Real engine `TerritoryId` -- constructible (`new TerritoryId(id)`) since callers build these from plain numbers. */
+type WasmTerritoryIdCtor = new (id: number) => WasmIdInstance
 
 type WasmModule = {
   default: (input?: RequestInfo | URL | Response | BufferSource | WebAssembly.Module) => Promise<unknown>
   WasmQueries: WasmQueriesCtor
+  GameState: WasmGameStateCtor
+  UnitStack: WasmUnitStackCtor
+  TerritoryId: WasmTerritoryIdCtor
+  /** Real-type `legal_load_cargo` free export -- see `action::movement::load::legal_load_cargo`. */
+  legal_load_cargo(
+    state: WasmGameStateInstance,
+    at: WasmIdInstance,
+    land: WasmIdInstance,
+    carrier: WasmUnitStackInstance,
+  ): WasmUnitStackInstance[]
 }
 
 /** Per-game WASM query handle bound to one composed GameConfig document. */
@@ -95,6 +135,10 @@ export type EngineQueries = InstanceType<WasmQueriesCtor>
 
 let initPromise: Promise<void> | null = null
 let WasmQueries: WasmQueriesCtor | null = null
+let WasmGameState: WasmGameStateCtor | null = null
+let WasmUnitStack: WasmUnitStackCtor | null = null
+let WasmTerritoryId: WasmTerritoryIdCtor | null = null
+let wasmLegalLoadCargo: WasmModule['legal_load_cargo'] | null = null
 
 /**
  * Load the wasm module bytes once. Does not construct {@link EngineQueries}.
@@ -113,6 +157,10 @@ export function ensureEngine(): Promise<void> {
       }
       await mod.default(await wasmResponse.arrayBuffer())
       WasmQueries = mod.WasmQueries
+      WasmGameState = mod.GameState
+      WasmUnitStack = mod.UnitStack
+      WasmTerritoryId = mod.TerritoryId
+      wasmLegalLoadCargo = mod.legal_load_cargo
     })().catch((err) => {
       initPromise = null
       throw err
@@ -394,7 +442,29 @@ export function formatMovementError(
   return queries.format_next_phase_error(JSON.stringify({ kind: 'Movement', error }), locale)
 }
 
-/** Max loadable stacks from `land` onto carrier at `at` (solo capacity maxima). */
+/** Wire-shape an engine `UnitStack` handle back out (recurses into cargo). */
+function unitStackFromWasm(native: WasmUnitStackInstance, rules: WasmRulesInstance): UnitStack {
+  return {
+    power: native.power.value(),
+    unit: native.unit.value(),
+    count: native.count,
+    moved: native.moved,
+    abilities: {
+      fuel: native.fuel(rules),
+      sustain_damage: native.sustain_damage(rules),
+      bombarded: native.bombarded(rules),
+      cargo: native.cargo(rules)?.map((cargo) => unitStackFromWasm(cargo, rules)),
+    },
+  }
+}
+
+/**
+ * Max loadable stacks from `land` onto carrier at `at` (solo capacity maxima).
+ *
+ * Calls the engine's real-type `legal_load_cargo` export directly (`GameState`/`UnitStack`
+ * handles, not JSON) -- wire in, wire out, same as every other query here; only the internal
+ * transport changed.
+ */
 export function legalLoadCargo(
   queries: EngineQueries,
   state: GameState,
@@ -402,9 +472,14 @@ export function legalLoadCargo(
   land: TerritoryId,
   stack: UnitStack,
 ): UnitStack[] {
-  return JSON.parse(
-    queries.legal_load_cargo(JSON.stringify(state), at, land, JSON.stringify(stack)),
-  ) as UnitStack[]
+  if (!WasmGameState || !WasmUnitStack || !WasmTerritoryId || !wasmLegalLoadCargo) {
+    throw new Error('WASM engine not initialized; await ensureEngine() first')
+  }
+  const rules = queries.rules()
+  const nativeState = WasmGameState.from_json(rules, JSON.stringify(state))
+  const nativeCarrier = WasmUnitStack.from_json(rules, JSON.stringify(stack))
+  const cargo = wasmLegalLoadCargo(nativeState, new WasmTerritoryId(at), new WasmTerritoryId(land), nativeCarrier)
+  return cargo.map((native) => unitStackFromWasm(native, rules))
 }
 
 /** Whether `carrier` plus `additions` still match the cargo profile. */

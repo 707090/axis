@@ -19,25 +19,53 @@ use crate::domain::purchases::Purchases;
 use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::tech::{owned_techs, war_bonds_bonus_ipc};
 use crate::random::GameRng;
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::wasm_bindgen;
 
+/// Opaque to wasm-bindgen (`wasm` feature): every field skipped -- nothing reads into a
+/// `GameState` from JS today, it's only ever constructed once (via [`Self::from_json`]) and
+/// passed as a handle into real-type query functions (e.g.
+/// [`legal_load_cargo`](crate::action::movement::load::legal_load_cargo)).
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "wasm", wasm_bindgen)]
 pub struct GameState {
     /// Rules this state was built from -- ambient access for business logic that only has
     /// `&GameState`/`&self` in scope, so it doesn't need `&Rules` threaded through its own
     /// signature. Cheap to hold and clone (an `Arc`, not a deep copy).
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub rules: Arc<Rules>,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub control: BTreeMap<TerritoryId, PowerId>,
     /// Unit placements by [`BoardLayer`]. Overlay layers flatten into Default on combat phase exit only.
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub board: BoardPlacements,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub structures: PlacedStructures,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub ipc: BTreeMap<PowerId, u16>,
     pub(crate) current_power: PowerId,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub phase: TurnPhase,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub pending_purchases: Purchases,
     /// Technologies owned by each power (keyed by power catalog id).
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub techs: BTreeMap<PowerId, BTreeSet<TechId>>,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub active_battle: Option<ActiveBattle>,
+    #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
     pub turn_history: TurnHistory,
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+impl GameState {
+    /// Parse + validate a wire `GameState` JSON string directly into a native handle. See
+    /// [`UnitStack::from_json`](crate::domain::stack::UnitStack::from_json) for the same pattern.
+    pub fn from_json(rules: &Rules, json: &str) -> Result<GameState, wasm_bindgen::JsValue> {
+        let wire: openapi_gen::GameState = serde_json::from_str(json).map_err(|err| wasm_bindgen::JsValue::from_str(&err.to_string()))?;
+        convert::game_state_from_openapi(rules, &wire).map_err(|err| wasm_bindgen::JsValue::from_str(&err.to_string()))
+    }
 }
 
 impl<'a> GameState {
