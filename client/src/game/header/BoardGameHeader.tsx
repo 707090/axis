@@ -41,7 +41,7 @@ export function BoardGameHeader({
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
   const winnerName = concluded ? gameConfig.allianceName(phase.victor) : null
-  const bank = state.ipc[perspectivePower] ?? 0
+  const bank = state.ipc[String(perspectivePower)] ?? 0
   const online = seatOnlinePowers(gameConfig, gameId)
 
   const status = concluded ? 'Game over' : canAct ? 'Your turn' : 'Waiting'

@@ -212,11 +212,6 @@ impl Rules {
         };
         ids[(pos + 1) % ids.len()]
     }
-
-    /// Highest power id plus one, or `0` when empty — used to size dense IPC wallets.
-    pub fn power_index_span(&self) -> usize {
-        self.powers.keys().next_back().map(|id| id.as_usize() + 1).unwrap_or(0)
-    }
 }
 
 impl PartialEq for Rules {
