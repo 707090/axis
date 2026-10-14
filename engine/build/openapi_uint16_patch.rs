@@ -14,8 +14,6 @@ const UINT16_ALIASES: &[&str] = &["TerritoryId", "PowerId", "UnitId", "AllianceI
 const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub count: i64,", "pub count: u16,"),
     ("pub fuel: i64,", "pub fuel: u16,"),
-    ("pub ipc: Vec<i64>,", "pub ipc: Vec<u16>,"),
-    ("ipc: Vec<i64>,", "ipc: Vec<u16>,"),
     ("pub starting_ipc: i64,", "pub starting_ipc: u16,"),
     ("pub ipc_value: i64,", "pub ipc_value: u16,"),
     ("pub attack: i64,", "pub attack: u16,"),
@@ -117,7 +115,6 @@ pub type TechId = i64;
     pub count: i64,
     pub fuel: i64,
     pub history_len: i64,
-pub ipc: Vec<i64>,
     pub starting_ipc: i64,
     pub ipc_value: i64,
     pub attack: i64,
@@ -161,7 +158,6 @@ pub ipc: Vec<i64>,
         assert!(out.contains("pub chart: u16,"));
         assert!(out.contains("pub n_charts: u16,"));
         assert!(out.contains("pub history_len: i64,"));
-        assert!(out.contains("pub ipc: Vec<u16>,"));
         assert!(out.contains("BTreeMap<String, u16>"));
         assert!(already_native_uint16(&out));
     }

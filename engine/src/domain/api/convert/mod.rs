@@ -189,12 +189,11 @@ pub fn game_state_to_openapi(rules: &Rules, state: &GameState) -> Result<openapi
             openapi_gen::GameStateStructures { additional_properties }
         },
         ipc: {
-            // Convert internal map keyed by PowerId into a dense Vec<u16> ordered by power index.
-            let mut v = vec![0u16; rules.power_index_span()];
+            let mut additional_properties = BTreeMap::new();
             for (power_id, &wallet) in &state.ipc {
-                v[power_id.as_usize()] = wallet;
+                additional_properties.insert(power_id.get().to_string(), wallet);
             }
-            v
+            openapi_gen::GameStateIpc { additional_properties }
         },
         current_power: state.current_power().id.get(),
         phase: state.phase.into(),
@@ -203,6 +202,21 @@ pub fn game_state_to_openapi(rules: &Rules, state: &GameState) -> Result<openapi
         active_battle: state.active_battle.as_ref().map(|battle| active_battle_to_openapi(rules, battle)),
         turn_history: turn_history_to_openapi(&state.turn_history),
     })
+}
+
+fn ipc_from_openapi(rules: &Rules, wire: &openapi_gen::GameStateIpc) -> Result<BTreeMap<PowerId, u16>, ConvertError> {
+    let mut out = BTreeMap::new();
+    for (key, &wallet) in &wire.additional_properties {
+        let power_id = key.parse::<u16>().map(PowerId::new).map_err(|_| ConvertError::InvalidWire(format!("invalid game state ipc power id `{key}`")))?;
+        rules.try_power(power_id).map_err(ConvertError::from_validate)?;
+        out.insert(power_id, wallet);
+    }
+    for power_id in rules.iter_powers() {
+        if !out.contains_key(&power_id) {
+            return Err(ConvertError::InvalidWire(format!("ipc missing power {}", power_id.get())));
+        }
+    }
+    Ok(out)
 }
 
 fn techs_to_openapi(techs: &BTreeMap<PowerId, BTreeSet<crate::domain::catalog::TechId>>) -> openapi_gen::GameStateTechs {
@@ -330,14 +344,6 @@ fn active_battle_from_openapi(rules: &Rules, battle: &openapi_gen::ActiveBattle)
 ///
 /// Derived pending battles are not on the wire; use [`GameState::pending_battles`] after decode.
 pub fn game_state_from_openapi(rules: &Rules, wire: &openapi_gen::GameState) -> Result<GameState, ConvertError> {
-    if wire.ipc.len() != rules.power_index_span() {
-        return Err(ConvertError::InvalidWire(format!(
-            "ipc length {} does not match power index span {}",
-            wire.ipc.len(),
-            rules.power_index_span()
-        )));
-    }
-
     let control = control_from_openapi(rules, &wire.control, TerritoryKeyContext::GameStateControl)?;
     let board = board_from_openapi(rules, &wire.board)?;
     let structures = structures_from_openapi(rules, &wire.structures)?;
@@ -347,15 +353,14 @@ pub fn game_state_from_openapi(rules: &Rules, wire: &openapi_gen::GameState) -> 
     let techs = techs_from_openapi(rules, &wire.techs)?;
     let active_battle = wire.active_battle.as_ref().map(|battle| active_battle_from_openapi(rules, battle)).transpose()?;
     let turn_history = turn_history_from_openapi(&rules, &wire.turn_history)?;
-
-    let ipc_map: BTreeMap<PowerId, u16> = wire.ipc.iter().enumerate().map(|(i, &v)| (PowerId::new(i as u16), v)).collect();
+    let ipc = ipc_from_openapi(rules, &wire.ipc)?;
 
     let state = GameState::from_parts(
         std::sync::Arc::new(rules.clone()),
         control,
         board,
         structures,
-        ipc_map,
+        ipc,
         current_power,
         wire.phase.clone().into(),
         mobilization_zone,

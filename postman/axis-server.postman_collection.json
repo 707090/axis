@@ -183,7 +183,7 @@
                   "  }]);",
                   "  pm.expect(body.history_len).to.eql(1);",
                   "  // Soviet Union starts at 24 IPC; 2 infantry cost 6 \u2192 18",
-                  "  pm.expect(body.state.ipc[0]).to.eql(18);",
+                  "  pm.expect(body.state.ipc[String(pm.collectionVariables.get('sovietPowerId'))]).to.eql(18);",
                   "});"
                 ]
               }

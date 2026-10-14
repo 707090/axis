@@ -27,10 +27,16 @@ properties:
       type: string
       pattern: '^[0-9]+$'
   ipc:
-    type: array
-    items:
+    type: object
+    additionalProperties:
       type: integer
       format: uint16
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+    description: >
+      Current IPC wallet for each power (keyed by power catalog id). Every
+      power in the ruleset must have an entry.
   current_power:
     $ref: '../game_config/catalogs/PowerId.yaml'
   phase:

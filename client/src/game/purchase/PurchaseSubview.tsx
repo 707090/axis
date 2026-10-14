@@ -85,7 +85,7 @@ export function PurchaseSubview({
 
   const inPurchase = state.phase.kind === 'Purchase'
   const currentPower = state.current_power
-  const bank = state.ipc[currentPower] ?? 0
+  const bank = state.ipc[String(currentPower)] ?? 0
   const repairTargets = damagedOwnedStructures(gameConfig, state)
   const deployCaps = deployCapsFromSites(mobilizationSites(queries, state), repairs)
   const unitsOrdered = unitCountTotal(unitCounts)

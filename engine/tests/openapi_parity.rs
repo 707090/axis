@@ -186,14 +186,32 @@ fn game_state_wire_round_trips() {
 }
 
 #[test]
-fn game_state_from_openapi_rejects_bad_ipc_len() {
+fn game_state_from_openapi_rejects_missing_ipc_power() {
     let game_config = GameConfig::example_tiny();
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let state = GameState::from_game_config(rules.clone(), &game_config.setup);
     let mut wire = game_state_to_openapi(&rules, &state).unwrap();
-    wire.ipc.push(1);
+    let removed = wire.ipc.additional_properties.pop_first();
+    assert!(removed.is_some(), "tiny has ipc entries to remove");
     let err = game_state_from_openapi(&rules, &wire).unwrap_err();
     assert!(matches!(err, ConvertError::InvalidWire(_)));
+}
+
+#[test]
+fn game_state_ipc_wire_is_power_keyed_object() {
+    let game_config = GameConfig::example_tiny();
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    let wire = game_state_to_openapi(&rules, &state).unwrap();
+    let json = serde_json::to_value(&wire).unwrap();
+    let ipc = json.get("ipc").expect("ipc field");
+    assert!(ipc.is_object(), "ipc must serialize as a JSON object, got {ipc}");
+    assert_eq!(ipc.as_object().unwrap().len(), rules.iter_powers().count());
+    for power_id in rules.iter_powers() {
+        let key = power_id.get().to_string();
+        let wallet = ipc.get(&key).unwrap_or_else(|| panic!("missing ipc key {key}"));
+        assert_eq!(wallet.as_u64().unwrap() as u16, state.ipc_of(power_id));
+    }
 }
 
 #[test]
