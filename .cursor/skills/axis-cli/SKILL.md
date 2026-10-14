@@ -89,7 +89,7 @@ Discovery: any subdirectory of `cli/scenario/` with both files. Folder name = CL
 
 `cli/build.rs` reads `derivation.json` **statically** (no compiling scenario Rust for catalogs) to emit per-scenario `power` / `territory` / … consts. The binary path-includes `scenario.rs` only.
 
-**Resume-safe customizations:** put overlays in `derivation.json` as inline `GameConfigLayer` steps (partial GameConfig). Those layers are stored on the persisted derivation and recomposed on server resume — no need for throwaway files under `config/components/`.
+**Resume-safe customizations:** put overlays in `derivation.json` as inline `GameConfigLayer` steps (partial GameConfig). Layer fields are all optional: `name` / `rules` / `setup` / `geometry` / `strings` (`rules` holds the ID-keyed catalogs, `board`, `victory_cities_to_win`, and `options`; `setup` holds starting `units` / `structures`). Those layers are stored on the persisted derivation and recomposed on server resume — no need for throwaway files under `config/components/`.
 
 ## Fast iteration (token + wall-clock)
 
@@ -105,7 +105,7 @@ Optimize for **edit scratch → run binary → play**. Avoid expensive side path
 
 ## Durable setup: play-through (not in-memory mutation)
 
-A persisted game is **derivation → composed `unit_setup` → replay `history`**. There is no durable `ScenarioCtx` setup-mutation API: patching the live board or an in-memory config does **not** survive server load, because the store never saves `GameState` or an overlay—only derivation + history (+ roll log / master).
+A persisted game is **derivation → composed `setup` → replay `history`**. There is no durable `ScenarioCtx` setup-mutation API: patching the live board or an in-memory config does **not** survive server load, because the store never saves `GameState` or an overlay—only derivation + history (+ roll log / master).
 
 **Prefer play-through** on the existing derivation so the history itself encodes the position when the position is reachable via legal play.
 

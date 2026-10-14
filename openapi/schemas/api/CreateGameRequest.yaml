@@ -6,7 +6,7 @@ properties:
     description: >
       Ed25519 public keys (unpadded base64, 32 raw bytes each), one per catalog
       power in ascending catalog power-id order. Length must equal the composed
-      ruleset power count.
+      `rules.powers` count.
     items:
       type: string
       minLength: 1

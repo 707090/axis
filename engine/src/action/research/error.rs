@@ -10,7 +10,7 @@ pub enum ResearchError {
     #[pattern(ApiResearchError::ResearchErrorInsufficientIpc(ResearchErrorInsufficientIpc { need, have }))]
     #[into(ApiResearchError::ResearchErrorInsufficientIpc(ResearchErrorInsufficientIpc { need, have }))]
     InsufficientIpc { need: u16, have: u16 },
-    /// Chart index is outside `optional_rules.research.charts`.
+    /// Chart index is outside `rules.options.research.charts`.
     #[pattern(ApiResearchError::ResearchErrorInvalidChart(ResearchErrorInvalidChart { chart, n_charts }))]
     #[into(ApiResearchError::ResearchErrorInvalidChart(ResearchErrorInvalidChart { chart, n_charts }))]
     InvalidChart { chart: u16, n_charts: u16 },
