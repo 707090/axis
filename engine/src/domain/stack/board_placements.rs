@@ -247,7 +247,7 @@ impl BoardPlacements {
         for layer in BoardLayer::ALL {
             for stacks in self.layer_mut(layer).values_mut() {
                 for stack in stacks.iter_mut() {
-                    if let Some(damaged) = stack.abilities_mut(rules).sustain_damage_mut() {
+                    if let Some(damaged) = stack.sustain_damage_mut(rules) {
                         *damaged = false;
                     }
                 }
@@ -291,13 +291,13 @@ impl BoardPlacements {
 
         match stacks.take(stack) {
             Ok(taken) => {
-                if mode == TakeMode::Generic && taken.abilities(rules).fuel().is_some() {
+                if mode == TakeMode::Generic && taken.fuel(rules).is_some() {
                     stacks.merge(taken);
                     return Err(MovementError::NonGenericStack);
                 }
                 // Clients echo board `moved: true` on noncombat orders; reject those stacks
                 // even when take identity matches. Aircraft use fuel instead of `moved`.
-                if mode == TakeMode::ForMove && taken.moved && !taken.abilities(rules).fuel().is_some() {
+                if mode == TakeMode::ForMove && taken.moved && !taken.fuel(rules).is_some() {
                     stacks.merge(taken);
                     return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
                 }
@@ -308,9 +308,9 @@ impl BoardPlacements {
             }
             Err(StackError::Incompatible) => {
                 let has_already_moved = !stack.moved
-                    && stacks.iter().any(|existing| {
-                        !existing.abilities(rules).fuel().is_some() && existing.power == stack.power && existing.unit == unit_id && existing.moved
-                    });
+                    && stacks
+                        .iter()
+                        .any(|existing| !existing.fuel(rules).is_some() && existing.power == stack.power && existing.unit == unit_id && existing.moved);
                 if has_already_moved {
                     return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
                 }

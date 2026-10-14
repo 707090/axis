@@ -78,7 +78,7 @@ pub fn apply_load_step<'a>(
 ) -> Result<(), MovementError> {
     board.take_stack(rules, land_from, cargo)?;
     let carrier_unit = carrier.unit;
-    let hold = carrier.abilities_mut(rules).cargo_mut().ok_or(MovementError::NonCarrierUnit { unit: carrier_unit })?;
+    let hold = carrier.cargo_mut(rules).ok_or(MovementError::NonCarrierUnit { unit: carrier_unit })?;
     hold.merge(cargo.clone());
     Ok(())
 }
@@ -91,7 +91,7 @@ pub fn apply_unload_step<'a>(
     land_to: Territory,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
-    let hold = carrier.abilities_mut(rules).cargo_mut().ok_or(MovementError::EmptyCargo)?;
+    let hold = carrier.cargo_mut(rules).ok_or(MovementError::EmptyCargo)?;
     if hold.is_empty() {
         return Err(MovementError::EmptyCargo);
     }
@@ -208,7 +208,7 @@ pub fn legal_load_cargo(state: &GameState, at: TerritoryId, land: TerritoryId, c
     let Some(profile) = carrier.unit.resolve(&state.rules).cargo_profile() else {
         return Vec::new();
     };
-    let Some(hold) = carrier.abilities(&state.rules).cargo() else {
+    let Some(hold) = carrier.cargo(&state.rules) else {
         return Vec::new();
     };
     if !board.has_territory(at) || !board.has_territory(land) {
@@ -351,7 +351,7 @@ pub fn validate_unload_step<'a>(
     if carrier.power.resolve(&rules).alliance != current.alliance {
         return Err(MovementError::ForeignCarrier);
     }
-    let cargo = carrier.abilities(rules).cargo().ok_or(MovementError::EmptyCargo)?;
+    let cargo = carrier.cargo(rules).ok_or(MovementError::EmptyCargo)?;
     if !cargo.filter_units(rules, current.id).has_any() {
         return Err(MovementError::ForeignCargo);
     }
@@ -380,7 +380,7 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, unit_move: &UnitM
     if state.phase == TurnPhase::CombatMove {
         validate_in_combat_any_loads_or_unloads_must_result_in_attack(&state.control, &state.board, state.current_power(), unit_move.path(), &state.rules)?;
     }
-    let mut cargo_though_trip = unit_move.stack.abilities(&state.rules).cargo().map_or_else(UnitStacks::new, |cargo| cargo.clone());
+    let mut cargo_though_trip = unit_move.stack.cargo(&state.rules).map_or_else(UnitStacks::new, |cargo| cargo.clone());
     let mut carrier_through_trip = unit_move.stack.clone();
     let mut current_territory = unit_move.origin;
     for move_action in unit_move.path() {
@@ -402,7 +402,7 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, unit_move: &UnitM
                     &state.rules,
                 )?;
                 cargo_though_trip.merge(cargo.clone());
-                if let Some(hold) = carrier_through_trip.abilities_mut(&state.rules).cargo_mut() {
+                if let Some(hold) = carrier_through_trip.cargo_mut(&state.rules) {
                     *hold = cargo_though_trip.clone();
                 }
             }
@@ -418,13 +418,13 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, unit_move: &UnitM
                     state.phase,
                     &state.rules,
                 )?;
-                let hold = carrier_through_trip.abilities_mut(&state.rules).cargo_mut().ok_or(MovementError::NonCarrierUnit { unit: unit_move.stack.unit })?;
+                let hold = carrier_through_trip.cargo_mut(&state.rules).ok_or(MovementError::NonCarrierUnit { unit: unit_move.stack.unit })?;
                 let unloading_stacks = hold.filter_units(&state.rules, state.current_power().id).collect_stacks();
                 if unloading_stacks.is_empty() {
                     return Err(MovementError::ForeignCargo);
                 }
                 cargo_though_trip = hold.filter_units(&state.rules, !state.current_power().id).collect_stacks();
-                if let Some(hold) = carrier_through_trip.abilities_mut(&state.rules).cargo_mut() {
+                if let Some(hold) = carrier_through_trip.cargo_mut(&state.rules) {
                     *hold = cargo_though_trip.clone();
                 }
             }
@@ -664,13 +664,8 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-        let hold = state
-            .board
-            .stacks_in(TerritoryId::new(1))
-            .iter()
-            .find(|s| s.unit.get() == TRANSPORT)
-            .and_then(|s| s.abilities(&rules).cargo())
-            .expect("transport cargo");
+        let hold =
+            state.board.stacks_in(TerritoryId::new(1)).iter().find(|s| s.unit.get() == TRANSPORT).and_then(|s| s.cargo(&rules)).expect("transport cargo");
         assert!(hold.iter().any(|s| s.unit.get() == AAA), "AAA stays aboard");
     }
 

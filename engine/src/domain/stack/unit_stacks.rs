@@ -131,7 +131,7 @@ impl UnitStacks {
         for stack in &mut self.inner {
             if stack.power == power {
                 stack.clear_moved(rules);
-            } else if let Some(cargo) = stack.abilities_mut(rules).cargo_mut() {
+            } else if let Some(cargo) = stack.cargo_mut(rules) {
                 cargo.merge_up_for(rules, power);
             }
         }
@@ -144,7 +144,7 @@ impl UnitStacks {
             if stack.power == power {
                 stack.refresh_fuel(rules, owned_techs);
             }
-            if let Some(cargo) = stack.abilities_mut(rules).cargo_mut() {
+            if let Some(cargo) = stack.cargo_mut(rules) {
                 cargo.refresh_fuel_for(rules, power, owned_techs);
             }
         }
@@ -154,7 +154,7 @@ impl UnitStacks {
     pub fn consolidate(&mut self, rules: &Rules) {
         let old = std::mem::take(&mut self.inner);
         for mut stack in old {
-            if let Some(cargo) = stack.abilities_mut(rules).cargo_mut() {
+            if let Some(cargo) = stack.cargo_mut(rules) {
                 cargo.consolidate(rules);
             }
             self.merge(stack);

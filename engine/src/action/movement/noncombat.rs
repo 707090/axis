@@ -19,7 +19,7 @@ pub(super) fn validate_noncombat_move_order(state: &GameState, ctx: UnitMoveInBa
     if !is_valid_travel_destination(state, unit_move.origin, unit_move.destination(), &unit_move.stack, false) {
         return Err(MovementError::InvalidMovementDestination(unit_move.destination()));
     }
-    if unit_move.stack.abilities(&state.rules).fuel().is_some() {
+    if unit_move.stack.fuel(&state.rules).is_some() {
         validate_air_noncombat_destination(state, ctx.batch(), unit_move)?;
     }
     Ok(())

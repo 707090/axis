@@ -37,7 +37,7 @@ pub fn aircraft_can_safely_land_here(
                 let Some(profile) = stack.unit.resolve(&rules).cargo_profile() else {
                     continue;
                 };
-                let cargo = stack.abilities(rules).cargo().map_or_else(UnitStacks::new, |cargo| cargo.clone());
+                let cargo = stack.cargo(rules).map_or_else(UnitStacks::new, |cargo| cargo.clone());
                 capacity = capacity.saturating_add(cargo_remaining_capacity_for_unit(profile, &cargo, unit.id));
             }
             capacity >= count
@@ -120,7 +120,7 @@ pub(super) fn validate_stranded_move_order(state: &GameState, power: Power, unit
     let dest = *unit_move.destination().resolve(&state.rules);
     let unit = unit_move.stack.unit.resolve(&state.rules);
     let count = unit_move.stack.count;
-    let fuel = unit_move.stack.abilities(&state.rules).fuel().expect("stranded air landing check requires fuel");
+    let fuel = unit_move.stack.fuel(&state.rules).expect("stranded air landing check requires fuel");
     let remaining = fuel.saturating_sub(unit_move.distance_travelled());
     if aircraft_can_safely_land_here(&state.control, &state.board, power, unit, dest, count, &state.rules) {
         return Ok(());

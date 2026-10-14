@@ -33,7 +33,7 @@ fn plan_purchase(state: &GameState, action: &PurchaseAction, research: Option<&R
         if !state.current_power().matches(&state.rules, stack) {
             return Err(PurchaseError::ForeignPlacement);
         }
-        if stack.abilities(&state.rules).cargo().is_some_and(|cargo| !cargo.is_empty()) {
+        if stack.cargo(&state.rules).is_some_and(|cargo| !cargo.is_empty()) {
             return Err(PurchaseError::NonEmptyCargo);
         }
     }
