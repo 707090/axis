@@ -242,12 +242,12 @@ impl WasmQueries {
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
-    /// Legal load lands adjacent to `at` for a carrier stack in `phase`.
+    /// Legal load lands adjacent to `at` for a carrier stack (uses `state.phase`).
     ///
     /// Returns a JSON array of territory ids.
     #[wasm_bindgen]
-    pub fn legal_load_destinations(&self, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
-        let dests = legal_load_destinations_json(&self.game_config, state_json, at, stack_json, phase_json).map_err(to_js_err)?;
+    pub fn legal_load_destinations(&self, state_json: &str, at: u16, stack_json: &str) -> Result<String, JsValue> {
+        let dests = legal_load_destinations_json(&self.game_config, state_json, at, stack_json).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 

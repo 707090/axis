@@ -663,16 +663,14 @@ fn decode_load_search_inputs<'a>(
     decode_travel_search_inputs(game_config, state_json, at, stack_json, phase_json)
 }
 
-/// Legal load lands adjacent to `at` for a carrier `stack` in `phase`.
-pub fn legal_load_destinations_json(
-    game_config: &openapi_gen::GameConfig,
-    state_json: &str,
-    at: u16,
-    stack_json: &str,
-    phase_json: &str,
-) -> Result<Vec<u16>, QueryError> {
-    let (live, at, stack, phase) = decode_load_search_inputs(game_config, state_json, at, stack_json, phase_json)?;
-    Ok(legal_load_destinations(&live, &game_config.try_rules().expect("validated").board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
+/// Legal load lands adjacent to `at` for a carrier `stack` (uses `state.phase`).
+pub fn legal_load_destinations_json(game_config: &openapi_gen::GameConfig, state_json: &str, at: u16, stack_json: &str) -> Result<Vec<u16>, QueryError> {
+    let rules = game_config.try_rules()?;
+    let live = decode_live_state(&rules, state_json)?;
+    let _ = rules.try_territory(TerritoryId::new(at)).map(|t| t.clone())?;
+    let wire_stack: openapi_gen::UnitStack = serde_json::from_str(stack_json)?;
+    let stack = UnitStack::from_wire(&rules, &wire_stack)?;
+    Ok(legal_load_destinations(&live, TerritoryId::new(at), &stack).into_iter().map(|id| id.get()).collect())
 }
 
 /// Legal unload lands adjacent to `at` for a carrier `stack` in `phase`.
@@ -741,7 +739,7 @@ mod load_query_tests {
         let carrier_json = serde_json::to_string(&carrier).unwrap();
         let phase = serde_json::to_string(&openapi_gen::TurnPhase::TurnPhaseNoncombatMove(openapi_gen::TurnPhaseNoncombatMove::default())).unwrap();
 
-        let loads = legal_load_destinations_json(&game_config, &state_json, 1, &carrier_json, &phase).unwrap();
+        let loads = legal_load_destinations_json(&game_config, &state_json, 1, &carrier_json).unwrap();
         assert_eq!(loads, vec![0]);
 
         let unloads = legal_unload_destinations_json(&game_config, &state_json, 1, &carrier_json, &phase).unwrap();

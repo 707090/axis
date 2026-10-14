@@ -116,7 +116,9 @@ pub fn apply_unload_step<'a>(
 pub fn validate_load_context() {}
 
 /// Adjacent land territories where `carrier` at `at` can load at least one cargo unit.
-pub fn legal_load_destinations<'a>(state: &GameState, board: &Board, at: TerritoryId, carrier: &UnitStack, phase: TurnPhase) -> Vec<TerritoryId> {
+pub fn legal_load_destinations(state: &GameState, at: TerritoryId, carrier: &UnitStack) -> Vec<TerritoryId> {
+    let board = &state.rules.board;
+    let phase = state.phase;
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();
     }

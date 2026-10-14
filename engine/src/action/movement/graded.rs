@@ -253,9 +253,9 @@ pub fn graded_unload_destinations<'a>(
 /// see [`super::load::validate_unloads_only_as_final_step`]).
 pub fn graded_load_destinations<'a>(
     state: &GameState,
-    board: &Board,
+    _board: &Board,
     ctx: UnitMoveInBatch<'_>,
-    phase: TurnPhase,
+    _phase: TurnPhase,
     _disengaged: &BTreeSet<TerritoryId>,
     _escorts_allowed: bool,
 ) -> Vec<GradedDestination> {
@@ -266,7 +266,7 @@ pub fn graded_load_destinations<'a>(
     }
     let tip = unit_move.destination();
     let carrier = stack_after_path(&state.rules, unit_move);
-    for land in legal_load_destinations(state, board, tip, &carrier, phase) {
+    for land in legal_load_destinations(state, tip, &carrier) {
         out.push(GradedDestination {
             path: vec![],
             error: Some(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(land))),
@@ -401,7 +401,8 @@ mod tests {
         let game_config = transport_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::NoncombatMove;
         let stack = UnitStack::from_wire(&rules, &wire_stack_carrier(RED, 1u16, Vec::new())).expect("carrier");
         let seed = UnitMove::for_search(TerritoryId::new(1), vec![], stack, BoardLayer::Default, &rules).unwrap();
         let batch = UnitMoves::new(vec![seed]);
