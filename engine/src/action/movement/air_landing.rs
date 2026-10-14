@@ -4,8 +4,6 @@ use std::collections::BTreeMap;
 use super::{MovementError, NeedsContinuation};
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::catalog::{Power, PowerId, Territory, TerritoryId, UnitId};
-use crate::domain::phase::TurnPhase;
-use crate::domain::rules::Board;
 use crate::domain::rules::Rules;
 use crate::domain::stack::{BoardPlacements, UnitMove, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
 use crate::domain::state::GameState;
@@ -57,19 +55,14 @@ pub fn is_acc_landing_zone(rules: &Rules, board: &BoardPlacements, power: Power,
 /// Applies carrier assault moves on a scratch board so partial stack splits are respected, then:
 /// moved carriers cover only their post-combat sea zone; unmoved carriers cover sea zones within
 /// movement range. Double-dipping is allowed and capacities sum.
-pub fn compute_potential_acc_landing_capacity(
-    state: &GameState,
-    board: &Board,
-    power: Power,
-    unit: UnitId,
-    combat_assault_orders: &UnitMoves,
-) -> AccLandingCapacity {
+pub fn compute_potential_acc_landing_capacity(state: &GameState, power: Power, unit: UnitId, combat_assault_orders: &UnitMoves) -> AccLandingCapacity {
+    let board = &state.rules.board;
     let mut scratch = state.clone();
     let carrier_moves: Vec<_> =
         combat_assault_orders.moves.iter().filter(|unit_move| unit_move.stack.unit.resolve(&state.rules).cargo_profile().is_some()).cloned().collect();
     if !carrier_moves.is_empty() {
         let moves = UnitMoves::new(carrier_moves);
-        if super::apply_relocation_scratch(&mut scratch, board, &moves, TurnPhase::CombatMove).is_err() {
+        if super::apply_relocation_scratch(&mut scratch, &moves).is_err() {
             return AccLandingCapacity::default();
         }
     }
@@ -102,13 +95,13 @@ pub fn compute_potential_acc_landing_capacity(
 }
 
 /// Noncombat: sea zones with allied carrier capacity for `unit` after applying carrier moves on scratch.
-pub fn compute_actual_acc_landing_capacity(state: &GameState, board: &Board, power: Power, unit: UnitId, noncombat_orders: &UnitMoves) -> AccLandingCapacity {
+pub fn compute_actual_acc_landing_capacity(state: &GameState, power: Power, unit: UnitId, noncombat_orders: &UnitMoves) -> AccLandingCapacity {
     let mut scratch = state.clone();
     let carrier_moves: Vec<_> =
         noncombat_orders.moves.iter().filter(|unit_move| unit_move.stack.unit.resolve(&state.rules).cargo_profile().is_some()).cloned().collect();
     if !carrier_moves.is_empty() {
         let moves = UnitMoves::new(carrier_moves);
-        if super::apply_relocation_scratch(&mut scratch, board, &moves, TurnPhase::NoncombatMove).is_err() {
+        if super::apply_relocation_scratch(&mut scratch, &moves).is_err() {
             return AccLandingCapacity::default();
         }
     }
@@ -130,16 +123,8 @@ pub fn compute_actual_acc_landing_capacity(state: &GameState, board: &Board, pow
 }
 
 /// Noncombat: destination is a valid ACC landing when capacity covers the aircraft stack.
-pub fn is_actual_acc_landing_zone(
-    state: &GameState,
-    board: &Board,
-    power: Power,
-    unit: UnitId,
-    territory: Territory,
-    count: u16,
-    noncombat_orders: &UnitMoves,
-) -> bool {
-    territory.kind == TerritoryKind::Sea && compute_actual_acc_landing_capacity(state, board, power, unit, noncombat_orders).covers(territory.id, count)
+pub fn is_actual_acc_landing_zone(state: &GameState, power: Power, unit: UnitId, territory: Territory, count: u16, noncombat_orders: &UnitMoves) -> bool {
+    territory.kind == TerritoryKind::Sea && compute_actual_acc_landing_capacity(state, power, unit, noncombat_orders).covers(territory.id, count)
 }
 
 fn carrier_remaining_capacity_for_unit(rules: &Rules, stack: &UnitStack, power: Power, unit: UnitId) -> u16 {
@@ -162,24 +147,11 @@ fn is_combat_landing_zone(state: &GameState, power: Power, territory: Territory,
         || (territory.kind == TerritoryKind::Sea && potential_acc.covers(territory.id, count))
 }
 
-fn combat_landing_reachable_from(
-    state: &GameState,
-    board: &Board,
-    power: Power,
-    origin: TerritoryId,
-    remaining: u16,
-    count: u16,
-    potential_acc: &AccLandingCapacity,
-) -> bool {
-    board.territories_within(origin, remaining).any(|(territory, _)| is_combat_landing_zone(state, power, territory, count, potential_acc))
+fn combat_landing_reachable_from(state: &GameState, power: Power, origin: TerritoryId, remaining: u16, count: u16, potential_acc: &AccLandingCapacity) -> bool {
+    state.rules.board.territories_within(origin, remaining).any(|(territory, _)| is_combat_landing_zone(state, power, territory, count, potential_acc))
 }
 
-pub fn validate_air_combat_landing_reachable(
-    state: &GameState,
-    board: &Board,
-    combat_assault_orders: &UnitMoves,
-    unit_move: &UnitMove,
-) -> Result<(), MovementError> {
+pub fn validate_air_combat_landing_reachable(state: &GameState, combat_assault_orders: &UnitMoves, unit_move: &UnitMove) -> Result<(), MovementError> {
     let fuel = unit_move.stack.abilities(&state.rules).fuel().expect("air combat landing check requires fuel");
     let hops = unit_move.distance_travelled();
     let remaining = fuel - hops;
@@ -191,8 +163,8 @@ pub fn validate_air_combat_landing_reachable(
     let unit = unit_move.stack.unit;
     let count = unit_move.stack.count;
 
-    let potential_acc = compute_potential_acc_landing_capacity(state, board, power, unit, combat_assault_orders);
-    if combat_landing_reachable_from(state, board, power, dest.id, remaining, count, &potential_acc) {
+    let potential_acc = compute_potential_acc_landing_capacity(state, power, unit, combat_assault_orders);
+    if combat_landing_reachable_from(state, power, dest.id, remaining, count, &potential_acc) {
         Ok(())
     } else {
         Err(MovementError::NoAircraftLandingReachable {
@@ -215,21 +187,15 @@ fn is_noncombat_landing_zone(
     is_ally_land_landing_zone(control, turn_history, power, dest, rules) || (dest.kind == TerritoryKind::Sea && actual_acc.covers(dest.id, count))
 }
 
-fn noncombat_landing_reachable_from(
-    state: &GameState,
-    board: &Board,
-    power: Power,
-    origin: TerritoryId,
-    remaining: u16,
-    count: u16,
-    actual_acc: &AccLandingCapacity,
-) -> bool {
-    board
+fn noncombat_landing_reachable_from(state: &GameState, power: Power, origin: TerritoryId, remaining: u16, count: u16, actual_acc: &AccLandingCapacity) -> bool {
+    state
+        .rules
+        .board
         .territories_within(origin, remaining)
         .any(|(territory, _)| is_noncombat_landing_zone(power, territory, &state.control, &state.turn_history, actual_acc, count, &state.rules))
 }
 
-pub fn validate_air_noncombat_destination(state: &GameState, board: &Board, noncombat_orders: &UnitMoves, unit_move: &UnitMove) -> Result<(), MovementError> {
+pub fn validate_air_noncombat_destination(state: &GameState, noncombat_orders: &UnitMoves, unit_move: &UnitMove) -> Result<(), MovementError> {
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
     }
@@ -241,10 +207,10 @@ pub fn validate_air_noncombat_destination(state: &GameState, board: &Board, nonc
     let unit = unit_move.stack.unit;
     let count = unit_move.stack.count;
 
-    let actual_acc = compute_actual_acc_landing_capacity(state, board, power, unit, noncombat_orders);
+    let actual_acc = compute_actual_acc_landing_capacity(state, power, unit, noncombat_orders);
     if is_noncombat_landing_zone(power, dest, &state.control, &state.turn_history, &actual_acc, count, &state.rules) {
         Ok(())
-    } else if noncombat_landing_reachable_from(state, board, power, dest.id, remaining, count, &actual_acc) {
+    } else if noncombat_landing_reachable_from(state, power, dest.id, remaining, count, &actual_acc) {
         Err(MovementError::NeedsContinuation(NeedsContinuation::AircraftLanding {
             unit,
             destination: dest.id,
@@ -424,7 +390,7 @@ mod tests {
         let power = *PowerId::new(RED).resolve(&rules);
         let fighter = UnitId::new(AIR_FIGHTER);
 
-        let capacity = compute_potential_acc_landing_capacity(&state, &rules.board, power, fighter, &UnitMoves::new(vec![]));
+        let capacity = compute_potential_acc_landing_capacity(&state, power, fighter, &UnitMoves::new(vec![]));
         assert!(capacity.covers(TerritoryId::new(SEA_C), 1));
         assert_eq!(capacity.capacity_at(TerritoryId::new(SEA_C)), 2);
     }
@@ -446,7 +412,7 @@ mod tests {
         let carrier_move = UnitMove::new(sea_a.id, vec![MoveAction::Travel(sea_b.id)], carrier_stack, Default::default(), &rules).expect("carrier move");
         let orders = UnitMoves::new(vec![carrier_move]);
 
-        let capacity = compute_potential_acc_landing_capacity(&state, &rules.board, power, fighter, &orders);
+        let capacity = compute_potential_acc_landing_capacity(&state, power, fighter, &orders);
         assert!(capacity.covers(TerritoryId::new(SEA_B), 1));
         assert!(!capacity.covers(TerritoryId::new(SEA_C), 1));
     }
@@ -477,7 +443,7 @@ mod tests {
         let carrier_move = UnitMove::new(sea_a.id, vec![MoveAction::Travel(sea_b.id)], moving, Default::default(), &rules).expect("carrier move");
         let orders = UnitMoves::new(vec![carrier_move]);
 
-        let capacity = compute_potential_acc_landing_capacity(&state, &rules.board, power, fighter, &orders);
+        let capacity = compute_potential_acc_landing_capacity(&state, power, fighter, &orders);
         assert!(capacity.covers(TerritoryId::new(SEA_B), 1));
         assert!(capacity.covers(TerritoryId::new(SEA_C), 1));
     }
@@ -499,7 +465,7 @@ mod tests {
         let orders = UnitMoves::new(vec![carrier_move]);
 
         assert!(!is_acc_landing_zone(&rules, &state.board, power, fighter, sea_b, 1));
-        assert!(is_actual_acc_landing_zone(&state, &rules.board, power, fighter, sea_b, 1, &orders));
+        assert!(is_actual_acc_landing_zone(&state, power, fighter, sea_b, 1, &orders));
     }
 
     #[test]
@@ -513,14 +479,6 @@ mod tests {
         let fighter = UnitId::new(AIR_FIGHTER);
         let sea_a = TerritoryId::new(SEA_A).resolve(&rules).clone();
 
-        assert!(is_actual_acc_landing_zone(
-            &state,
-            &rules.board,
-            power,
-            fighter,
-            sea_a,
-            1,
-            &UnitMoves::new(vec![]),
-        ));
+        assert!(is_actual_acc_landing_zone(&state, power, fighter, sea_a, 1, &UnitMoves::new(vec![])));
     }
 }

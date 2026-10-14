@@ -1,5 +1,4 @@
 use super::catalog::{Territory, TerritoryId};
-use super::rules::Board;
 use super::state::GameState;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
@@ -59,7 +58,7 @@ impl<'a> GameState {
     ///
     /// Includes trivial takeovers/sinks (empty or AAA-only land, transport-only seas)
     /// so Conduct Combat still captures/sinks even when no dice are rolled.
-    pub fn pending_battles(&self, board: &Board) -> Vec<PendingBattle> {
+    pub fn pending_battles(&self) -> Vec<PendingBattle> {
         let mut battles = Vec::new();
         for (territory, stacks) in self.board.layer(BoardLayer::StructureAirspace).iter() {
             if stacks.filter_units(&self.rules, BattleSide::attacking(self.current_power)).has_any() {
@@ -76,9 +75,9 @@ impl<'a> GameState {
                 if territory.kind == TerritoryKind::Sea && self.is_amphibious_assault_sea_zone(&territory) {
                     continue;
                 }
-                if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(territory.id, board) {
-                    if self.next_amphibious_step(*territory, board).is_some() {
-                        let trivial = self.is_trivial_amphibious(territory.id, board);
+                if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(territory.id) {
+                    if self.next_amphibious_step(*territory).is_some() {
+                        let trivial = self.is_trivial_amphibious(territory.id);
                         battles.push(if trivial {
                             PendingBattle::trivial(territory.id, BattleKind::Amphibious)
                         } else {
@@ -102,8 +101,8 @@ impl<'a> GameState {
     }
 
     /// Pending battles that may be resolved now (same membership set action validation uses).
-    pub fn resolvable_battles(&self, board: &Board) -> Vec<PendingBattle> {
-        let pending = self.pending_battles(board);
+    pub fn resolvable_battles(&self) -> Vec<PendingBattle> {
+        let pending = self.pending_battles();
         let Some(current_kind) = pending.iter().min().map(|battle| battle.kind) else {
             return Vec::new();
         };
@@ -124,8 +123,8 @@ impl<'a> GameState {
     }
 
     /// Amphibious is trivial only when no sea combat remains and the land step is trivial.
-    pub(crate) fn is_trivial_amphibious(&self, land: TerritoryId, board: &Board) -> bool {
-        self.next_contested_invading_sea(land, board).is_none() && self.land_step_is_trivial(land)
+    pub(crate) fn is_trivial_amphibious(&self, land: TerritoryId) -> bool {
+        self.next_contested_invading_sea(land).is_none() && self.land_step_is_trivial(land)
     }
 
     /// Attacking land present, and defenders empty or AAA-only that cannot fire.

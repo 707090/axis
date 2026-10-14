@@ -182,10 +182,7 @@ fn game_state_wire_round_trips() {
     let wire = game_state_to_openapi(&rules, &state).unwrap();
     let restored = game_state_from_openapi(&rules, &wire).unwrap();
     assert_eq!(restored, state);
-    assert_eq!(
-        restored.pending_battles(&game_config.try_rules().expect("validated").board),
-        state.pending_battles(&game_config.try_rules().expect("validated").board)
-    );
+    assert_eq!(restored.pending_battles(), state.pending_battles());
 }
 
 #[test]

@@ -58,12 +58,12 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
         structures: StructureOrders::from_vec(vec![StructureOrder { structure: ic, count: 1 }]),
         repairs: Default::default(),
     });
-    axis_engine::action::purchase::apply(&mut state, &rules.board, purchase, None).unwrap();
+    axis_engine::action::purchase::apply(&mut state, purchase, None).unwrap();
     assert_eq!(state.ipc_of(state.current_power().id), 5);
 
     state.phase = TurnPhase::Mobilization;
     let action = MobilizationAction::new(BTreeMap::new(), BTreeMap::from([(eastland.id, StructureStack { structure: ic, damage: 0 })]));
-    axis_engine::action::mobilization::apply(&mut state, &game_config.try_rules().expect("validated").board, action).unwrap();
+    axis_engine::action::mobilization::apply(&mut state, action).unwrap();
     assert!(state.pending_purchases.is_empty());
     let placement = state.structure_at(eastland.id).expect("IC placed");
     assert_eq!(placement.structure, ic);

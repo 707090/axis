@@ -220,7 +220,7 @@ export function MovementSubview({
             moves: [searchUnitMove(tip, carrierForActions, [], 'default')],
             selectedIndex: 0,
           }
-    return carrierLoadLands(queries, state, batch.moves, batch.selectedIndex, phase)
+    return carrierLoadLands(queries, state, batch.moves, batch.selectedIndex)
   }, [inMovePhase, tip, carrierForActions, gradedBatchForSelected, queries, state, phase])
   const unloadLands = useMemo(() => {
     if (!inMovePhase || tip === undefined || !carrierForActions) return [] as TerritoryId[]
@@ -231,7 +231,7 @@ export function MovementSubview({
             moves: [searchUnitMove(tip, carrierForActions, [], 'default')],
             selectedIndex: 0,
           }
-    return carrierUnloadLands(queries, state, batch.moves, batch.selectedIndex, phase)
+    return carrierUnloadLands(queries, state, batch.moves, batch.selectedIndex)
   }, [inMovePhase, tip, carrierForActions, gradedBatchForSelected, queries, state, phase])
   const showTransportActions =
     carrierForActions !== undefined &&

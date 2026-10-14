@@ -46,7 +46,7 @@ fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert!(state.pending_battles(&rules.board).is_empty());
+    assert!(state.pending_battles().is_empty());
     assert_eq!(state.owner(TerritoryId::new(HOME_B)).map(|p| p.id.get()), Some(RED));
 }
 
@@ -108,7 +108,7 @@ fn transport_only_sea_auto_sinks_transports_and_cargo() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert!(state.pending_battles(&rules.board).is_empty());
+    assert!(state.pending_battles().is_empty());
     let sea_b = state.board.stacks_in(TerritoryId::new(1));
     assert_eq!(sea_b.len(), 1);
     assert_eq!(sea_b[0].unit, UnitId::new(DESTROYER));
@@ -209,7 +209,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     assert_eq!(
-        state.pending_battles(&rules.board),
+        state.pending_battles(),
         vec![PendingBattle::new(2u16, BattleKind::Amphibious)],
         "contested sea keeps the assault non-trivial"
     );
@@ -273,7 +273,7 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    let pending = state.pending_battles(&rules.board);
+    let pending = state.pending_battles();
     assert!(
         pending.iter().any(|b| b.territory == TerritoryId::new(2) && b.kind == BattleKind::Amphibious && !b.trivial),
         "contested beach amphibious is non-trivial: {pending:?}"
@@ -299,7 +299,7 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(RED));
     assert_eq!(state.owner(TerritoryId::new(3)).map(|p| p.id.get()), Some(RED));
-    assert!(state.pending_battles(&rules.board).is_empty());
+    assert!(state.pending_battles().is_empty());
 }
 
 #[test]
@@ -340,9 +340,9 @@ fn trivial_flag_survives_wire_round_trip_when_blocked_by_amphibious() {
         )
         .unwrap();
 
-    let live = state.pending_battles(&rules.board);
+    let live = state.pending_battles();
     assert!(live.iter().any(|b| b.trivial));
     let wire = game_state_to_openapi(&rules, &state).expect("encode");
     let restored = game_state_from_openapi(&rules, &wire).expect("decode");
-    assert_eq!(restored.pending_battles(&rules.board), live);
+    assert_eq!(restored.pending_battles(), live);
 }

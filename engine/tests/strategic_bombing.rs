@@ -59,7 +59,7 @@ fn sbr_pending_after_combat_move() {
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     assert_eq!(
-        state.pending_battles(&rules.board),
+        state.pending_battles(),
         vec![PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)]
     );
 }
@@ -81,7 +81,7 @@ fn split_bombers_identical_path_create_regular_and_sbr_pending() {
         )
         .unwrap();
 
-    let pending = state.pending_battles(&rules.board);
+    let pending = state.pending_battles();
     assert_eq!(
         pending,
         vec![

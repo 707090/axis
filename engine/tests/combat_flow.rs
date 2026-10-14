@@ -32,7 +32,7 @@ fn empty_combat_move_skips_to_noncombat_when_uncontested() {
     state.phase = TurnPhase::CombatMove;
     state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert!(state.pending_battles(&rules.board).is_empty());
+    assert!(state.pending_battles().is_empty());
 }
 
 #[test]
@@ -46,7 +46,7 @@ fn combat_move_enters_select_battle_when_contested() {
     state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    assert_eq!(state.pending_battles(&rules.board), vec![PendingBattle::new(HOME_A, BattleKind::Regular)]);
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(HOME_A, BattleKind::Regular)]);
 }
 
 #[test]
@@ -543,7 +543,7 @@ fn air_only_retreat_in_place_without_destination() {
             step: CombatStep::AttackerDecision
         }
     );
-    assert_eq!(axis_engine::action::legal_retreat_destinations(&state, &rules.board), vec![None]);
+    assert_eq!(axis_engine::action::legal_retreat_destinations(&state), vec![None]);
 
     let err = state.play_wire(&rules, &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::NoUnitsToRetreat(Some(TerritoryId::new(HOME_A)))));

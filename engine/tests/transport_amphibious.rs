@@ -318,7 +318,7 @@ fn combat_unload_places_cargo_on_beaches() {
     let land = TerritoryId::new(2);
     assert!(state.board.stacks_in(land).iter().all(|s| s.power.get() == BLUE));
     assert_eq!(state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>(), 2);
-    assert!(state.pending_battles(&rules.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
+    assert!(state.pending_battles().iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
 }
 
 #[test]
@@ -353,7 +353,7 @@ fn combat_amphibious_unload_classifies_contested_sea_battle() {
         )
         .unwrap();
 
-    assert!(state.pending_battles(&rules.board).iter().any(|battle| { battle.territory == TerritoryId::new(2) && battle.kind == BattleKind::Amphibious }));
+    assert!(state.pending_battles().iter().any(|battle| { battle.territory == TerritoryId::new(2) && battle.kind == BattleKind::Amphibious }));
 }
 
 #[test]

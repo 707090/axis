@@ -291,7 +291,8 @@ pub(super) fn validate_stack_ownership(rules: &Rules, current: Power, unit_move:
 }
 
 /// Validate a unit move path travel segments. Load and unload are validated separately, and destination is validated separately.
-pub(super) fn validate_unit_move_travel_path(state: &GameState, board: &Board, unit_move: &UnitMove, allow_blitz: bool) -> Result<(), MovementError> {
+pub(super) fn validate_unit_move_travel_path(state: &GameState, unit_move: &UnitMove, allow_blitz: bool) -> Result<(), MovementError> {
+    let board = &state.rules.board;
     if unit_move.stack.moved {
         return Err(MovementError::AlreadyMoved {
             territory: unit_move.origin,
@@ -509,7 +510,7 @@ mod tests {
         let red = *PowerId::new(RED).resolve(&rules);
         assert_eq!(state.owner(middle.id), Some(red), "blitz intermediate is captured on commit");
         assert!(
-            !state.pending_battles(&rules.board).iter().any(|b| b.territory == TerritoryId::new(1)),
+            !state.pending_battles().iter().any(|b| b.territory == TerritoryId::new(1)),
             "no battle opened in the blitzed intermediate"
         );
     }
@@ -538,7 +539,7 @@ mod tests {
         assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
         assert!(state.board.stacks_in(TerritoryId::new(1)).is_empty());
         assert_eq!(state.owner(middle.id), Some(red), "blitz intermediate flips to attacker");
-        assert!(state.pending_battles(&rules.board).is_empty(), "friendly blitz end opens no battle");
+        assert!(state.pending_battles().is_empty(), "friendly blitz end opens no battle");
     }
 
     #[test]
@@ -562,7 +563,7 @@ mod tests {
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(0))[0].count, 1);
         assert_eq!(state.owner(middle.id), Some(red));
-        assert!(state.pending_battles(&rules.board).is_empty());
+        assert!(state.pending_battles().is_empty());
     }
 
     #[test]

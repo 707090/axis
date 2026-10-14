@@ -12,7 +12,6 @@ use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbility
 use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{PowerId, Territory, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::rules::Board;
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves, UnitStack};
 use crate::domain::state::GameState;
 use crate::domain::structure::PlacedStructures;
@@ -68,15 +67,15 @@ fn is_valid_strategic_bombing_destination(
 /// Returns `(legal_destinations, parent)` where `parent[id]` is the previous
 /// territory on a shortest path from `origin` (origin itself is absent).
 /// `is_destination` decides which reachable territories count as destinations.
-fn bfs_travel<'a>(
+fn bfs_travel(
     state: &GameState,
-    board: &Board,
     origin: TerritoryId,
     stack: &UnitStack,
-    phase: TurnPhase,
     budget: u16,
     is_destination: impl Fn(Territory) -> bool,
 ) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
+    let board = &state.rules.board;
+    let phase = state.phase;
     let mut destinations = Vec::new();
     let mut parent: HashMap<TerritoryId, TerritoryId> = HashMap::new();
 
@@ -146,25 +145,19 @@ fn reconstruct_path(origin: TerritoryId, destination: TerritoryId, parent: &Hash
     Some(path)
 }
 
-fn bfs_assault_travel<'a>(
-    state: &GameState,
-    board: &Board,
-    origin: TerritoryId,
-    stack: &UnitStack,
-    phase: TurnPhase,
-    budget: u16,
-) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
+fn bfs_assault_travel(state: &GameState, origin: TerritoryId, stack: &UnitStack, budget: u16) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
+    let board = &state.rules.board;
+    let phase = state.phase;
     if !board.has_territory(origin) {
         return (Vec::new(), HashMap::new());
     }
-    bfs_travel(state, board, origin, stack, phase, budget, |dest| {
+    bfs_travel(state, origin, stack, budget, |dest| {
         is_valid_travel_destination(state, origin, dest.id, stack, phase, false)
     })
 }
 
-fn bfs_strategic_bombing_travel<'a>(
+fn bfs_strategic_bombing_travel(
     state: &GameState,
-    board: &Board,
     origin: TerritoryId,
     stack: &UnitStack,
     escorts_allowed: bool,
@@ -175,14 +168,14 @@ fn bfs_strategic_bombing_travel<'a>(
     if !is_bomber && !is_escort {
         return (Vec::new(), HashMap::new());
     }
-    bfs_travel(state, board, origin, stack, TurnPhase::CombatMove, travel_budget(&state.rules, stack), |dest| {
+    bfs_travel(state, origin, stack, travel_budget(&state.rules, stack), |dest| {
         is_valid_strategic_bombing_destination(&state.control, &state.structures, dest, stack, escorts_allowed, &state.rules)
     })
 }
 
 /// Topology-only reachability parent map (no destination predicate).
-fn bfs_reachability<'a>(state: &GameState, board: &Board, origin: TerritoryId, stack: &UnitStack, phase: TurnPhase) -> HashMap<TerritoryId, TerritoryId> {
-    bfs_travel(state, board, origin, stack, phase, travel_budget(&state.rules, stack), |_| false).1
+fn bfs_reachability(state: &GameState, origin: TerritoryId, stack: &UnitStack) -> HashMap<TerritoryId, TerritoryId> {
+    bfs_travel(state, origin, stack, travel_budget(&state.rules, stack), |_| false).1
 }
 
 fn travel_unit_move<'a>(path: &[TerritoryId], stack: &UnitStack, rules: &Rules) -> Option<UnitMove> {
@@ -202,19 +195,20 @@ fn needs_air_landing_check(rules: &Rules, stack: &UnitStack, phase: TurnPhase) -
     }
 }
 
-fn air_landing_ok<'a>(state: &GameState, board: &Board, stack: &UnitStack, phase: TurnPhase, other_moves: &UnitMoves, path: &[TerritoryId]) -> bool {
-    match phase {
+fn air_landing_ok(state: &GameState, stack: &UnitStack, other_moves: &UnitMoves, path: &[TerritoryId]) -> bool {
+    let board = &state.rules.board;
+    match state.phase {
         TurnPhase::CombatMove if stack.abilities(&state.rules).fuel().is_some() => {
             let Some(unit_move) = travel_unit_move(path, stack, &state.rules) else {
                 return false;
             };
-            validate_air_combat_landing_reachable(state, board, other_moves, &unit_move).is_ok()
+            validate_air_combat_landing_reachable(state, other_moves, &unit_move).is_ok()
         }
         TurnPhase::NoncombatMove if stack.abilities(&state.rules).fuel().is_some() => {
             let Some(unit_move) = travel_unit_move(path, stack, &state.rules) else {
                 return false;
             };
-            validate_air_noncombat_destination(state, board, other_moves, &unit_move).is_ok()
+            validate_air_noncombat_destination(state, other_moves, &unit_move).is_ok()
         }
         TurnPhase::StrandedAircraftLanding { .. } => {
             let dest = *board.expect_territory(*path.last().expect("path non-empty"));
@@ -232,17 +226,15 @@ fn air_landing_ok<'a>(state: &GameState, board: &Board, stack: &UnitStack, phase
     }
 }
 
-fn filter_air_landing_destinations<'a>(
+fn filter_air_landing_destinations(
     state: &GameState,
-    board: &Board,
     origin: TerritoryId,
     stack: &UnitStack,
-    phase: TurnPhase,
     other_moves: &UnitMoves,
     destinations: Vec<TerritoryId>,
     parent: &HashMap<TerritoryId, TerritoryId>,
 ) -> Vec<TerritoryId> {
-    if !needs_air_landing_check(&state.rules, stack, phase) {
+    if !needs_air_landing_check(&state.rules, stack, state.phase) {
         return destinations;
     }
     destinations
@@ -251,7 +243,7 @@ fn filter_air_landing_destinations<'a>(
             let Some(path) = reconstruct_path(origin, dest, parent) else {
                 return false;
             };
-            air_landing_ok(state, board, stack, phase, other_moves, &path)
+            air_landing_ok(state, stack, other_moves, &path)
         })
         .collect()
 }
@@ -261,31 +253,22 @@ fn filter_air_landing_destinations<'a>(
 /// Does not include `origin`. Order is BFS discovery order (shortest distance first).
 /// Aircraft destinations also require a legal landing (combat reserve / noncombat landing /
 /// stranded safe landing), using `other_moves` for ACC capacity across the draft batch.
-pub fn legal_travel_destinations<'a>(
-    state: &GameState,
-    board: &Board,
-    origin: TerritoryId,
-    stack: &UnitStack,
-    phase: TurnPhase,
-    other_moves: &UnitMoves,
-) -> Vec<TerritoryId> {
-    legal_travel_destinations_with_budget(state, board, origin, stack, phase, other_moves, travel_budget(&state.rules, stack))
+pub fn legal_travel_destinations(state: &GameState, origin: TerritoryId, stack: &UnitStack, other_moves: &UnitMoves) -> Vec<TerritoryId> {
+    legal_travel_destinations_with_budget(state, origin, stack, other_moves, travel_budget(&state.rules, stack))
 }
 
 /// Like [`legal_travel_destinations`], but caps Travel hops at `budget` (e.g. remaining movement
 /// from a mid-path tip). For fuel stacks, callers should set `stack.abilities.fuel` to that same
 /// remaining budget so air-landing checks stay aligned.
-pub(super) fn legal_travel_destinations_with_budget<'a>(
+pub(super) fn legal_travel_destinations_with_budget(
     state: &GameState,
-    board: &Board,
     origin: TerritoryId,
     stack: &UnitStack,
-    phase: TurnPhase,
     other_moves: &UnitMoves,
     budget: u16,
 ) -> Vec<TerritoryId> {
-    let (destinations, parent) = bfs_assault_travel(state, board, origin, stack, phase, budget);
-    filter_air_landing_destinations(state, board, origin, stack, phase, other_moves, destinations, &parent)
+    let (destinations, parent) = bfs_assault_travel(state, origin, stack, budget);
+    filter_air_landing_destinations(state, origin, stack, other_moves, destinations, &parent)
 }
 
 /// Shortest Travel-only path from `origin` to `destination`, including `origin`.
@@ -296,15 +279,14 @@ pub(super) fn legal_travel_destinations_with_budget<'a>(
 /// Aircraft paths also require a legal landing given `other_moves`.
 ///
 /// Returns `None` when unreachable or `destination == origin`. Client Travel hops are `path[1..]`.
-pub fn shortest_travel_path<'a>(
+pub fn shortest_travel_path(
     state: &GameState,
-    board: &Board,
     origin: TerritoryId,
     destination: TerritoryId,
     stack: &UnitStack,
-    phase: TurnPhase,
     other_moves: &UnitMoves,
 ) -> Option<Vec<TerritoryId>> {
+    let board = &state.rules.board;
     if destination == origin || !board.has_territory(destination) {
         return None;
     }
@@ -315,9 +297,9 @@ pub fn shortest_travel_path<'a>(
     if dest_def.has_trait(TerritoryTrait::Impassable) {
         return None;
     }
-    let parent = bfs_reachability(state, board, origin, stack, phase);
+    let parent = bfs_reachability(state, origin, stack);
     let path = reconstruct_path(origin, destination, &parent)?;
-    if !air_landing_ok(state, board, stack, phase, other_moves, &path) {
+    if !air_landing_ok(state, stack, other_moves, &path) {
         return None;
     }
     Some(path)
@@ -327,16 +309,15 @@ pub fn shortest_travel_path<'a>(
 ///
 /// Empty for non-bombers. Does not include `origin`. Aircraft also require a combat landing
 /// reserve given `other_moves` (SBR sibling batch).
-pub fn legal_strategic_bombing_destinations<'a>(
+pub fn legal_strategic_bombing_destinations(
     state: &GameState,
-    board: &Board,
     origin: TerritoryId,
     stack: &UnitStack,
     other_moves: &UnitMoves,
     escorts_allowed: bool,
 ) -> Vec<TerritoryId> {
-    let (destinations, parent) = bfs_strategic_bombing_travel(state, board, origin, stack, escorts_allowed);
-    filter_air_landing_destinations(state, board, origin, stack, TurnPhase::CombatMove, other_moves, destinations, &parent)
+    let (destinations, parent) = bfs_strategic_bombing_travel(state, origin, stack, escorts_allowed);
+    filter_air_landing_destinations(state, origin, stack, other_moves, destinations, &parent)
 }
 
 #[cfg(test)]
@@ -382,23 +363,15 @@ mod tests {
     fn noncombat_multi_hop_land_destinations_and_path() {
         let game_config = three_friendly_land();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::NoncombatMove;
         let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
-        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
+        let dests = legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other);
         assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
 
-        let path = shortest_travel_path(
-            &state,
-            board,
-            TerritoryId::new(0),
-            TerritoryId::new(2),
-            &stack,
-            TurnPhase::NoncombatMove,
-            &other,
-        );
+        let path = shortest_travel_path(&state, TerritoryId::new(0), TerritoryId::new(2), &stack, &other);
         assert_eq!(path, Some(vec![TerritoryId::new(0), TerritoryId::new(1), TerritoryId::new(2)]));
     }
 
@@ -413,25 +386,14 @@ mod tests {
             .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
             .expect_build("movement-1");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::NoncombatMove;
         let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
-        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
+        let dests = legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other);
         assert_eq!(dests, vec![TerritoryId::new(1)]);
-        assert!(
-            shortest_travel_path(
-                &state,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(2),
-                &stack,
-                TurnPhase::NoncombatMove,
-                &other
-            )
-            .is_none()
-        );
+        assert!(shortest_travel_path(&state, TerritoryId::new(0), TerritoryId::new(2), &stack, &other).is_none());
     }
 
     #[test]
@@ -448,25 +410,14 @@ mod tests {
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal-search");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::NoncombatMove;
         let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
-        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
+        let dests = legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other);
         assert!(dests.is_empty());
-        assert!(
-            shortest_travel_path(
-                &state,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(1),
-                &stack,
-                TurnPhase::NoncombatMove,
-                &other
-            )
-            .is_none()
-        );
+        assert!(shortest_travel_path(&state, TerritoryId::new(0), TerritoryId::new(1), &stack, &other).is_none());
     }
 
     #[test]
@@ -483,23 +434,15 @@ mod tests {
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal-open");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::NoncombatMove;
         let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
-        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
+        let dests = legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other);
         assert_eq!(dests, vec![TerritoryId::new(1)]);
         assert_eq!(
-            shortest_travel_path(
-                &state,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(1),
-                &stack,
-                TurnPhase::NoncombatMove,
-                &other
-            ),
+            shortest_travel_path(&state, TerritoryId::new(0), TerritoryId::new(1), &stack, &other),
             Some(vec![TerritoryId::new(0), TerritoryId::new(1)])
         );
     }
@@ -516,15 +459,15 @@ mod tests {
             .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
             .expect_build("blitz-search");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
         let stack = stack_from_wire(&rules, RED, TANK, 1);
         let other = no_moves();
 
-        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove, &other);
+        let dests = legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other);
         assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
         assert_eq!(
-            shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &stack, TurnPhase::CombatMove, &other),
+            shortest_travel_path(&state, TerritoryId::new(0), TerritoryId::new(2), &stack, &other),
             Some(vec![TerritoryId::new(0), TerritoryId::new(1), TerritoryId::new(2)])
         );
     }
@@ -541,12 +484,12 @@ mod tests {
             .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
             .expect_build("no-blitz-ncm");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::NoncombatMove;
         let stack = stack_from_wire(&rules, RED, TANK, 1);
         let other = no_moves();
 
-        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
+        let dests = legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other);
         assert!(dests.is_empty());
     }
 
@@ -566,25 +509,14 @@ mod tests {
             .stacks([(0u16, wire_stack_aircraft(RED, 0u16, 1, 2))])
             .expect_build("fuel-search");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::NoncombatMove;
         let stack = aircraft_from_wire(&rules, RED, 0, 1, 2);
         let other = no_moves();
 
-        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
+        let dests = legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other);
         assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
-        assert!(
-            shortest_travel_path(
-                &state,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(3),
-                &stack,
-                TurnPhase::NoncombatMove,
-                &other
-            )
-            .is_none()
-        );
+        assert!(shortest_travel_path(&state, TerritoryId::new(0), TerritoryId::new(3), &stack, &other).is_none());
     }
 
     #[test]
@@ -598,15 +530,16 @@ mod tests {
             .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
             .expect_build("phase-dest");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
         let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
-        let combat = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove, &other);
+        let combat = legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other);
         assert_eq!(combat, vec![TerritoryId::new(1)]);
 
-        let noncombat = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
+        state.phase = TurnPhase::NoncombatMove;
+        let noncombat = legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other);
         assert!(noncombat.is_empty());
     }
 
@@ -622,12 +555,12 @@ mod tests {
             .stacks([(0u16, wire_stack_new(RED, DESTROYER, 1)), (0u16, wire_stack_new(BLUE, DESTROYER, 1))])
             .expect_build("escape-search");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
         let stack = stack_from_wire(&rules, RED, DESTROYER, 1);
         let other = no_moves();
 
-        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove, &other);
+        let dests = legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other);
         assert_eq!(dests, vec![TerritoryId::new(1)]);
     }
 
@@ -646,37 +579,18 @@ mod tests {
             .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
             .expect_build("impassable-search");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::NoncombatMove;
         let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
-        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
+        let dests = legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other);
         assert_eq!(dests, vec![TerritoryId::new(2)]);
         assert_eq!(
-            shortest_travel_path(
-                &state,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(2),
-                &stack,
-                TurnPhase::NoncombatMove,
-                &other
-            ),
+            shortest_travel_path(&state, TerritoryId::new(0), TerritoryId::new(2), &stack, &other),
             Some(vec![TerritoryId::new(0), TerritoryId::new(2)])
         );
-        assert!(
-            shortest_travel_path(
-                &state,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(1),
-                &stack,
-                TurnPhase::NoncombatMove,
-                &other
-            )
-            .is_none()
-        );
+        assert!(shortest_travel_path(&state, TerritoryId::new(0), TerritoryId::new(1), &stack, &other).is_none());
     }
 
     #[test]
@@ -691,25 +605,24 @@ mod tests {
             .stacks([(0u16, wire_stack_new(RED, AAA, 1))])
             .expect_build("aaa-search");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
         let stack = stack_from_wire(&rules, RED, AAA, 1);
         let other = no_moves();
 
-        assert!(legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove, &other).is_empty());
+        assert!(legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other).is_empty());
     }
 
     #[test]
     fn unsupported_phase_returns_empty() {
         let game_config = three_friendly_land();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
         let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
-        assert!(legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::Purchase, &other).is_empty());
-        assert!(shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(1), &stack, TurnPhase::Purchase, &other).is_none());
+        assert!(legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other).is_empty());
+        assert!(shortest_travel_path(&state, TerritoryId::new(0), TerritoryId::new(1), &stack, &other).is_none());
     }
 
     #[test]
@@ -719,27 +632,19 @@ mod tests {
 
         let game_config = sbr_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
         let stack = stack_from_wire(&rules, RED, BOMBER, 1);
         let other = no_moves();
 
-        assert!(legal_travel_destinations(&state, board, TerritoryId::new(HOME_A), &stack, TurnPhase::CombatMove, &other).is_empty());
+        assert!(legal_travel_destinations(&state, TerritoryId::new(HOME_A), &stack, &other).is_empty());
         assert_eq!(
-            legal_strategic_bombing_destinations(&state, board, TerritoryId::new(HOME_A), &stack, &other, false),
+            legal_strategic_bombing_destinations(&state, TerritoryId::new(HOME_A), &stack, &other, false),
             vec![TerritoryId::new(HOME_B)]
         );
         // Topology-generic shortest path reaches the SBR target; assault legal list stays empty.
         assert_eq!(
-            shortest_travel_path(
-                &state,
-                board,
-                TerritoryId::new(HOME_A),
-                TerritoryId::new(HOME_B),
-                &stack,
-                TurnPhase::CombatMove,
-                &other
-            ),
+            shortest_travel_path(&state, TerritoryId::new(HOME_A), TerritoryId::new(HOME_B), &stack, &other),
             Some(vec![TerritoryId::new(HOME_A), TerritoryId::new(HOME_B)])
         );
     }
@@ -751,17 +656,17 @@ mod tests {
 
         let game_config = split_bomber_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
         let stack = stack_from_wire(&rules, RED, BOMBER, 1);
         let other = no_moves();
 
         assert_eq!(
-            legal_travel_destinations(&state, board, TerritoryId::new(HOME_A), &stack, TurnPhase::CombatMove, &other),
+            legal_travel_destinations(&state, TerritoryId::new(HOME_A), &stack, &other),
             vec![TerritoryId::new(HOME_B)]
         );
         assert_eq!(
-            legal_strategic_bombing_destinations(&state, board, TerritoryId::new(HOME_A), &stack, &other, false),
+            legal_strategic_bombing_destinations(&state, TerritoryId::new(HOME_A), &stack, &other, false),
             vec![TerritoryId::new(HOME_B)]
         );
     }
@@ -772,12 +677,11 @@ mod tests {
 
         let game_config = air_fuel_empty_enemy_b_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
         let stack = aircraft_from_wire(&rules, RED, 0, 1, 4);
         let other = no_moves();
 
-        assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &stack, &other, false).is_empty());
+        assert!(legal_strategic_bombing_destinations(&state, TerritoryId::new(0), &stack, &other, false).is_empty());
     }
 
     #[test]
@@ -797,39 +701,28 @@ mod tests {
             .structure_placements([(2u16, 0u16)])
             .expect_build("sbr-fuel");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
         let stack = aircraft_from_wire(&rules, RED, BOMBER_UNIT, 1, 1);
         let other = no_moves();
 
         // Adjacent empty hostile has no IC; two-hop IC needs 2 fuel to reach.
-        assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &stack, &other, false).is_empty());
-        assert!(shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &stack, TurnPhase::CombatMove, &other).is_none());
+        assert!(legal_strategic_bombing_destinations(&state, TerritoryId::new(0), &stack, &other, false).is_empty());
+        assert!(shortest_travel_path(&state, TerritoryId::new(0), TerritoryId::new(2), &stack, &other).is_none());
 
         // Fuel 2 reaches the IC but leaves no reserve to return to ally land — excluded.
         let no_reserve = aircraft_from_wire(&rules, RED, BOMBER_UNIT, 1, 2);
-        assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &no_reserve, &other, false).is_empty());
-        assert!(
-            shortest_travel_path(
-                &state,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(2),
-                &no_reserve,
-                TurnPhase::CombatMove,
-                &other
-            )
-            .is_none()
-        );
+        assert!(legal_strategic_bombing_destinations(&state, TerritoryId::new(0), &no_reserve, &other, false).is_empty());
+        assert!(shortest_travel_path(&state, TerritoryId::new(0), TerritoryId::new(2), &no_reserve, &other).is_none());
 
         // Fuel 4: 2 hops out, 2 back to origin landing.
         let fueled = aircraft_from_wire(&rules, RED, BOMBER_UNIT, 1, 4);
         assert_eq!(
-            legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &fueled, &other, false),
+            legal_strategic_bombing_destinations(&state, TerritoryId::new(0), &fueled, &other, false),
             vec![TerritoryId::new(2)]
         );
         assert_eq!(
-            shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &fueled, TurnPhase::CombatMove, &other),
+            shortest_travel_path(&state, TerritoryId::new(0), TerritoryId::new(2), &fueled, &other),
             Some(vec![TerritoryId::new(0), TerritoryId::new(1), TerritoryId::new(2)])
         );
     }
@@ -841,26 +734,15 @@ mod tests {
 
         let game_config = air_assault_linear_config(2);
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
         let stack = aircraft_from_wire(&rules, RED, 0, 1, 2);
         let other = no_moves();
 
         // Path burns all fuel into enemy land with no landing reserve.
-        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove, &other);
+        let dests = legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other);
         assert!(!dests.contains(&TerritoryId::new(HOME_C)));
-        assert!(
-            shortest_travel_path(
-                &state,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(HOME_C),
-                &stack,
-                TurnPhase::CombatMove,
-                &other
-            )
-            .is_none()
-        );
+        assert!(shortest_travel_path(&state, TerritoryId::new(0), TerritoryId::new(HOME_C), &stack, &other).is_none());
     }
 
     #[test]
@@ -874,12 +756,12 @@ mod tests {
             .stacks([(0u16, wire_stack_aircraft(RED, 0u16, 1, 4))])
             .expect_build("ncm-air-sea");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let board = &rules.board;
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::NoncombatMove;
         let stack = aircraft_from_wire(&rules, RED, 0, 1, 4);
         let other = no_moves();
 
-        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
+        let dests = legal_travel_destinations(&state, TerritoryId::new(0), &stack, &other);
         assert!(!dests.contains(&TerritoryId::new(1)), "empty sea is not a landing");
         assert!(dests.contains(&TerritoryId::new(2)), "ally land is a landing");
     }

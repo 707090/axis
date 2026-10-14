@@ -4,11 +4,12 @@ use super::path::is_blitzable_territory;
 use crate::action::combat::decision::capture_territory;
 use crate::domain::catalog::Resolve;
 use crate::domain::phase::TurnPhase;
-use crate::domain::rules::Board;
 use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 
-fn commit_unit_move<'a>(state: &mut GameState, board: &Board, unit_move: &UnitMove, phase: TurnPhase) -> Result<(), MovementError> {
+fn commit_unit_move(state: &mut GameState, unit_move: &UnitMove) -> Result<(), MovementError> {
+    let board = &state.rules.board;
+    let phase = state.phase;
     if phase == TurnPhase::CombatMove {
         state.turn_history.record_combat_unit_move(&state.rules, unit_move);
     }
@@ -94,9 +95,9 @@ fn commit_unit_move<'a>(state: &mut GameState, board: &Board, unit_move: &UnitMo
     Ok(())
 }
 
-pub(super) fn commit_relocation<'a>(state: &mut GameState, board: &Board, movement: &UnitMoves, phase: TurnPhase) -> Result<(), MovementError> {
+pub(super) fn commit_relocation(state: &mut GameState, movement: &UnitMoves) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
-        commit_unit_move(state, board, unit_move, phase)?;
+        commit_unit_move(state, unit_move)?;
     }
     state.board.consolidate_stacks(&state.rules);
     Ok(())

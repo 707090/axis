@@ -204,7 +204,7 @@ fn dice_slots_for_phase(
 }
 
 /// Support-expanded roll groups, selected bombard firers, and dice slots for the current batch.
-pub fn combat_roll_preview<'a>(state: &'a GameState, board: &Board) -> CombatRollPreview {
+pub fn combat_roll_preview(state: &GameState) -> CombatRollPreview {
     let Ok(stacks) = state.active_battle_stacks_owned() else {
         return empty_preview();
     };
@@ -227,7 +227,7 @@ pub fn combat_roll_preview<'a>(state: &'a GameState, board: &Board) -> CombatRol
             });
         }
     }
-    let bombard = fired_bombard_groups(rules, battle, &state.turn_history, &state.board, board, &stacks, attacker.id);
+    let bombard = fired_bombard_groups(rules, battle, &state.turn_history, &state.board, &state.rules.board, &stacks, attacker.id);
     let dice_slots = dice_slots_for_phase(rules, state, &stacks, attacker, &groups, &bombard);
     let facility_aa = battle.kind == BattleKind::StrategicBombing && state.structure_at(battle.territory).is_some();
     CombatRollPreview {
@@ -297,7 +297,7 @@ mod tests {
         };
         state.active_battle = Some(ActiveBattle::new(land.id, BattleKind::Regular, blue.id, None));
 
-        let preview = combat_roll_preview(&state, &rules.board);
+        let preview = combat_roll_preview(&state);
         let inf = preview.groups.iter().find(|group| group.stack.unit.get() == 0 && group.side == BattleSide::Attacker).unwrap();
         assert_eq!(
             inf.segments,
@@ -354,7 +354,7 @@ mod tests {
             UnitAbilityTag::AntiSubmarine
         ));
 
-        let preview = combat_roll_preview(&state, &rules.board);
+        let preview = combat_roll_preview(&state);
         let sub_group = preview.groups.iter().find(|group| group.stack.unit.get() == 1).unwrap();
         assert!(!sub_group.active_abilities.contains(&UnitAbilityTag::FirstStrike));
     }
@@ -364,7 +364,7 @@ mod tests {
         let game_config = support_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let preview = combat_roll_preview(&state, &rules.board);
+        let preview = combat_roll_preview(&state);
         assert!(preview.groups.is_empty());
         assert!(preview.dice_slots.is_empty());
     }
@@ -392,7 +392,7 @@ mod tests {
         state.active_battle = Some(ActiveBattle::new(land.id, BattleKind::Regular, blue.id, None));
         state.techs = BTreeMap::from([(blue.id, BTreeSet::from([ids::RADAR]))]);
 
-        let preview = combat_roll_preview(&state, &rules.board);
+        let preview = combat_roll_preview(&state);
         assert!(
             preview.dice_slots.iter().any(|slot| slot.unit == Some(aaa.id) && slot.threshold == 2),
             "Radar on the AAA firer should preview threshold 2: {:?}",
@@ -400,7 +400,7 @@ mod tests {
         );
 
         state.techs.clear();
-        let preview = combat_roll_preview(&state, &rules.board);
+        let preview = combat_roll_preview(&state);
         assert!(
             preview.dice_slots.iter().any(|slot| slot.unit == Some(aaa.id) && slot.threshold == 1),
             "without Radar AAA preview stays at threshold 1: {:?}",
@@ -431,7 +431,7 @@ mod tests {
         state.active_battle = Some(ActiveBattle::new(land.id, BattleKind::StrategicBombing, blue.id, None));
         state.techs = BTreeMap::from([(blue.id, BTreeSet::from([ids::RADAR]))]);
 
-        let preview = combat_roll_preview(&state, &rules.board);
+        let preview = combat_roll_preview(&state);
         assert_eq!(
             preview.dice_slots,
             vec![CombatDiceSlot {
@@ -468,7 +468,7 @@ mod tests {
         };
         state.active_battle = Some(ActiveBattle::new(sea.id, BattleKind::Regular, blue.id, None));
 
-        let preview = combat_roll_preview(&state, &rules.board);
+        let preview = combat_roll_preview(&state);
         assert!(
             preview.groups.iter().any(|group| group.stack.unit.get() == 0 && group.segments.iter().any(|seg| seg.threshold == 0)),
             "transport still appears in roll groups at attack 0"

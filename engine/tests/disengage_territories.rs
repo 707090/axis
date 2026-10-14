@@ -62,10 +62,7 @@ fn default_engage_opens_regular_pending_for_passive_only_sea() {
 
     state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
 
-    assert_eq!(
-        state.pending_battles(&rules.board),
-        vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
-    );
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]);
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
 }
 
@@ -79,7 +76,7 @@ fn disengage_suppresses_passive_only_sea_battle() {
 
     state.play_wire(&rules, &combat_move_disengaged(Vec::new(), vec![1u16]), &mut rng).unwrap();
 
-    assert!(state.pending_battles(&rules.board).is_empty());
+    assert!(state.pending_battles().is_empty());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert!(state.turn_history.is_disengaged(TerritoryId::new(1)));
 }
@@ -103,10 +100,7 @@ fn mixed_stop_and_pass_engages_destination_and_stop_sea() {
         )
         .unwrap();
 
-    assert_eq!(
-        state.pending_battles(&rules.board),
-        vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
-    );
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]);
     assert!(
         state.board.stacks_in(TerritoryId::new(4)).iter().any(|s| s.power.get() == RED && s.unit.get() == DESTROYER),
         "passer ended in Far Sea"
@@ -182,10 +176,7 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
         )
         .unwrap();
 
-    assert_eq!(
-        state.pending_battles(&rules.board),
-        vec![PendingBattle::new(TerritoryId::new(2), BattleKind::Amphibious)]
-    );
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(TerritoryId::new(2), BattleKind::Amphibious)]);
     assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
 
     state
@@ -241,10 +232,7 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
         )
         .unwrap();
 
-    assert_eq!(
-        state.pending_battles(&rules.board),
-        vec![PendingBattle::new(TerritoryId::new(2), BattleKind::Amphibious)]
-    );
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(TerritoryId::new(2), BattleKind::Amphibious)]);
 
     state
         .play_wire(
@@ -374,10 +362,7 @@ fn amphibious_disengage_with_ignored_subs_allows_own_sub_as_warship() {
         )
         .unwrap();
 
-    assert_eq!(
-        state.pending_battles(&rules.board),
-        vec![PendingBattle::new(TerritoryId::new(2), BattleKind::Amphibious)]
-    );
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(TerritoryId::new(2), BattleKind::Amphibious)]);
     assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
 }
 
@@ -418,10 +403,7 @@ fn amphibious_disengage_transports_only_allows_without_warship() {
         )
         .unwrap();
 
-    assert_eq!(
-        state.pending_battles(&rules.board),
-        vec![PendingBattle::new(TerritoryId::new(2), BattleKind::Amphibious)]
-    );
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(TerritoryId::new(2), BattleKind::Amphibious)]);
     assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
 }
 

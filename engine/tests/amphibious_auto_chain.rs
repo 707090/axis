@@ -126,7 +126,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
         )
         .unwrap();
 
-    let pending = state.pending_battles(&rules.board);
+    let pending = state.pending_battles();
     assert_eq!(
         pending,
         vec![PendingBattle::new(2u16, BattleKind::Amphibious)],
@@ -233,7 +233,7 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
         .unwrap();
 
     assert_eq!(
-        state.pending_battles(&rules.board),
+        state.pending_battles(),
         vec![PendingBattle::new(3u16, BattleKind::Amphibious)],
         "both invading sea zones are subsumed into the single land-keyed pending battle"
     );
@@ -312,7 +312,7 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
         )
         .unwrap();
 
-    let pending = state.pending_battles(&rules.board);
+    let pending = state.pending_battles();
     assert!(pending.contains(&PendingBattle::new(2u16, BattleKind::Amphibious)));
     assert!(pending.contains(&PendingBattle::new(3u16, BattleKind::Amphibious)));
 
@@ -333,7 +333,7 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
     );
     // ...but land B, whose only invading sea zone also just cleared, was not auto-opened — it's
     // a separate assault the player didn't pick.
-    let pending_after = state.pending_battles(&rules.board);
+    let pending_after = state.pending_battles();
     assert!(
         pending_after.contains(&PendingBattle::new(3u16, BattleKind::Amphibious)),
         "land B is independently resolvable now"
@@ -399,7 +399,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
         .unwrap();
 
     assert_eq!(
-        state.pending_battles(&rules.board),
+        state.pending_battles(),
         vec![PendingBattle::new(3u16, BattleKind::Amphibious)],
         "Home Sea is uncontested so only Channel gates the assault"
     );
@@ -476,7 +476,7 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
 
     // No defenders at all in Home Sea, so the land shows up as `Regular` from the very start —
     // the same `attempt_resolve_combat` path as every other step, just with zero hops first.
-    assert_eq!(state.pending_battles(&rules.board), vec![PendingBattle::new(2u16, BattleKind::Amphibious)]);
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(2u16, BattleKind::Amphibious)]);
 
     state.play_wire(&rules, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
     let battle = state.active_battle.as_ref().unwrap();

@@ -28,40 +28,34 @@ declare module '*axis_engine.js' {
       state_json: string,
       draft_combat_moves_json: string,
       selected_index: number,
-      phase_json: string,
     ): string
     shortest_travel_path(
       state_json: string,
       origin: number,
       destination: number,
       stack_json: string,
-      phase_json: string,
       other_moves_json: string,
     ): string
     graded_unload_destinations(
       state_json: string,
       draft_combat_moves_json: string,
       selected_index: number,
-      phase_json: string,
     ): string
     graded_load_destinations(
       state_json: string,
       draft_combat_moves_json: string,
       selected_index: number,
-      phase_json: string,
     ): string
     grade_unit_move(
       state_json: string,
       draft_combat_moves_json: string,
       selected_index: number,
-      phase_json: string,
     ): string
     legal_load_cargo(
       state_json: string,
       at: number,
       land: number,
       stack_json: string,
-      phase_json: string,
     ): string
     carrier_can_accept_cargoes(carrier_json: string, additions_json: string): boolean
     combat_dice(seed_hex: string, count: number): Uint8Array
