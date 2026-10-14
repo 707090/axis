@@ -443,7 +443,7 @@ mod tests {
         wire_stack_carrier, wire_stack_new, wire_unload,
     };
     use crate::domain::api::openapi_gen::{
-        CargoLayout, CargoSlot, CombatStats, HitConstraint, Options, Territory as ApiTerritory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
+        CargoLayout, CargoSlot, CombatStats, HitConstraint, Territory as ApiTerritory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
         UnitFilterInclude,
     };
     use crate::domain::catalog::CatalogResolved;

@@ -8,6 +8,7 @@ mod parse;
 mod validate;
 
 pub use board::Board;
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) use parse::CatalogWireMaps;
 pub use parse::empty_techs;
 pub use validate::{CatalogKind, ValidateError};
@@ -85,6 +86,7 @@ impl Rules {
     }
 
     /// Clone catalog values back into OpenAPI string-keyed maps (builders / assemble).
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn to_wire_maps(&self) -> CatalogWireMaps {
         CatalogWireMaps {
             alliances: openapi_gen::RulesOverlayAlliances {

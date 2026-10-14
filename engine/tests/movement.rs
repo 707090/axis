@@ -4,7 +4,6 @@ use axis_engine::domain::api::convert::test::{combat_move, empty_mobilization, n
 use axis_engine::domain::api::convert::test::{
     wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
 };
-use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit as ApiUnit, UnitAbility, UnitAbilityTag, UnitDomain};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, Resolve, TerritoryId, UnitId};

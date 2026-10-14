@@ -208,8 +208,6 @@ pub fn apply(state: &mut GameState, action: MobilizationAction) -> Result<(), Mo
 
 #[cfg(test)]
 mod tests {
-
-    use crate::domain::api::openapi_gen::Options;
     use crate::domain::catalog::Resolve;
     use std::collections::BTreeMap;
 

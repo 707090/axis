@@ -38,7 +38,6 @@ pub(super) fn validate_noncombat_moves(state: &GameState, movement: &UnitMoves) 
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::Options;
     use std::collections::BTreeMap;
 
     use crate::domain::rules::test::GameConfigBuilder;

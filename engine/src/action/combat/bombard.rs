@@ -184,7 +184,6 @@ fn is_eligible_firer(rules: &Rules, current: PowerId, stack: &UnitStack) -> bool
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::Options;
     use crate::domain::rules::test::GameConfigBuilder;
 
     use super::*;

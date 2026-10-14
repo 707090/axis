@@ -35,7 +35,6 @@ pub fn validate_for_submerge(state: &GameState, movement: &UnitMoves) -> Result<
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::Options;
     use crate::domain::rules::test::GameConfigBuilder;
 
     use super::validate_for_submerge;

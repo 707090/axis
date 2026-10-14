@@ -8,7 +8,6 @@ use axis_engine::domain::api::convert::test::{
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, UnitDomain};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, Resolve, TerritoryId, UnitId};
@@ -53,7 +52,7 @@ fn carrier_fighter_sea_config() -> GameConfig {
 /// Sink the defending carrier in round 1; mutual annihilation of the destroyer vs fighter avoided by
 /// assigning the carrier (not the fighter) as the defender casualty and the destroyer as the
 /// attacker casualty so the fighter remains free on the sea.
-fn resolve_sink_carrier_fighter_survives(state: &mut GameState, rules: &axis_engine::domain::rules::Rules, ruleset: &axis_engine::domain::rules::Rules) {
+fn resolve_sink_carrier_fighter_survives(state: &mut GameState, rules: &axis_engine::domain::rules::Rules) {
     let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, HIT]);
     state.phase = TurnPhase::CombatMove;
@@ -117,7 +116,7 @@ fn sunk_carrier_leaves_launched_fighter_for_stranded_landing_then_noncombat() {
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-    resolve_sink_carrier_fighter_survives(&mut state, &rules, &rules);
+    resolve_sink_carrier_fighter_survives(&mut state, &rules);
 
     let fighter = state
         .board
@@ -169,7 +168,7 @@ fn same_sea_friendly_carrier_restows_without_stranded_phase() {
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-    resolve_sink_carrier_fighter_survives(&mut state, &rules, &rules);
+    resolve_sink_carrier_fighter_survives(&mut state, &rules);
 
     // Same-sea carrier capacity is a safe landing — restow skips the stranded phase.
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -223,7 +222,7 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-    resolve_sink_carrier_fighter_survives(&mut state, &rules, &rules);
+    resolve_sink_carrier_fighter_survives(&mut state, &rules);
 
     // One fighter restows onto the capacity-1 carrier; the other remains free and stranded.
     assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(BLUE) });
@@ -277,7 +276,7 @@ fn stranded_fighter_destroyed_when_no_legal_landing() {
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-    resolve_sink_carrier_fighter_survives(&mut state, &rules, &rules);
+    resolve_sink_carrier_fighter_survives(&mut state, &rules);
     assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(BLUE) });
     assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit == UnitId::new(AIR_FIGHTER)));
 

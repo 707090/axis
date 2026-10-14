@@ -6,7 +6,9 @@ use super::error::StackError;
 use super::unit_stacks::UnitStacks;
 use crate::action::MovementError;
 use crate::domain::api::openapi_gen::{self, UnitAbilityTag, UnitDomain};
-use crate::domain::catalog::{CatalogResolved, Power, PowerId, TechId, Unit, UnitId};
+use crate::domain::catalog::{CatalogResolved, PowerId, TechId, UnitId};
+#[cfg(any(test, feature = "test-support"))]
+use crate::domain::catalog::{Power, Unit};
 use crate::domain::rules::Rules;
 use crate::domain::rules::ValidateError;
 use crate::domain::tech::effective_movement;
@@ -28,6 +30,7 @@ struct AbilityState {
 }
 
 impl AbilityState {
+    #[cfg(any(test, feature = "test-support"))]
     fn for_unit(unit: &Unit) -> Self {
         Self {
             cargo: UnitStacks::new(),
@@ -216,6 +219,7 @@ impl UnitStack {
 
     /// Construct a fresh stack with ability defaults derived from `unit` (fuel seeded to its
     /// movement stat when applicable; everything else starts at its empty/false default).
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn seeded(power: Power, unit: Unit, count: u16) -> Self {
         let abilities = AbilityState::for_unit(&unit);
         Self {

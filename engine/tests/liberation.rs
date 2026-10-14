@@ -4,7 +4,6 @@ use axis_engine::action::combat::decision::capture_territory;
 use axis_engine::domain::api::convert::test::{combat_move, empty_combat_move, empty_mobilization, empty_noncombat_move, empty_purchase};
 use axis_engine::domain::api::convert::test::{wire_move_new, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::{Power as ApiPower, Territory as ApiTerritory, TerritoryTrait};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, Resolve, TerritoryId};

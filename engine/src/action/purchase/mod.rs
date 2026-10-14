@@ -144,7 +144,6 @@ mod tests {
     use crate::domain::api::convert::test::{purchase as wire_purchase, purchase_stack};
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::api::openapi_gen::Options;
     use crate::domain::catalog::Resolve;
     use crate::domain::catalog::test::*;
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};

@@ -82,7 +82,6 @@ impl CanalSpec {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::domain::api::openapi_gen::Territory as ApiTerritory;
     use crate::domain::catalog::test::{RED, UNIT_INFANTRY, alliances_axis, powers_red};
     use crate::domain::catalog::{TerritoryId, UnitId};

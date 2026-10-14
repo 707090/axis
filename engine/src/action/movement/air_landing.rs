@@ -253,7 +253,6 @@ pub fn validate_active_power_aircraft_landed(state: &GameState) -> Result<(), Mo
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::Options;
     use crate::domain::rules::test::GameConfigBuilder;
 
     use super::*;

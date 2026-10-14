@@ -4,7 +4,6 @@ use axis_engine::action::MobilizationAction;
 use axis_engine::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack};
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, Resolve, StructureId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;

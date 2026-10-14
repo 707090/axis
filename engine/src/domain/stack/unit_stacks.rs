@@ -4,7 +4,7 @@ use std::ops::{Deref, Index};
 use super::error::StackError;
 use super::unit_stack::UnitStack;
 use crate::domain::api::openapi_gen;
-use crate::domain::catalog::{CatalogResolved, PowerId, Resolve, TechId};
+use crate::domain::catalog::{CatalogResolved, PowerId, TechId};
 use crate::domain::rules::Rules;
 use crate::domain::rules::ValidateError;
 
@@ -225,7 +225,7 @@ impl From<Vec<UnitStack>> for UnitStacks {
 mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::catalog::{PowerId, UnitId};
+    use crate::domain::catalog::{PowerId, Resolve, UnitId};
 
     #[test]
     fn merges_identical_carrier_stacks() {

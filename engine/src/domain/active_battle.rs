@@ -1,4 +1,3 @@
-use crate::domain::catalog::Resolve;
 use std::debug_assert;
 
 use super::catalog::{PowerId, Territory, TerritoryId};
@@ -129,7 +128,7 @@ pub fn choose_defender_actor_from_stacks(rules: &Rules, stacks: &[UnitStack], at
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::Options;
+    use crate::domain::catalog::Resolve;
     use crate::domain::rules::test::GameConfigBuilder;
 
     use super::*;

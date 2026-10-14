@@ -8,6 +8,7 @@ use crate::domain::catalog::{Alliance, AllianceId, Power, PowerId, Structure, St
 use crate::domain::rules::{CatalogKind, ValidateError};
 
 /// OpenAPI string-keyed catalog maps used when assembling a [`GameConfig`](crate::domain::api::openapi_gen::GameConfig).
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Clone, Debug)]
 pub(crate) struct CatalogWireMaps {
     pub alliances: crate::domain::api::openapi_gen::RulesOverlayAlliances,

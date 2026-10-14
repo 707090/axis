@@ -10,8 +10,7 @@ use crate::domain::api::convert::{ConvertError, game_state_from_openapi, move_ac
 use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
-use crate::domain::catalog::{CatalogResolved, PowerId, Resolve, TerritoryId};
-use crate::domain::phase::TurnPhase;
+use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId};
 use crate::domain::rules::Rules;
 use crate::domain::rules::ValidateError;
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitMoves, UnitPred, UnitStack, carrier_can_accept_cargoes, enemy_has_suppressor};
@@ -624,6 +623,7 @@ mod load_query_tests {
     use super::*;
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::catalog::test::RED;
+    use crate::domain::phase::TurnPhase;
     use crate::domain::rules::test::transport_config;
     use crate::domain::state::GameState;
 
@@ -675,12 +675,14 @@ mod combat_roll_query_tests {
     use crate::domain::api::convert::game_state_to_openapi;
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::Resolve;
     use crate::domain::catalog::test::{
         BLUE, HOME_A, RED, UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue,
     };
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::combat::BattleKind;
     use crate::domain::phase::CombatStep;
+    use crate::domain::phase::TurnPhase;
     use crate::domain::rules::test::GameConfigBuilder;
     use crate::domain::state::GameState;
 
@@ -768,10 +770,12 @@ mod bombard_selection_query_tests {
     use crate::domain::api::convert::game_state_to_openapi;
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
+    use crate::domain::catalog::Resolve;
     use crate::domain::catalog::test::{BLUE, RED, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::combat::BattleKind;
     use crate::domain::phase::CombatStep;
+    use crate::domain::phase::TurnPhase;
     use crate::domain::rules::test::GameConfigBuilder;
     use crate::domain::stack::BoardLayer;
     use crate::domain::state::GameState;
