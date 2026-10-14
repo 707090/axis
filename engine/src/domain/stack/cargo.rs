@@ -47,7 +47,7 @@ pub fn carrier_can_accept_cargoes(rules: &Rules, carrier: &UnitStack, additions:
     let Some(profile) = carrier.unit.resolve(&rules).cargo_profile() else {
         return false;
     };
-    let Some(hold) = carrier.abilities(rules).cargo() else {
+    let Some(hold) = carrier.cargo(rules) else {
         return false;
     };
     let mut merged = hold.clone();

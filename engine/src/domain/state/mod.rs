@@ -434,7 +434,7 @@ mod tests {
         assert_eq!(west[0].power, PowerId::new(BLUE));
         assert_eq!(west[0].unit, UnitId::new(INFANTRY));
         assert_eq!(west[0].count, 2);
-        assert!(west[0].abilities(&rules).fuel().is_none());
+        assert!(west[0].fuel(&rules).is_none());
 
         let sea = state.board.stacks_in(TerritoryId::new(NARROW_SEA));
         assert_eq!(sea.len(), 1);
@@ -574,8 +574,8 @@ mod tests {
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
         assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 1);
         assert_eq!(state.board.stacks_in(TerritoryId::new(1)).len(), 1);
-        assert!(state.board.stacks_in(TerritoryId::new(0))[0].abilities(&rules).fuel().is_none());
-        assert!(state.board.stacks_in(TerritoryId::new(1))[0].abilities(&rules).cargo().is_some());
+        assert!(state.board.stacks_in(TerritoryId::new(0))[0].fuel(&rules).is_none());
+        assert!(state.board.stacks_in(TerritoryId::new(1))[0].cargo(&rules).is_some());
     }
 
     #[test]
@@ -595,7 +595,7 @@ mod tests {
 
         // Leave one undamaged and one damaged of the same identity after repair merge.
         let mut damaged_battleship = UnitStack::new(red, battleship.clone(), 1);
-        *damaged_battleship.abilities_mut(&rules).sustain_damage_mut().expect("battleship sustains damage") = true;
+        *damaged_battleship.sustain_damage_mut(&rules).expect("battleship sustains damage") = true;
         state.board.add_stack(&rules, sea, damaged_battleship).unwrap();
         assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 2);
 
@@ -604,7 +604,7 @@ mod tests {
         let stacks = state.board.stacks_in(TerritoryId::new(0));
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count, 2);
-        assert_eq!(stacks[0].abilities(&rules).sustain_damage(), Some(false));
+        assert_eq!(stacks[0].sustain_damage(&rules), Some(false));
     }
 }
 

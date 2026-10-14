@@ -13,14 +13,14 @@ pub fn red_fighter_fuel(state: &GameState, territory: u16) -> Option<u16> {
         .stacks_in(TerritoryId::new(territory))
         .iter()
         .find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&state.rules).domain == UnitDomain::Air)
-        .and_then(|s| s.abilities(&state.rules).fuel())
+        .and_then(|s| s.fuel(&state.rules))
 }
 
 pub fn air_fuel_in_carrier_cargo(state: &GameState, territory: u16) -> Option<u16> {
     state.board.stacks_in(TerritoryId::new(territory)).iter().find_map(|stack| {
-        stack.abilities(&state.rules).cargo().and_then(|cargo| {
-            cargo.iter().find(|unit| unit.unit.resolve(&state.rules).domain == UnitDomain::Air).and_then(|unit| unit.abilities(&state.rules).fuel())
-        })
+        stack
+            .cargo(&state.rules)
+            .and_then(|cargo| cargo.iter().find(|unit| unit.unit.resolve(&state.rules).domain == UnitDomain::Air).and_then(|unit| unit.fuel(&state.rules)))
     })
 }
 
@@ -30,7 +30,7 @@ pub fn air_fuel_on_map(state: &GameState, territory: u16) -> Option<u16> {
         .stacks_in(TerritoryId::new(territory))
         .iter()
         .find(|stack| stack.unit.resolve(&state.rules).domain == UnitDomain::Air)
-        .and_then(|s| s.abilities(&state.rules).fuel())
+        .and_then(|s| s.fuel(&state.rules))
 }
 
 impl UnitStack {
@@ -40,13 +40,13 @@ impl UnitStack {
 
     pub fn with_cargo(rules: &Rules, power: Power, unit: Unit, count: u16, cargo: super::UnitStacks) -> Self {
         let mut stack = Self::seeded(power, unit, count);
-        *stack.abilities_mut(rules).cargo_mut().expect("cargo-capable unit") = cargo;
+        *stack.cargo_mut(rules).expect("cargo-capable unit") = cargo;
         stack
     }
 
     pub fn with_fuel(rules: &Rules, power: Power, unit: Unit, count: u16, fuel: u16) -> Self {
         let mut stack = Self::seeded(power, unit, count);
-        *stack.abilities_mut(rules).fuel_mut().expect("fuel-capable unit") = fuel;
+        *stack.fuel_mut(rules).expect("fuel-capable unit") = fuel;
         stack
     }
 }

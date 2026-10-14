@@ -134,7 +134,7 @@ fn carrier_remaining_capacity_for_unit(rules: &Rules, stack: &UnitStack, power: 
     let Some(profile) = stack.unit.resolve(&rules).cargo_profile() else {
         return 0;
     };
-    let cargo = stack.abilities(rules).cargo().map_or_else(UnitStacks::new, |cargo| cargo.clone());
+    let cargo = stack.cargo(rules).map_or_else(UnitStacks::new, |cargo| cargo.clone());
     cargo_remaining_capacity_for_unit(profile, &cargo, unit)
 }
 
@@ -152,7 +152,7 @@ fn combat_landing_reachable_from(state: &GameState, power: Power, origin: Territ
 }
 
 pub fn validate_air_combat_landing_reachable(state: &GameState, combat_assault_orders: &UnitMoves, unit_move: &UnitMove) -> Result<(), MovementError> {
-    let fuel = unit_move.stack.abilities(&state.rules).fuel().expect("air combat landing check requires fuel");
+    let fuel = unit_move.stack.fuel(&state.rules).expect("air combat landing check requires fuel");
     let hops = unit_move.distance_travelled();
     let remaining = fuel - hops;
     if !unit_move.traveled() {
@@ -199,7 +199,7 @@ pub fn validate_air_noncombat_destination(state: &GameState, noncombat_orders: &
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
     }
-    let fuel = unit_move.stack.abilities(&state.rules).fuel().expect("air noncombat landing check requires fuel");
+    let fuel = unit_move.stack.fuel(&state.rules).expect("air noncombat landing check requires fuel");
     let hops = unit_move.distance_travelled();
     let remaining = fuel - hops;
     let dest = *unit_move.destination().resolve(&state.rules);
@@ -236,7 +236,7 @@ pub fn validate_active_power_aircraft_landed(state: &GameState) -> Result<(), Mo
 
     for (territory, stacks) in state.board.stacks().iter() {
         for stack in stacks.iter() {
-            if stack.abilities(&state.rules).fuel().is_some()
+            if stack.fuel(&state.rules).is_some()
                 && stack.power == power.id
                 && !is_ally_land_landing_zone(&state.control, &state.turn_history, power, *territory, &state.rules)
             {

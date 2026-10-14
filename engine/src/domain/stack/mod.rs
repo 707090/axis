@@ -22,7 +22,7 @@ pub use unit_predicate::{
     ActiveAbilityPred, AndPredicate, BattleSide, BattleSidePred, NotPredicate, OrPredicate, UnitFilter, UnitPred, UnitPredicate, UnitStackSlice,
     enemy_has_suppressor, from_power, in_alliance_with, in_domain, with_ability, with_active_first_strike, with_active_submersible,
 };
-pub use unit_stack::{UnitAbilityView, UnitAbilityViewMut, UnitStack};
+pub use unit_stack::UnitStack;
 pub use unit_stacks::UnitStacks;
 
 #[cfg(any(test, feature = "test-support"))]
