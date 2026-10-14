@@ -1,17 +1,15 @@
 use crate::domain::api::convert::test::{press, resolve_combat, select_attacker_casualties, select_defender_casualties};
 use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
-use crate::domain::api::openapi_gen::Options;
-use crate::domain::catalog::{Catalogs, PowerId, TerritoryId};
+use crate::domain::catalog::{PowerId, TerritoryId};
 use crate::domain::phase::{CombatStep, TurnPhase};
-use crate::domain::ruleset::Ruleset;
+use crate::domain::rules::Rules;
 use crate::domain::stack::BattleSide;
 use crate::domain::state::GameState;
 use crate::random::GameRng;
 
 pub fn resolve_regular_battle_to_noncombat<'a>(
     state: &mut GameState,
-    catalogs: &Catalogs,
-    ruleset: &Ruleset,
+    rules: &Rules,
     territory: TerritoryId,
     red_unit: u16,
     blue_unit: u16,
@@ -23,7 +21,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
     if state.phase != TurnPhase::CombatSelectBattle {
         return;
     }
-    state.play_wire(&catalogs, &ruleset, &Options::default(), &resolve_combat(territory), rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(territory), rng).unwrap();
     while state.active_battle.is_some() {
         match state.phase {
             TurnPhase::Combat {
@@ -36,9 +34,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                 let blue_left = state.board.stacks_in(territory).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
                 state
                     .play_wire(
-                        &catalogs,
-                        &ruleset,
-                        &Options::default(),
+                        &rules,
                         &select_defender_casualties(if hits > 0 && blue_left > 0 {
                             unit_stacks_single(wire_stack_new(BLUE, blue_unit, hits.min(blue_left)))
                         } else {
@@ -58,9 +54,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                 let red_left = state.board.stacks_in(territory).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
                 state
                     .play_wire(
-                        &catalogs,
-                        &ruleset,
-                        &Options::default(),
+                        &rules,
                         &select_attacker_casualties(if hits > 0 && red_left > 0 {
                             unit_stacks_single(wire_stack_new(RED, red_unit, hits.min(red_left)))
                         } else {
@@ -73,7 +67,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
             TurnPhase::Combat {
                 step: CombatStep::AttackerDecision,
             } => {
-                state.play_wire(&catalogs, &ruleset, &Options::default(), &press(), rng).unwrap();
+                state.play_wire(&rules, &press(), rng).unwrap();
             }
             other => panic!("unexpected battle phase {other:?}"),
         }

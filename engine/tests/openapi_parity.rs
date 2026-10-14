@@ -22,7 +22,12 @@ use std::collections::{BTreeMap, BTreeSet};
 fn purchase_action_resolves() {
     let game_config = GameConfig::example_tiny();
     let wire = purchase_stacks([wire_stack_new(0u16, 0u16, 2), wire_stack_new(0u16, 1u16, 1)]);
-    let action = phase_action_from_openapi(&game_config.try_catalogs().expect("validated"), &game_config.ruleset(), &wire).unwrap();
+    let action = phase_action_from_openapi(
+        &game_config.try_rules().expect("validated"),
+        &game_config.try_rules().expect("validated"),
+        &wire,
+    )
+    .unwrap();
     assert!(matches!(action, PhaseAction::Purchase(_)));
 }
 
@@ -40,7 +45,12 @@ fn combat_and_decision_actions_resolve() {
         mobilization_on(TerritoryId::new(0), unit_stacks_single(wire_stack_new(0u16, UnitId::new(0), 2))),
     ];
     for wire in cases {
-        phase_action_from_openapi(&game_config.try_catalogs().expect("validated"), &game_config.ruleset(), &wire).expect("wire resolves");
+        phase_action_from_openapi(
+            &game_config.try_rules().expect("validated"),
+            &game_config.try_rules().expect("validated"),
+            &wire,
+        )
+        .expect("wire resolves");
     }
 }
 
@@ -60,7 +70,12 @@ fn invalid_mobilization_territory_key_is_rejected() {
             additional_properties: BTreeMap::new(),
         },
     });
-    let err = phase_action_from_openapi(&game_config.try_catalogs().expect("validated"), &game_config.ruleset(), &wire).unwrap_err();
+    let err = phase_action_from_openapi(
+        &game_config.try_rules().expect("validated"),
+        &game_config.try_rules().expect("validated"),
+        &wire,
+    )
+    .unwrap_err();
     assert!(matches!(
         err,
         ConvertError::InvalidTerritoryKey {
@@ -74,18 +89,18 @@ fn invalid_mobilization_territory_key_is_rejected() {
 #[test]
 fn game_state_with_null_control_converts_to_openapi() {
     let game_config = GameConfig::example_tiny();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.control = BTreeMap::new();
     state.control.insert(TerritoryId::new(0), PowerId::from_index(0));
     state.control.insert(TerritoryId::new(2), PowerId::from_index(1));
     state.phase = TurnPhase::Purchase;
     state.pending_purchases = Purchases {
-        units: UnitStacks::from_wire(&catalogs, &unit_stacks_single(wire_stack_new(0u16, 1u16, 3))).unwrap(),
+        units: UnitStacks::from_wire(&rules, &unit_stacks_single(wire_stack_new(0u16, 1u16, 3))).unwrap(),
         ..Purchases::new()
     };
 
-    let openapi = game_state_to_openapi(&catalogs, &state).unwrap();
+    let openapi = game_state_to_openapi(&rules, &state).unwrap();
     assert_eq!(openapi.current_power, 0);
     assert_eq!(openapi.control.additional_properties.get("0"), Some(&0));
     assert!(!openapi.control.additional_properties.contains_key("1"));
@@ -101,12 +116,12 @@ fn game_state_with_null_control_converts_to_openapi() {
 #[test]
 fn turn_history_wire_round_trips() {
     let game_config = GameConfig::example_tiny();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let east = TerritoryId::new(0).resolve(&catalogs).clone();
-    let west = TerritoryId::new(1).resolve(&catalogs).clone();
-    let sea = TerritoryId::new(2).resolve(&catalogs).clone();
-    let red = *PowerId::from_index(0).resolve(&catalogs);
-    let blue = *PowerId::from_index(1).resolve(&catalogs);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let east = TerritoryId::new(0).resolve(&rules).clone();
+    let west = TerritoryId::new(1).resolve(&rules).clone();
+    let sea = TerritoryId::new(2).resolve(&rules).clone();
+    let red = *PowerId::from_index(0).resolve(&rules);
+    let blue = *PowerId::from_index(1).resolve(&rules);
 
     let mut control = BTreeMap::new();
     control.insert(east.id, red.id);
@@ -123,8 +138,8 @@ fn turn_history_wire_round_trips() {
         concluded_combats: BTreeSet::from([sea.id]),
         disengaged_territories: BTreeSet::new(),
     };
-    let wire = game_state_to_openapi(&catalogs, &{
-        let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
+    let wire = game_state_to_openapi(&rules, &{
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.turn_history = history.clone();
         state
     })
@@ -139,7 +154,7 @@ fn turn_history_wire_round_trips() {
     );
     assert_eq!(wire.concluded_combats, vec![sea.id.get()]);
 
-    let restored = turn_history_from_openapi(&catalogs, &wire).unwrap();
+    let restored = turn_history_from_openapi(&rules, &wire).unwrap();
     assert_eq!(restored, history);
 }
 
@@ -158,7 +173,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
         concluded_combats: Vec::new(),
         disengaged_territories: Vec::new(),
     };
-    let err = turn_history_from_openapi(&game_config.try_catalogs().expect("validated"), &wire).unwrap_err();
+    let err = turn_history_from_openapi(&game_config.try_rules().expect("validated"), &wire).unwrap_err();
     assert!(matches!(
         err,
         ConvertError::InvalidTerritoryKey {
@@ -171,31 +186,31 @@ fn turn_history_rejects_unknown_control_territory_key() {
 #[test]
 fn game_state_wire_round_trips() {
     let game_config = GameConfig::example_tiny();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatSelectBattle;
     state.pending_purchases = Purchases {
-        units: UnitStacks::from_wire(&catalogs, &unit_stacks_single(wire_stack_new(0u16, 0u16, 1))).unwrap(),
+        units: UnitStacks::from_wire(&rules, &unit_stacks_single(wire_stack_new(0u16, 0u16, 1))).unwrap(),
         ..Purchases::new()
     };
 
-    let wire = game_state_to_openapi(&catalogs, &state).unwrap();
-    let restored = game_state_from_openapi(&catalogs, &wire).unwrap();
+    let wire = game_state_to_openapi(&rules, &state).unwrap();
+    let restored = game_state_from_openapi(&rules, &wire).unwrap();
     assert_eq!(restored, state);
     assert_eq!(
-        restored.pending_battles(&game_config.ruleset().board),
-        state.pending_battles(&game_config.ruleset().board)
+        restored.pending_battles(&game_config.try_rules().expect("validated").board),
+        state.pending_battles(&game_config.try_rules().expect("validated").board)
     );
 }
 
 #[test]
 fn game_state_from_openapi_rejects_bad_ipc_len() {
     let game_config = GameConfig::example_tiny();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let state = GameState::from_game_config(&catalogs, &game_config.ruleset());
-    let mut wire = game_state_to_openapi(&catalogs, &state).unwrap();
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    let mut wire = game_state_to_openapi(&rules, &state).unwrap();
     wire.ipc.push(1);
-    let err = game_state_from_openapi(&catalogs, &wire).unwrap_err();
+    let err = game_state_from_openapi(&rules, &wire).unwrap_err();
     assert!(matches!(err, ConvertError::InvalidWire(_)));
 }
 

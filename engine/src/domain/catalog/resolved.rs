@@ -1,5 +1,4 @@
-use super::Catalogs;
-use crate::domain::ruleset::ValidateError;
+use crate::domain::rules::{Rules, ValidateError};
 
 /// Wire ↔ domain conversion for types whose own wire (de)serialization still needs catalog
 /// lookups (unlike the fully owned catalog entries in `defs.rs`, which convert via `from_api`/
@@ -11,14 +10,14 @@ pub trait CatalogResolved: Sized {
     type Input;
     type Output;
 
-    fn from_wire(catalogs: &Catalogs, input: &Self::Input) -> Result<Self::Output, ValidateError>;
-    fn to_wire(catalogs: &Catalogs, output: &Self::Output) -> Self::Input;
+    fn from_wire(rules: &Rules, input: &Self::Input) -> Result<Self::Output, ValidateError>;
+    fn to_wire(rules: &Rules, output: &Self::Output) -> Self::Input;
 
     /// Like [`from_wire`], but panics on failure.
     ///
     /// Use when the id is already known to belong to the catalog (engine-originated or
     /// previously resolved).
-    fn expect_from_wire(catalogs: &Catalogs, input: &Self::Input) -> Self::Output {
-        Self::from_wire(&catalogs, input).unwrap_or_else(|err| panic!("{err}"))
+    fn expect_from_wire(rules: &Rules, input: &Self::Input) -> Self::Output {
+        Self::from_wire(rules, input).unwrap_or_else(|err| panic!("{err}"))
     }
 }

@@ -226,11 +226,11 @@ fn seats_for_settings(state: &ApiState, settings: &RoomSettings) -> Result<Vec<R
     let derivation = axis_engine::domain::api::compose::expand_profile(&state.inner.library, &settings.profile_id, &settings.selections)
         .map_err(|err| bad_request(err.to_string()))?;
     let game_config = axis_engine::domain::api::compose::compose_derivation(&state.inner.library, &derivation).map_err(|err| bad_request(err.to_string()))?;
-    let catalogs = game_config.try_catalogs().map_err(|err| bad_request(format!("{err:?}")))?;
+    let rules = game_config.try_rules().map_err(|err| bad_request(format!("{err:?}")))?;
     // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
     let pack =
         game_config.strings.as_ref().and_then(|packs| packs.locale("en")).ok_or_else(|| bad_request("composed game config missing strings locale `en`"))?;
-    Ok(catalogs
+    Ok(rules
         .powers
         .iter()
         .map(|(power_id, _power)| RoomSeat {
@@ -581,7 +581,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use axis_engine::domain::ruleset::test::lobby_test_library;
+    use axis_engine::domain::rules::test::lobby_test_library;
     use axum::body::Body;
     use axum::http::{HeaderMap, Method, Request, header};
     use serde_json::{Value, json};

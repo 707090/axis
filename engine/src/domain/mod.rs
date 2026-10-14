@@ -9,7 +9,6 @@ pub mod phase;
 pub mod purchases;
 pub mod research;
 pub mod rules;
-pub mod ruleset;
 pub mod stack;
 pub mod state;
 pub mod structure;
@@ -19,18 +18,17 @@ pub mod turn_history;
 
 pub use crate::action::combat::casualties::eligible_casualties;
 pub use active_battle::ActiveBattle;
-pub use board::{BoardTopology, Canal, CanalSpec};
+pub use board::{Canal, CanalSpec};
 pub use catalog::{
-    Alliance, AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, Power, PowerId, Resolve, Structure, StructureId, Tech, TechId,
-    Territory, TerritoryId, Unit, UnitId,
+    Alliance, AllianceId, CatalogResolved, CatalogStrings, GameConfigStrings, Power, PowerId, Resolve, Structure, StructureId, Tech, TechId, Territory,
+    TerritoryId, Unit, UnitId,
 };
 pub use combat::{CombatHits, eligible_submerge_stacks};
 pub use game::Game;
 pub use pending_battle::{PendingBattle, validate_battle_order};
 pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 pub use research::ResearchRules;
-pub use rules::{Board, Rules};
-pub use ruleset::{CatalogKind, Ruleset, ValidateError};
+pub use rules::{Board, CatalogKind, Rules, ValidateError};
 pub use stack::{BattleSide, BattleSidePred};
 pub use stack::{
     LayeredUnitStacks, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoveInBatch, UnitMoves, UnitStack, UnitStacks, UnloadsWithLocation,

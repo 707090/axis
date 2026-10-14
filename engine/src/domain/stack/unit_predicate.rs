@@ -4,16 +4,17 @@ use std::ops::{BitAnd, BitOr, Not};
 use super::unit_stack::UnitStack;
 use super::unit_stacks::UnitStacks;
 use crate::domain::api::openapi_gen::{UnitAbility, UnitAbilityTag, UnitDomain};
-use crate::domain::catalog::{AllianceId, Catalogs, Power, PowerId};
+use crate::domain::catalog::{AllianceId, Power, PowerId};
+use crate::domain::rules::Rules;
 
 /// Predicate over a [`UnitStack`] for filtering and direct checks.
 ///
-/// `matches` takes `catalogs` explicitly (rather than the predicate holding its own) so that bare
+/// `matches` takes `rules` explicitly (rather than the predicate holding its own) so that bare
 /// values like `UnitAbilityTag::FirstStrike` or a plain `PowerId` can keep implementing `UnitPred`
 /// directly and compose via `&`/`|`/`!` without ever needing a catalog at construction time --
-/// only `filter_units` (and any direct `.matches(catalogs, ..)` call) needs one.
+/// only `filter_units` (and any direct `.matches(rules, ..)` call) needs one.
 pub trait UnitPred {
-    fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool;
+    fn matches(&self, rules: &Rules, stack: &UnitStack) -> bool;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -31,12 +32,12 @@ pub struct UnitPredicate {
 }
 
 impl UnitPred for UnitPredicate {
-    fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
+    fn matches(&self, rules: &Rules, stack: &UnitStack) -> bool {
         match &self.kind {
             UnitPredicateKind::FromPower(id) => stack.power == *id,
-            UnitPredicateKind::InAllianceWith(alliance) => stack.power.resolve(&catalogs).alliance == *alliance,
-            UnitPredicateKind::WithAbility(ability) => stack.unit.resolve(&catalogs).has_ability(ability.clone()),
-            UnitPredicateKind::InDomain(domain) => stack.unit.resolve(&catalogs).domain == *domain,
+            UnitPredicateKind::InAllianceWith(alliance) => stack.power.resolve(&rules).alliance == *alliance,
+            UnitPredicateKind::WithAbility(ability) => stack.unit.resolve(&rules).has_ability(ability.clone()),
+            UnitPredicateKind::InDomain(domain) => stack.unit.resolve(&rules).domain == *domain,
         }
     }
 }
@@ -80,32 +81,32 @@ impl From<UnitAbility> for UnitPredicate {
 }
 
 impl UnitPred for AllianceId {
-    fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
-        stack.power.resolve(&catalogs).alliance == *self
+    fn matches(&self, rules: &Rules, stack: &UnitStack) -> bool {
+        stack.power.resolve(&rules).alliance == *self
     }
 }
 
 impl UnitPred for PowerId {
-    fn matches(&self, _catalogs: &Catalogs, stack: &UnitStack) -> bool {
+    fn matches(&self, _catalogs: &Rules, stack: &UnitStack) -> bool {
         stack.power == *self
     }
 }
 
 impl UnitPred for UnitDomain {
-    fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
-        stack.unit.resolve(&catalogs).domain == *self
+    fn matches(&self, rules: &Rules, stack: &UnitStack) -> bool {
+        stack.unit.resolve(&rules).domain == *self
     }
 }
 
 impl UnitPred for UnitAbilityTag {
-    fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
-        stack.unit.resolve(&catalogs).has_ability(*self)
+    fn matches(&self, rules: &Rules, stack: &UnitStack) -> bool {
+        stack.unit.resolve(&rules).has_ability(*self)
     }
 }
 
 impl UnitPred for UnitAbility {
-    fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
-        stack.unit.resolve(&catalogs).has_ability(self.clone())
+    fn matches(&self, rules: &Rules, stack: &UnitStack) -> bool {
+        stack.unit.resolve(&rules).has_ability(self.clone())
     }
 }
 
@@ -188,23 +189,23 @@ impl BattleSidePred {
 }
 
 impl UnitPred for Power {
-    fn matches(&self, _catalogs: &Catalogs, stack: &UnitStack) -> bool {
+    fn matches(&self, _catalogs: &Rules, stack: &UnitStack) -> bool {
         stack.power == self.id
     }
 }
 
 impl UnitPred for BattleSidePred {
-    fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
+    fn matches(&self, rules: &Rules, stack: &UnitStack) -> bool {
         match self.side {
-            BattleSide::Attacker => self.attacker.matches(catalogs, stack),
-            BattleSide::Defender => !self.attacker.resolve(catalogs).alliance.matches(catalogs, stack),
+            BattleSide::Attacker => self.attacker.matches(rules, stack),
+            BattleSide::Defender => !self.attacker.resolve(rules).alliance.matches(rules, stack),
         }
     }
 }
 
 /// Whether the enemy of `holder_side` has a given suppressor tag in `stacks`.
-pub fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack], attacker: PowerId, holder_side: BattleSide) -> impl Fn(&Catalogs, UnitAbilityTag) -> bool + 'a {
-    move |catalogs, tag| stacks.filter_units(catalogs, holder_side.enemy().relative_to(attacker) & tag).has_any()
+pub fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack], attacker: PowerId, holder_side: BattleSide) -> impl Fn(&Rules, UnitAbilityTag) -> bool + 'a {
+    move |rules, tag| stacks.filter_units(rules, holder_side.enemy().relative_to(attacker) & tag).has_any()
 }
 
 /// Ability is present on the stack and currently active (not suppressed by the enemy side).
@@ -238,16 +239,16 @@ pub fn with_active_submersible<'a>(stacks: &'a [UnitStack], attacker: PowerId) -
 }
 
 impl UnitPred for ActiveAbilityPred<'_> {
-    fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
-        let holder_side = if BattleSide::attacking(self.attacker).matches(catalogs, stack) {
+    fn matches(&self, rules: &Rules, stack: &UnitStack) -> bool {
+        let holder_side = if BattleSide::attacking(self.attacker).matches(rules, stack) {
             BattleSide::Attacker
         } else {
             BattleSide::Defender
         };
-        match stack.unit.resolve(&catalogs).get_ability(self.ability.clone()) {
+        match stack.unit.resolve(&rules).get_ability(self.ability.clone()) {
             None => false,
             Some(ability) => match ability.suppressed_by {
-                Some(suppressor) => !self.stacks.filter_units(catalogs, holder_side.enemy().relative_to(self.attacker) & suppressor).has_any(),
+                Some(suppressor) => !self.stacks.filter_units(rules, holder_side.enemy().relative_to(self.attacker) & suppressor).has_any(),
                 None => true,
             },
         }
@@ -261,8 +262,8 @@ pub struct NotPredicate<P> {
 }
 
 impl<P: UnitPred> UnitPred for NotPredicate<P> {
-    fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
-        !self.inner.matches(catalogs, stack)
+    fn matches(&self, rules: &Rules, stack: &UnitStack) -> bool {
+        !self.inner.matches(rules, stack)
     }
 }
 
@@ -274,8 +275,8 @@ pub struct AndPredicate<L, R> {
 }
 
 impl<L: UnitPred, R: UnitPred> UnitPred for AndPredicate<L, R> {
-    fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
-        self.left.matches(catalogs, stack) && self.right.matches(catalogs, stack)
+    fn matches(&self, rules: &Rules, stack: &UnitStack) -> bool {
+        self.left.matches(rules, stack) && self.right.matches(rules, stack)
     }
 }
 
@@ -287,8 +288,8 @@ pub struct OrPredicate<L, R> {
 }
 
 impl<L: UnitPred, R: UnitPred> UnitPred for OrPredicate<L, R> {
-    fn matches(&self, catalogs: &Catalogs, stack: &UnitStack) -> bool {
-        self.left.matches(catalogs, stack) || self.right.matches(catalogs, stack)
+    fn matches(&self, rules: &Rules, stack: &UnitStack) -> bool {
+        self.left.matches(rules, stack) || self.right.matches(rules, stack)
     }
 }
 
@@ -419,15 +420,15 @@ impl_unit_pred_bitops_lt!(ActiveAbilityPred);
 
 /// Filtered view of stacks matching a [`UnitPred`].
 pub struct UnitFilter<'s, P: UnitPred> {
-    catalogs: &'s Catalogs,
+    rules: &'s Rules,
     iter: std::slice::Iter<'s, UnitStack>,
     pred: P,
 }
 
 impl<'s, P: UnitPred> UnitFilter<'s, P> {
-    pub fn new(catalogs: &'s Catalogs, stacks: &'s [UnitStack], pred: P) -> Self {
+    pub fn new(rules: &'s Rules, stacks: &'s [UnitStack], pred: P) -> Self {
         Self {
-            catalogs,
+            rules,
             iter: stacks.iter(),
             pred,
         }
@@ -454,26 +455,26 @@ impl<'s, P: UnitPred> Iterator for UnitFilter<'s, P> {
     type Item = &'s UnitStack;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let catalogs = self.catalogs;
+        let rules = self.rules;
         let pred = &self.pred;
-        self.iter.find(|stack| pred.matches(catalogs, stack))
+        self.iter.find(|stack| pred.matches(rules, stack))
     }
 }
 
 /// Extension methods for [`UnitStack`] slices and [`UnitStacks`].
 pub trait UnitStackSlice {
     /// Filter stacks matching `pred`.
-    fn filter_units<'s, P: UnitPred>(&'s self, catalogs: &'s Catalogs, pred: P) -> UnitFilter<'s, P>;
+    fn filter_units<'s, P: UnitPred>(&'s self, rules: &'s Rules, pred: P) -> UnitFilter<'s, P>;
 }
 
 impl UnitStackSlice for [UnitStack] {
-    fn filter_units<'s, P: UnitPred>(&'s self, catalogs: &'s Catalogs, pred: P) -> UnitFilter<'s, P> {
-        UnitFilter::new(catalogs, self, pred)
+    fn filter_units<'s, P: UnitPred>(&'s self, rules: &'s Rules, pred: P) -> UnitFilter<'s, P> {
+        UnitFilter::new(rules, self, pred)
     }
 }
 
 impl UnitStackSlice for UnitStacks {
-    fn filter_units<'s, P: UnitPred>(&'s self, catalogs: &'s Catalogs, pred: P) -> UnitFilter<'s, P> {
-        UnitFilter::new(catalogs, self.as_slice(), pred)
+    fn filter_units<'s, P: UnitPred>(&'s self, rules: &'s Rules, pred: P) -> UnitFilter<'s, P> {
+        UnitFilter::new(rules, self.as_slice(), pred)
     }
 }

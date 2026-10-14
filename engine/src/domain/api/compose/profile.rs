@@ -61,7 +61,7 @@ mod tests {
     use super::super::compose_derivation;
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::catalog::{AllianceId, TerritoryId};
-    use crate::domain::ruleset::test::{edition_fixture_library, tiny_profile_library};
+    use crate::domain::rules::test::{edition_fixture_library, tiny_profile_library};
 
     fn layer_component(layer: &GameConfigDerivationLayer) -> Option<&str> {
         match layer {
@@ -84,9 +84,9 @@ mod tests {
         assert!(!file.rules.options.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
 
         assert_eq!(file.name, "Edition Fixture");
-        let ruleset = file.ruleset();
-        assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
-        assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(10));
+        let rules = file.try_rules().expect("validated");
+        assert_eq!(rules.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
+        assert_eq!(rules.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(10));
         assert!(file.rules.board.canals.as_ref().map(|c| c.additional_properties.is_empty()).unwrap_or(true));
         assert!(file.setup.units.additional_properties.contains_key("0"));
     }
@@ -97,9 +97,9 @@ mod tests {
         let selections = BTreeMap::from([("victory".to_string(), "total".to_string())]);
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
         let file = compose_derivation(&library, &derivation).expect("compose");
-        let ruleset = file.ruleset();
-        assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(13));
-        assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(13));
+        let rules = file.try_rules().expect("validated");
+        assert_eq!(rules.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(13));
+        assert_eq!(rules.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(13));
     }
 
     #[test]
@@ -109,7 +109,7 @@ mod tests {
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(file.name, "Edition Fixture (Straits)");
-        let canals = file.ruleset().board.canals().to_vec();
+        let canals = file.try_rules().expect("validated").board.canals().to_vec();
         assert_eq!(canals.len(), 1);
         assert_eq!(canals[0].id, "fixture_straits");
         assert_eq!(canals[0].name, "Fixture Straits");
@@ -146,7 +146,10 @@ mod tests {
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(file.rules.options.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
         assert!(file.rules.options.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
-        assert_eq!(file.ruleset().victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
+        assert_eq!(
+            file.try_rules().expect("validated").victory_cities_to_win.get(&AllianceId::from_index(0)).copied(),
+            Some(9)
+        );
     }
 
     #[test]
@@ -171,8 +174,8 @@ mod tests {
         assert_eq!(file.rules.techs.additional_properties.len(), 5);
         assert!(file.rules.units.additional_properties.contains_key("4"));
         assert!(file.rules.units.additional_properties.contains_key("5"));
-        let catalogs = file.try_catalogs().expect("validated catalogs");
-        assert!(catalogs.expect_unit(crate::domain::catalog::UnitId::new(1)).has_ability(crate::domain::api::openapi_gen::UnitAbilityTag::JetUpgradable));
+        let rules = file.try_rules().expect("validated catalogs");
+        assert!(rules.expect_unit(crate::domain::catalog::UnitId::new(1)).has_ability(crate::domain::api::openapi_gen::UnitAbilityTag::JetUpgradable));
     }
 
     #[test]

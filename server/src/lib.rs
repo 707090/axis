@@ -192,7 +192,7 @@ fn game_response(id: Uuid, entry: &GameEntry) -> Result<GameResponse, ConvertErr
     let game = entry.game();
     Ok(GameResponse {
         id: id.to_string(),
-        state: convert::game_state_to_openapi(&game.catalogs, &game.state)?,
+        state: convert::game_state_to_openapi(&game.rules, &game.state)?,
         history: game.history.clone(),
         roll_log: game.roll_log.iter().map(RollSeed::to_hex).collect(),
     })
@@ -247,7 +247,7 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
         }
         if let Some(action) = draft.action.as_ref() {
             let game = entry.game();
-            let Ok(engine_action) = convert::phase_action_from_openapi(&game.catalogs, &game.ruleset, action) else {
+            let Ok(engine_action) = convert::phase_action_from_openapi(&game.rules, action) else {
                 return;
             };
             if !engine_action.valid_for(game.state.phase) {
@@ -716,7 +716,7 @@ async fn list_editor_configs(State(state): State<ApiState>) -> Json<Vec<EditorCo
     Json(profiles)
 }
 
-/// Default-option composition of one profile: catalogs, ruleset (board edges), and display strings.
+/// Default-option composition of one profile: rules, ruleset (board edges), and display strings.
 async fn get_editor_config(State(state): State<ApiState>, Path(id): Path<String>) -> Response {
     let library = &state.inner.library;
     let derivation = match expand_profile(library, &id, &std::collections::BTreeMap::new()) {
@@ -1258,7 +1258,7 @@ mod tests {
     }
 
     fn edition_fixture_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<GameConfig>) {
-        let library = axis_engine::domain::ruleset::test::edition_fixture_library();
+        let library = axis_engine::domain::rules::test::edition_fixture_library();
         let derivation = expand_profile(&library, "edition", &std::collections::BTreeMap::new()).expect("expand");
         let base = Arc::new(compose_derivation(&library, &derivation).expect("compose"));
         let state = ApiState::new(library, store, true, TEST_CACHE_MAX_CAPACITY, None);
@@ -1266,7 +1266,7 @@ mod tests {
     }
 
     fn request_with_profile_selections(n: usize, selections: &[(&str, &str)]) -> CreateGameRequest {
-        let library = axis_engine::domain::ruleset::test::edition_fixture_library();
+        let library = axis_engine::domain::rules::test::edition_fixture_library();
         let map = selections.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         let derivation = expand_profile(&library, "edition", &map).expect("expand");
         sample_keys_with_derivation(n, derivation).1

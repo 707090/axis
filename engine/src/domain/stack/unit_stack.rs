@@ -6,8 +6,9 @@ use super::error::StackError;
 use super::unit_stacks::UnitStacks;
 use crate::action::MovementError;
 use crate::domain::api::openapi_gen::{self, UnitAbilityTag, UnitDomain};
-use crate::domain::catalog::{CatalogResolved, Catalogs, Power, PowerId, TechId, Unit, UnitId};
-use crate::domain::ruleset::ValidateError;
+use crate::domain::catalog::{CatalogResolved, Power, PowerId, TechId, Unit, UnitId};
+use crate::domain::rules::Rules;
+use crate::domain::rules::ValidateError;
 use crate::domain::tech::effective_movement;
 
 /// Per-stack runtime payload for catalog abilities that carry stack-specific data.
@@ -17,7 +18,7 @@ use crate::domain::tech::effective_movement;
 /// never by this struct. A field here is simply unused when the unit doesn't have the matching
 /// ability, so "unit has ability" and "stack carries ability state" can't disagree: only the
 /// catalog is ever asked. Reach these fields only through [`UnitStack`]'s accessor/`_mut`
-/// methods, which do that gating (and so need `&Catalogs` to do it).
+/// methods, which do that gating (and so need `&Rules` to do it).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct AbilityState {
     cargo: UnitStacks,
@@ -136,38 +137,38 @@ pub struct UnitStack {
 
 impl UnitStack {
     /// IPC cost for this stack (`cost * count`). `None` on `u16` overflow.
-    pub fn total_cost(&self, catalogs: &Catalogs) -> Option<u16> {
-        self.unit.resolve(&catalogs).stats.cost.checked_mul(self.count)
+    pub fn total_cost(&self, rules: &Rules) -> Option<u16> {
+        self.unit.resolve(&rules).stats.cost.checked_mul(self.count)
     }
 
     /// View onto this stack's ability-gated state (fuel, cargo, sustain damage, bombarded),
-    /// resolved against `catalogs` once so each accessor reads it directly.
-    pub fn abilities<'a>(&'a self, catalogs: &'a Catalogs) -> UnitAbilityView<'a> {
+    /// resolved against `rules` once so each accessor reads it directly.
+    pub fn abilities<'a>(&'a self, rules: &'a Rules) -> UnitAbilityView<'a> {
         UnitAbilityView {
-            unit: self.unit.resolve(&catalogs),
+            unit: self.unit.resolve(&rules),
             abilities: &self.abilities,
         }
     }
 
     /// Mutable view onto this stack's ability-gated state. See [`Self::abilities`].
-    pub fn abilities_mut<'a>(&'a mut self, catalogs: &'a Catalogs) -> UnitAbilityViewMut<'a> {
+    pub fn abilities_mut<'a>(&'a mut self, rules: &'a Rules) -> UnitAbilityViewMut<'a> {
         UnitAbilityViewMut {
-            unit: self.unit.resolve(&catalogs),
+            unit: self.unit.resolve(&rules),
             abilities: &mut self.abilities,
         }
     }
 
-    pub fn with_moved(mut self, catalogs: &Catalogs, moved: bool) -> Self {
+    pub fn with_moved(mut self, rules: &Rules, moved: bool) -> Self {
         // Aircraft spend fuel instead of the moved flag.
-        if self.abilities(catalogs).fuel().is_none() {
+        if self.abilities(rules).fuel().is_none() {
             self.moved = moved;
         }
         self
     }
 
     /// Decrement remaining fuel by `hops` for stacks with a fuel ability.
-    pub fn spend_fuel(self, catalogs: &Catalogs, hops: u16) -> Result<Self, MovementError> {
-        let Some(fuel) = self.abilities(catalogs).fuel() else {
+    pub fn spend_fuel(self, rules: &Rules, hops: u16) -> Result<Self, MovementError> {
+        let Some(fuel) = self.abilities(rules).fuel() else {
             return Err(MovementError::MissingFuelAbility(self.unit));
         };
         if hops > fuel {
@@ -178,28 +179,28 @@ impl UnitStack {
             });
         }
         let mut stack = self;
-        if let Some(remaining) = stack.abilities_mut(catalogs).fuel_mut() {
+        if let Some(remaining) = stack.abilities_mut(rules).fuel_mut() {
             *remaining = fuel - hops;
         }
         Ok(stack)
     }
 
     /// Reset remaining movement fuel to the unit's effective movement (Long-Range aware).
-    pub fn refresh_fuel(&mut self, catalogs: &Catalogs, owned_techs: &BTreeSet<TechId>) {
-        let movement = effective_movement(self.unit.resolve(&catalogs), owned_techs);
-        if let Some(fuel) = self.abilities_mut(catalogs).fuel_mut() {
+    pub fn refresh_fuel(&mut self, rules: &Rules, owned_techs: &BTreeSet<TechId>) {
+        let movement = effective_movement(self.unit.resolve(&rules), owned_techs);
+        if let Some(fuel) = self.abilities_mut(rules).fuel_mut() {
             *fuel = movement;
         }
     }
 
     /// Clear spent-movement flags (recurses into cargo). Also resets bombarded-this-turn.
-    pub fn clear_moved(&mut self, catalogs: &Catalogs) {
+    pub fn clear_moved(&mut self, rules: &Rules) {
         self.moved = false;
-        if let Some(bombarded) = self.abilities_mut(catalogs).bombarded_mut() {
+        if let Some(bombarded) = self.abilities_mut(rules).bombarded_mut() {
             *bombarded = false;
         }
-        if let Some(cargo) = self.abilities_mut(catalogs).cargo_mut() {
-            cargo.clear_moved(catalogs);
+        if let Some(cargo) = self.abilities_mut(rules).cargo_mut() {
+            cargo.clear_moved(rules);
         }
     }
 
@@ -240,15 +241,15 @@ impl CatalogResolved for UnitStack {
     type Input = openapi_gen::UnitStack;
     type Output = UnitStack;
 
-    fn from_wire(catalogs: &Catalogs, stack: &openapi_gen::UnitStack) -> Result<UnitStack, ValidateError> {
+    fn from_wire(rules: &Rules, stack: &openapi_gen::UnitStack) -> Result<UnitStack, ValidateError> {
         let power = PowerId::new(stack.power);
-        catalogs.try_power(power)?;
+        rules.try_power(power)?;
         let unit_id = UnitId::new(stack.unit);
-        let unit = catalogs.try_unit(unit_id)?;
+        let unit = rules.try_unit(unit_id)?;
         let wire = stack.abilities.as_ref();
 
         let cargo = match &wire.cargo {
-            Some(cargo) => UnitStacks::from_wire(&catalogs, cargo.as_ref())?,
+            Some(cargo) => UnitStacks::from_wire(&rules, cargo.as_ref())?,
             None => UnitStacks::new(),
         };
         let fuel = match wire.fuel {
@@ -274,15 +275,15 @@ impl CatalogResolved for UnitStack {
         })
     }
 
-    fn to_wire(catalogs: &Catalogs, stack: &UnitStack) -> openapi_gen::UnitStack {
-        let view = stack.abilities(catalogs);
+    fn to_wire(rules: &Rules, stack: &UnitStack) -> openapi_gen::UnitStack {
+        let view = stack.abilities(rules);
         openapi_gen::UnitStack {
             power: stack.power.get(),
             unit: stack.unit.get(),
             count: stack.count,
             moved: Some(stack.moved),
             abilities: Box::new(openapi_gen::AbilityState {
-                cargo: view.cargo().map(|cargo| Box::new(UnitStacks::to_wire(&catalogs, cargo))),
+                cargo: view.cargo().map(|cargo| Box::new(UnitStacks::to_wire(&rules, cargo))),
                 fuel: view.fuel().map(i64::from),
                 sustain_damage: view.sustain_damage(),
                 bombarded: view.bombarded(),
@@ -329,52 +330,52 @@ mod tests {
     use crate::domain::api::openapi_gen::UnitAbilityTag;
     use crate::domain::catalog::test::{UNIT_BATTLESHIP, UNIT_CRUISER, UNIT_INFANTRY};
     use crate::domain::catalog::{PowerId, UnitId};
-    use crate::domain::ruleset::test::red_land_sea;
+    use crate::domain::rules::test::red_land_sea;
 
     #[test]
     fn spends_fuel_for_air_stacks_only() {
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let red = *PowerId::new(0).resolve(&catalogs);
-        let fighter = UnitId::new(1).resolve(&catalogs);
-        let infantry = UnitId::new(0).resolve(&catalogs);
-        assert!(UnitStack::new(red, fighter.clone(), 1).abilities(&catalogs).fuel().is_some());
-        assert!(UnitStack::new(red, infantry.clone(), 1).abilities(&catalogs).fuel().is_none());
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let red = *PowerId::new(0).resolve(&rules);
+        let fighter = UnitId::new(1).resolve(&rules);
+        let infantry = UnitId::new(0).resolve(&rules);
+        assert!(UnitStack::new(red, fighter.clone(), 1).abilities(&rules).fuel().is_some());
+        assert!(UnitStack::new(red, infantry.clone(), 1).abilities(&rules).fuel().is_none());
     }
 
     #[test]
     fn with_moved_is_noop_for_fuel_stacks() {
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let red = *PowerId::new(0).resolve(&catalogs);
-        let fighter = UnitId::new(1).resolve(&catalogs);
-        let stack = UnitStack::with_fuel(&catalogs, red, fighter.clone(), 1, 4);
-        assert!(!stack.with_moved(&catalogs, true).moved);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let red = *PowerId::new(0).resolve(&rules);
+        let fighter = UnitId::new(1).resolve(&rules);
+        let stack = UnitStack::with_fuel(&rules, red, fighter.clone(), 1, 4);
+        assert!(!stack.with_moved(&rules, true).moved);
     }
 
     #[test]
     fn sustain_damage_seeds_undamaged_for_battleship_only() {
         let game_config = red_land_sea().units([&UNIT_BATTLESHIP, &UNIT_CRUISER]).expect_build("battleship sustain");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let power = *PowerId::new(0).resolve(&catalogs);
-        let battleship = UnitId::new(0).resolve(&catalogs);
-        let cruiser = UnitId::new(1).resolve(&catalogs);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let power = *PowerId::new(0).resolve(&rules);
+        let battleship = UnitId::new(0).resolve(&rules);
+        let cruiser = UnitId::new(1).resolve(&rules);
         assert!(battleship.has_ability(UnitAbilityTag::SustainDamage));
         assert!(!cruiser.has_ability(UnitAbilityTag::SustainDamage));
-        assert_eq!(UnitStack::new(power, battleship.clone(), 1).abilities(&catalogs).sustain_damage(), Some(false));
-        assert_eq!(UnitStack::new(power, cruiser.clone(), 1).abilities(&catalogs).sustain_damage(), None);
+        assert_eq!(UnitStack::new(power, battleship.clone(), 1).abilities(&rules).sustain_damage(), Some(false));
+        assert_eq!(UnitStack::new(power, cruiser.clone(), 1).abilities(&rules).sustain_damage(), None);
     }
 
     #[test]
     fn bombarded_seeds_unfired_for_bombard_ships() {
         let game_config = red_land_sea().units([&UNIT_BATTLESHIP, &UNIT_CRUISER, &UNIT_INFANTRY]).expect_build("bombard seed");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let power = *PowerId::new(0).resolve(&catalogs);
-        let battleship = UnitId::new(0).resolve(&catalogs);
-        let cruiser = UnitId::new(1).resolve(&catalogs);
-        let infantry = UnitId::new(2).resolve(&catalogs);
-        assert_eq!(UnitStack::new(power, battleship.clone(), 1).abilities(&catalogs).bombarded(), Some(false));
-        assert_eq!(UnitStack::new(power, cruiser.clone(), 1).abilities(&catalogs).bombarded(), Some(false));
-        assert_eq!(UnitStack::new(power, infantry.clone(), 1).abilities(&catalogs).bombarded(), None);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let power = *PowerId::new(0).resolve(&rules);
+        let battleship = UnitId::new(0).resolve(&rules);
+        let cruiser = UnitId::new(1).resolve(&rules);
+        let infantry = UnitId::new(2).resolve(&rules);
+        assert_eq!(UnitStack::new(power, battleship.clone(), 1).abilities(&rules).bombarded(), Some(false));
+        assert_eq!(UnitStack::new(power, cruiser.clone(), 1).abilities(&rules).bombarded(), Some(false));
+        assert_eq!(UnitStack::new(power, infantry.clone(), 1).abilities(&rules).bombarded(), None);
     }
 }

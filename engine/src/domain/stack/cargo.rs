@@ -5,7 +5,8 @@ use super::{UnitStack, UnitStacks};
 use crate::domain::api::openapi_gen::{
     CargoLayout, CargoSlot, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude, UnitStacks as WireUnitStacks,
 };
-use crate::domain::catalog::{Catalogs, UnitId};
+use crate::domain::catalog::UnitId;
+use crate::domain::rules::Rules;
 
 pub fn unit_matches_filter(unit_id: UnitId, filter: &UnitFilter) -> bool {
     let id = unit_id.get();
@@ -42,11 +43,11 @@ pub fn cargo_matches(profile: &UnitAbilityCargo, cargo: &UnitStacks) -> bool {
 }
 
 /// Whether `carrier`'s hold plus `additions` still matches its cargo profile.
-pub fn carrier_can_accept_cargoes(catalogs: &Catalogs, carrier: &UnitStack, additions: &[UnitStack]) -> bool {
-    let Some(profile) = carrier.unit.resolve(&catalogs).cargo_profile() else {
+pub fn carrier_can_accept_cargoes(rules: &Rules, carrier: &UnitStack, additions: &[UnitStack]) -> bool {
+    let Some(profile) = carrier.unit.resolve(&rules).cargo_profile() else {
         return false;
     };
-    let Some(hold) = carrier.abilities(catalogs).cargo() else {
+    let Some(hold) = carrier.abilities(rules).cargo() else {
         return false;
     };
     let mut merged = hold.clone();
@@ -255,7 +256,7 @@ mod tests {
     fn transport_with_infantry_cargo_setup_validates() {
         use crate::domain::api::convert::test::{wire_stack_carrier, wire_stack_new};
         use crate::domain::catalog::test::{UNIT_INFANTRY, UNIT_TRANSPORT};
-        use crate::domain::ruleset::test::red_land_sea;
+        use crate::domain::rules::test::red_land_sea;
 
         let game_config = red_land_sea()
             .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
