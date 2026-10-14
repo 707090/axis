@@ -8,9 +8,9 @@ use super::{BatchStream, GameRng, RollSeed, SecureMasterRng};
 /// ```ignore
 /// let mut rng = TestGameRng::new();
 /// rng.constant(1);
-/// state.play_wire(&catalogs, ruleset, &GameConfigOptionalRules::default(), &resolve_combat(sea), &mut rng)?;  // AAA hits with every die
+/// state.play_wire(&rules, ruleset, &Options::default(), &resolve_combat(sea), &mut rng)?;  // AAA hits with every die
 /// rng.constant(6);
-/// state.play_wire(&catalogs, ruleset, &GameConfigOptionalRules::default(), &select_aaa_casualty(..), &mut rng)?; // max bombing damage
+/// state.play_wire(&rules, ruleset, &Options::default(), &select_aaa_casualty(..), &mut rng)?; // max bombing damage
 /// ```
 #[derive(Clone, Debug)]
 pub struct TestGameRng {

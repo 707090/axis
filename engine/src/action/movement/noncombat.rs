@@ -2,13 +2,13 @@ use super::air_landing::validate_air_noncombat_destination;
 use super::error::MovementError;
 use super::load::validate_unit_move_cargo_path;
 use super::path::{is_valid_travel_destination, validate_destination_passable, validate_unit_move_travel_path};
-use crate::domain::board::BoardTopology;
 use crate::domain::phase::TurnPhase;
+use crate::domain::rules::Board;
 use crate::domain::stack::{UnitMoveInBatch, UnitMoves};
 use crate::domain::state::GameState;
 
 /// Validate a single noncombat move with its batch as sibling context (ACC capacity, etc.).
-pub(super) fn validate_noncombat_move_order(state: &GameState, board: &BoardTopology, ctx: UnitMoveInBatch<'_>) -> Result<(), MovementError> {
+pub(super) fn validate_noncombat_move_order(state: &GameState, board: &Board, ctx: UnitMoveInBatch<'_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
         return Err(MovementError::InvalidDestinationLayer {
@@ -17,7 +17,7 @@ pub(super) fn validate_noncombat_move_order(state: &GameState, board: &BoardTopo
     }
     validate_unit_move_travel_path(state, board, unit_move, false)?;
     validate_unit_move_cargo_path(state, board, unit_move)?;
-    validate_destination_passable(unit_move, &state.catalogs)?;
+    validate_destination_passable(unit_move, &state.rules)?;
     if !is_valid_travel_destination(
         state,
         unit_move.origin,
@@ -28,29 +28,29 @@ pub(super) fn validate_noncombat_move_order(state: &GameState, board: &BoardTopo
     ) {
         return Err(MovementError::InvalidMovementDestination(unit_move.destination()));
     }
-    if unit_move.stack.abilities(&state.catalogs).fuel().is_some() {
+    if unit_move.stack.abilities(&state.rules).fuel().is_some() {
         validate_air_noncombat_destination(state, board, ctx.batch(), unit_move)?;
     }
     Ok(())
 }
 
-pub(super) fn validate_noncombat_moves(state: &GameState, board: &BoardTopology, movement: &UnitMoves) -> Result<(), MovementError> {
+pub(super) fn validate_noncombat_moves(state: &GameState, board: &Board, movement: &UnitMoves) -> Result<(), MovementError> {
     for index in 0..movement.moves.len() {
         validate_noncombat_move_order(state, board, movement.select(index))?;
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {
-        scratch.board.take_stack_for_move(&state.catalogs, unit_move.origin, &unit_move.stack)?;
+        scratch.board.take_stack_for_move(&state.rules, unit_move.origin, &unit_move.stack)?;
     }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+    use crate::domain::api::openapi_gen::Options;
     use std::collections::BTreeMap;
 
-    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::rules::test::GameConfigBuilder;
 
     use crate::action::{MovementError, NeedsContinuation, NextPhaseError};
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, empty_noncombat_move, noncombat_move, purchase_orders};
@@ -63,7 +63,7 @@ mod tests {
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::combat::test::resolve_regular_battle_to_noncombat;
     use crate::domain::phase::TurnPhase;
-    use crate::domain::ruleset::test::{air_fuel_red_vs_blue_config, air_sea_landing_config, two_land_config, two_land_red_vs_blue_config};
+    use crate::domain::rules::test::{air_fuel_red_vs_blue_config, air_sea_landing_config, two_land_config, two_land_red_vs_blue_config};
     use crate::domain::stack::test::{air_fuel_in_carrier_cargo, air_fuel_on_map, red_fighter_fuel};
     use crate::domain::state::GameState;
     use crate::random::test::TestGameRng;
@@ -72,17 +72,14 @@ mod tests {
     fn noncombat_move_along_path_relocates_units() {
         let mut rng = TestGameRng::new();
         let game_config = two_land_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
                 &mut rng,
             )
@@ -103,16 +100,13 @@ mod tests {
     fn rejects_noncombat_air_move_to_enemy_land() {
         let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
                 &mut rng,
             )
@@ -138,16 +132,13 @@ mod tests {
             .edges([(RED_SHORE, ENEMY), (ENEMY, RED_INLAND)])
             .stacks([(RED_SHORE, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))])
             .expect_build("air-through-enemy ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([RED_SHORE, ENEMY, RED_INLAND], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
                 &mut rng,
             )
@@ -161,16 +152,13 @@ mod tests {
         let mut rng = TestGameRng::new();
         const AIR_FIGHTER: u16 = 0;
         let game_config = air_sea_landing_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([0u16, 1], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
                 &mut rng,
             )
@@ -197,16 +185,13 @@ mod tests {
             .edges([(HOME, SEA_A), (SEA_A, SEA_B), (SEA_B, SEA_C)])
             .stacks([(HOME, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)), (SEA_A, wire_stack_new(RED, CARRIER, 1))])
             .expect_build("noncombat-no-actual-acc ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([HOME, SEA_A, SEA_B, SEA_C], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
                 &mut rng,
             )
@@ -237,16 +222,13 @@ mod tests {
             .edges([(HOME, SEA_A), (SEA_A, SEA_B)])
             .stacks([(HOME, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)), (SEA_A, wire_stack_new(RED, CARRIER, 1))])
             .expect_build("noncombat-needs-landing ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([HOME, SEA_A, SEA_B], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
                 &mut rng,
             )
@@ -277,16 +259,13 @@ mod tests {
             .edges([(HOME, SEA_A), (SEA_A, SEA_B)])
             .stacks([(HOME, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)), (SEA_A, wire_stack_new(RED, CARRIER, 1))])
             .expect_build("noncombat-incoming-acc ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![
                     wire_move_new([SEA_A, SEA_B], wire_stack_new(RED, CARRIER, 1)),
                     wire_move_new([HOME, SEA_A, SEA_B], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)),
@@ -312,22 +291,13 @@ mod tests {
             .edges([(SEA, HOME)])
             .stacks([(SEA, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))])
             .expect_build("sea-fighter ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_orders(empty_purchases()),
-                &mut rng,
-            )
-            .unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
 
-        let err = state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap_err();
+        let err = state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AirNotLanded {
@@ -342,33 +312,22 @@ mod tests {
         let mut rng = TestGameRng::new();
         rng.force_rolls_cycling([HIT, MISS]);
         let game_config = air_fuel_red_vs_blue_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         const AIR_FIGHTER: u16 = 0;
         const BLUE_INFANTRY: u16 = 1;
 
+        state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_orders(empty_purchases()),
-                &mut rng,
-            )
-            .unwrap();
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
                 &mut rng,
             )
             .unwrap();
-        resolve_regular_battle_to_noncombat(&mut state, &catalogs, &ruleset, TerritoryId::new(HOME_B), AIR_FIGHTER, BLUE_INFANTRY, &mut rng);
+        resolve_regular_battle_to_noncombat(&mut state, &rules, TerritoryId::new(HOME_B), AIR_FIGHTER, BLUE_INFANTRY, &mut rng);
 
-        let err = state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap_err();
+        let err = state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AirNotLanded {
@@ -396,24 +355,13 @@ mod tests {
                 (HOME_B, wire_stack_new(BLUE, INFANTRY, 1)),
             ])
             .expect_build("ncm-air-on-captured-land ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
+        state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_orders(empty_purchases()),
-                &mut rng,
-            )
-            .unwrap();
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &combat_move(vec![
                     wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1)),
                     wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)),
@@ -421,9 +369,9 @@ mod tests {
                 &mut rng,
             )
             .unwrap();
-        resolve_regular_battle_to_noncombat(&mut state, &catalogs, &ruleset, TerritoryId::new(HOME_B), INFANTRY, INFANTRY, &mut rng);
+        resolve_regular_battle_to_noncombat(&mut state, &rules, TerritoryId::new(HOME_B), INFANTRY, INFANTRY, &mut rng);
 
-        let err = state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap_err();
+        let err = state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AirNotLanded {
@@ -438,36 +386,23 @@ mod tests {
         let mut rng = TestGameRng::new();
         rng.force_rolls_cycling([HIT, MISS]);
         let game_config = air_fuel_red_vs_blue_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         const AIR_FIGHTER: u16 = 0;
         const BLUE_INFANTRY: u16 = 1;
 
+        state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_orders(empty_purchases()),
-                &mut rng,
-            )
-            .unwrap();
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
                 &mut rng,
             )
             .unwrap();
-        resolve_regular_battle_to_noncombat(&mut state, &catalogs, &ruleset, TerritoryId::new(HOME_B), AIR_FIGHTER, BLUE_INFANTRY, &mut rng);
+        resolve_regular_battle_to_noncombat(&mut state, &rules, TerritoryId::new(HOME_B), AIR_FIGHTER, BLUE_INFANTRY, &mut rng);
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([HOME_B, HOME_A], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 3))]),
                 &mut rng,
             )
@@ -481,15 +416,12 @@ mod tests {
     fn noncombat_rejects_already_moved_stacks() {
         let mut rng = TestGameRng::new();
         let game_config = two_land_red_vs_blue_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
                 &mut rng,
             )
@@ -497,9 +429,7 @@ mod tests {
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([HOME_B, HOME_A], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -529,23 +459,20 @@ mod tests {
                 (HOME_C, wire_stack_new(RED, INFANTRY, 1)),
             ])
             .expect_build("fight-no-cm-blocks-ncm ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
         assert!(
             state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power == PowerId::new(RED)).all(|s| !s.moved),
             "staying to fight must not set moved until combat resolves"
         );
 
-        resolve_regular_battle_to_noncombat(&mut state, &catalogs, &ruleset, TerritoryId::new(HOME_A), INFANTRY, INFANTRY, &mut rng);
+        resolve_regular_battle_to_noncombat(&mut state, &rules, TerritoryId::new(HOME_A), INFANTRY, INFANTRY, &mut rng);
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([HOME_A, HOME_C], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -560,9 +487,7 @@ mod tests {
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([HOME_C, HOME_A], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -575,15 +500,12 @@ mod tests {
     fn noncombat_rejects_already_moved_when_order_echoes_moved_flag() {
         let mut rng = TestGameRng::new();
         let game_config = two_land_red_vs_blue_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
                 &mut rng,
             )
@@ -591,15 +513,7 @@ mod tests {
 
         let mut echoed = wire_stack_new(RED, INFANTRY, 1);
         echoed.moved = Some(true);
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &noncombat_move(vec![wire_move_new([HOME_B, HOME_A], echoed)]),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&rules, &noncombat_move(vec![wire_move_new([HOME_B, HOME_A], echoed)]), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AlreadyMoved {
@@ -620,16 +534,13 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, INFANTRY, 1))])
             .expect_build("non-adjacent ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([0u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -648,16 +559,13 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, INFANTRY, 1))])
             .expect_build("enemy-on-path ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -679,16 +587,13 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, INFANTRY, 1))])
             .expect_build("co-allied-path ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -709,16 +614,13 @@ mod tests {
             .edges([(HOME_A, HOME_B)])
             .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 1))])
             .expect_build("enemy-destination ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -742,16 +644,13 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, TRANSPORT_UNIT, 1)), (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1))])
             .expect_build("blocked-sea-path ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TRANSPORT_UNIT, 1))]),
                 &mut rng,
             )
@@ -782,17 +681,14 @@ mod tests {
             .edges([(LAND_A, LAND_C), (LAND_A, SEA), (SEA, ENEMY)])
             .stacks([(LAND_A, wire_stack_new(RED, INF, 2)), (SEA, wire_stack_carrier(RED, TRANSPORT, Vec::new()))])
             .expect_build("atomic-ncm-orders ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::NoncombatMove;
         let before = state.clone();
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &noncombat_move(vec![
                     // First move is otherwise legal.
                     wire_move_new([LAND_A, LAND_C], wire_stack_new(RED, INF, 1)),

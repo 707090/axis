@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
-use super::catalog::{CatalogResolved, Catalogs, Tech, TechId, UnitId};
-use super::ruleset::{CatalogKind, ValidateError};
+use super::catalog::{CatalogResolved, Tech, TechId, UnitId};
+use super::rules::{CatalogKind, ValidateError};
 use crate::domain::api::openapi_gen;
+use crate::domain::rules::Rules;
 
 /// Resolved research tables from [`openapi_gen::ResearchRules`]
-/// (`optional_rules.research`).
+/// (`rules.options.research`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResearchRules {
     pub dice_cost: u16,
@@ -21,7 +22,7 @@ impl CatalogResolved for ResearchRules {
     type Input = openapi_gen::ResearchRules;
     type Output = ResearchRules;
 
-    fn from_wire(catalogs: &Catalogs, wire: &openapi_gen::ResearchRules) -> Result<ResearchRules, ValidateError> {
+    fn from_wire(rules: &Rules, wire: &openapi_gen::ResearchRules) -> Result<ResearchRules, ValidateError> {
         let mut charts = Vec::with_capacity(wire.charts.len());
         for (chart_idx, chart) in wire.charts.iter().enumerate() {
             let chart_idx = u16::try_from(chart_idx).unwrap_or(u16::MAX);
@@ -29,7 +30,7 @@ impl CatalogResolved for ResearchRules {
             for (entry_idx, &tech_raw) in chart.iter().enumerate() {
                 let index = u16::try_from(entry_idx).unwrap_or(u16::MAX);
                 let tech_id = TechId::new(tech_raw);
-                let tech = catalogs.try_tech(tech_id).map_err(|_| ValidateError::UnknownResearchChartTech {
+                let tech = rules.try_tech(tech_id).map_err(|_| ValidateError::UnknownResearchChartTech {
                     chart: chart_idx,
                     index,
                     tech: tech_id,
@@ -48,7 +49,7 @@ impl CatalogResolved for ResearchRules {
                     });
                 };
                 let unit_id = UnitId::new(raw);
-                catalogs.try_unit(unit_id).map_err(|_| ValidateError::UnknownShipyardDiscountUnit(unit_id))?;
+                rules.try_unit(unit_id).map_err(|_| ValidateError::UnknownShipyardDiscountUnit(unit_id))?;
                 shipyard_discounts.insert(unit_id, discount);
             }
         }
@@ -60,7 +61,7 @@ impl CatalogResolved for ResearchRules {
         })
     }
 
-    fn to_wire(_catalogs: &Catalogs, research: &ResearchRules) -> openapi_gen::ResearchRules {
+    fn to_wire(_catalogs: &Rules, research: &ResearchRules) -> openapi_gen::ResearchRules {
         let charts = research.charts.iter().map(|chart| chart.iter().map(|tech| tech.id.get()).collect()).collect();
         let shipyard_discounts = if research.shipyard_discounts.is_empty() {
             None

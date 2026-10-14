@@ -1,0 +1,21 @@
+allOf:
+  - $ref: './RulesOverlay.yaml'
+  - type: object
+    required:
+      - alliances
+      - powers
+      - units
+      - structures
+      - techs
+      - board
+      - victory_cities_to_win
+    properties:
+      # Narrow Partial board → full Board (territories + edges required).
+      board:
+        $ref: './Board.yaml'
+description: >
+  Scenario rules under `GameConfig.rules`: static catalogs (alliances, powers,
+  units, structures, techs), board (territories + topology), per-alliance
+  victory-city thresholds, and optional behavioral `options`. Board presentation
+  lives on [`GameConfig`](../GameConfig.yaml) `geometry`, not on this object.
+  Starting placements live on [`Setup`](../setup/Setup.yaml).

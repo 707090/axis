@@ -84,11 +84,11 @@ fn grant_unowned_from_chart(state: &mut GameState, chart: &[Tech], rng: &mut dyn
 mod tests {
     use super::*;
     use crate::action::{NextPhaseError, PhaseAction};
-    use crate::domain::api::openapi_gen::{self, GameConfigOptionalRules, ResearchRules as WireResearchRules};
+    use crate::domain::api::openapi_gen::{self, Options, ResearchRules as WireResearchRules};
     use crate::domain::catalog::TechId;
     use crate::domain::catalog::test::*;
     use crate::domain::phase::{ResearchStep, TurnPhase};
-    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::rules::test::GameConfigBuilder;
     use crate::domain::state::GameState;
     use crate::random::test::TestGameRng;
     use std::collections::BTreeMap;
@@ -105,7 +105,7 @@ mod tests {
             .edge(0, 1)
             .victory_cities_to_win([(0, 1)])
             .expect_build("research fixture");
-        game_config.catalogs.techs = openapi_gen::CatalogsTechs {
+        game_config.rules.techs = openapi_gen::RulesOverlayTechs {
             additional_properties: BTreeMap::from([
                 ("0".into(), openapi_gen::Tech {}),
                 ("1".into(), openapi_gen::Tech {}),
@@ -117,7 +117,7 @@ mod tests {
             en.insert_tech(1, "Beta");
             en.insert_tech(2, "Gamma");
         }
-        game_config.optional_rules = Some(GameConfigOptionalRules {
+        game_config.rules.options = Some(Options {
             research: Some(WireResearchRules {
                 dice_cost: 5,
                 success_threshold: 1,
@@ -133,13 +133,11 @@ mod tests {
     #[test]
     fn skip_research_advances_to_purchase() {
         let game_config = research_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let optional = game_config.optional_rules.clone().unwrap();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
         let mut rng = TestGameRng::new();
-        state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchBuy { dice_count: 0 }, &mut rng).unwrap();
+        state.next_phase(&rules, PhaseAction::ResearchBuy { dice_count: 0 }, &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert_eq!(state.ipc_of(state.current_power), 40);
         assert!(state.techs.is_empty());
@@ -148,14 +146,12 @@ mod tests {
     #[test]
     fn buy_research_charges_ipc_and_miss_goes_to_purchase() {
         let game_config = research_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let optional = game_config.optional_rules.clone().unwrap();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
         let mut rng = TestGameRng::new();
         rng.constant(6);
-        state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchBuy { dice_count: 2 }, &mut rng).unwrap();
+        state.next_phase(&rules, PhaseAction::ResearchBuy { dice_count: 2 }, &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert_eq!(state.ipc_of(state.current_power), 30);
         assert!(state.techs.is_empty());
@@ -164,14 +160,12 @@ mod tests {
     #[test]
     fn success_with_multiple_charts_enters_select_chart() {
         let game_config = research_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let optional = game_config.optional_rules.clone().unwrap();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
         let mut rng = TestGameRng::new();
         rng.constant(1);
-        state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchBuy { dice_count: 1 }, &mut rng).unwrap();
+        state.next_phase(&rules, PhaseAction::ResearchBuy { dice_count: 1 }, &mut rng).unwrap();
         assert_eq!(
             state.phase,
             TurnPhase::Research {
@@ -184,17 +178,15 @@ mod tests {
     #[test]
     fn select_chart_grants_unowned_tech() {
         let game_config = research_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let optional = game_config.optional_rules.clone().unwrap();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::Research {
             step: ResearchStep::SelectChart,
         };
         let mut rng = TestGameRng::new();
         // Forced d6 face 1 → roll_uniform(2) = 0 → tech 0.
         rng.constant(1);
-        state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchSelectChart { chart: 0 }, &mut rng).unwrap();
+        state.next_phase(&rules, PhaseAction::ResearchSelectChart { chart: 0 }, &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::Purchase);
         let owned = state.techs.get(&state.current_power().id).expect("tech granted");
         assert!(owned.contains(&TechId::new(0)));
@@ -203,32 +195,28 @@ mod tests {
     #[test]
     fn insufficient_ipc_is_rejected() {
         let game_config = research_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let optional = game_config.optional_rules.clone().unwrap();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
         *state.ipc_mut_of(state.current_power) = 4;
         let mut rng = TestGameRng::new();
-        let err = state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchBuy { dice_count: 1 }, &mut rng).unwrap_err();
+        let err = state.next_phase(&rules, PhaseAction::ResearchBuy { dice_count: 1 }, &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Research(ResearchError::InsufficientIpc { need: 5, have: 4 }));
     }
 
     #[test]
     fn single_chart_success_grants_immediately() {
         let mut game_config = research_config();
-        if let Some(rules) = game_config.optional_rules.as_mut().and_then(|r| r.research.as_mut()) {
+        if let Some(rules) = game_config.rules.options.as_mut().and_then(|r| r.research.as_mut()) {
             rules.charts = vec![vec![0, 1, 2]];
         }
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let optional = game_config.optional_rules.clone().unwrap();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::Research { step: ResearchStep::BuyDice };
         let mut rng = TestGameRng::new();
         // First batch: hit (face 1). Second batch: uniform pick face 2 → index 1 → tech 1.
         rng.force_rolls_cycling([1, 2]);
-        state.next_phase(&catalogs, &ruleset, &optional, PhaseAction::ResearchBuy { dice_count: 1 }, &mut rng).unwrap();
+        state.next_phase(&rules, PhaseAction::ResearchBuy { dice_count: 1 }, &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::Purchase);
         let owned = state.techs.get(&state.current_power().id).expect("tech granted");
         assert!(owned.contains(&TechId::new(1)));

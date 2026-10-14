@@ -1,5 +1,7 @@
 {
-  "optional_rules": {
-    "dice_mode": "LowLuck"
+  "rules": {
+    "options": {
+      "dice_mode": "LowLuck"
+    }
   }
 }

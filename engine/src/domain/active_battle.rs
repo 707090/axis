@@ -1,16 +1,17 @@
 use crate::domain::catalog::Resolve;
 use std::debug_assert;
 
-use super::board::BoardTopology;
-use super::catalog::{Catalogs, PowerId, Territory, TerritoryId};
+use super::catalog::{PowerId, Territory, TerritoryId};
 use super::combat::CombatHits;
 use super::pending_battle::{PendingBattle, validate_battle_order};
+use super::rules::Board;
 use super::stack::{BattleSide, LayeredUnitStacks, UnitStack, UnitStackSlice};
 use super::state::GameState;
 use crate::action::movement::air_carrier;
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
+use crate::domain::rules::Rules;
 use crate::random::RollSeed;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -58,7 +59,7 @@ impl<'a> ActiveBattle {
     }
 
     /// Validates that `territory` and `kind` match a pending battle and battle order is respected.
-    pub fn validate(state: &GameState, board: &BoardTopology, territory_id: TerritoryId, kind: BattleKind) -> Result<PendingBattle, CombatError> {
+    pub fn validate(state: &GameState, board: &Board, territory_id: TerritoryId, kind: BattleKind) -> Result<PendingBattle, CombatError> {
         let pending = state.pending_battles(board);
         let chosen =
             pending.iter().find(|battle| battle.territory == territory_id && battle.kind == kind).copied().ok_or(CombatError::NotContested(territory_id))?;
@@ -75,7 +76,7 @@ impl<'a> ActiveBattle {
     /// contested). Resolve that here, independent of the caller-supplied `kind` label, and tag the
     /// opened battle with `amphibious_target` whenever it's part of an amphibious assault — set
     /// uniformly whether this step needed a preceding sea battle or not.
-    pub fn create(state: &mut GameState, board: &BoardTopology, territory: Territory, kind: BattleKind) -> Result<Self, CombatError> {
+    pub fn create(state: &mut GameState, board: &Board, territory: Territory, kind: BattleKind) -> Result<Self, CombatError> {
         Self::validate(state, board, territory.id, kind)?;
         if kind == BattleKind::StrategicBombing {
             debug_assert!(
@@ -93,8 +94,7 @@ impl<'a> ActiveBattle {
                 "Amphibious battle kind is only valid for land territories. Sea territories will be automatically resolved as a part of resolving the land battle, and regular battles are never automatically chained together."
             );
             if let Some(next_sea_territory) = state.next_contested_invading_sea(territory.id, board) {
-                let defender_actor =
-                    choose_defender_actor_from_stacks(&state.catalogs, state.board.stacks_in(next_sea_territory.id), state.current_power().id)?;
+                let defender_actor = choose_defender_actor_from_stacks(&state.rules, state.board.stacks_in(next_sea_territory.id), state.current_power().id)?;
                 Ok(Self::new(next_sea_territory.id, kind, defender_actor, Some(territory.id)))
             } else {
                 // If all sea battles are resolved, we can move to the land battle
@@ -108,17 +108,17 @@ impl<'a> ActiveBattle {
             );
             // Todo: move this outside of the resolve logic, and to the actual battle procedures.
             let attacker = state.current_power;
-            air_carrier::launch_defender_aircraft_from_carriers(&state.catalogs, &mut state.board, attacker, territory.id);
-            let defender_actor = choose_defender_actor_from_stacks(&state.catalogs, state.board.stacks_in(territory.id), attacker)?;
+            air_carrier::launch_defender_aircraft_from_carriers(&state.rules, &mut state.board, attacker, territory.id);
+            let defender_actor = choose_defender_actor_from_stacks(&state.rules, state.board.stacks_in(territory.id), attacker)?;
             Ok(Self::new(territory.id, kind, defender_actor, None))
         }
     }
 }
 
 /// Among powers with defending stacks present, pick the lowest [`Power`](super::catalog::Power).
-pub fn choose_defender_actor_from_stacks(catalogs: &Catalogs, stacks: &[UnitStack], attacker: PowerId) -> Result<PowerId, CombatError> {
+pub fn choose_defender_actor_from_stacks(rules: &Rules, stacks: &[UnitStack], attacker: PowerId) -> Result<PowerId, CombatError> {
     let mut best: Option<PowerId> = None;
-    for stack in stacks.filter_units(catalogs, BattleSide::defending(attacker)) {
+    for stack in stacks.filter_units(rules, BattleSide::defending(attacker)) {
         match best {
             None => best = Some(stack.power),
             Some(current) if stack.power < current => best = Some(stack.power),
@@ -130,8 +130,8 @@ pub fn choose_defender_actor_from_stacks(catalogs: &Catalogs, stacks: &[UnitStac
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
-    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::api::openapi_gen::Options;
+    use crate::domain::rules::test::GameConfigBuilder;
 
     use super::*;
     use crate::action::NextPhaseError;
@@ -141,7 +141,7 @@ mod tests {
     use crate::domain::catalog::test::*;
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::phase::{CombatStep, TurnPhase};
-    use crate::domain::ruleset::test::contested_land_config;
+    use crate::domain::rules::test::contested_land_config;
     use crate::domain::stack::UnitStack;
     use crate::random::test::TestGameRng;
 
@@ -158,20 +158,11 @@ mod tests {
     fn resolve_combat_rejects_non_pending_territory() {
         let mut rng = TestGameRng::new();
         let game_config = contested_land_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatSelectBattle;
 
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat(TerritoryId::new(HOME_B)),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Combat(CombatError::NotContested(TerritoryId::new(HOME_B))));
     }
 
@@ -179,23 +170,14 @@ mod tests {
     fn resolve_combat_rejects_wrong_phase_while_in_battle() {
         let mut rng = TestGameRng::new();
         let game_config = contested_land_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::Combat {
             step: CombatStep::AttackerDecision,
         };
         state.active_battle = Some(ActiveBattle::new(TerritoryId::new(HOME_A), BattleKind::Regular, PowerId::new(BLUE), None));
 
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat(TerritoryId::new(HOME_A)),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {
@@ -209,24 +191,24 @@ mod tests {
     #[test]
     fn choose_defender_actor_picks_lowest_power_id_among_defenders() {
         let game_config = sea_battle_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let red = *PowerId::new(RED).resolve(&catalogs);
-        let blue = *PowerId::new(BLUE).resolve(&catalogs);
-        let destroyer = UnitId::new(0).resolve(&catalogs);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let red = *PowerId::new(RED).resolve(&rules);
+        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let destroyer = UnitId::new(0).resolve(&rules);
         let stacks = vec![UnitStack::new(red, destroyer.clone(), 1), UnitStack::new(blue, destroyer.clone(), 2)];
-        let actor = choose_defender_actor_from_stacks(&catalogs, &stacks, red.id).unwrap();
+        let actor = choose_defender_actor_from_stacks(&rules, &stacks, red.id).unwrap();
         assert_eq!(actor, blue.id);
     }
 
     #[test]
     fn choose_defender_actor_errors_when_no_defenders() {
         let game_config = sea_battle_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let red = *PowerId::new(RED).resolve(&catalogs);
-        let destroyer = UnitId::new(0).resolve(&catalogs);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let red = *PowerId::new(RED).resolve(&rules);
+        let destroyer = UnitId::new(0).resolve(&rules);
         let stacks = vec![UnitStack::new(red, destroyer.clone(), 1)];
         assert_eq!(
-            choose_defender_actor_from_stacks(&catalogs, &stacks, red.id).unwrap_err(),
+            choose_defender_actor_from_stacks(&rules, &stacks, red.id).unwrap_err(),
             CombatError::NoDefenderActor
         );
     }

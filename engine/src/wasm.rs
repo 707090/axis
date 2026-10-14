@@ -17,7 +17,7 @@ fn to_js_err(err: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&err.to_string())
 }
 
-/// Holds an owned [`EngineGameConfig`] (catalogs + board) for client-side queries.
+/// Holds an owned [`EngineGameConfig`] (rules + board) for client-side queries.
 #[wasm_bindgen]
 pub struct WasmQueries {
     game_config: GameConfig,
@@ -272,7 +272,7 @@ impl WasmQueries {
     /// Whether `carrier` plus `additions` still match the cargo profile.
     #[wasm_bindgen]
     pub fn carrier_can_accept_cargoes(&self, carrier_json: &str, additions_json: &str) -> Result<bool, JsValue> {
-        carrier_can_accept_cargoes_json(&self.game_config.try_catalogs().expect("validated"), carrier_json, additions_json).map_err(to_js_err)
+        carrier_can_accept_cargoes_json(&self.game_config.try_rules().expect("validated"), carrier_json, additions_json).map_err(to_js_err)
     }
 
     /// Expand a published roll-batch seed into `count` d6 faces (presentation / audit only).

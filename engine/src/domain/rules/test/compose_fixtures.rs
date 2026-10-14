@@ -1,7 +1,7 @@
 //! In-memory [`ComponentLibrary`] fixtures for compose / lobby / server tests.
 //!
 //! Never scans live `config/` — builds tiny-scale documents programmatically
-//! (tiny/solo may embed the dedicated test_config map JSON).
+//! (new GameConfig layer keys: `name` / `rules` / `setup` / `geometry` / `strings`).
 
 use std::collections::BTreeMap;
 
@@ -13,6 +13,7 @@ use crate::domain::api::openapi_gen::{
     GameConfigProfileOptionChoices, GameConfigProfileOptions,
 };
 use crate::domain::catalog::{AllianceId, CatalogStrings};
+use crate::domain::rules::Rules;
 
 const EASTLAND: u16 = 0;
 const NARROW_SEA: u16 = 2;
@@ -26,26 +27,30 @@ fn ref_profile_layer(component: &str) -> GameConfigProfileLayer {
     GameConfigProfileLayer::GameConfigLayerReference(GameConfigLayerReference { component: component.into() })
 }
 
-/// Tiny profile + components (`tiny/base`, optional `tiny/solo` / research) from `test_config/`.
+/// Tiny profile + components (`tiny/base`, `tiny/solo`, optional research) built from
+/// [`GameConfig::example_tiny`] / on-disk solo twin.
 pub fn tiny_profile_library() -> ComponentLibrary {
     let mut library = ComponentLibrary::default();
-    library
-        .insert_component(
-            "tiny/base",
-            serde_json::from_str::<Value>(include_str!("../../../../../test_config/components/tiny/base.json")).expect("tiny/base.json"),
-        )
-        .expect("insert tiny/base");
-    library
-        .insert_component(
-            "tiny/solo",
-            serde_json::from_str::<Value>(include_str!("../../../../../test_config/components/tiny/solo.json")).expect("tiny/solo.json"),
-        )
-        .expect("insert tiny/solo");
+    let base = crate::domain::api::openapi_gen::GameConfig::example_tiny();
+    let base_layer = serde_json::to_value(&base).expect("serialize tiny base");
+    library.insert_component("tiny/base", base_layer).expect("insert tiny/base");
+    let solo_layer: Value = serde_json::from_str(include_str!("../../../../../test_config/components/tiny/solo.json")).expect("tiny/solo.json");
+    library.insert_component("tiny/solo", solo_layer).expect("insert tiny/solo");
     library
         .insert_component(
             "tiny/research_and_development",
-            serde_json::from_str::<Value>(include_str!("../../../../../test_config/components/tiny/research_and_development.json"))
-                .expect("tiny/research_and_development.json"),
+            json!({
+                "rules": {
+                    "options": {
+                        "research": {
+                            "dice_cost": 5,
+                            "success_threshold": 1,
+                            "charts": [[0, 1, 2, 3, 4]],
+                            "shipyard_discounts": { "2": 1, "3": 2, "5": 1 }
+                        }
+                    }
+                }
+            }),
         )
         .expect("insert tiny/research_and_development");
     library.insert_profile(tiny_profile()).expect("insert tiny profile");
@@ -81,8 +86,8 @@ pub fn edition_fixture_library() -> ComponentLibrary {
         .insert_component(
             "edition/larry_harris",
             json!({
-                "ruleset": {
-                    "unit_setup": {
+                "setup": {
+                    "units": {
                         "0": [],
                         "2": [{ "power": 1, "unit": 2, "count": 1, "abilities": {} }]
                     }
@@ -94,8 +99,8 @@ pub fn edition_fixture_library() -> ComponentLibrary {
         .insert_component(
             "edition/straits",
             json!({
-                "ruleset": {
-                    "name": "Edition Fixture (Straits)",
+                "name": "Edition Fixture (Straits)",
+                "rules": {
                     "board": {
                         "canals": {
                             "fixture_straits": {
@@ -113,14 +118,19 @@ pub fn edition_fixture_library() -> ComponentLibrary {
         .insert_component(
             "edition/total_victory",
             json!({
-                "ruleset": {
+                "rules": {
                     "victory_cities_to_win": { "0": 13, "1": 13 }
                 }
             }),
         )
         .expect("insert total_victory");
-    library.insert_component("edition/low_luck", json!({ "optional_rules": { "dice_mode": "LowLuck" } })).expect("insert low_luck");
-    library.insert_component("edition/sbr_escorts_on", json!({ "optional_rules": { "sbr_escorts_interceptors": true } })).expect("insert sbr_escorts_on");
+    library.insert_component("edition/low_luck", json!({ "rules": { "options": { "dice_mode": "LowLuck" } } })).expect("insert low_luck");
+    library
+        .insert_component(
+            "edition/sbr_escorts_on",
+            json!({ "rules": { "options": { "sbr_escorts_interceptors": true } } }),
+        )
+        .expect("insert sbr_escorts_on");
     library.insert_profile(edition_profile()).expect("insert edition profile");
     library
 }
@@ -260,7 +270,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         StructureAbilityBombingTargetAbility, StructureAbilityMobilize, StructureAbilityMobilizeAbility, StructureCap, Territory, TerritoryTrait, Unit,
         UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
     };
-    use crate::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, UnitId};
+    use crate::domain::catalog::{PowerId, StructureId, TerritoryId, UnitId};
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;
@@ -346,8 +356,19 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
     .enumerate()
     .map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
     .collect();
-    let catalogs =
-        Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("edition catalogs must be valid");
+    let rules = Rules::from_maps(
+        &alliances,
+        &powers,
+        &units,
+        &territories,
+        &structures,
+        crate::domain::rules::empty_techs(),
+        [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+        &[],
+        &std::collections::BTreeMap::new(),
+        None,
+    )
+    .expect("edition rules must be valid");
 
     let stacks = [
         (EASTLAND, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),
@@ -391,7 +412,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         (TerritoryId::new(NARROW_SEA), TerritoryId::new(OUTER_SEA)),
     ];
     let document = crate::domain::api::game_config::test::assemble_game_config(
-        &catalogs,
+        &rules,
         "Edition Fixture",
         edges,
         &[],
@@ -405,7 +426,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         additional_properties: BTreeMap::from([("en".to_string(), strings.clone())]),
     });
     document.validate().expect("edition base must be valid");
-    let view = document.try_catalogs().expect("edition catalogs");
+    let view = document.try_rules().expect("edition catalogs");
     strings.validate_against(&view).expect("edition strings must be valid");
 
     (serde_json::to_value(document).expect("serialize edition base"), strings)

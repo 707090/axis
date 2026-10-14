@@ -10,6 +10,7 @@ use std::sync::OnceLock;
 use super::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 use super::catalog::{PowerId, TechId, Unit};
 use super::research::ResearchRules;
+use super::rules::Rules;
 use super::stack::BattleSide;
 use crate::random::GameRng;
 
@@ -131,24 +132,24 @@ pub fn war_bonds_bonus_ipc(owned: &BTreeSet<TechId>, rng: &mut dyn GameRng) -> u
 mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::{self, Unit as WireUnit};
+    use crate::domain::catalog::UnitId;
     use crate::domain::catalog::test::{UNIT_BOMBER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE};
-    use crate::domain::catalog::{Catalogs, UnitId};
-    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::rules::test::GameConfigBuilder;
     use std::collections::BTreeMap;
 
     fn catalogs_with(units: impl IntoIterator<Item = WireUnit>) -> openapi_gen::GameConfig {
         GameConfigBuilder::new("tech-facade").alliance().power(0, 40).units(units).land(2, 0).expect_build("tech-facade")
     }
 
-    fn unit<'a>(catalogs: &'a Catalogs, id: u16) -> &'a Unit {
-        catalogs.expect_unit(UnitId::new(id))
+    fn unit<'a>(rules: &'a Rules, id: u16) -> &'a Unit {
+        rules.expect_unit(UnitId::new(id))
     }
 
     #[test]
     fn jets_raise_fighter_attack_to_four() {
         let game_config = catalogs_with([UNIT_FIGHTER.clone()]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let fighter = unit(&catalogs, 0);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let fighter = unit(&rules, 0);
         let owned = BTreeSet::from([ids::JET_FIGHTERS]);
         assert_eq!(effective_attack(fighter, &owned), 4);
         assert_eq!(effective_defense(fighter, &owned), fighter.stats.defense);
@@ -157,8 +158,8 @@ mod tests {
     #[test]
     fn jets_do_not_raise_bomber_attack() {
         let game_config = catalogs_with([UNIT_BOMBER.clone()]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let bomber = unit(&catalogs, 0);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let bomber = unit(&rules, 0);
         let owned = BTreeSet::from([ids::JET_FIGHTERS]);
         assert_eq!(effective_attack(bomber, &owned), bomber.stats.attack);
     }
@@ -166,8 +167,8 @@ mod tests {
     #[test]
     fn super_subs_raise_submersible_attack_to_three() {
         let game_config = catalogs_with([UNIT_SUBMARINE.clone()]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let sub = unit(&catalogs, 0);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let sub = unit(&rules, 0);
         let owned = BTreeSet::from([ids::SUPER_SUBMARINES]);
         assert_eq!(effective_attack(sub, &owned), 3);
     }
@@ -175,9 +176,9 @@ mod tests {
     #[test]
     fn long_range_adds_one_air_movement() {
         let game_config = catalogs_with([UNIT_FIGHTER.clone(), UNIT_INFANTRY.clone()]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let fighter = unit(&catalogs, 0);
-        let infantry = unit(&catalogs, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let fighter = unit(&rules, 0);
+        let infantry = unit(&rules, 1);
         let owned = BTreeSet::from([ids::LONG_RANGE_AIRCRAFT]);
         assert_eq!(effective_movement(fighter, &owned), fighter.stats.movement + 1);
         assert_eq!(effective_movement(infantry, &owned), infantry.stats.movement);
@@ -186,8 +187,8 @@ mod tests {
     #[test]
     fn heavy_bombers_best_of_two_only_when_attacking() {
         let game_config = catalogs_with([UNIT_BOMBER.clone()]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let bomber = unit(&catalogs, 0);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let bomber = unit(&rules, 0);
         let owned = BTreeSet::from([ids::HEAVY_BOMBERS]);
         assert_eq!(attack_roll_policy(bomber, BattleSide::Attacker, &owned), RollPolicy::BestOfTwo);
         assert_eq!(attack_roll_policy(bomber, BattleSide::Defender, &owned), RollPolicy::Single);
@@ -196,19 +197,19 @@ mod tests {
 
     #[test]
     fn shipyards_apply_configured_discount() {
-        use crate::domain::api::openapi_gen::{GameConfigOptionalRules, ResearchRules as WireResearchRules};
+        use crate::domain::api::openapi_gen::{Options, ResearchRules as WireResearchRules};
         use crate::domain::catalog::CatalogResolved;
         use crate::domain::catalog::test::{UNIT_DESTROYER, UNIT_TRANSPORT};
 
         let mut game_config =
             GameConfigBuilder::new("shipyards").alliance().power(0, 40).units([&UNIT_DESTROYER, &UNIT_TRANSPORT]).land(2, 0).expect_build("shipyards");
-        game_config.catalogs.techs = openapi_gen::CatalogsTechs {
+        game_config.rules.techs = openapi_gen::RulesOverlayTechs {
             additional_properties: BTreeMap::from([("3".into(), openapi_gen::Tech {})]),
         };
         if let Some(en) = game_config.strings.as_mut().and_then(|s| s.additional_properties.get_mut("en")) {
             en.insert_tech(3, "Improved Shipyards");
         }
-        game_config.optional_rules = Some(GameConfigOptionalRules {
+        game_config.rules.options = Some(Options {
             research: Some(WireResearchRules {
                 dice_cost: 5,
                 success_threshold: 1,
@@ -220,9 +221,9 @@ mod tests {
             ..Default::default()
         });
         game_config.validate().expect("valid");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let research = ResearchRules::expect_from_wire(&catalogs, game_config.optional_rules.as_ref().unwrap().research.as_ref().unwrap());
-        let destroyer = unit(&catalogs, 0);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let research = ResearchRules::expect_from_wire(&rules, game_config.rules.options.as_ref().unwrap().research.as_ref().unwrap());
+        let destroyer = unit(&rules, 0);
         let owned = BTreeSet::from([ids::IMPROVED_SHIPYARDS]);
         assert_eq!(effective_cost(destroyer, &owned, Some(&research)), destroyer.stats.cost - 2);
         assert_eq!(effective_cost(destroyer, &BTreeSet::new(), Some(&research)), destroyer.stats.cost);

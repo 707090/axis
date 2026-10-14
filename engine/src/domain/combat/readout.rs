@@ -5,11 +5,12 @@ use std::collections::BTreeSet;
 use super::{aaa_opening_fire_dice, support_roll_segments};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{UnitAbility, UnitAbilityTag};
-use crate::domain::board::BoardTopology;
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Catalogs, Power, PowerId, TechId, UnitId};
+use crate::domain::catalog::{Power, PowerId, TechId, UnitId};
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::{CombatStep, TurnPhase};
+use crate::domain::rules::Board;
+use crate::domain::rules::Rules;
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, BoardPlacements, UnitPred, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::tech::{aaa_threshold, effective_attack, effective_defense, owned_techs};
@@ -55,18 +56,18 @@ fn empty_preview<'a>() -> CombatRollPreview {
     }
 }
 
-fn active_ability_tags(catalogs: &Catalogs, stacks: &[UnitStack], attacker: PowerId, stack: &UnitStack) -> Vec<UnitAbilityTag> {
-    catalogs
+fn active_ability_tags(rules: &Rules, stacks: &[UnitStack], attacker: PowerId, stack: &UnitStack) -> Vec<UnitAbilityTag> {
+    rules
         .expect_unit(stack.unit)
         .abilities
         .iter()
         .filter_map(UnitAbility::tag)
-        .filter(|&tag| ActiveAbilityPred::new(stacks, attacker, tag).matches(catalogs, stack))
+        .filter(|&tag| ActiveAbilityPred::new(stacks, attacker, tag).matches(rules, stack))
         .collect()
 }
 
-fn segments_for_stack(catalogs: &Catalogs, stack: &UnitStack, side: BattleSide, support: &[(u16, u16)], owned: &BTreeSet<TechId>) -> Vec<CombatRollSegment> {
-    let unit = stack.unit.resolve(&catalogs);
+fn segments_for_stack(rules: &Rules, stack: &UnitStack, side: BattleSide, support: &[(u16, u16)], owned: &BTreeSet<TechId>) -> Vec<CombatRollSegment> {
+    let unit = stack.unit.resolve(&rules);
     let base = match side {
         BattleSide::Attacker => effective_attack(unit, owned),
         BattleSide::Defender => effective_defense(unit, owned),
@@ -118,11 +119,11 @@ fn flatten_dice(groups: &[CombatRollGroup], include: impl Fn(&CombatRollGroup) -
 }
 
 fn fired_bombard_groups<'a>(
-    catalogs: &Catalogs,
+    rules: &Rules,
     battle: &ActiveBattle,
     turn_history: &TurnHistory,
     placements: &BoardPlacements,
-    board: &BoardTopology,
+    board: &Board,
     stacks: &[UnitStack],
     attacker: PowerId,
 ) -> Vec<CombatRollGroup> {
@@ -133,10 +134,10 @@ fn fired_bombard_groups<'a>(
     let mut groups = Vec::new();
     for sea in board.neighbors(land).iter().copied().filter(|&sea| turn_history.combat_unloaded_between(sea, land)) {
         for stack in placements.stacks_in(sea) {
-            if stack.abilities(catalogs).bombarded() != Some(true) {
+            if stack.abilities(rules).bombarded() != Some(true) {
                 continue;
             }
-            let Some(attack) = stack.unit.resolve(&catalogs).bombard_attack() else {
+            let Some(attack) = stack.unit.resolve(&rules).bombard_attack() else {
                 continue;
             };
             groups.push(CombatRollGroup {
@@ -147,7 +148,7 @@ fn fired_bombard_groups<'a>(
                     bonus: 0,
                     threshold: attack,
                 }],
-                active_abilities: active_ability_tags(catalogs, stacks, attacker, stack),
+                active_abilities: active_ability_tags(rules, stacks, attacker, stack),
             });
         }
     }
@@ -155,7 +156,7 @@ fn fired_bombard_groups<'a>(
 }
 
 fn dice_slots_for_phase(
-    catalogs: &Catalogs,
+    rules: &Rules,
     state: &GameState,
     stacks: &[UnitStack],
     attacker: Power,
@@ -169,7 +170,7 @@ fn dice_slots_for_phase(
         TurnPhase::StrategicBombing {
             step: crate::domain::phase::SbrRaidStep::FacilityAaaCasualties,
         } => {
-            let bombers = stacks.filter_units(catalogs, attacker & UnitAbilityTag::StrategicBomber).count_units();
+            let bombers = stacks.filter_units(rules, attacker & UnitAbilityTag::StrategicBomber).count_units();
             let power = state.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(attacker.id);
             let threshold = aaa_threshold(owned_techs(&state.techs, power));
             (0..bombers)
@@ -183,7 +184,7 @@ fn dice_slots_for_phase(
         }
         TurnPhase::Combat {
             step: CombatStep::AaaCasualties,
-        } => aaa_opening_fire_dice(catalogs, stacks, attacker)
+        } => aaa_opening_fire_dice(rules, stacks, attacker)
             .into_iter()
             .map(|stack| CombatDiceSlot {
                 side: BattleSide::Defender,
@@ -203,7 +204,7 @@ fn dice_slots_for_phase(
 }
 
 /// Support-expanded roll groups, selected bombard firers, and dice slots for the current batch.
-pub fn combat_roll_preview<'a>(state: &'a GameState, board: &BoardTopology) -> CombatRollPreview {
+pub fn combat_roll_preview<'a>(state: &'a GameState, board: &Board) -> CombatRollPreview {
     let Ok(stacks) = state.active_battle_stacks_owned() else {
         return empty_preview();
     };
@@ -211,23 +212,23 @@ pub fn combat_roll_preview<'a>(state: &'a GameState, board: &BoardTopology) -> C
         return empty_preview();
     };
     let attacker = state.current_power();
-    let catalogs = &state.catalogs;
+    let rules = &state.rules;
     let mut groups = Vec::new();
     for side in [BattleSide::Attacker, BattleSide::Defender] {
-        let side_stacks: Vec<&UnitStack> = stacks.filter_units(catalogs, side.relative_to(attacker.id)).collect();
-        let support = support_roll_segments(catalogs, &side_stacks, &stacks, attacker.id, side);
+        let side_stacks: Vec<&UnitStack> = stacks.filter_units(rules, side.relative_to(attacker.id)).collect();
+        let support = support_roll_segments(rules, &side_stacks, &stacks, attacker.id, side);
         for (idx, stack) in side_stacks.iter().enumerate() {
             let owned = owned_techs(&state.techs, stack.power);
             groups.push(CombatRollGroup {
                 stack: (*stack).clone(),
                 side,
-                segments: segments_for_stack(catalogs, stack, side, &support[idx], owned),
-                active_abilities: active_ability_tags(catalogs, &stacks, attacker.id, stack),
+                segments: segments_for_stack(rules, stack, side, &support[idx], owned),
+                active_abilities: active_ability_tags(rules, &stacks, attacker.id, stack),
             });
         }
     }
-    let bombard = fired_bombard_groups(catalogs, battle, &state.turn_history, &state.board, board, &stacks, attacker.id);
-    let dice_slots = dice_slots_for_phase(catalogs, state, &stacks, attacker, &groups, &bombard);
+    let bombard = fired_bombard_groups(rules, battle, &state.turn_history, &state.board, board, &stacks, attacker.id);
+    let dice_slots = dice_slots_for_phase(rules, state, &stacks, attacker, &groups, &bombard);
     let facility_aa = battle.kind == BattleKind::StrategicBombing && state.structure_at(battle.territory).is_some();
     CombatRollPreview {
         groups,
@@ -239,7 +240,7 @@ pub fn combat_roll_preview<'a>(state: &'a GameState, board: &BoardTopology) -> C
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::rules::test::GameConfigBuilder;
 
     use super::*;
     use crate::domain::active_battle::ActiveBattle;
@@ -278,17 +279,16 @@ mod tests {
     #[test]
     fn preview_assigns_artillery_support_segments() {
         let game_config = support_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let land = crate::domain::catalog::TerritoryId::new(HOME_A).resolve(&catalogs).clone();
-        let red = *PowerId::new(RED).resolve(&catalogs);
-        let blue = *PowerId::new(BLUE).resolve(&catalogs);
-        let infantry = UnitId::new(0).resolve(&catalogs);
-        let artillery = UnitId::new(1).resolve(&catalogs);
-        state.board.add_stack(&catalogs, land, UnitStack::new(red, infantry.clone(), 3)).unwrap();
-        state.board.add_stack(&catalogs, land, UnitStack::new(red, artillery.clone(), 1)).unwrap();
-        state.board.add_stack(&catalogs, land, UnitStack::new(blue, infantry.clone(), 1)).unwrap();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let land = crate::domain::catalog::TerritoryId::new(HOME_A).resolve(&rules).clone();
+        let red = *PowerId::new(RED).resolve(&rules);
+        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let infantry = UnitId::new(0).resolve(&rules);
+        let artillery = UnitId::new(1).resolve(&rules);
+        state.board.add_stack(&rules, land, UnitStack::new(red, infantry.clone(), 3)).unwrap();
+        state.board.add_stack(&rules, land, UnitStack::new(red, artillery.clone(), 1)).unwrap();
+        state.board.add_stack(&rules, land, UnitStack::new(blue, infantry.clone(), 1)).unwrap();
         state.phase = TurnPhase::Combat {
             step: CombatStep::Casualties {
                 battleside: BattleSide::Defender,
@@ -297,7 +297,7 @@ mod tests {
         };
         state.active_battle = Some(ActiveBattle::new(land.id, BattleKind::Regular, blue.id, None));
 
-        let preview = combat_roll_preview(&state, &ruleset.board);
+        let preview = combat_roll_preview(&state, &rules.board);
         let inf = preview.groups.iter().find(|group| group.stack.unit.get() == 0 && group.side == BattleSide::Attacker).unwrap();
         assert_eq!(
             inf.segments,
@@ -329,16 +329,15 @@ mod tests {
     #[test]
     fn first_strike_suppressed_by_enemy_asw() {
         let game_config = sea_asw_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let sea = crate::domain::catalog::TerritoryId::new(0).resolve(&catalogs).clone();
-        let red = *PowerId::new(RED).resolve(&catalogs);
-        let blue = *PowerId::new(BLUE).resolve(&catalogs);
-        let destroyer = UnitId::new(0).resolve(&catalogs);
-        let sub = UnitId::new(1).resolve(&catalogs);
-        state.board.add_stack(&catalogs, sea, UnitStack::new(red, destroyer.clone(), 1)).unwrap();
-        state.board.add_stack(&catalogs, sea, UnitStack::new(blue, sub.clone(), 1)).unwrap();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let sea = crate::domain::catalog::TerritoryId::new(0).resolve(&rules).clone();
+        let red = *PowerId::new(RED).resolve(&rules);
+        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let destroyer = UnitId::new(0).resolve(&rules);
+        let sub = UnitId::new(1).resolve(&rules);
+        state.board.add_stack(&rules, sea, UnitStack::new(red, destroyer.clone(), 1)).unwrap();
+        state.board.add_stack(&rules, sea, UnitStack::new(blue, sub.clone(), 1)).unwrap();
         state.phase = TurnPhase::Combat {
             step: CombatStep::Casualties {
                 battleside: BattleSide::Defender,
@@ -349,13 +348,13 @@ mod tests {
 
         let stacks = state.active_battle_stacks_owned().unwrap();
         let sub_stack = stacks.iter().find(|stack| stack.unit.get() == 1).unwrap();
-        assert!(!ActiveAbilityPred::new(&stacks, red.id, UnitAbilityTag::FirstStrike).matches(&catalogs, sub_stack));
+        assert!(!ActiveAbilityPred::new(&stacks, red.id, UnitAbilityTag::FirstStrike).matches(&rules, sub_stack));
         assert!(enemy_has_suppressor(&stacks, red.id, BattleSide::Defender)(
-            &catalogs,
+            &rules,
             UnitAbilityTag::AntiSubmarine
         ));
 
-        let preview = combat_roll_preview(&state, &ruleset.board);
+        let preview = combat_roll_preview(&state, &rules.board);
         let sub_group = preview.groups.iter().find(|group| group.stack.unit.get() == 1).unwrap();
         assert!(!sub_group.active_abilities.contains(&UnitAbilityTag::FirstStrike));
     }
@@ -363,10 +362,9 @@ mod tests {
     #[test]
     fn empty_preview_without_active_battle() {
         let game_config = support_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let preview = combat_roll_preview(&state, &ruleset.board);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let preview = combat_roll_preview(&state, &rules.board);
         assert!(preview.groups.is_empty());
         assert!(preview.dice_slots.is_empty());
     }
@@ -379,23 +377,22 @@ mod tests {
             .units([&UNIT_FIGHTER, &UNIT_AAA])
             .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
             .expect_build("readout-radar-aaa");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let land = crate::domain::catalog::TerritoryId::new(HOME_A).resolve(&catalogs).clone();
-        let red = *PowerId::new(RED).resolve(&catalogs);
-        let blue = *PowerId::new(BLUE).resolve(&catalogs);
-        let fighter = UnitId::new(0).resolve(&catalogs);
-        let aaa = UnitId::new(1).resolve(&catalogs);
-        state.board.add_stack(&catalogs, land, UnitStack::new(red, fighter.clone(), 1)).unwrap();
-        state.board.add_stack(&catalogs, land, UnitStack::new(blue, aaa.clone(), 1)).unwrap();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let land = crate::domain::catalog::TerritoryId::new(HOME_A).resolve(&rules).clone();
+        let red = *PowerId::new(RED).resolve(&rules);
+        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let fighter = UnitId::new(0).resolve(&rules);
+        let aaa = UnitId::new(1).resolve(&rules);
+        state.board.add_stack(&rules, land, UnitStack::new(red, fighter.clone(), 1)).unwrap();
+        state.board.add_stack(&rules, land, UnitStack::new(blue, aaa.clone(), 1)).unwrap();
         state.phase = TurnPhase::Combat {
             step: CombatStep::AaaCasualties,
         };
         state.active_battle = Some(ActiveBattle::new(land.id, BattleKind::Regular, blue.id, None));
         state.techs = BTreeMap::from([(blue.id, BTreeSet::from([ids::RADAR]))]);
 
-        let preview = combat_roll_preview(&state, &ruleset.board);
+        let preview = combat_roll_preview(&state, &rules.board);
         assert!(
             preview.dice_slots.iter().any(|slot| slot.unit == Some(aaa.id) && slot.threshold == 2),
             "Radar on the AAA firer should preview threshold 2: {:?}",
@@ -403,7 +400,7 @@ mod tests {
         );
 
         state.techs.clear();
-        let preview = combat_roll_preview(&state, &ruleset.board);
+        let preview = combat_roll_preview(&state, &rules.board);
         assert!(
             preview.dice_slots.iter().any(|slot| slot.unit == Some(aaa.id) && slot.threshold == 1),
             "without Radar AAA preview stays at threshold 1: {:?}",
@@ -421,21 +418,20 @@ mod tests {
             .catalog_structures(vec![industrial_complex()])
             .structure_placements([(1u16, 0u16)])
             .expect_build("readout-radar-facility");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let land = crate::domain::catalog::TerritoryId::new(1).resolve(&catalogs).clone();
-        let red = *PowerId::new(RED).resolve(&catalogs);
-        let blue = *PowerId::new(BLUE).resolve(&catalogs);
-        let bomber = UnitId::new(0).resolve(&catalogs);
-        state.board.add_stack_to_layer(&catalogs, BoardLayer::StructureAirspace, land.clone(), UnitStack::new(red, bomber.clone(), 1)).unwrap();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let land = crate::domain::catalog::TerritoryId::new(1).resolve(&rules).clone();
+        let red = *PowerId::new(RED).resolve(&rules);
+        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let bomber = UnitId::new(0).resolve(&rules);
+        state.board.add_stack_to_layer(&rules, BoardLayer::StructureAirspace, land.clone(), UnitStack::new(red, bomber.clone(), 1)).unwrap();
         state.phase = TurnPhase::StrategicBombing {
             step: SbrRaidStep::FacilityAaaCasualties,
         };
         state.active_battle = Some(ActiveBattle::new(land.id, BattleKind::StrategicBombing, blue.id, None));
         state.techs = BTreeMap::from([(blue.id, BTreeSet::from([ids::RADAR]))]);
 
-        let preview = combat_roll_preview(&state, &ruleset.board);
+        let preview = combat_roll_preview(&state, &rules.board);
         assert_eq!(
             preview.dice_slots,
             vec![CombatDiceSlot {
@@ -456,24 +452,23 @@ mod tests {
             .units([&UNIT_TRANSPORT, &UNIT_BATTLESHIP, &UNIT_DESTROYER])
             .catalog_territories(vec![Territory::sea()])
             .expect_build("readout-transport");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let sea = crate::domain::catalog::TerritoryId::new(0).resolve(&catalogs).clone();
-        let red = *PowerId::new(RED).resolve(&catalogs);
-        let blue = *PowerId::new(BLUE).resolve(&catalogs);
-        let transport = UnitId::new(0).resolve(&catalogs);
-        let battleship = UnitId::new(1).resolve(&catalogs);
-        let destroyer = UnitId::new(2).resolve(&catalogs);
-        state.board.add_stack(&catalogs, sea, UnitStack::new(red, transport.clone(), 1)).unwrap();
-        state.board.add_stack(&catalogs, sea, UnitStack::new(red, battleship.clone(), 1)).unwrap();
-        state.board.add_stack(&catalogs, sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let sea = crate::domain::catalog::TerritoryId::new(0).resolve(&rules).clone();
+        let red = *PowerId::new(RED).resolve(&rules);
+        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let transport = UnitId::new(0).resolve(&rules);
+        let battleship = UnitId::new(1).resolve(&rules);
+        let destroyer = UnitId::new(2).resolve(&rules);
+        state.board.add_stack(&rules, sea, UnitStack::new(red, transport.clone(), 1)).unwrap();
+        state.board.add_stack(&rules, sea, UnitStack::new(red, battleship.clone(), 1)).unwrap();
+        state.board.add_stack(&rules, sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
         state.phase = TurnPhase::Combat {
             step: CombatStep::AttackerDecision,
         };
         state.active_battle = Some(ActiveBattle::new(sea.id, BattleKind::Regular, blue.id, None));
 
-        let preview = combat_roll_preview(&state, &ruleset.board);
+        let preview = combat_roll_preview(&state, &rules.board);
         assert!(
             preview.groups.iter().any(|group| group.stack.unit.get() == 0 && group.segments.iter().any(|seg| seg.threshold == 0)),
             "transport still appears in roll groups at attack 0"

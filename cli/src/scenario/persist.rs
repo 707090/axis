@@ -34,12 +34,12 @@ pub async fn persist_scenario(
     let game_config = compose_derivation(&library, derivation).map_err(|err| format!("compose_derivation: {err}"))?;
     let en = game_config.strings.as_ref().and_then(|packs| packs.locale("en")).ok_or_else(|| "composed game config missing strings locale `en`".to_string())?;
 
-    let mut seat_public = Vec::with_capacity(game.catalogs.powers.len());
-    let mut player_games = Vec::with_capacity(game.catalogs.powers.len());
+    let mut seat_public = Vec::with_capacity(game.rules.powers.len());
+    let mut player_games = Vec::with_capacity(game.rules.powers.len());
     let game_id = Uuid::new_v4();
     let game_id_str = game_id.to_string();
 
-    for (power_id, _power) in game.catalogs.powers.iter() {
+    for (power_id, _power) in game.rules.powers.iter() {
         let signing = SigningKey::generate(&mut OsRng);
         let public_key = STANDARD_NO_PAD.encode(signing.verifying_key().as_bytes());
         let private_key = STANDARD_NO_PAD.encode(signing.to_bytes());

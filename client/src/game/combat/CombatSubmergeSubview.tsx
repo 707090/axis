@@ -35,7 +35,7 @@ export type CombatSubmergeSubviewProps = {
 }
 
 function powerAlliance(gameConfig: GameConfig, power: number) {
-  return gameConfig.catalogs.powers[power]?.alliance
+  return gameConfig.rules.powers?.[power]?.alliance
 }
 
 function toWireStack(row: SubmergeChipRow): UnitStack {

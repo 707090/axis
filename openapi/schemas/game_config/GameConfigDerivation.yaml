@@ -8,5 +8,5 @@ properties:
 description: >
   Recipe for composing a game config: an ordered list of component references
   and/or inline partial layers. Expanded from a profile plus choice map;
-  composed into a full GameConfig document (catalogs, ruleset, geometry,
-  optional_rules, strings).
+  composed into a full GameConfig document (`name`, `rules`, `setup`,
+  geometry, strings).

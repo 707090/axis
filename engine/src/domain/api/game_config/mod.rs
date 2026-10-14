@@ -2,13 +2,9 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 pub use crate::domain::api::openapi_gen::GameConfig;
-use crate::domain::api::openapi_gen::{self};
-use crate::domain::board::{BoardTopology, CanalSpec};
-use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, TerritoryId};
+use crate::domain::catalog::{CatalogResolved, CatalogStrings, GameConfigStrings};
 use crate::domain::research::ResearchRules;
-use crate::domain::ruleset::{Ruleset, ValidateError};
-use crate::domain::stack::PlacedUnitStacks;
-use crate::domain::structure::PlacedStructures;
+use crate::domain::rules::{Rules, ValidateError};
 
 #[derive(Debug)]
 pub enum GameConfigLoadError {
@@ -56,46 +52,37 @@ impl From<serde_json::Error> for GameConfigLoadError {
 }
 
 impl GameConfig {
-    /// Id-keyed catalog view borrowing this document's catalog maps.
-    pub fn try_catalogs(&self) -> Result<Catalogs, Vec<ValidateError>> {
-        Catalogs::from_openapi(&self.catalogs)
+    /// Project owned domain [`Rules`] from wire `rules` (rules, board, victory, options).
+    ///
+    /// Does not read `setup` — starting placements are init-only from wire [`Setup`](openapi_gen::Setup).
+    pub fn try_rules(&self) -> Result<Rules, Vec<ValidateError>> {
+        Rules::try_from_wire(&self.rules)
     }
 
-    /// Project a catalog-resolved [`Ruleset`] borrowing this document's catalogs.
-    pub fn try_ruleset(&self) -> Result<Ruleset, Vec<ValidateError>> {
-        let catalogs = self.try_catalogs()?;
-        try_ruleset_with_catalogs(self, catalogs)
-    }
-
-    /// [`Self::try_ruleset`] for a document that has already been validated.
-    pub fn ruleset(&self) -> Ruleset {
-        self.try_ruleset().expect("GameConfig must be validated before calling ruleset()")
-    }
-
-    /// Validate catalogs, the ruleset projection, and locale string packs.
+    /// Validate rules projection, setup, and locale string packs.
     ///
     /// Requires locale `en` (see TODO on request-scoped locale) and validates every present pack
-    /// against catalogs.
+    /// against rules.
     pub fn validate(&self) -> Result<(), Vec<ValidateError>> {
-        let catalogs = {
-            self.try_ruleset()?;
-            self.try_catalogs()?
-        };
+        let rules = self.try_rules()?;
+        if let Err(errors) = self.setup.validate(&rules) {
+            return Err(errors);
+        }
         let mut errors = Vec::new();
-        if let Some(research) = self.optional_rules.as_ref().and_then(|r| r.research.as_ref()) {
-            if let Err(err) = ResearchRules::from_wire(&catalogs, research) {
+        if let Some(research) = rules.options.as_ref().and_then(|r| r.research.as_ref()) {
+            if let Err(err) = ResearchRules::from_wire(&rules, research) {
                 errors.push(err);
             }
         }
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-        if let Err(mut string_errors) = Self::validate_strings(&catalogs, self.strings.as_ref(), "en") {
+        if let Err(mut string_errors) = Self::validate_strings(&rules, self.strings.as_ref(), "en") {
             errors.append(&mut string_errors);
         }
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
-    /// Ensure `required_locale` is present and every pack is complete against `catalogs`.
-    fn validate_strings(catalogs: &Catalogs, packs: Option<&GameConfigStrings>, required_locale: &str) -> Result<(), Vec<ValidateError>> {
+    /// Ensure `required_locale` is present and every pack is complete against `rules`.
+    fn validate_strings(rules: &Rules, packs: Option<&GameConfigStrings>, required_locale: &str) -> Result<(), Vec<ValidateError>> {
         let Some(packs) = packs else {
             return Err(vec![ValidateError::MissingStringsLocale {
                 locale: required_locale.to_string(),
@@ -108,7 +95,7 @@ impl GameConfig {
             });
         }
         for pack in packs.additional_properties.values() {
-            if let Err(mut pack_errors) = pack.validate_against(catalogs) {
+            if let Err(mut pack_errors) = pack.validate_against(rules) {
                 errors.append(&mut pack_errors);
             }
         }
@@ -131,14 +118,14 @@ impl GameConfig {
         Self::from_json_slice(json.as_bytes())
     }
 
-    /// Project a composed GameConfig document (Value), keeping `geometry` and `optional_rules`.
+    /// Project a composed GameConfig document (Value), keeping `geometry` and `rules.options`.
     pub fn from_composed_document(doc: &serde_json::Value) -> Result<Self, GameConfigLoadError> {
         let file: GameConfig = serde_json::from_value(doc.clone())?;
         file.validate().map_err(GameConfigLoadError::Invalid)?;
         Ok(file)
     }
 
-    /// Load GameConfig JSON and validate a companion strings pack against its catalogs.
+    /// Load GameConfig JSON and validate a companion strings pack against its rules.
     pub fn from_json_with_strings(ruleset_json: &str, strings_json: &str) -> Result<(Self, CatalogStrings), GameConfigLoadError> {
         let mut game_config: GameConfig = serde_json::from_str(ruleset_json).map_err(GameConfigLoadError::Json)?;
         let strings = CatalogStrings::from_json(strings_json).map_err(GameConfigLoadError::Json)?;
@@ -153,57 +140,6 @@ impl GameConfig {
     pub fn to_json_pretty(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string_pretty(self)
     }
-}
-
-fn try_ruleset_with_catalogs<'a>(game_config: &'a GameConfig, catalogs: Catalogs) -> Result<Ruleset, Vec<ValidateError>> {
-    if let Err(errors) = game_config.ruleset.validate(&catalogs) {
-        return Err(errors);
-    }
-
-    let unit_setup = crate::domain::api::convert::parse_ruleset_unit_setup(&game_config.ruleset.unit_setup).expect("wire setup validated");
-    let structure_setup = crate::domain::api::convert::parse_ruleset_structure_setup(&game_config.ruleset.structure_setup).expect("wire setup validated");
-    let edges = pairs_from_openapi_edges(&game_config.ruleset.board.edges);
-    let canals = canals_from_openapi(game_config.ruleset.board.canals.as_ref());
-    let unit_setup = PlacedUnitStacks::from_wire(&catalogs, &unit_setup).expect("wire setup validated");
-    let structure_setup = PlacedStructures::from_wire(&catalogs, &structure_setup).expect("wire setup validated");
-    let mut board = BoardTopology::new(&catalogs, edges.iter().copied());
-    board.set_canals(canals.iter().map(|canal| canal.resolve(&catalogs)).collect());
-
-    Ok(Ruleset {
-        name: game_config.ruleset.name.clone(),
-        board,
-        unit_setup,
-        structure_setup,
-        victory_cities_to_win: parse_victory_cities_to_win(&game_config.ruleset.victory_cities_to_win),
-    })
-}
-
-fn pairs_from_openapi_edges(edges: &[Vec<openapi_gen::TerritoryId>]) -> Vec<(TerritoryId, TerritoryId)> {
-    edges.iter().filter(|pair| pair.len() == 2).map(|pair| (TerritoryId::new(pair[0]), TerritoryId::new(pair[1]))).collect()
-}
-
-fn parse_victory_cities_to_win(wire: &openapi_gen::RulesetOverlayVictoryCitiesToWin) -> BTreeMap<AllianceId, u16> {
-    wire.additional_properties.iter().filter_map(|(key, &threshold)| key.parse::<u16>().ok().map(|id| (AllianceId::new(id), threshold))).collect()
-}
-
-fn canals_from_openapi(canals: Option<&openapi_gen::BoardTopologyOverlayCanals>) -> Vec<CanalSpec> {
-    let mut out = Vec::new();
-    let Some(canals) = canals else {
-        return out;
-    };
-    for (id, canal) in &canals.additional_properties {
-        if canal.endpoints.len() != 2 {
-            continue;
-        }
-        out.push(CanalSpec::with_id(
-            id.clone(),
-            canal.name.clone(),
-            TerritoryId::new(canal.endpoints[0]),
-            TerritoryId::new(canal.endpoints[1]),
-            canal.controllers.iter().copied().map(TerritoryId::new),
-        ));
-    }
-    out
 }
 
 #[cfg(any(test, feature = "test-support"))]

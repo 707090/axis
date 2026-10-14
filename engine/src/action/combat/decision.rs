@@ -1,13 +1,14 @@
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
-use crate::domain::board::BoardTopology;
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
+use crate::domain::catalog::{Power, PowerId, Territory, TerritoryId};
 use crate::domain::phase::{CombatStep, TurnPhase};
+use crate::domain::rules::Board;
 use crate::domain::stack::{BoardLayer, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 
 use crate::domain::combat::CombatError;
+use crate::domain::rules::Rules;
 use crate::domain::territory_status;
 use std::collections::BTreeMap;
 
@@ -19,20 +20,20 @@ pub enum AttackOrder {
 }
 
 /// Validate press/retreat order (no casualty assignment — that is a prior phase).
-pub fn validate(state: &GameState, board: &BoardTopology, order: AttackOrder) -> Result<(), CombatError> {
+pub fn validate(state: &GameState, board: &Board, order: AttackOrder) -> Result<(), CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
 
     if let AttackOrder::Retreat(destination) = order {
         let territory = battle.territory;
         // Land/sea on Default only — air does not retreat with them (1942 2e Condition B).
         let attackers: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
-        let nonair: Vec<_> = attackers.filter_units(&state.catalogs, !UnitDomain::Air).cloned().collect();
+        let nonair: Vec<_> = attackers.filter_units(&state.rules, !UnitDomain::Air).cloned().collect();
         match destination {
             None => {
                 if !nonair.is_empty() {
                     return Err(CombatError::LandSeaUnitsRequireRetreatDestination);
                 }
-                if !attackers.filter_units(&state.catalogs, UnitDomain::Air).has_any() {
+                if !attackers.filter_units(&state.rules, UnitDomain::Air).has_any() {
                     return Err(CombatError::NoUnitsToRetreat(None));
                 }
             }
@@ -49,7 +50,7 @@ pub fn validate(state: &GameState, board: &BoardTopology, order: AttackOrder) ->
 
 fn validate_retreat_location<'a>(
     state: &GameState,
-    board: &BoardTopology,
+    board: &Board,
     territory: TerritoryId,
     destination: TerritoryId,
     attacker_stacks: impl Iterator<Item = &'a UnitStack>,
@@ -66,7 +67,7 @@ fn validate_retreat_location<'a>(
     // surface warships then). Live-board friendliness is wrong: an earlier battle this turn
     // can clear a zone that was hostile at the start. Land destinations keep the attack-source
     // + adjacency rules only.
-    let destination_territory = destination.resolve(&state.catalogs);
+    let destination_territory = destination.resolve(&state.rules);
     if destination_territory.kind == TerritoryKind::Sea && !state.turn_history.sea_was_friendly_at_turn_start(destination) {
         return Err(CombatError::InvalidRetreat(destination));
     }
@@ -76,7 +77,7 @@ fn validate_retreat_location<'a>(
     // side control at turn start). Territory control does not change during combat.
 
     for stack in attacker_stacks {
-        if !stack.unit.resolve(&state.catalogs).domain.allowed_on(destination_territory.kind) {
+        if !stack.unit.resolve(&state.rules).domain.allowed_on(destination_territory.kind) {
             return Err(CombatError::InvalidRetreat(destination));
         }
     }
@@ -88,7 +89,7 @@ fn validate_retreat_location<'a>(
 /// Each entry is either `Some(territory)` (Default-layer land/sea move to an attack source) or
 /// `None` (air-only in-place retreat onto the Retreated overlay). Empty outside
 /// [`TurnPhase::Combat`] with [`CombatStep::AttackerDecision`], or when no option is legal.
-pub fn legal_retreat_destinations(state: &GameState, board: &BoardTopology) -> Vec<Option<TerritoryId>> {
+pub fn legal_retreat_destinations(state: &GameState, board: &Board) -> Vec<Option<TerritoryId>> {
     if !matches!(
         state.phase,
         TurnPhase::Combat {
@@ -101,9 +102,9 @@ pub fn legal_retreat_destinations(state: &GameState, board: &BoardTopology) -> V
         return Vec::new();
     };
     let attackers: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
-    let nonair: Vec<_> = attackers.filter_units(&state.catalogs, !UnitDomain::Air).cloned().collect();
+    let nonair: Vec<_> = attackers.filter_units(&state.rules, !UnitDomain::Air).cloned().collect();
     if nonair.is_empty() {
-        if attackers.filter_units(&state.catalogs, UnitDomain::Air).has_any() {
+        if attackers.filter_units(&state.rules, UnitDomain::Air).has_any() {
             return vec![None];
         }
         return Vec::new();
@@ -131,8 +132,8 @@ pub fn begin_next_round(battle: &mut ActiveBattle) {
 pub fn retreat_attackers<'a>(state: &mut GameState, destination: Option<TerritoryId>) -> Result<(), CombatError> {
     let battle_territory = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
     let attackers: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
-    let nonair_to_retreat = attackers.filter_units(&state.catalogs, !UnitDomain::Air).collect_stacks();
-    let air_to_retreat = attackers.filter_units(&state.catalogs, UnitDomain::Air).collect_stacks();
+    let nonair_to_retreat = attackers.filter_units(&state.rules, !UnitDomain::Air).collect_stacks();
+    let air_to_retreat = attackers.filter_units(&state.rules, UnitDomain::Air).collect_stacks();
     match destination {
         None => {
             if !nonair_to_retreat.is_empty() {
@@ -146,18 +147,18 @@ pub fn retreat_attackers<'a>(state: &mut GameState, destination: Option<Territor
             if nonair_to_retreat.is_empty() {
                 return Err(CombatError::NoUnitsToRetreat(Some(destination)));
             }
-            let destination = *destination.resolve(&state.catalogs);
+            let destination = *destination.resolve(&state.rules);
             for stack in nonair_to_retreat {
                 state.remove_matching_in_active_battle(&stack)?;
-                state.board.add_stack(&state.catalogs, destination, stack).map_err(|_| CombatError::InvalidUnitMovement)?;
+                state.board.add_stack(&state.rules, destination, stack).map_err(|_| CombatError::InvalidUnitMovement)?;
             }
         }
     }
-    let battle_territory = *battle_territory.resolve(&state.catalogs);
+    let battle_territory = *battle_territory.resolve(&state.rules);
     for stack in air_to_retreat {
         state
             .board
-            .transfer_stack_board_layer(&state.catalogs, battle_territory, BoardLayer::Default, BoardLayer::Retreated, stack)
+            .transfer_stack_board_layer(&state.rules, battle_territory, BoardLayer::Default, BoardLayer::Retreated, stack)
             .map_err(|_| CombatError::InvalidUnitMovement)?;
     }
     Ok(())
@@ -173,7 +174,7 @@ pub fn capture_territory(
     ipc: &mut BTreeMap<crate::domain::catalog::PowerId, u16>,
     current: Power,
     territory: Territory,
-    catalogs: &Catalogs,
+    rules: &Rules,
 ) -> Result<(), CombatError> {
     use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait};
 
@@ -193,8 +194,8 @@ pub fn capture_territory(
         // Otherwise capture for yourself while their capital remains enemy-held (1942 2e p.19).
         if is_capital {
             control.insert(territory.id, original.id);
-            revert_friendly_held_originals(control, original, catalogs);
-        } else if capital_controlled_by_original_owner(control, original.id, catalogs) {
+            revert_friendly_held_originals(control, original, rules);
+        } else if capital_controlled_by_original_owner(control, original.id, rules) {
             control.insert(territory.id, original.id);
         } else {
             control.insert(territory.id, current.id);
@@ -212,11 +213,11 @@ pub fn capture_territory(
     Ok(())
 }
 
-fn capital_controlled_by_original_owner(control: &BTreeMap<TerritoryId, PowerId>, power: PowerId, catalogs: &Catalogs) -> bool {
+fn capital_controlled_by_original_owner(control: &BTreeMap<TerritoryId, PowerId>, power: PowerId, rules: &Rules) -> bool {
     use crate::domain::api::openapi_gen::TerritoryTrait;
     let Some(capital) = control
         .keys()
-        .map(|&id| id.resolve(&catalogs))
+        .map(|&id| id.resolve(&rules))
         .find(|territory| territory.has_trait(TerritoryTrait::Capital) && territory.original_owner.is_some_and(|owner| owner.id == power))
     else {
         return true;
@@ -225,10 +226,10 @@ fn capital_controlled_by_original_owner(control: &BTreeMap<TerritoryId, PowerId>
 }
 
 /// When a capital is liberated, originals of that power held by friendly powers revert immediately.
-fn revert_friendly_held_originals(control: &mut BTreeMap<TerritoryId, PowerId>, power: Power, catalogs: &Catalogs) {
+fn revert_friendly_held_originals(control: &mut BTreeMap<TerritoryId, PowerId>, power: Power, rules: &Rules) {
     for (&territory, controller) in control.iter_mut() {
-        let original_owner = territory.resolve(&catalogs).original_owner;
-        if original_owner.is_some_and(|owner| owner.id == power.id) && controller.resolve(&catalogs).alliance == power.alliance {
+        let original_owner = territory.resolve(&rules).original_owner;
+        if original_owner.is_some_and(|owner| owner.id == power.id) && controller.resolve(&rules).alliance == power.alliance {
             *controller = power.id;
         }
     }

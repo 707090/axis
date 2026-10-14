@@ -1,5 +1,5 @@
-use super::board::BoardTopology;
 use super::catalog::{Territory, TerritoryId};
+use super::rules::Board;
 use super::state::GameState;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
@@ -59,10 +59,10 @@ impl<'a> GameState {
     ///
     /// Includes trivial takeovers/sinks (empty or AAA-only land, transport-only seas)
     /// so Conduct Combat still captures/sinks even when no dice are rolled.
-    pub fn pending_battles(&self, board: &BoardTopology) -> Vec<PendingBattle> {
+    pub fn pending_battles(&self, board: &Board) -> Vec<PendingBattle> {
         let mut battles = Vec::new();
         for (territory, stacks) in self.board.layer(BoardLayer::StructureAirspace).iter() {
-            if stacks.filter_units(&self.catalogs, BattleSide::attacking(self.current_power)).has_any() {
+            if stacks.filter_units(&self.rules, BattleSide::attacking(self.current_power)).has_any() {
                 battles.push(PendingBattle::new(territory.id, BattleKind::StrategicBombing));
             }
         }
@@ -102,7 +102,7 @@ impl<'a> GameState {
     }
 
     /// Pending battles that may be resolved now (same membership set action validation uses).
-    pub fn resolvable_battles(&self, board: &BoardTopology) -> Vec<PendingBattle> {
+    pub fn resolvable_battles(&self, board: &Board) -> Vec<PendingBattle> {
         let pending = self.pending_battles(board);
         let Some(current_kind) = pending.iter().min().map(|battle| battle.kind) else {
             return Vec::new();
@@ -124,7 +124,7 @@ impl<'a> GameState {
     }
 
     /// Amphibious is trivial only when no sea combat remains and the land step is trivial.
-    pub(crate) fn is_trivial_amphibious(&self, land: TerritoryId, board: &BoardTopology) -> bool {
+    pub(crate) fn is_trivial_amphibious(&self, land: TerritoryId, board: &Board) -> bool {
         self.next_contested_invading_sea(land, board).is_none() && self.land_step_is_trivial(land)
     }
 
@@ -132,36 +132,36 @@ impl<'a> GameState {
     fn land_step_is_trivial(&self, territory: TerritoryId) -> bool {
         let stacks = self.board.fighting_stacks_at(territory);
         let attacker = self.current_power;
-        if !stacks.filter_units(&self.catalogs, BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
+        if !stacks.filter_units(&self.rules, BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
             return false;
         }
-        let defenders: Vec<_> = stacks.filter_units(&self.catalogs, BattleSide::defending(attacker)).cloned().collect();
+        let defenders: Vec<_> = stacks.filter_units(&self.rules, BattleSide::defending(attacker)).cloned().collect();
         if defenders.is_empty() {
             return true;
         }
         // Identifying AAA-only defenders via UnitAbilityTag::AntiAircraft (and "cannot fire" as
         // no attacking air) is 1942 rules overfitting — prefer an edition-generic model later.
-        let all_aaa = defenders.iter().all(|s| s.unit.resolve(&self.catalogs).has_ability(UnitAbilityTag::AntiAircraft));
-        all_aaa && !stacks.filter_units(&self.catalogs, attacker & UnitDomain::Air).has_any()
+        let all_aaa = defenders.iter().all(|s| s.unit.resolve(&self.rules).has_ability(UnitAbilityTag::AntiAircraft));
+        all_aaa && !stacks.filter_units(&self.rules, attacker & UnitDomain::Air).has_any()
     }
 
     /// Warships present against defenders that are all transports (Passive + cargo).
     fn is_trivial_transport_only_sea(&self, territory: TerritoryId) -> bool {
         let stacks = self.board.stacks_in(territory);
         let attacker = self.current_power;
-        if !stacks.filter_units(&self.catalogs, BattleSide::attacking(attacker)).has_any() {
+        if !stacks.filter_units(&self.rules, BattleSide::attacking(attacker)).has_any() {
             return false;
         }
-        let defenders: Vec<_> = stacks.filter_units(&self.catalogs, BattleSide::defending(attacker)).cloned().collect();
+        let defenders: Vec<_> = stacks.filter_units(&self.rules, BattleSide::defending(attacker)).cloned().collect();
         if defenders.is_empty() {
             return false;
         }
-        let all_transports = defenders.iter().all(|s| s.unit.resolve(&self.catalogs).is_1942_transport());
+        let all_transports = defenders.iter().all(|s| s.unit.resolve(&self.rules).is_1942_transport());
         if !all_transports {
             return false;
         }
         // Transport-only vs transport-only coexist; only warships (non-transports) sink them.
-        stacks.filter_units(&self.catalogs, BattleSide::attacking(attacker)).any(|s| !s.unit.resolve(&self.catalogs).is_1942_transport())
+        stacks.filter_units(&self.rules, BattleSide::attacking(attacker)).any(|s| !s.unit.resolve(&self.rules).is_1942_transport())
     }
 }
 

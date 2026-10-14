@@ -1,29 +1,30 @@
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Catalogs, Power, PowerId, TerritoryId};
+use crate::domain::catalog::{Power, PowerId, TerritoryId};
 use crate::domain::combat::BattleSide;
+use crate::domain::rules::Rules;
 use crate::domain::stack::UnitPred;
 use crate::domain::stack::{BoardPlacements, UnitStack, UnitStacks};
 use crate::domain::stack::{cargo_accepts_unit, cargo_has_capacity_for_unit, cargo_remaining_capacity_for_unit};
 
 const DEFENDER_COMBAT_TAKEOFF_FUEL: u16 = 1;
 
-fn is_aircraft(catalogs: &Catalogs, stack: &UnitStack) -> bool {
-    stack.unit.resolve(&catalogs).domain == UnitDomain::Air
+fn is_aircraft(rules: &Rules, stack: &UnitStack) -> bool {
+    stack.unit.resolve(&rules).domain == UnitDomain::Air
 }
 
 /// Move matching aircraft out of carrier cargo; return launched stacks.
 fn extract_aircraft_from_cargo(
-    catalogs: &Catalogs,
+    rules: &Rules,
     cargo: &mut UnitStacks,
     should_launch: impl Fn(&UnitStack) -> bool,
-    mut transform: impl FnMut(&Catalogs, UnitStack) -> UnitStack,
+    mut transform: impl FnMut(&Rules, UnitStack) -> UnitStack,
 ) -> UnitStacks {
     let mut launched = UnitStacks::new();
     let mut kept = UnitStacks::new();
     for stack in cargo.iter().cloned() {
-        if is_aircraft(catalogs, &stack) && should_launch(&stack) {
-            launched.merge(transform(catalogs, stack));
+        if is_aircraft(rules, &stack) && should_launch(&stack) {
+            launched.merge(transform(rules, stack));
         } else {
             kept.merge(stack);
         }
@@ -33,21 +34,21 @@ fn extract_aircraft_from_cargo(
 }
 
 fn launch_from_territory_carriers(
-    catalogs: &Catalogs,
+    rules: &Rules,
     stacks: &mut UnitStacks,
     carrier_filter: impl Fn(&UnitStack) -> bool,
     aircraft_filter: impl Fn(&UnitStack) -> bool,
-    mut transform: impl FnMut(&Catalogs, UnitStack) -> UnitStack,
+    mut transform: impl FnMut(&Rules, UnitStack) -> UnitStack,
 ) -> UnitStacks {
     let mut launched = UnitStacks::new();
     for carrier in stacks.iter_mut() {
         if !carrier_filter(carrier) {
             continue;
         }
-        let Some(cargo) = carrier.abilities_mut(catalogs).cargo_mut() else {
+        let Some(cargo) = carrier.abilities_mut(rules).cargo_mut() else {
             continue;
         };
-        let extracted = extract_aircraft_from_cargo(catalogs, cargo, &aircraft_filter, &mut transform);
+        let extracted = extract_aircraft_from_cargo(rules, cargo, &aircraft_filter, &mut transform);
         for stack in extracted.iter().cloned() {
             launched.merge(stack);
         }
@@ -56,16 +57,16 @@ fn launch_from_territory_carriers(
 }
 
 /// At combat-move phase start: active power aircraft leave allied carrier cargo for the sea zone.
-pub fn launch_active_power_aircraft_from_carriers(catalogs: &Catalogs, board: &mut BoardPlacements, power: Power) {
+pub fn launch_active_power_aircraft_from_carriers(rules: &Rules, board: &mut BoardPlacements, power: Power) {
     let territories: Vec<TerritoryId> = board.stacks().keys().map(|t| t.id).collect();
     for territory_id in territories {
         let Some(stacks) = board.stacks_mut().get_mut(&territory_id) else {
             continue;
         };
         let launched = launch_from_territory_carriers(
-            catalogs,
+            rules,
             stacks,
-            |carrier| carrier.power.resolve(&catalogs).alliance == power.alliance,
+            |carrier| carrier.power.resolve(&rules).alliance == power.alliance,
             |aircraft| aircraft.power == power.id,
             |_, aircraft| aircraft,
         );
@@ -76,17 +77,17 @@ pub fn launch_active_power_aircraft_from_carriers(catalogs: &Catalogs, board: &m
 }
 
 /// When a battle begins: defender aircraft on carriers in the battle zone take off with 1 fuel.
-pub fn launch_defender_aircraft_from_carriers(catalogs: &Catalogs, board: &mut BoardPlacements, attacker: PowerId, territory: TerritoryId) {
+pub fn launch_defender_aircraft_from_carriers(rules: &Rules, board: &mut BoardPlacements, attacker: PowerId, territory: TerritoryId) {
     let Some(stacks) = board.stacks_mut().get_mut(&territory) else {
         return;
     };
     let launched = launch_from_territory_carriers(
-        catalogs,
+        rules,
         stacks,
-        |carrier| BattleSide::defending(attacker).matches(catalogs, carrier),
-        |aircraft| BattleSide::defending(attacker).matches(catalogs, aircraft),
-        |catalogs, mut aircraft| {
-            if let Some(fuel) = aircraft.abilities_mut(catalogs).fuel_mut() {
+        |carrier| BattleSide::defending(attacker).matches(rules, carrier),
+        |aircraft| BattleSide::defending(attacker).matches(rules, aircraft),
+        |rules, mut aircraft| {
+            if let Some(fuel) = aircraft.abilities_mut(rules).fuel_mut() {
                 *fuel = DEFENDER_COMBAT_TAKEOFF_FUEL;
             }
             aircraft
@@ -106,30 +107,30 @@ pub(crate) enum CarrierStowPolicy {
     OwnPower,
 }
 
-fn carrier_remaining(catalogs: &Catalogs, carrier: &UnitStack, aircraft: &UnitStack, policy: CarrierStowPolicy) -> u16 {
+fn carrier_remaining(rules: &Rules, carrier: &UnitStack, aircraft: &UnitStack, policy: CarrierStowPolicy) -> u16 {
     let eligible = match policy {
-        CarrierStowPolicy::Allied => carrier.power.resolve(&catalogs).alliance == aircraft.power.resolve(&catalogs).alliance,
+        CarrierStowPolicy::Allied => carrier.power.resolve(&rules).alliance == aircraft.power.resolve(&rules).alliance,
         CarrierStowPolicy::OwnPower => carrier.power == aircraft.power,
     };
     if !eligible {
         return 0;
     }
-    let Some(profile) = carrier.unit.resolve(&catalogs).cargo_profile() else {
+    let Some(profile) = carrier.unit.resolve(&rules).cargo_profile() else {
         return 0;
     };
     if !cargo_accepts_unit(profile, aircraft.unit) {
         return 0;
     }
-    let cargo = carrier.abilities(catalogs).cargo().map_or_else(UnitStacks::new, Clone::clone);
+    let cargo = carrier.abilities(rules).cargo().map_or_else(UnitStacks::new, Clone::clone);
     cargo_remaining_capacity_for_unit(profile, &cargo, aircraft.unit)
 }
 
-fn try_stow_on_carrier(catalogs: &Catalogs, stacks: &mut UnitStacks, aircraft: &UnitStack, policy: CarrierStowPolicy) -> bool {
+fn try_stow_on_carrier(rules: &Rules, stacks: &mut UnitStacks, aircraft: &UnitStack, policy: CarrierStowPolicy) -> bool {
     for carrier in stacks.iter_mut() {
-        if carrier_remaining(catalogs, carrier, aircraft, policy) < aircraft.count {
+        if carrier_remaining(rules, carrier, aircraft, policy) < aircraft.count {
             continue;
         }
-        let Some((profile, cargo)) = carrier.abilities_mut(catalogs).cargo_mut_with_profile() else {
+        let Some((profile, cargo)) = carrier.abilities_mut(rules).cargo_mut_with_profile() else {
             continue;
         };
         if !cargo_has_capacity_for_unit(profile, cargo, aircraft.unit, aircraft.count) {
@@ -142,11 +143,11 @@ fn try_stow_on_carrier(catalogs: &Catalogs, stacks: &mut UnitStacks, aircraft: &
 }
 
 /// Split count>1 cargo units so each piece has its own hold.
-pub(crate) fn split_stacked_cargo_units(catalogs: &Catalogs, stacks: &mut UnitStacks) {
+pub(crate) fn split_stacked_cargo_units(rules: &Rules, stacks: &mut UnitStacks) {
     let old = std::mem::take(stacks);
     let mut expanded = UnitStacks::new();
     for stack in old {
-        if stack.unit.resolve(&catalogs).cargo_profile().is_none() || stack.count <= 1 {
+        if stack.unit.resolve(&rules).cargo_profile().is_none() || stack.count <= 1 {
             expanded.push(stack);
             continue;
         }
@@ -155,7 +156,7 @@ pub(crate) fn split_stacked_cargo_units(catalogs: &Catalogs, stacks: &mut UnitSt
         one.count = 1;
         expanded.push(one.clone());
         let mut empty = one;
-        if let Some(cargo) = empty.abilities_mut(catalogs).cargo_mut() {
+        if let Some(cargo) = empty.abilities_mut(rules).cargo_mut() {
             *cargo = UnitStacks::new();
         }
         for _ in 1..total {
@@ -168,12 +169,12 @@ pub(crate) fn split_stacked_cargo_units(catalogs: &Catalogs, stacks: &mut UnitSt
 /// Stow as many of `aircraft` as will fit on carriers in `stacks` under `policy`.
 ///
 /// Returns leftover aircraft that could not be stowed.
-pub(crate) fn stow_aircraft_stack(catalogs: &Catalogs, stacks: &mut UnitStacks, mut aircraft: UnitStack, policy: CarrierStowPolicy) -> Option<UnitStack> {
+pub(crate) fn stow_aircraft_stack(rules: &Rules, stacks: &mut UnitStacks, mut aircraft: UnitStack, policy: CarrierStowPolicy) -> Option<UnitStack> {
     if aircraft.count == 0 {
         return None;
     }
     loop {
-        let Some(room) = stacks.iter().map(|carrier| carrier_remaining(catalogs, carrier, &aircraft, policy)).max() else {
+        let Some(room) = stacks.iter().map(|carrier| carrier_remaining(rules, carrier, &aircraft, policy)).max() else {
             return Some(aircraft);
         };
         let n = room.min(aircraft.count);
@@ -182,7 +183,7 @@ pub(crate) fn stow_aircraft_stack(catalogs: &Catalogs, stacks: &mut UnitStacks, 
         }
         let mut piece = aircraft.clone();
         piece.count = n;
-        if !try_stow_on_carrier(catalogs, stacks, &piece, policy) {
+        if !try_stow_on_carrier(rules, stacks, &piece, policy) {
             return Some(aircraft);
         }
         aircraft.count -= n;
@@ -193,12 +194,12 @@ pub(crate) fn stow_aircraft_stack(catalogs: &Catalogs, stacks: &mut UnitStacks, 
 }
 
 /// After noncombat move: active power aircraft in sea zones stow on friendly carriers when possible.
-pub fn stow_aircraft_on_carriers(catalogs: &Catalogs, board: &mut BoardPlacements, power: PowerId) {
-    stow_aircraft_on_carriers_for(catalogs, board, power);
+pub fn stow_aircraft_on_carriers(rules: &Rules, board: &mut BoardPlacements, power: PowerId) {
+    stow_aircraft_on_carriers_for(rules, board, power);
 }
 
 /// Stow aircraft belonging to `power` onto friendly carriers in the same sea zone.
-pub fn stow_aircraft_on_carriers_for(catalogs: &Catalogs, board: &mut BoardPlacements, power: PowerId) {
+pub fn stow_aircraft_on_carriers_for(rules: &Rules, board: &mut BoardPlacements, power: PowerId) {
     let territories: Vec<TerritoryId> = board.stacks().keys().map(|t| t.id).collect();
     for territory_id in territories {
         let Some(stacks) = board.stacks_mut().get_mut(&territory_id) else {
@@ -207,12 +208,12 @@ pub fn stow_aircraft_on_carriers_for(catalogs: &Catalogs, board: &mut BoardPlace
         let mut index = 0;
         while index < stacks.len() {
             let stack = &stacks[index];
-            if !is_aircraft(catalogs, stack) || stack.power != power {
+            if !is_aircraft(rules, stack) || stack.power != power {
                 index += 1;
                 continue;
             }
             let aircraft = stacks.remove(index);
-            if let Some(leftover) = stow_aircraft_stack(catalogs, stacks, aircraft, CarrierStowPolicy::Allied) {
+            if let Some(leftover) = stow_aircraft_stack(rules, stacks, aircraft, CarrierStowPolicy::Allied) {
                 stacks.push(leftover);
                 index += 1;
             }
@@ -223,8 +224,8 @@ pub fn stow_aircraft_on_carriers_for(catalogs: &Catalogs, board: &mut BoardPlace
 #[cfg(test)]
 mod tests {
 
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
-    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::api::openapi_gen::Options;
+    use crate::domain::rules::test::GameConfigBuilder;
 
     use crate::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, purchase_orders, resolve_combat_kind};
     use crate::domain::api::convert::test::{empty_purchases, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
@@ -233,7 +234,7 @@ mod tests {
     use crate::domain::catalog::test::*;
     use crate::domain::combat::BattleKind;
     use crate::domain::phase::TurnPhase;
-    use crate::domain::ruleset::test::carrier_sea_setup_with_fighter_in_cargo;
+    use crate::domain::rules::test::carrier_sea_setup_with_fighter_in_cargo;
     use crate::domain::stack::test::{air_fuel_in_carrier_cargo, air_fuel_on_map};
     use crate::domain::state::GameState;
     use crate::random::test::TestGameRng;
@@ -242,22 +243,13 @@ mod tests {
     fn active_power_aircraft_take_off_at_combat_move_start() {
         let mut rng = TestGameRng::new();
         let game_config = carrier_sea_setup_with_fighter_in_cargo(4);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(4));
         assert_eq!(air_fuel_on_map(&state, 1), None);
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_orders(empty_purchases()),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
 
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), None);
@@ -293,31 +285,14 @@ mod tests {
                 ),
             ])
             .expect_build("defender-carrier-fighter ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_orders(empty_purchases()),
-                &mut rng,
-            )
-            .unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
         assert_eq!(air_fuel_in_carrier_cargo(&state, CHANNEL), Some(4));
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat_kind(TerritoryId::new(CHANNEL), BattleKind::Regular),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(CHANNEL), BattleKind::Regular), &mut rng).unwrap();
 
         assert_eq!(air_fuel_in_carrier_cargo(&state, CHANNEL), None);
         assert_eq!(air_fuel_on_map(&state, CHANNEL), Some(1));
@@ -327,23 +302,14 @@ mod tests {
     fn stows_aircraft_on_carriers_after_noncombat_move() {
         let mut rng = TestGameRng::new();
         let game_config = carrier_sea_setup_with_fighter_in_cargo(4);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_orders(empty_purchases()),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
         assert_eq!(air_fuel_on_map(&state, 1), Some(4));
 
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
 
         assert_eq!(air_fuel_on_map(&state, 1), None);
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(4));

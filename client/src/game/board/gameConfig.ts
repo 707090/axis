@@ -1,12 +1,12 @@
 import type {
   AllianceId,
-  Catalogs,
   CatalogStrings,
   GameConfig as GameConfigDocument,
-  GameConfigOptionalRules,
   GameConfigStrings,
+  Options,
   PowerId,
-  Ruleset,
+  Rules,
+  Setup,
   StructureId,
   Territory,
   TerritoryId,
@@ -51,7 +51,7 @@ export class GameConfig {
     this.file = file
     this.strings = strings
     this.geometry = Geometry.fromBoardGeometry(file.geometry)
-    this.adjacency = buildAdjacency(file.ruleset.board.edges ?? [])
+    this.adjacency = buildAdjacency(file.rules.board.edges ?? [])
     Object.freeze(this)
   }
 
@@ -69,39 +69,39 @@ export class GameConfig {
    * document (serve-one responses contain a single locale key).
    */
   static fromDocument(data: GameConfigDocument, locale: string): GameConfig {
-    if (!data.catalogs || !data.ruleset) {
-      throw new Error('GameConfig is missing catalogs or ruleset')
-    }
+    assertGameConfigDocument(data)
     return new GameConfig(data, GameConfig.stringsFor(data.strings, locale))
   }
 
   /** Build from an already-parsed GameConfig document + one locale's strings (tests). */
   static fromJson(data: GameConfigDocument, strings: CatalogStrings): GameConfig {
-    if (!data.catalogs || !data.ruleset) {
-      throw new Error('GameConfig is missing catalogs or ruleset')
-    }
+    assertGameConfigDocument(data)
     if (!strings?.catalogs) {
       throw new Error('Catalog strings document is missing catalogs')
     }
     return new GameConfig(data, strings)
   }
 
-  get catalogs(): Catalogs {
-    return this.file.catalogs
+  get name(): string {
+    return this.file.name ?? ''
   }
 
-  get ruleset(): Ruleset {
-    return this.file.ruleset
+  get rules(): Rules {
+    return this.file.rules
   }
 
-  /** Behavioral flags from the composed document (defaults apply when omitted). */
-  get optionalRules(): GameConfigOptionalRules | undefined {
-    return this.file.optional_rules
+  get setup(): Setup {
+    return this.file.setup
+  }
+
+  /** Behavioral flags under `rules.options` (defaults apply when omitted). */
+  get options(): Options | undefined {
+    return this.file.rules.options
   }
 
   /** When true, fighter escorts and interceptors participate in SBR. */
   get sbrEscortsInterceptors(): boolean {
-    return this.file.optional_rules?.sbr_escorts_interceptors ?? false
+    return this.file.rules.options?.sbr_escorts_interceptors ?? false
   }
 
   /** Wire GameConfig document (for per-game WASM construction). */
@@ -125,7 +125,7 @@ export class GameConfig {
 
   /** True when the catalog unit declares the given marker ability tag (e.g. StrategicBomber). */
   unitHasAbility(id: UnitId, tag: string): boolean {
-    const unit = this.file.catalogs.units[id]
+    const unit = this.file.rules.units?.[id]
     if (!unit) return false
     return unit.abilities.some((entry) => {
       const base = entry.ability as { ability?: unknown } | undefined
@@ -152,7 +152,7 @@ export class GameConfig {
 
   /** Catalog unit that provides AntiAircraft (ground AAA and facility-AA silhouette). */
   antiAircraftUnitId(): UnitId | null {
-    for (const id of catalogEntryIds(this.file.catalogs.units)) {
+    for (const id of catalogEntryIds(this.file.rules.units ?? {})) {
       if (this.unitHasAbility(id, 'AntiAircraft')) return id
     }
     return null
@@ -163,15 +163,15 @@ export class GameConfig {
   }
 
   unitCost(id: UnitId): number {
-    return this.file.catalogs.units[id]?.stats.cost ?? 0
+    return this.file.rules.units?.[id]?.stats.cost ?? 0
   }
 
   unitDomain(id: UnitId): UnitDomain | undefined {
-    return this.file.catalogs.units[id]?.domain
+    return this.file.rules.units?.[id]?.domain
   }
 
   unitMovement(id: UnitId): number {
-    return this.file.catalogs.units[id]?.stats.movement ?? 0
+    return this.file.rules.units?.[id]?.stats.movement ?? 0
   }
 
   structureName(id: StructureId): string {
@@ -183,7 +183,7 @@ export class GameConfig {
   }
 
   structureCost(id: StructureId): number {
-    return this.file.catalogs.structures[id]?.cost ?? 0
+    return this.file.rules.structures?.[id]?.cost ?? 0
   }
 
   adjacentTerritories(id: TerritoryId): TerritoryId[] {
@@ -191,7 +191,7 @@ export class GameConfig {
   }
 
   territory(id: TerritoryId): Territory | undefined {
-    return this.file.catalogs.territories[id]
+    return this.file.rules.board.territories?.[id]
   }
 
   describeTerritory(id: TerritoryId): {
@@ -233,6 +233,18 @@ export class GameConfig {
       return `${power} ${unit}×${count} (fuel ${fuel})`
     }
     return `${power} ${unit}×${count}`
+  }
+}
+
+function assertGameConfigDocument(data: GameConfigDocument): void {
+  if (typeof data.name !== 'string' || data.name.length === 0) {
+    throw new Error('GameConfig is missing name')
+  }
+  if (!data.rules || typeof data.rules !== 'object') {
+    throw new Error('GameConfig is missing rules')
+  }
+  if (!data.setup || typeof data.setup !== 'object') {
+    throw new Error('GameConfig is missing setup')
   }
 }
 

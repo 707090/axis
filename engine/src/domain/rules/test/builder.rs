@@ -7,7 +7,7 @@ use crate::domain::catalog::test::{
     BLUE, HOME_A, HOME_B, HOME_C, RED, UNIT_INFANTRY, alliances_axis, alliances_axis_allies, catalog_unit, powers_red, powers_red_blue,
 };
 use crate::domain::catalog::{AllianceId, PowerId};
-use crate::domain::ruleset::ValidateError;
+use crate::domain::rules::{Rules, ValidateError};
 
 /// Fluent builder for a validated [`GameConfig`] used in tests.
 #[derive(Clone, Debug, Default)]
@@ -36,7 +36,7 @@ impl GameConfigBuilder {
     pub fn build(self) -> Result<GameConfig, Vec<ValidateError>> {
         use crate::domain::api::convert::wire_stack_count;
         use crate::domain::api::openapi_gen::StructurePlacement;
-        use crate::domain::catalog::{Catalogs, StructureId, TerritoryId, UnitId};
+        use crate::domain::catalog::{StructureId, TerritoryId, UnitId};
 
         let units: BTreeMap<_, _> =
             self.units.into_iter().enumerate().map(|(i, v)| (UnitId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v)).collect();
@@ -45,7 +45,18 @@ impl GameConfigBuilder {
         let structures: BTreeMap<_, _> =
             self.structures.into_iter().enumerate().map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v)).collect();
 
-        let catalogs = Catalogs::from_maps(&self.alliances, &self.powers, &units, &territories, &structures, Catalogs::empty_techs())?;
+        let rules = Rules::from_maps(
+            &self.alliances,
+            &self.powers,
+            &units,
+            &territories,
+            &structures,
+            crate::domain::rules::empty_techs(),
+            [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+            &[],
+            &std::collections::BTreeMap::new(),
+            None,
+        )?;
         let edges: Vec<(TerritoryId, TerritoryId)> = self.edges.into_iter().map(|(a, b)| (TerritoryId::new(a), TerritoryId::new(b))).collect();
 
         let mut unit_setup: BTreeMap<TerritoryId, crate::domain::api::openapi_gen::UnitStacks> = BTreeMap::new();
@@ -58,33 +69,34 @@ impl GameConfigBuilder {
         let structure_setup =
             self.structure_setup.into_iter().map(|(territory, structure)| (TerritoryId::new(territory), StructurePlacement { structure, damage: 0 })).collect();
 
-        let victory_cities_to_win = self.victory_cities_to_win.unwrap_or_else(|| catalogs.alliances.keys().map(|&alliance| (alliance, u16::MAX)).collect());
+        let victory_cities_to_win = self.victory_cities_to_win.unwrap_or_else(|| rules.alliances.keys().map(|&alliance| (alliance, u16::MAX)).collect());
 
-        let mut game_config = assemble_game_config(&catalogs, self.name, edges, &self.canals, &unit_setup, &structure_setup, &victory_cities_to_win);
+        let mut game_config = assemble_game_config(&rules, self.name, edges, &self.canals, &unit_setup, &structure_setup, &victory_cities_to_win);
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         let mut stub = crate::domain::catalog::CatalogStrings::default();
-        for id in catalogs.alliances.keys() {
+        for id in rules.alliances.keys() {
             stub.insert_alliance(id.get(), format!("alliance-{}", id.get()));
         }
-        for id in catalogs.powers.keys() {
+        for id in rules.powers.keys() {
             stub.insert_power(id.get(), format!("power-{}", id.get()));
         }
-        for id in catalogs.units.keys() {
+        for id in rules.units.keys() {
             stub.insert_unit(id.get(), format!("unit-{}", id.get()));
         }
-        for id in catalogs.territories.keys() {
+        for id in rules.board.territories.keys() {
             stub.insert_territory(id.get(), format!("territory-{}", id.get()));
         }
-        for id in catalogs.structures.keys() {
+        for id in rules.structures.keys() {
             stub.insert_structure(id.get(), format!("structure-{}", id.get()));
         }
-        for id in catalogs.techs.keys() {
+        for id in rules.techs.keys() {
             stub.insert_tech(id.get(), format!("tech-{}", id.get()));
         }
         game_config.strings = Some(crate::domain::api::openapi_gen::GameConfigStrings {
             additional_properties: std::collections::BTreeMap::from([("en".to_string(), stub)]),
         });
         game_config.validate()?;
+        let _ = game_config.try_rules()?;
         Ok(game_config)
     }
 
@@ -180,13 +192,13 @@ impl GameConfigBuilder {
         self
     }
 
-    /// Append territories without display names (engine catalogs are nameless).
+    /// Append territories without display names (engine rules are nameless).
     pub fn catalog_territories(mut self, territories: impl IntoIterator<Item = Territory>) -> Self {
         self.territories.extend(territories);
         self
     }
 
-    /// Append structures without display names (engine catalogs are nameless).
+    /// Append structures without display names (engine rules are nameless).
     pub fn catalog_structures(mut self, structures: impl IntoIterator<Item = Structure>) -> Self {
         self.structures.extend(structures);
         self

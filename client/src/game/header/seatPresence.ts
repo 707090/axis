@@ -10,5 +10,5 @@ export function seatOnlinePowers(
   gameConfig: GameConfig,
   _gameId: string,
 ): ReadonlySet<PowerId> {
-  return new Set(catalogEntryIds(gameConfig.catalogs.powers) as PowerId[])
+  return new Set(catalogEntryIds(gameConfig.rules.powers ?? {}) as PowerId[])
 }

@@ -35,8 +35,8 @@ pub fn validate_for_submerge<'a>(state: &GameState, movement: &UnitMoves) -> Res
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
-    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::api::openapi_gen::Options;
+    use crate::domain::rules::test::GameConfigBuilder;
 
     use super::validate_for_submerge;
     use crate::domain::api::convert::test::wire_stack_new;
@@ -72,19 +72,10 @@ mod tests {
             .edges([(SEA, SHORE)])
             .stacks([(SEA, wire_stack_new(RED, SUB, 1)), (SEA, wire_stack_new(BLUE, SUB, 1))])
             .expect_build("sea battle with subs");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatSelectBattle;
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat(TerritoryId::new(SEA)),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
 
         // Advance to defender submerge with empty attacker submerge.
         assert!(matches!(
@@ -95,21 +86,13 @@ mod tests {
                 }
             }
         ));
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &phase_action_move(Vec::new()),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &phase_action_move(Vec::new()), &mut rng).unwrap();
 
-        let blue = *PowerId::new(BLUE).resolve(&catalogs);
-        let sub = UnitId::new(SUB).resolve(&catalogs);
+        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let sub = UnitId::new(SUB).resolve(&rules);
         let sea = TerritoryId::new(SEA);
         let movement = UnitMoves::new(vec![
-            UnitMove::new(sea, vec![], UnitStack::new(blue, sub.clone(), 1), BoardLayer::StructureAirspace, &catalogs).expect("empty path ok"),
+            UnitMove::new(sea, vec![], UnitStack::new(blue, sub.clone(), 1), BoardLayer::StructureAirspace, &rules).expect("empty path ok"),
         ]);
 
         assert_eq!(validate_for_submerge(&state, &movement), Err(CombatError::InvalidSubmerge));
@@ -135,20 +118,11 @@ mod tests {
             .edges([(SEA, SHORE)])
             .stacks([(SEA, wire_stack_new(RED, SUB, 2)), (SEA, wire_stack_new(BLUE, SUB, 1))])
             .expect_build("sea battle with subs");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
 
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatSelectBattle;
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat(TerritoryId::new(SEA)),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
         assert_eq!(
             state.phase,
             TurnPhase::Combat {
@@ -158,29 +132,13 @@ mod tests {
             }
         );
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_attacker_submerge_stack(SEA, RED, SUB, 2),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &select_attacker_submerge_stack(SEA, RED, SUB, 2), &mut rng).unwrap();
         assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power != PowerId::new(RED)));
         let retreated = state.board.stacks_in_layer(BoardLayer::Retreated, TerritoryId::new(SEA));
         assert_eq!(retreated.iter().map(|s| s.count).sum::<u16>(), 2);
         assert!(retreated.iter().all(|s| s.moved), "a sub that stays and submerges still participated");
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_defender_submerge_stack(SEA, BLUE, SUB, 1),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &select_defender_submerge_stack(SEA, BLUE, SUB, 1), &mut rng).unwrap();
 
         // Sole pending battle ended → flatten_overlays_to_default merges Retreated into Default.
         assert!(state.active_battle.is_none());

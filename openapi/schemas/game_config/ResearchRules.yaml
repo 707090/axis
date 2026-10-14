@@ -42,5 +42,5 @@ properties:
       amount (floored at 0).
 description: >
   Research & Development tables. Presence on
-  [`GameConfigOptionalRules.research`](./GameConfigOptionalRules.yaml) enables
-  the Research phase; omit that property to leave research off.
+  [`Options.research`](./rules/Options.yaml) enables the Research phase; omit
+  that property to leave research off.
