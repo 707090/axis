@@ -80,7 +80,7 @@ fn game_state_with_null_control_converts_to_openapi() {
     state.control.insert(TerritoryId::new(0), PowerId::from_index(0));
     state.control.insert(TerritoryId::new(2), PowerId::from_index(1));
     state.phase = TurnPhase::Purchase;
-    state.pending_purchases = Purchases {
+    state.mobilization_zone = Purchases {
         units: UnitStacks::from_wire(&rules, &unit_stacks_single(wire_stack_new(0u16, 1u16, 3))).unwrap(),
         ..Purchases::new()
     };
@@ -90,7 +90,7 @@ fn game_state_with_null_control_converts_to_openapi() {
     assert_eq!(openapi.control.additional_properties.get("0"), Some(&0));
     assert!(!openapi.control.additional_properties.contains_key("1"));
     assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
-    assert_eq!(openapi.pending_purchases.units.len(), 1);
+    assert_eq!(openapi.mobilization_zone.units.len(), 1);
     assert!(openapi.active_battle.is_none());
     // turn_history keeps the begin-turn snapshot from from_game_config, not the mutated control map.
     assert!(!openapi.turn_history.control_at_turn_start.additional_properties.is_empty());
@@ -174,7 +174,7 @@ fn game_state_wire_round_trips() {
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatSelectBattle;
-    state.pending_purchases = Purchases {
+    state.mobilization_zone = Purchases {
         units: UnitStacks::from_wire(&rules, &unit_stacks_single(wire_stack_new(0u16, 0u16, 1))).unwrap(),
         ..Purchases::new()
     };

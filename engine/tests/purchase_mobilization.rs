@@ -35,7 +35,7 @@ fn full_turn_purchase_skip_moves_mobilize() {
 
     assert_eq!(state.phase, TurnPhase::Purchase);
     assert_eq!(state.current_power().id, PowerId::new(BLUE));
-    assert!(state.pending_purchases.is_empty());
+    assert!(state.mobilization_zone.is_empty());
     // 20 - 3 purchase + 3 Eastland income
     assert_eq!(state.ipc_of(PowerId::new(RED)), 20);
 
@@ -64,7 +64,7 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
     state.phase = TurnPhase::Mobilization;
     let action = MobilizationAction::new(BTreeMap::new(), BTreeMap::from([(eastland.id, StructureStack { structure: ic, damage: 0 })]));
     axis_engine::action::mobilization::apply(&mut state, action).unwrap();
-    assert!(state.pending_purchases.is_empty());
+    assert!(state.mobilization_zone.is_empty());
     let placement = state.structure_at(eastland.id).expect("IC placed");
     assert_eq!(placement.structure, ic);
 }

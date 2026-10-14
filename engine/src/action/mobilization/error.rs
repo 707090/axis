@@ -105,8 +105,8 @@ impl MobilizationError {
                 strings.territory_name(*factory),
                 strings.territory_name(*destination)
             ),
-            Self::PurchaseMismatch => "placements do not match pending purchases".to_string(),
-            Self::StructurePurchaseMismatch => "structure placements do not match pending structure purchases".to_string(),
+            Self::PurchaseMismatch => "placements do not match mobilization zone".to_string(),
+            Self::StructurePurchaseMismatch => "structure placements do not match mobilization-zone structures".to_string(),
             Self::InvalidStructurePlacement { territory, reason } => {
                 format!("invalid structure placement in `{}`: {reason}", strings.territory_name(*territory))
             }
@@ -143,9 +143,9 @@ impl fmt::Display for MobilizationError {
                 write!(f, "cannot mobilize from `{factory}` into `{destination}`")
             }
             Self::PurchaseMismatch => {
-                write!(f, "placements do not match pending purchases")
+                write!(f, "placements do not match mobilization zone")
             }
-            Self::StructurePurchaseMismatch => write!(f, "structure placements do not match pending structure purchases"),
+            Self::StructurePurchaseMismatch => write!(f, "structure placements do not match mobilization-zone structures"),
             Self::InvalidStructurePlacement { territory, reason } => {
                 write!(f, "invalid structure placement in `{territory}`: {reason}")
             }
