@@ -1,5 +1,5 @@
 {
-  "ruleset": {
+  "rules": {
     "victory_cities_to_win": {
       "0": 13,
       "1": 13

@@ -110,6 +110,17 @@ impl CanalSpec {
     pub fn resolve(&self, catalogs: &Catalogs) -> Canal {
         Canal::new(catalogs, self.id.clone(), self.name.clone(), self.a, self.b, self.controllers.iter().copied())
     }
+
+    /// Build a [`Canal`] after wire/domain validation has already accepted the endpoints.
+    pub fn into_canal(&self) -> Canal {
+        Canal {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            a: self.a,
+            b: self.b,
+            controllers: self.controllers.clone(),
+        }
+    }
 }
 
 /// Board topology: undirected adjacency plus optional control-gated sea passages.

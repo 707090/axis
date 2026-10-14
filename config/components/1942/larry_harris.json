@@ -1,6 +1,6 @@
 {
-  "ruleset": {
-    "unit_setup": {
+  "setup": {
+    "units": {
       "4": [
         {
           "power": 1,

@@ -4,8 +4,9 @@ use std::fmt;
 pub use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::api::openapi_gen::{self};
 use crate::domain::board::{BoardTopology, CanalSpec};
-use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, TerritoryId};
+use crate::domain::catalog::{CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, TerritoryId};
 use crate::domain::research::ResearchRules;
+use crate::domain::rules::Rules;
 use crate::domain::ruleset::{Ruleset, ValidateError};
 use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::structure::PlacedStructures;
@@ -56,15 +57,25 @@ impl From<serde_json::Error> for GameConfigLoadError {
 }
 
 impl GameConfig {
-    /// Id-keyed catalog view borrowing this document's catalog maps under `rules`.
-    pub fn try_catalogs(&self) -> Result<Catalogs, Vec<ValidateError>> {
-        Catalogs::from_rules(&self.rules)
+    /// Project owned domain [`Rules`] from wire `rules` (catalogs, board, victory, options).
+    ///
+    /// Does not read `setup` — starting placements are init-only from wire [`Setup`](openapi_gen::Setup).
+    pub fn try_rules(&self) -> Result<Rules, Vec<ValidateError>> {
+        Rules::try_from_wire(&self.rules)
     }
 
-    /// Project a catalog-resolved [`Ruleset`] borrowing this document's catalogs.
+    /// Id-keyed catalog view borrowing this document's catalog maps under `rules`.
+    ///
+    /// Transitional: prefer [`Self::try_rules`] / [`Rules`] lookups; this projects [`Catalogs`] for
+    /// call sites not yet rewired (PR4).
+    pub fn try_catalogs(&self) -> Result<Catalogs, Vec<ValidateError>> {
+        Ok(self.try_rules()?.to_catalogs())
+    }
+
+    /// Project a catalog-resolved [`Ruleset`] borrowing this document's catalogs + setup.
     pub fn try_ruleset(&self) -> Result<Ruleset, Vec<ValidateError>> {
-        let catalogs = self.try_catalogs()?;
-        try_ruleset_with_catalogs(self, catalogs)
+        let rules = self.try_rules()?;
+        try_ruleset_with_rules(self, &rules)
     }
 
     /// [`Self::try_ruleset`] for a document that has already been validated.
@@ -72,17 +83,18 @@ impl GameConfig {
         self.try_ruleset().expect("GameConfig must be validated before calling ruleset()")
     }
 
-    /// Validate catalogs, the ruleset projection, and locale string packs.
+    /// Validate rules projection, setup, and locale string packs.
     ///
     /// Requires locale `en` (see TODO on request-scoped locale) and validates every present pack
     /// against catalogs.
     pub fn validate(&self) -> Result<(), Vec<ValidateError>> {
-        let catalogs = {
-            self.try_ruleset()?;
-            self.try_catalogs()?
-        };
+        let rules = self.try_rules()?;
+        let catalogs = rules.to_catalogs();
+        if let Err(errors) = self.setup.validate(&catalogs) {
+            return Err(errors);
+        }
         let mut errors = Vec::new();
-        if let Some(research) = self.rules.options.as_ref().and_then(|r| r.research.as_ref()) {
+        if let Some(research) = rules.options.as_ref().and_then(|r| r.research.as_ref()) {
             if let Err(err) = ResearchRules::from_wire(&catalogs, research) {
                 errors.push(err);
             }
@@ -155,10 +167,8 @@ impl GameConfig {
     }
 }
 
-fn try_ruleset_with_catalogs<'a>(game_config: &'a GameConfig, catalogs: Catalogs) -> Result<Ruleset, Vec<ValidateError>> {
-    if let Err(errors) = game_config.rules.validate(&catalogs) {
-        return Err(errors);
-    }
+fn try_ruleset_with_rules(game_config: &GameConfig, rules: &Rules) -> Result<Ruleset, Vec<ValidateError>> {
+    let catalogs = rules.to_catalogs();
     if let Err(errors) = game_config.setup.validate(&catalogs) {
         return Err(errors);
     }
@@ -177,16 +187,12 @@ fn try_ruleset_with_catalogs<'a>(game_config: &'a GameConfig, catalogs: Catalogs
         board,
         unit_setup,
         structure_setup,
-        victory_cities_to_win: parse_victory_cities_to_win(&game_config.rules.victory_cities_to_win),
+        victory_cities_to_win: rules.victory_cities_to_win.clone(),
     })
 }
 
 fn pairs_from_openapi_edges(edges: &[Vec<openapi_gen::TerritoryId>]) -> Vec<(TerritoryId, TerritoryId)> {
     edges.iter().filter(|pair| pair.len() == 2).map(|pair| (TerritoryId::new(pair[0]), TerritoryId::new(pair[1]))).collect()
-}
-
-fn parse_victory_cities_to_win(wire: &openapi_gen::RulesOverlayVictoryCitiesToWin) -> BTreeMap<AllianceId, u16> {
-    wire.additional_properties.iter().filter_map(|(key, &threshold)| key.parse::<u16>().ok().map(|id| (AllianceId::new(id), threshold))).collect()
 }
 
 fn canals_from_openapi(canals: Option<&openapi_gen::BoardOverlayCanals>) -> Vec<CanalSpec> {

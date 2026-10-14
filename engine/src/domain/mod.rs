@@ -8,6 +8,7 @@ pub mod pending_battle;
 pub mod phase;
 pub mod purchases;
 pub mod research;
+pub mod rules;
 pub mod ruleset;
 pub mod stack;
 pub mod state;
@@ -28,6 +29,7 @@ pub use game::Game;
 pub use pending_battle::{PendingBattle, validate_battle_order};
 pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 pub use research::ResearchRules;
+pub use rules::{Board, Rules};
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};
 pub use stack::{BattleSide, BattleSidePred};
 pub use stack::{

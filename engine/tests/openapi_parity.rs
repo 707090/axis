@@ -201,9 +201,9 @@ fn game_state_from_openapi_rejects_bad_ipc_len() {
 
 #[test]
 fn tiny_ruleset_json_deserializes_as_openapi_file() {
-    // On-disk test_config/tiny.json still uses the pre-reshape wire until PR3.
-    // Assert the new GameConfig shape via the programmatic example document.
-    let file = openapi_gen::GameConfig::example_tiny();
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../test_config/tiny.json");
+    let json = std::fs::read_to_string(path).expect("read tiny.json");
+    let file: openapi_gen::GameConfig = serde_json::from_str(&json).expect("deserialize tiny.json");
     assert_eq!(file.name, "tiny");
     assert_eq!(file.rules.alliances.additional_properties.len(), 2);
     assert_eq!(file.rules.powers.additional_properties.len(), 2);
@@ -213,4 +213,6 @@ fn tiny_ruleset_json_deserializes_as_openapi_file() {
     assert_eq!(file.setup.units.additional_properties.len(), 3);
     let stack_count: usize = file.setup.units.additional_properties.values().map(|stacks| stacks.len()).sum();
     assert_eq!(stack_count, 4);
+    let rules = file.try_rules().expect("project rules");
+    assert_eq!(rules.board.territory_count(), 3);
 }
