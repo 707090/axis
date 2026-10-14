@@ -13,7 +13,7 @@ use crate::domain::rules::Board;
 use crate::domain::rules::Rules;
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, BoardPlacements, UnitPred, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
-use crate::domain::tech::{effective_attack, effective_defense, owned_techs};
+use crate::domain::tech::{aaa_threshold, effective_attack, effective_defense, owned_techs};
 use crate::domain::turn_history::TurnHistory;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -172,12 +172,13 @@ fn dice_slots_for_phase(
         } => {
             let bombers = stacks.filter_units(rules, attacker & UnitAbilityTag::StrategicBomber).count_units();
             let power = state.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(attacker.id);
+            let threshold = aaa_threshold(owned_techs(&state.techs, power));
             (0..bombers)
                 .map(|_| CombatDiceSlot {
                     side: BattleSide::Defender,
                     power,
                     unit: None,
-                    threshold: 1,
+                    threshold,
                 })
                 .collect()
         }
@@ -189,7 +190,7 @@ fn dice_slots_for_phase(
                 side: BattleSide::Defender,
                 power: stack.power,
                 unit: Some(stack.unit),
-                threshold: 1,
+                threshold: aaa_threshold(owned_techs(&state.techs, stack.power)),
             })
             .collect(),
         TurnPhase::Combat {
@@ -246,12 +247,16 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::test::{
-        BLUE, HOME_A, RED, UNIT_ARTILLERY, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies,
-        powers_red_blue,
+        BLUE, HOME_A, RED, UNIT_AAA, UNIT_ARTILLERY, UNIT_BATTLESHIP, UNIT_BOMBER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT,
+        alliances_axis_allies, powers_red_blue,
     };
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::combat::BattleKind;
-    use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitPred, UnitStack, enemy_has_suppressor};
+    use crate::domain::phase::SbrRaidStep;
+    use crate::domain::stack::{ActiveAbilityPred, BattleSide, BoardLayer, UnitPred, UnitStack, enemy_has_suppressor};
+    use crate::domain::structure::test::industrial_complex;
+    use crate::domain::tech::ids;
+    use std::collections::{BTreeMap, BTreeSet};
 
     fn support_config() -> GameConfig {
         GameConfigBuilder::new("readout-support")
@@ -362,6 +367,81 @@ mod tests {
         let preview = combat_roll_preview(&state, &rules.board);
         assert!(preview.groups.is_empty());
         assert!(preview.dice_slots.is_empty());
+    }
+
+    #[test]
+    fn radar_raises_aaa_dice_slot_threshold_for_firer() {
+        let game_config = GameConfigBuilder::new("readout-radar-aaa")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_FIGHTER, &UNIT_AAA])
+            .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
+            .expect_build("readout-radar-aaa");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let land = crate::domain::catalog::TerritoryId::new(HOME_A).resolve(&rules).clone();
+        let red = *PowerId::new(RED).resolve(&rules);
+        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let fighter = UnitId::new(0).resolve(&rules);
+        let aaa = UnitId::new(1).resolve(&rules);
+        state.board.add_stack(&rules, land, UnitStack::new(red, fighter.clone(), 1)).unwrap();
+        state.board.add_stack(&rules, land, UnitStack::new(blue, aaa.clone(), 1)).unwrap();
+        state.phase = TurnPhase::Combat {
+            step: CombatStep::AaaCasualties,
+        };
+        state.active_battle = Some(ActiveBattle::new(land.id, BattleKind::Regular, blue.id, None));
+        state.techs = BTreeMap::from([(blue.id, BTreeSet::from([ids::RADAR]))]);
+
+        let preview = combat_roll_preview(&state, &rules.board);
+        assert!(
+            preview.dice_slots.iter().any(|slot| slot.unit == Some(aaa.id) && slot.threshold == 2),
+            "Radar on the AAA firer should preview threshold 2: {:?}",
+            preview.dice_slots
+        );
+
+        state.techs.clear();
+        let preview = combat_roll_preview(&state, &rules.board);
+        assert!(
+            preview.dice_slots.iter().any(|slot| slot.unit == Some(aaa.id) && slot.threshold == 1),
+            "without Radar AAA preview stays at threshold 1: {:?}",
+            preview.dice_slots
+        );
+    }
+
+    #[test]
+    fn radar_raises_facility_aaa_dice_slot_threshold_for_defender() {
+        let game_config = GameConfigBuilder::new("readout-radar-facility")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_BOMBER])
+            .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
+            .catalog_structures(vec![industrial_complex()])
+            .structure_placements([(1u16, 0u16)])
+            .expect_build("readout-radar-facility");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let land = crate::domain::catalog::TerritoryId::new(1).resolve(&rules).clone();
+        let red = *PowerId::new(RED).resolve(&rules);
+        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let bomber = UnitId::new(0).resolve(&rules);
+        state.board.add_stack_to_layer(&rules, BoardLayer::StructureAirspace, land.clone(), UnitStack::new(red, bomber.clone(), 1)).unwrap();
+        state.phase = TurnPhase::StrategicBombing {
+            step: SbrRaidStep::FacilityAaaCasualties,
+        };
+        state.active_battle = Some(ActiveBattle::new(land.id, BattleKind::StrategicBombing, blue.id, None));
+        state.techs = BTreeMap::from([(blue.id, BTreeSet::from([ids::RADAR]))]);
+
+        let preview = combat_roll_preview(&state, &rules.board);
+        assert_eq!(
+            preview.dice_slots,
+            vec![CombatDiceSlot {
+                side: BattleSide::Defender,
+                power: blue.id,
+                unit: None,
+                threshold: 2,
+            }],
+            "Radar on the facility defender should preview threshold 2"
+        );
     }
 
     #[test]

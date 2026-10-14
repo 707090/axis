@@ -83,14 +83,14 @@ impl<'a> GameState {
             PhaseAction::AttackerCombatDecision { order } => self.attempt_attacker_combat_decision(board, order, dice_mode, escorts_allowed, rng)?,
             PhaseAction::Move(movement) => match self.phase {
                 TurnPhase::StrandedAircraftLanding { .. } => self.attempt_stranded_aircraft_landing(board, movement)?,
-                TurnPhase::NoncombatMove => self.attempt_noncombat_move(board, movement, rules, research_enabled)?,
+                TurnPhase::NoncombatMove => self.attempt_noncombat_move(board, movement, rules, research_enabled, rng)?,
                 TurnPhase::CommitInterceptors { .. } => self.attempt_commit_interceptors(board, movement)?,
                 TurnPhase::Combat {
                     step: CombatStep::Submerge { battleside },
                 } => self.attempt_submerge(board, &movement, battleside, dice_mode, escorts_allowed, rng)?,
                 _ => return Err(NextPhaseError::WrongPhase { expected: self.phase }),
             },
-            PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, rules, research_enabled)?,
+            PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, rules, research_enabled, rng)?,
         };
         Ok(())
     }
@@ -135,10 +135,10 @@ impl<'a> GameState {
     }
 
     /// Collect income (when allowed), advance to the next power, then [`begin_turn_state`].
-    fn end_turn(&mut self, rules: &Rules, research_enabled: bool) -> TurnPhase {
+    fn end_turn(&mut self, rules: &Rules, research_enabled: bool, rng: &mut dyn GameRng) -> TurnPhase {
         // Capital held: no Collect Income phase (1942 2e p.21); turn routing already skipped Purchase.
         if self.capital_controlled_by_original_owner(self.current_power()) {
-            self.collect_income();
+            self.collect_income(rng);
         }
         self.board.merge_up_moved(rules, self.current_power);
         let next = rules.next_power_after(self.current_power);
@@ -152,11 +152,11 @@ impl<'a> GameState {
     }
 
     /// After Noncombat Move: Mobilization, or end the turn when Purchase was skipped (capital held).
-    fn after_noncombat(&mut self, rules: &Rules, research_enabled: bool) -> TurnPhase {
+    fn after_noncombat(&mut self, rules: &Rules, research_enabled: bool, rng: &mut dyn GameRng) -> TurnPhase {
         if self.capital_controlled_by_original_owner(self.current_power()) {
             TurnPhase::Mobilization
         } else {
-            self.end_turn(rules, research_enabled)
+            self.end_turn(rules, research_enabled, rng)
         }
     }
 
@@ -200,7 +200,14 @@ impl<'a> GameState {
         Ok(next)
     }
 
-    fn attempt_noncombat_move(&mut self, board: &Board, movement: UnitMoves, rules: &Rules, research_enabled: bool) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_noncombat_move(
+        &mut self,
+        board: &Board,
+        movement: UnitMoves,
+        rules: &Rules,
+        research_enabled: bool,
+        rng: &mut dyn GameRng,
+    ) -> Result<TurnPhase, NextPhaseError> {
         // Scratch flatten + relocate + stow + landing check so an unlanded-aircraft rejection
         // cannot leave partial noncombat relocation on the live board.
         let mut scratch = self.clone();
@@ -211,14 +218,21 @@ impl<'a> GameState {
         // Land/sea cannot move again this turn; collapse moved vs unmoved splits now
         // instead of waiting after mobilization.
         scratch.board.merge_up_moved(rules, scratch.current_power);
-        let next = scratch.after_noncombat(rules, research_enabled);
+        let next = scratch.after_noncombat(rules, research_enabled, rng);
         *self = scratch;
         Ok(next)
     }
 
-    fn attempt_mobilization(&mut self, board: &Board, action: MobilizationAction, rules: &Rules, research_enabled: bool) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_mobilization(
+        &mut self,
+        board: &Board,
+        action: MobilizationAction,
+        rules: &Rules,
+        research_enabled: bool,
+        rng: &mut dyn GameRng,
+    ) -> Result<TurnPhase, NextPhaseError> {
         mobilization::apply(self, board, action)?;
-        Ok(self.end_turn(rules, research_enabled))
+        Ok(self.end_turn(rules, research_enabled, rng))
     }
 
     fn attempt_stranded_aircraft_landing(&mut self, board: &Board, movement: UnitMoves) -> Result<TurnPhase, NextPhaseError> {
@@ -299,8 +313,9 @@ impl<'a> GameState {
     fn attempt_aaa_defense(&mut self, board: &Board, dice_mode: &DiceMode, escorts_allowed: bool, rng: &mut dyn GameRng) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power();
+        let techs = self.techs.clone();
         let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-        if combat::roll::roll_aaa(&self.rules, battle, &battle_stacks, attacker, rng, dice_mode) {
+        if combat::roll::roll_aaa(&self.rules, battle, &battle_stacks, attacker, rng, dice_mode, &techs) {
             self.after_combat_step(board, Some(CombatStep::AaaCasualties), dice_mode, escorts_allowed, rng)
         } else {
             self.begin_combat_round(board, dice_mode, escorts_allowed, rng)

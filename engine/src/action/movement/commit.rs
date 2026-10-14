@@ -77,8 +77,7 @@ fn commit_unit_move<'a>(state: &mut GameState, board: &Board, unit_move: &UnitMo
                     phase,
                     &state.rules,
                 )?;
-                let current = state.current_power();
-                load::apply_unload_step(&state.rules, &mut state.board, current, &mut moving, land_to, phase)?;
+                load::apply_unload_step(&state.rules, &mut state.board, state.current_power, &mut moving, land_to, phase)?;
             }
         }
     }

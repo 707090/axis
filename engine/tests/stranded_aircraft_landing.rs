@@ -57,9 +57,9 @@ fn resolve_sink_carrier_fighter_survives<'a>(state: &mut GameState, rules: &'a a
     let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, HIT]);
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(&rules, ruleset, &Options::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    state.play_wire(&rules, ruleset, &Options::default(), &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
 
     // Defender aircraft take off before casualties.
     assert!(
@@ -80,8 +80,6 @@ fn resolve_sink_carrier_fighter_survives<'a>(state: &mut GameState, rules: &'a a
                 state
                     .play_wire(
                         &rules,
-                        ruleset,
-                        &Options::default(),
                         &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, CARRIER, 1))),
                         &mut rng,
                     )
@@ -98,8 +96,6 @@ fn resolve_sink_carrier_fighter_survives<'a>(state: &mut GameState, rules: &'a a
                 state
                     .play_wire(
                         &rules,
-                        ruleset,
-                        &Options::default(),
                         &select_attacker_casualties(unit_stacks_single(wire_stack_new(RED, DESTROYER, 1))),
                         &mut rng,
                     )
@@ -108,7 +104,7 @@ fn resolve_sink_carrier_fighter_survives<'a>(state: &mut GameState, rules: &'a a
             TurnPhase::Combat {
                 step: CombatStep::AttackerDecision,
             } => {
-                state.play_wire(&rules, ruleset, &Options::default(), &press(), &mut rng).unwrap();
+                state.play_wire(&rules, &press(), &mut rng).unwrap();
             }
             other => panic!("unexpected phase {other:?}"),
         }

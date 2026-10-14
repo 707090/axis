@@ -4,7 +4,7 @@ use crate::action::combat::decision::capture_territory;
 use crate::domain::PendingBattle;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Power, Territory};
+use crate::domain::catalog::{PowerId, Territory, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::rules::Board;
@@ -27,10 +27,7 @@ pub fn resolve_trivial_battle<'a>(state: &mut GameState, board: &Board, battle: 
         }
         BattleKind::Regular => match territory.kind {
             TerritoryKind::Land => resolve_trivial_land(state, territory),
-            TerritoryKind::Sea => {
-                let attacker = state.current_power();
-                resolve_trivial_transport_sea(&state.rules, &mut state.board, attacker, territory)
-            }
+            TerritoryKind::Sea => resolve_trivial_transport_sea(&state.rules, &mut state.board, state.current_power, territory.id),
         },
     }
 }
@@ -50,7 +47,7 @@ pub fn drain_resolvable_trivial_battles<'a>(state: &mut GameState, board: &Board
 
 fn resolve_trivial_land<'a>(state: &mut GameState, territory: Territory) -> Result<(), CombatError> {
     let attacker = state.current_power();
-    destroy_defending_aaa(&state.rules, &mut state.board, attacker, territory)?;
+    destroy_defending_aaa(&state.rules, &mut state.board, attacker.id, territory.id)?;
     let stacks = state.board.fighting_stacks_at(territory.id);
     debug_assert!(
         !stacks.filter_units(&state.rules, BattleSide::defending(attacker.id)).has_any(),
@@ -64,13 +61,13 @@ fn resolve_trivial_land<'a>(state: &mut GameState, territory: Territory) -> Resu
 }
 
 /// 1942 2e: AAA guns in a taken territory are destroyed, not captured.
-fn destroy_defending_aaa<'a>(rules: &Rules, board: &mut BoardPlacements, attacker: Power, territory: Territory) -> Result<(), CombatError> {
+fn destroy_defending_aaa<'a>(rules: &Rules, board: &mut BoardPlacements, attacker: PowerId, territory: TerritoryId) -> Result<(), CombatError> {
     let aaa: Vec<UnitStack> =
-        board.fighting_stacks_at(territory.id).filter_units(rules, BattleSide::defending(attacker.id) & UnitAbilityTag::AntiAircraft).cloned().collect();
+        board.fighting_stacks_at(territory).filter_units(rules, BattleSide::defending(attacker) & UnitAbilityTag::AntiAircraft).cloned().collect();
     for stack in aaa {
         for layer in [BoardLayer::Default, BoardLayer::Beaches] {
-            if board.stacks_in_layer(layer, territory.id).iter().any(|s| s.same_unit_identity(&stack)) {
-                board.remove_matching_in_layer(layer, territory.id, &stack).map_err(|_| CombatError::InvalidUnitMovement)?;
+            if board.stacks_in_layer(layer, territory).iter().any(|s| s.same_unit_identity(&stack)) {
+                board.remove_matching_in_layer(layer, territory, &stack).map_err(|_| CombatError::InvalidUnitMovement)?;
                 break;
             }
         }
@@ -78,15 +75,15 @@ fn destroy_defending_aaa<'a>(rules: &Rules, board: &mut BoardPlacements, attacke
     Ok(())
 }
 
-fn resolve_trivial_transport_sea<'a>(rules: &Rules, board: &mut BoardPlacements, attacker: Power, territory: Territory) -> Result<(), CombatError> {
+fn resolve_trivial_transport_sea<'a>(rules: &Rules, board: &mut BoardPlacements, attacker: PowerId, territory: TerritoryId) -> Result<(), CombatError> {
     let transports: Vec<UnitStack> = board
-        .stacks_in(territory.id)
-        .filter_units(rules, BattleSide::defending(attacker.id))
+        .stacks_in(territory)
+        .filter_units(rules, BattleSide::defending(attacker))
         .filter(|s| s.unit.resolve(&rules).is_1942_transport())
         .cloned()
         .collect();
     for stack in transports {
-        board.remove_matching_in_layer(BoardLayer::Default, territory.id, &stack).map_err(|_| CombatError::InvalidUnitMovement)?;
+        board.remove_matching_in_layer(BoardLayer::Default, territory, &stack).map_err(|_| CombatError::InvalidUnitMovement)?;
     }
     Ok(())
 }

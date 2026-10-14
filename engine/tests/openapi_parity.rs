@@ -22,12 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 fn purchase_action_resolves() {
     let game_config = GameConfig::example_tiny();
     let wire = purchase_stacks([wire_stack_new(0u16, 0u16, 2), wire_stack_new(0u16, 1u16, 1)]);
-    let action = phase_action_from_openapi(
-        &game_config.try_rules().expect("validated"),
-        &game_config.try_rules().expect("validated"),
-        &wire,
-    )
-    .unwrap();
+    let action = phase_action_from_openapi(&game_config.try_rules().expect("validated"), &wire).unwrap();
     assert!(matches!(action, PhaseAction::Purchase(_)));
 }
 
@@ -45,12 +40,7 @@ fn combat_and_decision_actions_resolve() {
         mobilization_on(TerritoryId::new(0), unit_stacks_single(wire_stack_new(0u16, UnitId::new(0), 2))),
     ];
     for wire in cases {
-        phase_action_from_openapi(
-            &game_config.try_rules().expect("validated"),
-            &game_config.try_rules().expect("validated"),
-            &wire,
-        )
-        .expect("wire resolves");
+        phase_action_from_openapi(&game_config.try_rules().expect("validated"), &wire).expect("wire resolves");
     }
 }
 
@@ -70,12 +60,7 @@ fn invalid_mobilization_territory_key_is_rejected() {
             additional_properties: BTreeMap::new(),
         },
     });
-    let err = phase_action_from_openapi(
-        &game_config.try_rules().expect("validated"),
-        &game_config.try_rules().expect("validated"),
-        &wire,
-    )
-    .unwrap_err();
+    let err = phase_action_from_openapi(&game_config.try_rules().expect("validated"), &wire).unwrap_err();
     assert!(matches!(
         err,
         ConvertError::InvalidTerritoryKey {

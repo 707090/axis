@@ -214,13 +214,13 @@ fn escort_alone_needs_bomber_when_flag_on() {
     use axis_engine::action::{MovementError, NeedsCompanion};
 
     let mut rng = TestGameRng::new();
-    let game_config = sbr_escorts_config();
-    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-    let escorts_on = Options {
+    let mut game_config = sbr_escorts_config();
+    game_config.rules.options = Some(Options {
         sbr_escorts_interceptors: true,
         ..Default::default()
-    };
+    });
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     let err = state
@@ -243,13 +243,13 @@ fn escort_sbr_move_and_commit_when_flag_on() {
     let mut rng = TestGameRng::new();
     // AA miss then damage 2; air-duel rolls unused when interceptor commits after move.
     rng.constant(2);
-    let game_config = sbr_escorts_config();
-    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-    let escorts_on = Options {
+    let mut game_config = sbr_escorts_config();
+    game_config.rules.options = Some(Options {
         sbr_escorts_interceptors: true,
         ..Default::default()
-    };
+    });
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
@@ -289,13 +289,13 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
     // Attacker fire @1: one hit (escort+bomber roll); interceptor return @2 hits; AA miss; damage 2.
     let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, MISS, HIT, 3, 2]);
-    let game_config = sbr_escorts_config();
-    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-    let escorts_on = Options {
+    let mut game_config = sbr_escorts_config();
+    game_config.rules.options = Some(Options {
         sbr_escorts_interceptors: true,
         ..Default::default()
-    };
+    });
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
@@ -364,13 +364,13 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
 fn flag_on_no_interceptors_still_withdraws_escorts_before_aa() {
     let mut rng = TestGameRng::new();
     rng.constant(2); // AA miss, damage 2
-    let game_config = sbr_escorts_config();
-    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-    let escorts_on = Options {
+    let mut game_config = sbr_escorts_config();
+    game_config.rules.options = Some(Options {
         sbr_escorts_interceptors: true,
         ..Default::default()
-    };
+    });
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state

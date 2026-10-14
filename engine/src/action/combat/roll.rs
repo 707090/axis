@@ -8,13 +8,21 @@ use crate::domain::catalog::{Power, PowerId, TechId};
 use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
 use crate::domain::rules::Rules;
 use crate::domain::stack::{UnitStack, UnitStackSlice};
-use crate::domain::tech::{owned_techs, sbr_damage_roll_policy};
+use crate::domain::tech::{aaa_threshold, owned_techs, sbr_damage_roll_policy};
 use crate::random::{GameRng, roll_damage_die, roll_hits};
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
-pub fn roll_aaa(rules: &Rules, battle: &mut ActiveBattle, battle_stacks: &[UnitStack], attacker: Power, rng: &mut dyn GameRng, mode: &DiceMode) -> bool {
+pub fn roll_aaa(
+    rules: &Rules,
+    battle: &mut ActiveBattle,
+    battle_stacks: &[UnitStack],
+    attacker: Power,
+    rng: &mut dyn GameRng,
+    mode: &DiceMode,
+    techs: &BTreeMap<PowerId, BTreeSet<TechId>>,
+) -> bool {
     let seed = rng.begin_batch();
-    let hits = combat_roll_aaa(rules, battle_stacks, rng, attacker, mode);
+    let hits = combat_roll_aaa(rules, battle_stacks, rng, attacker, mode, techs);
     let has_hits = !hits.is_empty();
     battle.roll_seed = Some(seed);
     battle.defender_hits = hits;
@@ -67,10 +75,19 @@ fn raiding_bomber_count(rules: &Rules, stacks: &[UnitStack], attacker: PowerId) 
 }
 
 /// Industrial-complex AA during a strategic bombing raid: one die per raiding strategic bomber.
-/// Ground-stack AAA does not participate.
-pub(crate) fn roll_facility_aaa(rules: &Rules, stacks: &[UnitStack], rng: &mut dyn GameRng, attacker: PowerId, mode: &DiceMode) -> u16 {
+/// Ground-stack AAA does not participate. Threshold uses the defending power's Radar (not the raider).
+pub(crate) fn roll_facility_aaa(
+    rules: &Rules,
+    stacks: &[UnitStack],
+    rng: &mut dyn GameRng,
+    attacker: PowerId,
+    defender: PowerId,
+    mode: &DiceMode,
+    techs: &BTreeMap<PowerId, BTreeSet<TechId>>,
+) -> u16 {
     let bombers = raiding_bomber_count(rules, stacks, attacker);
-    roll_hits(rng, bombers, 1, mode)
+    let threshold = aaa_threshold(owned_techs(techs, defender));
+    roll_hits(rng, bombers, threshold, mode)
 }
 
 /// One d6 of industrial damage per surviving raiding strategic bomber.
@@ -142,13 +159,59 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = vec![bomber_stack(&game_config, 5)];
         let attacker = crate::domain::catalog::PowerId::new(RED);
+        let defender = crate::domain::catalog::PowerId::new(BLUE);
         let mut rng = TestGameRng::new();
         rng.begin_batch();
 
         rng.constant(HIT);
-        assert_eq!(roll_facility_aaa(&rules, &stacks, &mut rng, attacker, &DiceMode::Normal), 5);
+        assert_eq!(
+            roll_facility_aaa(&rules, &stacks, &mut rng, attacker, defender, &DiceMode::Normal, &BTreeMap::new()),
+            5
+        );
         rng.constant(MISS);
-        assert_eq!(roll_facility_aaa(&rules, &stacks, &mut rng, attacker, &DiceMode::Normal), 0);
+        assert_eq!(
+            roll_facility_aaa(&rules, &stacks, &mut rng, attacker, defender, &DiceMode::Normal, &BTreeMap::new()),
+            0
+        );
+    }
+
+    #[test]
+    fn radar_raises_facility_aaa_threshold_for_defender() {
+        use crate::domain::tech::ids;
+        use std::collections::BTreeSet;
+
+        let game_config = sbr_config();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let stacks = vec![bomber_stack(&game_config, 1)];
+        let attacker = crate::domain::catalog::PowerId::new(RED);
+        let defender = crate::domain::catalog::PowerId::new(BLUE);
+        let defender_radar = BTreeMap::from([(defender, BTreeSet::from([ids::RADAR]))]);
+        let attacker_radar = BTreeMap::from([(attacker, BTreeSet::from([ids::RADAR]))]);
+        let mut rng = TestGameRng::new();
+        rng.begin_batch();
+
+        // Face 2: Radar on the facility defender hits; without Radar (or only on the raider) it misses.
+        rng.constant(2);
+        assert_eq!(
+            roll_facility_aaa(&rules, &stacks, &mut rng, attacker, defender, &DiceMode::Normal, &defender_radar),
+            1
+        );
+        rng.constant(2);
+        assert_eq!(
+            roll_facility_aaa(&rules, &stacks, &mut rng, attacker, defender, &DiceMode::Normal, &BTreeMap::new()),
+            0
+        );
+        rng.constant(2);
+        assert_eq!(
+            roll_facility_aaa(&rules, &stacks, &mut rng, attacker, defender, &DiceMode::Normal, &attacker_radar),
+            0
+        );
+        // Face 1 still hits without Radar.
+        rng.constant(HIT);
+        assert_eq!(
+            roll_facility_aaa(&rules, &stacks, &mut rng, attacker, defender, &DiceMode::Normal, &BTreeMap::new()),
+            1
+        );
     }
 
     #[test]

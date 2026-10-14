@@ -13,8 +13,9 @@ use axis_engine::domain::rules::Rules;
 use axis_engine::domain::rules::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::state::test::begin_as_power;
+use axis_engine::domain::tech::ids;
 use axis_engine::random::test::TestGameRng;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const GERMANY: u16 = 0;
 const UK: u16 = 1;
@@ -62,15 +63,13 @@ fn liberation_board(units: Vec<(u16, axis_engine::domain::api::openapi_gen::Unit
         .expect_build("liberation ruleset")
 }
 
-fn uk_takes_ukraine_trivial<'a>(state: &mut GameState, rules: &Rules, ruleset: &Rules) {
+fn uk_takes_ukraine_trivial<'a>(state: &mut GameState, rules: &Rules) {
     let mut rng = TestGameRng::new();
     begin_as_power(state, &rules, UK);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
             &rules,
-            ruleset,
-            &Options::default(),
             &combat_move(vec![wire_move_new([BRITAIN, UKRAINE], wire_stack_new(UK, INFANTRY, 1))]),
             &mut rng,
         )
@@ -87,7 +86,7 @@ fn ally_original_capital_free_liberates_to_original_owner() {
     let soviet_ipc_before = ipc(&state, &rules, SOVIET);
     let uk_ipc_before = ipc(&state, &rules, UK);
 
-    uk_takes_ukraine_trivial(&mut state, &rules, &rules);
+    uk_takes_ukraine_trivial(&mut state, &rules);
 
     assert_eq!(state.owner(TerritoryId::new(UKRAINE)).unwrap().id, PowerId::new(SOVIET));
     assert_eq!(ipc(&state, &rules, SOVIET), soviet_ipc_before);
@@ -102,7 +101,7 @@ fn ally_original_capital_enemy_held_captures_for_liberator() {
     set_control(&mut state, MOSCOW, GERMANY);
     set_control(&mut state, UKRAINE, GERMANY);
 
-    uk_takes_ukraine_trivial(&mut state, &rules, &rules);
+    uk_takes_ukraine_trivial(&mut state, &rules);
 
     assert_eq!(state.owner(TerritoryId::new(UKRAINE)).unwrap().id, PowerId::new(UK));
 }
@@ -129,7 +128,6 @@ fn liberating_capital_reverts_friendly_held_originals_without_ipc_theft() {
     assert_eq!(ipc(&state, &rules, GERMANY), germany_ipc, "liberator does not take holder IPCs");
     assert_eq!(ipc(&state, &rules, SOVIET), soviet_ipc);
     assert_eq!(ipc(&state, &rules, UK), uk_ipc);
-    let _ = ruleset;
 }
 
 #[test]
@@ -279,11 +277,15 @@ fn capital_held_skips_purchase_mobilization_and_income() {
     assert_eq!(state.current_power().id, PowerId::new(GERMANY));
     assert_eq!(state.phase, TurnPhase::CombatMove, "capital held skips Purchase");
 
+    // War Bonds must not roll / add IPCs when Collect Income is skipped (capital held).
+    state.techs.insert(PowerId::new(GERMANY), BTreeSet::from([ids::WAR_BONDS]));
+    rng.constant(6);
+
     let germany_ipc_before = ipc(&state, &rules, GERMANY);
     state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
     state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
 
     assert_eq!(state.current_power().id, PowerId::new(UK));
     assert_eq!(state.phase, TurnPhase::Purchase);
-    assert_eq!(ipc(&state, &rules, GERMANY), germany_ipc_before, "no income while capital held");
+    assert_eq!(ipc(&state, &rules, GERMANY), germany_ipc_before, "no income (or War Bonds) while capital held");
 }

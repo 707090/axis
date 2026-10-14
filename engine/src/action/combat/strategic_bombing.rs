@@ -110,10 +110,11 @@ fn facility_aaa_or_complete(state: &mut GameState, dice_mode: &DiceMode, rng: &m
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     let battle_stacks = state.board.stacks_in_airspace(battle.territory);
     let current_power = state.current_power;
+    let defender = battle.defender_actor;
     let num_bombers = battle_stacks.filter_units(&state.rules, current_power & UnitAbilityTag::StrategicBomber).count_units();
     if num_bombers > 0 {
         let seed = rng.begin_batch();
-        let hits = roll_facility_aaa(&state.rules, &battle_stacks, rng, current_power, dice_mode);
+        let hits = roll_facility_aaa(&state.rules, &battle_stacks, rng, current_power, defender, dice_mode, &state.techs);
         let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
         battle.roll_seed = Some(seed);
         if hits > 0 {

@@ -678,7 +678,8 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
 
 #[test]
 fn same_master_seed_replays_the_same_combat() {
-    fn run_combat<'a>(rules: &Rules, ruleset: &Rules, master: [u8; 32]) -> (GameState, Vec<RollSeed>) {
+    fn run_combat<'a>(game_config: &GameConfig, master: [u8; 32]) -> (GameState, Vec<RollSeed>) {
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut source = TestGameRng::from_master(master);
         let mut roll_log = Vec::new();
         let mut rng = RecordingRng {
@@ -687,7 +688,7 @@ fn same_master_seed_replays_the_same_combat() {
         };
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatSelectBattle;
-        state.play_wire(&rules, ruleset, &Options::default(), &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+        state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
         // Real dice, so hits vary run to run; each side gives up as many infantry as it has left.
         let infantry_left = |state: &GameState, power: u16| -> u16 {
             state
@@ -711,8 +712,6 @@ fn same_master_seed_replays_the_same_combat() {
                     state
                         .play_wire(
                             &rules,
-                            ruleset,
-                            &Options::default(),
                             &select_defender_casualties(if hits > 0 {
                                 unit_stacks_single(wire_stack_new(BLUE, INFANTRY, hits))
                             } else {
@@ -733,8 +732,6 @@ fn same_master_seed_replays_the_same_combat() {
                     state
                         .play_wire(
                             &rules,
-                            ruleset,
-                            &Options::default(),
                             &select_attacker_casualties(if hits > 0 {
                                 unit_stacks_single(wire_stack_new(RED, INFANTRY, hits))
                             } else {
@@ -747,7 +744,7 @@ fn same_master_seed_replays_the_same_combat() {
                 TurnPhase::Combat {
                     step: CombatStep::AttackerDecision,
                 } => {
-                    state.play_wire(&rules, ruleset, &Options::default(), &press(), &mut rng).unwrap();
+                    state.play_wire(&rules, &press(), &mut rng).unwrap();
                 }
                 other => panic!("unexpected phase {other:?}"),
             }
@@ -757,9 +754,8 @@ fn same_master_seed_replays_the_same_combat() {
     }
 
     let game_config = contested_land_config();
-    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-    let (a, a_log) = run_combat(&rules, &rules, [42u8; 32]);
-    let (b, b_log) = run_combat(&rules, &rules, [42u8; 32]);
+    let (a, a_log) = run_combat(&game_config, [42u8; 32]);
+    let (b, b_log) = run_combat(&game_config, [42u8; 32]);
     assert_eq!(a.board, b.board);
     assert_eq!(a.control, b.control);
     assert_eq!(a.ipc, b.ipc);
@@ -767,6 +763,6 @@ fn same_master_seed_replays_the_same_combat() {
     assert!(!a_log.is_empty(), "a fought battle publishes at least one batch seed");
 
     // A different master seed drives different dice, so the published log differs too.
-    let (_, other_log) = run_combat(&rules, &rules, [43u8; 32]);
+    let (_, other_log) = run_combat(&game_config, [43u8; 32]);
     assert_ne!(a_log, other_log);
 }

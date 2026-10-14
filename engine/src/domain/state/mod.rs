@@ -17,6 +17,8 @@ use crate::domain::combat::CombatError;
 use crate::domain::phase::TurnPhase;
 use crate::domain::purchases::Purchases;
 use crate::domain::stack::PlacedUnitStacks;
+use crate::domain::tech::{owned_techs, war_bonds_bonus_ipc};
+use crate::random::GameRng;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct GameState {
@@ -349,7 +351,7 @@ impl<'a> GameState {
         self.board.remove_matching_in_layer(layer, territory, stack).map_err(|_| CombatError::BadCasualties)
     }
 
-    pub(crate) fn collect_income(&mut self) {
+    pub(crate) fn collect_income(&mut self, rng: &mut dyn GameRng) {
         // 1942 2e p.21: capital-held powers skip this phase entirely via turn routing.
         debug_assert!(
             self.capital_controlled_by_original_owner(self.current_power()),
@@ -361,6 +363,8 @@ impl<'a> GameState {
                 income += territory.resolve(&self.rules).ipc_value;
             }
         }
+        let owned = owned_techs(&self.techs, self.current_power).clone();
+        income = income.saturating_add(war_bonds_bonus_ipc(&owned, rng));
         let wallet = self.ipc_mut_of(self.current_power);
         *wallet = wallet.saturating_add(income);
     }
