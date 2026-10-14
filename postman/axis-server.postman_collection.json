@@ -174,7 +174,7 @@
                   "const body = pm.response.json();",
                   "pm.test('after purchase', function () {",
                   "  pm.expect(body.state.phase).to.eql('CombatMove');",
-                  "  pm.expect(body.state.pending_purchases).to.eql([{",
+                  "  pm.expect(body.state.mobilization_zone).to.eql([{",
                   "    kind: 'Generic',",
                   "    power: Number(pm.collectionVariables.get('sovietPowerId')),",
                   "    unit: Number(pm.collectionVariables.get('infantryUnitId')),",
@@ -295,7 +295,7 @@
                   "pm.test('Soviet turn complete; next power Purchase', function () {",
                   "  pm.expect(body.state.phase).to.eql('Purchase');",
                   "  pm.expect(body.state.current_power).to.eql(1);",
-                  "  pm.expect(body.state.pending_purchases).to.eql([]);",
+                  "  pm.expect(body.state.mobilization_zone).to.eql([]);",
                   "  pm.expect(body.history_len).to.eql(4);",
                   "});"
                 ]

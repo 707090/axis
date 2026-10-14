@@ -33,7 +33,7 @@ pub struct GameState {
     pub ipc: BTreeMap<PowerId, u16>,
     pub(crate) current_power: PowerId,
     pub phase: TurnPhase,
-    pub pending_purchases: Purchases,
+    pub mobilization_zone: Purchases,
     /// Technologies owned by each power (keyed by power catalog id).
     pub techs: BTreeMap<PowerId, BTreeSet<TechId>>,
     pub active_battle: Option<ActiveBattle>,
@@ -85,7 +85,7 @@ impl<'a> GameState {
             ipc,
             current_power,
             phase: TurnPhase::Purchase,
-            pending_purchases: Purchases::new(),
+            mobilization_zone: Purchases::new(),
             techs: BTreeMap::new(),
             active_battle: None,
             turn_history,
@@ -101,7 +101,7 @@ impl<'a> GameState {
         ipc: BTreeMap<PowerId, u16>,
         current_power: PowerId,
         phase: TurnPhase,
-        pending_purchases: Purchases,
+        mobilization_zone: Purchases,
         techs: BTreeMap<PowerId, BTreeSet<TechId>>,
         active_battle: Option<ActiveBattle>,
         turn_history: TurnHistory,
@@ -114,7 +114,7 @@ impl<'a> GameState {
             ipc,
             current_power,
             phase,
-            pending_purchases,
+            mobilization_zone,
             techs,
             active_battle,
             turn_history,
@@ -446,7 +446,7 @@ mod tests {
         assert_eq!(state.ipc_of(PowerId::new(BLUE)), 18);
         assert_eq!(state.current_power().id, PowerId::new(RED));
         assert_eq!(state.phase, TurnPhase::Purchase);
-        assert!(state.pending_purchases.is_empty());
+        assert!(state.mobilization_zone.is_empty());
     }
 
     #[test]

@@ -45,9 +45,9 @@ export function compareMobilizationSites(
   )
 }
 
-/** Pending purchase unit stacks, sorted for stable UI order. */
-export function pendingPurchaseUnits(state: GameState): readonly UnitStack[] {
-  return state.pending_purchases.units
+/** Mobilization-zone unit stacks, sorted for stable UI order. */
+export function mobilizationZoneUnits(state: GameState): readonly UnitStack[] {
+  return state.mobilization_zone.units
     .slice()
     .sort((left, right) => left.unit - right.unit)
 }

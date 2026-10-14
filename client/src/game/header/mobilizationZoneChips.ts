@@ -3,18 +3,18 @@ import type { GameConfig } from '../board/gameConfig'
 import { pendingStructureCount } from '../mobilization/mobilizationHelpers'
 import { chipFromStructure, chipFromUnit, type ChipItem } from '../ui/Chip'
 
-export type PendingPurchaseChip = {
+export type MobilizationZoneChip = {
   readonly item: ChipItem
   readonly qty: number
   readonly totalIpc: number
 }
 
-/** Chip rows from committed `pending_purchases` (units + structures; no repairs). */
-export function pendingPurchaseChips(
+/** Chip rows from committed `mobilization_zone` (units + structures; no repairs). */
+export function mobilizationZoneChips(
   gameConfig: GameConfig,
   purchases: Purchases,
-): PendingPurchaseChip[] {
-  const chips: PendingPurchaseChip[] = []
+): MobilizationZoneChip[] {
+  const chips: MobilizationZoneChip[] = []
   for (const stack of purchases.units) {
     if (stack.count <= 0) continue
     const totalIpc = stack.count * gameConfig.unitCost(stack.unit)
@@ -42,12 +42,12 @@ export function pendingPurchaseChips(
   return chips
 }
 
-export function pendingPurchaseQty(purchases: Purchases): number {
+export function mobilizationZoneQty(purchases: Purchases): number {
   const units = purchases.units.reduce((sum, stack) => sum + stack.count, 0)
   return units + pendingStructureCount(purchases.structures)
 }
 
-export function pendingPurchaseIpc(gameConfig: GameConfig, purchases: Purchases): number {
+export function mobilizationZoneIpc(gameConfig: GameConfig, purchases: Purchases): number {
   let total = 0
   for (const stack of purchases.units) {
     total += stack.count * gameConfig.unitCost(stack.unit)

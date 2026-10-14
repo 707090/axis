@@ -24,7 +24,7 @@ impl<'a> PurchaseAction {
 
 struct PlannedPurchase {
     ipc_cost: u16,
-    pending: Purchases,
+    mobilization_zone: Purchases,
 }
 
 fn plan_purchase(state: &GameState, action: &PurchaseAction, research: Option<&ResearchRules>) -> Result<PlannedPurchase, PurchaseError> {
@@ -110,29 +110,29 @@ fn plan_purchase(state: &GameState, action: &PurchaseAction, research: Option<&R
 
     Ok(PlannedPurchase {
         ipc_cost,
-        pending: action.orders.clone(),
+        mobilization_zone: action.orders.clone(),
     })
 }
 
-/// Spend IPC on unit/structure orders and repairs, storing unplaced orders as pending.
+/// Spend IPC on unit/structure orders and repairs, storing unplaced orders in the mobilization zone.
 ///
 /// Purchase is atomic: orders and wallet balance are fully validated before any
 /// mutation. Planning checks unit ownership, carrier cargo, repair eligibility,
 /// deploy capacity, and total IPC; commit deducts IPC, applies repairs, and records
-/// pending mobilization orders only when planning succeeds.
+/// the mobilization zone only when planning succeeds.
 pub fn apply(state: &mut GameState, action: PurchaseAction, research: Option<&ResearchRules>) -> Result<(), PurchaseError> {
     let planned = plan_purchase(state, &action, research)?;
 
     // Deduct IPC and apply immediate structure repairs.
     *state.ipc_mut_of(state.current_power) -= planned.ipc_cost;
-    for (&(territory, _structure), repair) in planned.pending.repairs.iter() {
+    for (&(territory, _structure), repair) in planned.mobilization_zone.repairs.iter() {
         if let Some(placement) = state.structures.get_mut(&territory) {
             placement.damage -= *repair;
         }
     }
 
     // Remaining orders are mobilized later in the turn.
-    state.pending_purchases = planned.pending;
+    state.mobilization_zone = planned.mobilization_zone;
     Ok(())
 }
 
@@ -155,7 +155,7 @@ mod tests {
     use crate::random::test::TestGameRng;
 
     #[test]
-    fn purchase_spends_ipc_and_sets_pending() {
+    fn purchase_spends_ipc_and_sets_mobilization_zone() {
         let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
@@ -164,7 +164,7 @@ mod tests {
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(state.ipc_of(PowerId::new(RED)), 17);
         assert_eq!(
-            state.pending_purchases.units,
+            state.mobilization_zone.units,
             UnitStacks::single(UnitStack::new(
                 *PowerId::new(RED).resolve(&rules),
                 UnitId::new(INFANTRY).resolve(&rules).clone(),
@@ -261,7 +261,7 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 3), &mut rng).unwrap();
-        assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(3));
+        assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(3));
     }
 
     #[test]
@@ -300,7 +300,7 @@ mod tests {
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         // Destroyers cost 8 IPC; wallet is 20 so buy 2 (under Eastland sea cap of 3).
         state.play_wire(&rules, &purchase_stack(RED, DESTROYER, 2), &mut rng).unwrap();
-        assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(2));
+        assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(2));
     }
 
     #[test]
@@ -326,7 +326,7 @@ mod tests {
             repairs: StructureRepairs::single(eastland.id, ic.id, 1),
         });
         apply(&mut state, purchase, None).unwrap();
-        assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(2));
+        assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(2));
         assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 1);
     }
 
@@ -347,7 +347,7 @@ mod tests {
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
         apply(&mut state, purchase, None).unwrap();
-        assert!(state.pending_purchases.units.is_empty());
+        assert!(state.mobilization_zone.units.is_empty());
     }
 
     fn shipyards_research_config() -> GameConfig {

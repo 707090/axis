@@ -80,11 +80,11 @@ fn validate_sea_air_landing<'a>(rules: &Rules, board: &BoardPlacements, territor
 
 fn plan_unit_placements(state: &GameState, action: &MobilizationAction) -> Result<PlacedUnitStacks, MobilizationError> {
     let board = &state.rules.board;
-    if state.pending_purchases.units.is_empty() && action.placements.is_empty() {
+    if state.mobilization_zone.units.is_empty() && action.placements.is_empty() {
         return Ok(PlacedUnitStacks::new());
     }
 
-    let mut remaining = state.pending_purchases.units.clone();
+    let mut remaining = state.mobilization_zone.units.clone();
     let mut planned = PlacedUnitStacks::new();
     for (factory, destinations) in &action.placements {
         let site = MobilizationSite::at_location(state, *factory)?;
@@ -124,11 +124,11 @@ fn plan_unit_placements(state: &GameState, action: &MobilizationAction) -> Resul
 }
 
 fn plan_structure_placements<'a>(state: &GameState, action: &MobilizationAction) -> Result<PlacedStructures, MobilizationError> {
-    if state.pending_purchases.structures.is_empty() && action.structure_placements.is_empty() {
+    if state.mobilization_zone.structures.is_empty() && action.structure_placements.is_empty() {
         return Ok(PlacedStructures::new());
     }
 
-    let mut remaining = state.pending_purchases.structures.clone();
+    let mut remaining = state.mobilization_zone.structures.clone();
     let mut planned = PlacedStructures::new();
     for (territory, placement) in action.structure_placements.iter() {
         remaining.take(placement.structure, 1).map_err(|StructureTakeError| MobilizationError::StructurePurchaseMismatch)?;
@@ -153,10 +153,10 @@ fn plan_structure_placements<'a>(state: &GameState, action: &MobilizationAction)
     Ok(planned)
 }
 
-/// Spend pending purchases by placing units and structures on the board.
+/// Place units and structures from the mobilization zone onto the board.
 ///
 /// Mobilization is atomic: the action is fully validated against the current
-/// state before any board mutation. Planning clones pending purchase orders and
+/// state before any board mutation. Planning clones mobilization-zone orders and
 /// resolves placements into scratch collections; commit merges those results
 /// into [`GameState`] only when both unit and structure plans succeed.
 ///
@@ -167,11 +167,11 @@ fn plan_structure_placements<'a>(state: &GameState, action: &MobilizationAction)
 ///   (IPC minus bombing damage)
 /// - sea-zone aircraft have deck space on a carrier owned by the mobilizing power
 ///   (existing or newly placed; not a friendly power's carrier)
-/// - every placed stack can be taken from pending unit purchases (exact match, no leftovers)
+/// - every placed stack can be taken from the mobilization zone (exact match, no leftovers)
 /// - domain and ownership rules for each stack
 ///
 /// Structure planning checks, per placement:
-/// - the structure exists in pending structure purchases (exact match, no leftovers)
+/// - the structure exists in the mobilization zone (exact match, no leftovers)
 /// - the territory is eligible for a new IC (land, IPC, control, no existing IC)
 /// - at most one new structure per territory in this action
 pub fn apply(state: &mut GameState, action: MobilizationAction) -> Result<(), MobilizationError> {
@@ -202,7 +202,7 @@ pub fn apply(state: &mut GameState, action: MobilizationAction) -> Result<(), Mo
         state.structures.insert(*territory, placement.clone());
     }
 
-    state.pending_purchases = Purchases::new();
+    state.mobilization_zone = Purchases::new();
     Ok(())
 }
 
@@ -229,7 +229,7 @@ mod tests {
     use crate::random::test::TestGameRng;
 
     #[test]
-    fn mobilization_rejects_stacks_not_in_pending() {
+    fn mobilization_rejects_stacks_not_in_mobilization_zone() {
         let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
@@ -261,8 +261,8 @@ mod tests {
         state.play_wire(&rules, &empty_purchase(), &mut rng).unwrap();
         state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
         state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
-        // Inject over-cap pending units (purchase validation would reject this order).
-        state.pending_purchases = Purchases {
+        // Inject over-cap mobilization-zone units (purchase validation would reject this order).
+        state.mobilization_zone = Purchases {
             units: UnitStacks::single(UnitStack::new(
                 *PowerId::new(RED).resolve(&rules),
                 UnitId::new(INFANTRY).resolve(&rules).clone(),
@@ -304,7 +304,7 @@ mod tests {
         state.play_wire(&rules, &empty_purchase(), &mut rng).unwrap();
         state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
         state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
-        state.pending_purchases = Purchases {
+        state.mobilization_zone = Purchases {
             units: UnitStacks::single(UnitStack::new(
                 *PowerId::new(RED).resolve(&rules),
                 UnitId::new(INFANTRY).resolve(&rules).clone(),
@@ -372,7 +372,7 @@ mod tests {
         let red = *PowerId::new(RED).resolve(&rules);
         let mut pending = UnitStacks::single(UnitStack::new(red, UnitId::new(INFANTRY).resolve(&rules).clone(), 3));
         pending.merge(UnitStack::new(red, UnitId::new(DESTROYER).resolve(&rules).clone(), 1));
-        state.pending_purchases = Purchases {
+        state.mobilization_zone = Purchases {
             units: pending,
             structures: Default::default(),
             repairs: Default::default(),
@@ -579,7 +579,7 @@ mod tests {
             .expect("red carrier");
         *carrier.abilities_mut(&rules).cargo_mut().expect("cargo") = UnitStacks::single(UnitStack::new(red, fighter.clone(), 2));
 
-        state.pending_purchases = Purchases {
+        state.mobilization_zone = Purchases {
             units: UnitStacks::single(UnitStack::new(red, fighter.clone(), 1)),
             structures: Default::default(),
             repairs: Default::default(),

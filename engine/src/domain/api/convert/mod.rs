@@ -198,7 +198,7 @@ pub fn game_state_to_openapi(rules: &Rules, state: &GameState) -> Result<openapi
         },
         current_power: state.current_power().id.get(),
         phase: state.phase.into(),
-        pending_purchases: Purchases::to_wire(&rules, &state.pending_purchases),
+        mobilization_zone: Purchases::to_wire(&rules, &state.mobilization_zone),
         techs: techs_to_openapi(&state.techs),
         active_battle: state.active_battle.as_ref().map(|battle| active_battle_to_openapi(rules, battle)),
         turn_history: turn_history_to_openapi(&state.turn_history),
@@ -343,7 +343,7 @@ pub fn game_state_from_openapi<'a>(rules: &Rules, wire: &openapi_gen::GameState)
     let structures = structures_from_openapi(rules, &wire.structures)?;
     let current_power = PowerId::new(wire.current_power);
     rules.try_power(current_power).map_err(ConvertError::from_validate)?;
-    let pending_purchases = Purchases::from_wire(&rules, &wire.pending_purchases).map_err(ConvertError::from_validate)?;
+    let mobilization_zone = Purchases::from_wire(&rules, &wire.mobilization_zone).map_err(ConvertError::from_validate)?;
     let techs = techs_from_openapi(rules, &wire.techs)?;
     let active_battle = wire.active_battle.as_ref().map(|battle| active_battle_from_openapi(rules, battle)).transpose()?;
     let turn_history = turn_history_from_openapi(&rules, &wire.turn_history)?;
@@ -358,7 +358,7 @@ pub fn game_state_from_openapi<'a>(rules: &Rules, wire: &openapi_gen::GameState)
         ipc_map,
         current_power,
         wire.phase.clone().into(),
-        pending_purchases,
+        mobilization_zone,
         techs,
         active_battle,
         turn_history,
@@ -824,16 +824,16 @@ mod tests {
     }
 
     #[test]
-    fn pending_purchases_encode() {
+    fn mobilization_zone_encode() {
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        state.pending_purchases = Purchases {
+        state.mobilization_zone = Purchases {
             units: UnitStacks::from_wire(&rules, &unit_stacks_single(wire_stack_new(0u16, 0u16, 2))).unwrap(),
             ..Purchases::new()
         };
         let openapi = game_state_to_openapi(&rules, &state).unwrap();
-        assert_eq!(openapi.pending_purchases.units.len(), 1);
+        assert_eq!(openapi.mobilization_zone.units.len(), 1);
     }
 
     #[test]
