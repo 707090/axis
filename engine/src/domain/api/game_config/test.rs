@@ -5,9 +5,10 @@ use crate::domain::api::openapi_gen::{self, Alliance, GameConfig, GameConfigStri
 use crate::domain::board::CanalSpec;
 use crate::domain::catalog::{AllianceId, CatalogStrings, Catalogs, PowerId, StructureId, TerritoryId, UnitId};
 
-/// Build an OpenAPI game-config document from already-parsed catalog and ruleset pieces.
+/// Build an OpenAPI game-config document from already-parsed catalog maps and board pieces.
 ///
-/// `catalogs` is a borrowed view used only to clone values into wire maps.
+/// `catalogs` is a borrowed view used only to clone values into wire maps. After assemble,
+/// callers should [`GameConfig::validate`] / [`GameConfig::try_rules`] to project domain [`Rules`](crate::domain::rules::Rules).
 pub(crate) fn assemble_game_config(
     catalogs: &Catalogs,
     name: impl Into<String>,
@@ -217,6 +218,7 @@ impl GameConfig {
             additional_properties: BTreeMap::from([("en".to_string(), Self::example_tiny_strings())]),
         });
         game_config.validate().expect("example ruleset must be valid");
+        let _ = game_config.try_rules().expect("example projects Rules");
         game_config
     }
 

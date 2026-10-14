@@ -26,12 +26,15 @@ fn ref_profile_layer(component: &str) -> GameConfigProfileLayer {
     GameConfigProfileLayer::GameConfigLayerReference(GameConfigLayerReference { component: component.into() })
 }
 
-/// Tiny profile + components (`tiny/base`, optional research) built from [`GameConfig::example_tiny`].
+/// Tiny profile + components (`tiny/base`, `tiny/solo`, optional research) built from
+/// [`GameConfig::example_tiny`] / on-disk solo twin.
 pub fn tiny_profile_library() -> ComponentLibrary {
     let mut library = ComponentLibrary::default();
     let base = crate::domain::api::openapi_gen::GameConfig::example_tiny();
     let base_layer = serde_json::to_value(&base).expect("serialize tiny base");
     library.insert_component("tiny/base", base_layer).expect("insert tiny/base");
+    let solo_layer: Value = serde_json::from_str(include_str!("../../../../../test_config/components/tiny/solo.json")).expect("tiny/solo.json");
+    library.insert_component("tiny/solo", solo_layer).expect("insert tiny/solo");
     library
         .insert_component(
             "tiny/research_and_development",
@@ -160,7 +163,10 @@ fn tiny_profile() -> GameConfigProfile {
                     GameConfigProfileOption {
                         default: "dual".into(),
                         choices: GameConfigProfileOptionChoices {
-                            additional_properties: BTreeMap::from([("dual".into(), Some(ref_choice("tiny/base")))]),
+                            additional_properties: BTreeMap::from([
+                                ("dual".into(), Some(ref_choice("tiny/base"))),
+                                ("solo".into(), Some(ref_choice("tiny/solo"))),
+                            ]),
                         },
                     },
                 ),

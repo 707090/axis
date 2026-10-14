@@ -105,11 +105,11 @@ impl GameEntry {
         for wire in &record.seat_keys {
             seat_keys.push(decode_verifying_key(wire)?);
         }
-        if seat_keys.len() != effective.catalogs.powers.additional_properties.len() {
+        if seat_keys.len() != effective.rules.powers.additional_properties.len() {
             return Err(format!(
                 "persisted seat_keys length {} does not match catalog powers {}",
                 seat_keys.len(),
-                effective.catalogs.powers.additional_properties.len()
+                effective.rules.powers.additional_properties.len()
             ));
         }
         let history = record.history;

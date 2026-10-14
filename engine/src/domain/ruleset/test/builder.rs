@@ -85,6 +85,7 @@ impl GameConfigBuilder {
             additional_properties: std::collections::BTreeMap::from([("en".to_string(), stub)]),
         });
         game_config.validate()?;
+        let _ = game_config.try_rules()?;
         Ok(game_config)
     }
 

@@ -426,20 +426,15 @@ mod tests {
 
     #[test]
     fn loads_tiny_config() {
-        // On-disk test_config/tiny.json still uses the pre-reshape wire shape until PR3.
-        // Exercise the same assertions against the programmatic example document.
-        let game_config = GameConfig::example_tiny();
-        let example = GameConfig::example_tiny();
-        assert_eq!(game_config.name, example.name);
-        assert_eq!(
-            game_config.rules.powers.additional_properties.len(),
-            example.rules.powers.additional_properties.len()
-        );
-        assert_eq!(
-            game_config.setup.units.additional_properties.len(),
-            example.setup.units.additional_properties.len()
-        );
-        assert_eq!(game_config.ruleset().victory_cities_to_win, example.ruleset().victory_cities_to_win);
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../test_config/tiny.json");
+        let json = std::fs::read_to_string(path).expect("read tiny.json");
+        let game_config: GameConfig = serde_json::from_str(&json).expect("deserialize tiny.json");
+        assert_eq!(game_config.name, "tiny");
+        assert_eq!(game_config.rules.powers.additional_properties.len(), 2);
+        assert_eq!(game_config.setup.units.additional_properties.len(), 3);
+        let rules = game_config.try_rules().expect("project rules");
+        assert_eq!(rules.board.territory_count(), 3);
+        assert_eq!(rules.victory_cities_to_win.len(), 2);
     }
 
     #[test]

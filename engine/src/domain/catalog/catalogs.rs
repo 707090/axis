@@ -22,6 +22,9 @@ pub(crate) struct CatalogWireMaps {
 ///
 /// Every catalog kind is converted once into an owned domain entry ([`Alliance`], [`Power`],
 /// [`Territory`], [`Unit`], [`Structure`], [`Tech`]).
+///
+/// **Transitional (PR3):** prefer domain [`crate::domain::rules::Rules`] for new code. Lookup methods
+/// here remain for call sites not yet rewired; PR4 deletes this type in favor of `Rules`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Catalogs {
     pub alliances: BTreeMap<AllianceId, Alliance>,

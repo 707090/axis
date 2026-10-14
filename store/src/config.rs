@@ -105,7 +105,8 @@ mod tests {
         assert!(library.profile("tiny").is_some(), "expected tiny profile");
         let derivation = axis_engine::domain::api::compose::expand_profile(&library, "tiny", &Default::default()).expect("expand tiny");
         let file = axis_engine::domain::api::compose::compose_derivation(&library, &derivation).expect("compose tiny");
-        assert_eq!(file.ruleset.name, "tiny");
+        assert_eq!(file.name, "tiny");
+        assert!(!file.rules.powers.additional_properties.is_empty());
     }
 
     #[test]
@@ -119,6 +120,7 @@ mod tests {
             )],
         };
         let file = axis_engine::domain::api::compose::compose_derivation(&library, &derivation).expect("compose");
-        assert_eq!(file.ruleset.name, "tiny");
+        assert_eq!(file.name, "tiny");
+        assert!(!file.rules.powers.additional_properties.is_empty());
     }
 }
