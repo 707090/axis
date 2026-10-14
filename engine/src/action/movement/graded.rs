@@ -247,6 +247,9 @@ pub fn graded_unload_destinations<'a>(
 ///
 /// Load requires a follow-up cargo pick, so eligible lands are `NeedsContinuation::Incomplete`
 /// with an empty suffix; the land is carried on that nested error.
+///
+/// Once the path already has an Unload, no further load lands are offered (unload must stay last —
+/// see [`super::load::validate_unloads_only_as_final_step`]).
 pub fn graded_load_destinations<'a>(
     state: &GameState,
     board: &BoardTopology,
@@ -257,6 +260,9 @@ pub fn graded_load_destinations<'a>(
 ) -> Vec<GradedDestination> {
     let mut out = Vec::new();
     let unit_move = ctx.selected();
+    if unit_move.path().iter().any(|step| matches!(step, MoveAction::Unload(_))) {
+        return out;
+    }
     let tip = unit_move.destination();
     let carrier = stack_after_path(&state.catalogs, unit_move);
     for land in legal_load_destinations(state, board, tip, &carrier, phase) {
@@ -286,7 +292,9 @@ mod tests {
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::{CombatStats, GameConfig, HitConstraint, Territory, Unit, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
-    use crate::domain::catalog::test::{BLUE, HOME_A, HOME_B, HOME_C, RED, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue};
+    use crate::domain::catalog::test::{
+        BLUE, HOME_A, HOME_B, HOME_C, RED, UNIT_INFANTRY, UNIT_TANK, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
+    };
     use crate::domain::ruleset::test::{GameConfigBuilder, transport_config};
     use crate::domain::stack::{BoardLayer, UnitMoves};
     use crate::domain::state::GameState;
@@ -408,6 +416,42 @@ mod tests {
                 &Some(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(TerritoryId::new(HOME_A))))
             )]
         );
+    }
+
+    #[test]
+    fn graded_load_empty_once_path_has_unload() {
+        // Shore still has loadable infantry after unload clears the hold — without the unload gate,
+        // graded load would re-offer HOME_A even though UnloadNotLast forbids appending Load.
+        let game_config = GameConfigBuilder::new("graded-load-after-unload")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .land(1, RED)
+            .sea()
+            .land(1, RED)
+            .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+            .edges([(HOME_A, 1u16), (1u16, HOME_C)])
+            .stacks([
+                (HOME_A, wire_stack_new(RED, 0u16, 1)),
+                (1u16, wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))),
+            ])
+            .expect_build("graded-load-after-unload");
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let ruleset = game_config.ruleset();
+        let board = &ruleset.board;
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+        let stack = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).expect("carrier");
+        let seed = UnitMove::for_search(
+            TerritoryId::new(1),
+            vec![MoveAction::Unload(TerritoryId::new(HOME_C))],
+            stack,
+            BoardLayer::Default,
+            &catalogs,
+        )
+        .unwrap();
+        let batch = UnitMoves::new(vec![seed]);
+        let graded = graded_load_destinations(&state, board, batch.select(0), TurnPhase::NoncombatMove, &BTreeSet::new(), false);
+        assert!(graded.is_empty(), "no load lands after unload on path: {graded:?}");
     }
 
     #[test]
