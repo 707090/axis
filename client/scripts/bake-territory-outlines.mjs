@@ -540,14 +540,14 @@ function bake() {
   const stubs = paths.length - authored
 
   const base = JSON.parse(readFileSync(baseComponentPath, 'utf8'))
-  const catalogs = base.catalogs ?? {}
+  const rules = base.rules ?? {}
   const geometry = {
     width: transform.width,
     height: transform.height,
-    powers: powerColors(catalogs.powers),
-    units: symbolsFor(catalogs.units, UNIT_SYMBOLS, dataDir, 'unit'),
+    powers: powerColors(rules.powers),
+    units: symbolsFor(rules.units, UNIT_SYMBOLS, dataDir, 'unit'),
     territories: territoryCatalog(paths, labels, hitzonesById),
-    structures: symbolsFor(catalogs.structures, STRUCTURE_SYMBOLS, dataDir, 'structure'),
+    structures: symbolsFor(rules.structures, STRUCTURE_SYMBOLS, dataDir, 'structure'),
   }
   const output = { geometry }
   mkdirSync(dirname(geometryComponentPath), { recursive: true })

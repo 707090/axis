@@ -43,7 +43,7 @@ export async function listEditorConfigs(): Promise<EditorConfigSummary[]> {
 
 /**
  * Default-option composition of one profile (`GET /configs/{id}`):
- * catalogs, ruleset (board edges), geometry, and locale-keyed strings.
+ * name, rules (board edges), setup, geometry, and locale-keyed strings.
  */
 export async function loadEditorConfig(id: string): Promise<EditorConfigDocument> {
   const res = await fetch(`${API_BASE}/configs/${encodeURIComponent(id)}`)
@@ -51,8 +51,13 @@ export async function loadEditorConfig(id: string): Promise<EditorConfigDocument
     throw new Error(`Failed to load game config ${id}: ${await readError(res)}`)
   }
   const data = (await res.json()) as Partial<EditorConfigDocument>
-  if (!data.config?.catalogs || !data.config.ruleset) {
-    throw new Error(`Game config ${id} is missing catalogs or ruleset`)
+  if (
+    typeof data.config?.name !== 'string' ||
+    data.config.name.length === 0 ||
+    !data.config.rules ||
+    !data.config.setup
+  ) {
+    throw new Error(`Game config ${id} is missing name, rules, or setup`)
   }
   // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
   GameConfig.stringsFor(data.config.strings, 'en')

@@ -28,7 +28,7 @@ export function PowerRoster({
   const accent = geometry.powerColor(acting)
   const ink = powerInk(acting)
   const actingOnline = online.has(acting)
-  const powerIds = catalogEntryIds(gameConfig.catalogs.powers) as PowerId[]
+  const powerIds = catalogEntryIds(gameConfig.rules.powers ?? {}) as PowerId[]
 
   return (
     <div className="board-game-header-acting-wrap">

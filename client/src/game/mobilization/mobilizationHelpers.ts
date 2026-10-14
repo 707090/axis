@@ -83,7 +83,7 @@ export function eligibleStructureTerritories(
   gameConfig: GameConfig,
   state: Pick<GameState, 'control' | 'structures' | 'turn_history' | 'current_power'>,
 ): TerritoryId[] {
-  return catalogEntryIds(gameConfig.catalogs.territories)
+  return catalogEntryIds(gameConfig.rules.board.territories ?? {})
     .map((id) => id as TerritoryId)
     .filter((id) => isEligibleStructureTerritory(gameConfig, id, state))
     .sort((left, right) =>
