@@ -70,8 +70,8 @@ export function PurchaseSubview({
   setDraft = null,
 }: PurchaseSubviewProps) {
   const { config: gameConfig, queries } = useGame()
-  const unitIds = useMemo(() => catalogEntryIds(gameConfig.catalogs.units), [gameConfig])
-  const structureIds = useMemo(() => catalogEntryIds(gameConfig.catalogs.structures), [gameConfig])
+  const unitIds = useMemo(() => catalogEntryIds(gameConfig.rules.units ?? {}), [gameConfig])
+  const structureIds = useMemo(() => catalogEntryIds(gameConfig.rules.structures ?? {}), [gameConfig])
   const unitSlotCount = slotCount(unitIds)
   const structureSlotCount = slotCount(structureIds)
 

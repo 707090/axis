@@ -48,7 +48,7 @@ export type CombatBombardSubviewProps = {
 
 /** Catalog `Bombard.attack` for default-fill ordering (0 when missing). */
 function unitBombardAttack(gameConfig: GameConfig, unitId: UnitId): number {
-  const unit = gameConfig.catalogs.units[unitId]
+  const unit = gameConfig.rules.units?.[unitId]
   if (!unit) return 0
   for (const entry of unit.abilities) {
     const base = entry.ability as { ability?: string; attack?: number } | undefined
