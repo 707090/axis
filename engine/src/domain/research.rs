@@ -6,7 +6,7 @@ use crate::domain::api::openapi_gen;
 use crate::domain::rules::Rules;
 
 /// Resolved research tables from [`openapi_gen::ResearchRules`]
-/// (`optional_rules.research`).
+/// (`rules.options.research`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResearchRules {
     pub dice_cost: u16,

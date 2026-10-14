@@ -9,7 +9,7 @@ properties:
     type: integer
     format: uint16
     description: >
-      Number of research dice to buy at optional_rules.research.dice_cost each.
+      Number of research dice to buy at rules.options.research.dice_cost each.
       Zero skips research and advances to Purchase.
 description: >
   Purchase research dice (or skip). Wire:
