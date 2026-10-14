@@ -7,7 +7,7 @@ use crate::domain::api::openapi_gen::{
     CombatStats, HitConstraint, Structure as ApiStructure, StructureAbility, StructureCap, Tech as ApiTech, Territory as ApiTerritory, TerritoryKind,
     TerritoryTrait, Unit as ApiUnit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
 };
-use crate::domain::ruleset::ValidateError;
+use crate::domain::rules::ValidateError;
 use crate::domain::stack::unit_matches_filter;
 
 /// Catalog entry for an [`AllianceId`]. Display name lives in the strings pack.
@@ -17,11 +17,11 @@ pub struct Alliance {
 }
 
 impl Alliance {
-    pub(super) fn from_api(id: AllianceId, _wire: &crate::domain::api::openapi_gen::Alliance) -> Self {
+    pub(crate) fn from_api(id: AllianceId, _wire: &crate::domain::api::openapi_gen::Alliance) -> Self {
         Self { id }
     }
 
-    pub(super) fn to_api(&self) -> crate::domain::api::openapi_gen::Alliance {
+    pub(crate) fn to_api(&self) -> crate::domain::api::openapi_gen::Alliance {
         crate::domain::api::openapi_gen::Alliance {}
     }
 }
@@ -35,7 +35,7 @@ pub struct Power {
 }
 
 impl Power {
-    pub(super) fn from_api(id: PowerId, wire: &crate::domain::api::openapi_gen::Power) -> Self {
+    pub(crate) fn from_api(id: PowerId, wire: &crate::domain::api::openapi_gen::Power) -> Self {
         Self {
             id,
             alliance: AllianceId::new(wire.alliance),
@@ -43,7 +43,7 @@ impl Power {
         }
     }
 
-    pub(super) fn to_api(&self) -> crate::domain::api::openapi_gen::Power {
+    pub(crate) fn to_api(&self) -> crate::domain::api::openapi_gen::Power {
         crate::domain::api::openapi_gen::Power {
             alliance: self.alliance.get(),
             starting_ipc: self.starting_ipc,
@@ -67,7 +67,7 @@ pub struct Unit {
 }
 
 impl Unit {
-    pub(super) fn from_api(id: UnitId, wire: &ApiUnit) -> Self {
+    pub(crate) fn from_api(id: UnitId, wire: &ApiUnit) -> Self {
         Self {
             id,
             domain: wire.domain,
@@ -77,7 +77,7 @@ impl Unit {
         }
     }
 
-    pub(super) fn to_api(&self) -> ApiUnit {
+    pub(crate) fn to_api(&self) -> ApiUnit {
         ApiUnit {
             abilities: self.abilities.clone(),
             domain: self.domain,
@@ -148,7 +148,7 @@ pub struct Structure {
 }
 
 impl Structure {
-    pub(super) fn from_api(id: StructureId, wire: &ApiStructure) -> Self {
+    pub(crate) fn from_api(id: StructureId, wire: &ApiStructure) -> Self {
         Self {
             id,
             cost: wire.cost,
@@ -156,7 +156,7 @@ impl Structure {
         }
     }
 
-    pub(super) fn to_api(&self) -> ApiStructure {
+    pub(crate) fn to_api(&self) -> ApiStructure {
         ApiStructure {
             abilities: self.abilities.clone(),
             cost: self.cost,
@@ -209,11 +209,11 @@ pub struct Tech {
 }
 
 impl Tech {
-    pub(super) fn from_api(id: TechId, _wire: &ApiTech) -> Self {
+    pub(crate) fn from_api(id: TechId, _wire: &ApiTech) -> Self {
         Self { id }
     }
 
-    pub(super) fn to_api(&self) -> ApiTech {
+    pub(crate) fn to_api(&self) -> ApiTech {
         ApiTech {}
     }
 }
@@ -262,7 +262,7 @@ impl Territory {
 
     /// `powers` must already hold every power this territory's `original_owner` can reference —
     /// i.e. alliances/powers must be parsed before territories.
-    pub(super) fn from_api(id: TerritoryId, wire: &ApiTerritory, powers: &std::collections::BTreeMap<PowerId, Power>) -> Result<Self, ValidateError> {
+    pub(crate) fn from_api(id: TerritoryId, wire: &ApiTerritory, powers: &std::collections::BTreeMap<PowerId, Power>) -> Result<Self, ValidateError> {
         match wire {
             ApiTerritory::TerritoryLand(land) => {
                 let original_owner = match land.land.original_owner {
@@ -293,7 +293,7 @@ impl Territory {
         }
     }
 
-    pub(super) fn to_api(&self) -> ApiTerritory {
+    pub(crate) fn to_api(&self) -> ApiTerritory {
         match self.kind {
             TerritoryKind::Land => ApiTerritory::TerritoryLand(crate::domain::api::openapi_gen::TerritoryLand {
                 land: crate::domain::api::openapi_gen::LandTerritory {

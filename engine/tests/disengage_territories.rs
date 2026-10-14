@@ -16,7 +16,7 @@ use axis_engine::domain::catalog::{PowerId, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
-use axis_engine::domain::ruleset::test::GameConfigBuilder;
+use axis_engine::domain::rules::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestGameRng;
 use std::collections::BTreeMap;
@@ -56,15 +56,14 @@ fn passive_sea_shared() -> GameConfig {
 fn default_engage_opens_regular_pending_for_passive_only_sea() {
     let mut rng = TestGameRng::new();
     let game_config = passive_sea_shared();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
-    state.play_wire(&catalogs, &ruleset, &Options::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
 
     assert_eq!(
-        state.pending_battles(&ruleset.board),
+        state.pending_battles(&rules.board),
         vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
     );
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
@@ -74,22 +73,13 @@ fn default_engage_opens_regular_pending_for_passive_only_sea() {
 fn disengage_suppresses_passive_only_sea_battle() {
     let mut rng = TestGameRng::new();
     let game_config = passive_sea_shared();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
-    state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &Options::default(),
-            &combat_move_disengaged(Vec::new(), vec![1u16]),
-            &mut rng,
-        )
-        .unwrap();
+    state.play_wire(&rules, &combat_move_disengaged(Vec::new(), vec![1u16]), &mut rng).unwrap();
 
-    assert!(state.pending_battles(&ruleset.board).is_empty());
+    assert!(state.pending_battles(&rules.board).is_empty());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert!(state.turn_history.is_disengaged(TerritoryId::new(1)));
 }
@@ -98,9 +88,8 @@ fn disengage_suppresses_passive_only_sea_battle() {
 fn mixed_stop_and_pass_engages_destination_and_stop_sea() {
     let mut rng = TestGameRng::new();
     let game_config = passive_sea_shared();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     // Home Sea DD passes through Channel (Passive sub) into Far Sea (Passive transport).
@@ -108,16 +97,14 @@ fn mixed_stop_and_pass_engages_destination_and_stop_sea() {
     // sink drained immediately after Combat Move.
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &Options::default(),
+            &rules,
             &combat_move(vec![wire_move_new([3u16, 1u16, 4u16], wire_stack_new(RED, DESTROYER, 1))]),
             &mut rng,
         )
         .unwrap();
 
     assert_eq!(
-        state.pending_battles(&ruleset.board),
+        state.pending_battles(&rules.board),
         vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
     );
     assert!(
@@ -142,20 +129,11 @@ fn rejects_disengage_of_hostile_sea() {
         .edges([(0u16, 1u16)])
         .stacks([(0u16, wire_stack_new(RED, DD, 1)), (0u16, wire_stack_new(BLUE, DD, 1))])
         .expect_build("disengage-hostile-sea ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
-    let err = state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &Options::default(),
-            &combat_move_disengaged(Vec::new(), vec![0u16]),
-            &mut rng,
-        )
-        .unwrap_err();
+    let err = state.play_wire(&rules, &combat_move_disengaged(Vec::new(), vec![0u16]), &mut rng).unwrap_err();
     assert_eq!(
         err,
         NextPhaseError::MovementError(MovementError::DisengageNotEligible {
@@ -185,16 +163,13 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
             (2u16, wire_stack_new(BLUE, INF, 1)),
         ])
         .expect_build("amphib-disengage-bombard ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &Options::default(),
+            &rules,
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
                     1u16,
@@ -208,16 +183,14 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
         .unwrap();
 
     assert_eq!(
-        state.pending_battles(&ruleset.board),
+        state.pending_battles(&rules.board),
         vec![PendingBattle::new(TerritoryId::new(2), BattleKind::Amphibious)]
     );
     assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &Options::default(),
+            &rules,
             &axis_engine::domain::api::convert::test::resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious),
             &mut rng,
         )
@@ -252,16 +225,13 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
             (2u16, wire_stack_new(BLUE, INF, 1)),
         ])
         .expect_build("amphib-engage-blocks-bombard ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &Options::default(),
+            &rules,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, INF, 1)), wire_unload(2u16)],
@@ -272,15 +242,13 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
         .unwrap();
 
     assert_eq!(
-        state.pending_battles(&ruleset.board),
+        state.pending_battles(&rules.board),
         vec![PendingBattle::new(TerritoryId::new(2), BattleKind::Amphibious)]
     );
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &Options::default(),
+            &rules,
             &axis_engine::domain::api::convert::test::resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious),
             &mut rng,
         )
@@ -309,20 +277,11 @@ fn rejects_disengage_with_no_attackers_present() {
         .edges([(0u16, 1u16)])
         .stacks([(0u16, wire_stack_new(BLUE, SUB, 1)), (1u16, wire_stack_new(RED, DD, 1))])
         .expect_build("disengage-no-attackers ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
-    let err = state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &Options::default(),
-            &combat_move_disengaged(Vec::new(), vec![0u16]),
-            &mut rng,
-        )
-        .unwrap_err();
+    let err = state.play_wire(&rules, &combat_move_disengaged(Vec::new(), vec![0u16]), &mut rng).unwrap_err();
     assert_eq!(
         err,
         NextPhaseError::MovementError(MovementError::DisengageNoAttackers {
@@ -350,16 +309,13 @@ fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
             (2u16, wire_stack_new(BLUE, INF, 1)),
         ])
         .expect_build("amphib-disengage-needs-warship ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     let err = state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &Options::default(),
+            &rules,
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
                     1u16,
@@ -399,16 +355,13 @@ fn amphibious_disengage_with_ignored_subs_allows_own_sub_as_warship() {
             (2u16, wire_stack_new(BLUE, INF, 1)),
         ])
         .expect_build("amphib-disengage-own-sub-warship ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &Options::default(),
+            &rules,
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
                     1u16,
@@ -422,7 +375,7 @@ fn amphibious_disengage_with_ignored_subs_allows_own_sub_as_warship() {
         .unwrap();
 
     assert_eq!(
-        state.pending_battles(&ruleset.board),
+        state.pending_battles(&rules.board),
         vec![PendingBattle::new(TerritoryId::new(2), BattleKind::Amphibious)]
     );
     assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
@@ -446,16 +399,13 @@ fn amphibious_disengage_transports_only_allows_without_warship() {
             (2u16, wire_stack_new(BLUE, INF, 1)),
         ])
         .expect_build("amphib-disengage-transports-only ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &Options::default(),
+            &rules,
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
                     1u16,
@@ -469,7 +419,7 @@ fn amphibious_disengage_transports_only_allows_without_warship() {
         .unwrap();
 
     assert_eq!(
-        state.pending_battles(&ruleset.board),
+        state.pending_battles(&rules.board),
         vec![PendingBattle::new(TerritoryId::new(2), BattleKind::Amphibious)]
     );
     assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
@@ -501,16 +451,13 @@ fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
             (2u16, wire_stack_new(BLUE, INF, 1)),
         ])
         .expect_build("amphib-disengage-ally-warship ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     let err = state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &Options::default(),
+            &rules,
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
                     1u16,

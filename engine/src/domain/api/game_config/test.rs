@@ -3,14 +3,15 @@ use std::collections::BTreeMap;
 use crate::domain::api::convert::wire_stack_count;
 use crate::domain::api::openapi_gen::{self, Alliance, GameConfig, GameConfigStrings, Power, Structure, Territory, Unit};
 use crate::domain::board::CanalSpec;
-use crate::domain::catalog::{AllianceId, CatalogStrings, Catalogs, PowerId, StructureId, TerritoryId, UnitId};
+use crate::domain::catalog::{AllianceId, CatalogStrings, PowerId, StructureId, TerritoryId, UnitId};
+use crate::domain::rules::Rules;
 
 /// Build an OpenAPI game-config document from already-parsed catalog maps and board pieces.
 ///
-/// `catalogs` is a borrowed view used only to clone values into wire maps. After assemble,
+/// `rules` is a borrowed view used only to clone values into wire maps. After assemble,
 /// callers should [`GameConfig::validate`] / [`GameConfig::try_rules`] to project domain [`Rules`](crate::domain::rules::Rules).
 pub(crate) fn assemble_game_config(
-    catalogs: &Catalogs,
+    rules: &Rules,
     name: impl Into<String>,
     edges: impl IntoIterator<Item = (TerritoryId, TerritoryId)>,
     canals: &[CanalSpec],
@@ -44,7 +45,7 @@ pub(crate) fn assemble_game_config(
             Some(openapi_gen::BoardOverlayCanals { additional_properties })
         }
     };
-    let maps = catalogs.to_wire_maps();
+    let maps = rules.to_wire_maps();
     GameConfig {
         name: name.into(),
         rules: openapi_gen::Rules {
@@ -185,7 +186,19 @@ impl GameConfig {
         .collect();
         let techs: BTreeMap<_, _> = (0..5u16).map(|id| (crate::domain::catalog::TechId::new(id), openapi_gen::Tech {})).collect();
 
-        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, &techs).expect("example catalogs must be valid");
+        let rules = Rules::from_maps(
+            &alliances,
+            &powers,
+            &units,
+            &territories,
+            &structures,
+            &techs,
+            [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+            &[],
+            &std::collections::BTreeMap::new(),
+            None,
+        )
+        .expect("example rules must be valid");
 
         let stacks = [
             (EASTLAND, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),
@@ -200,7 +213,7 @@ impl GameConfig {
             }
         }
 
-        let victory_cities_to_win = (0..catalogs.alliances.len()).map(|index| (AllianceId::from_index(index), u16::MAX)).collect();
+        let victory_cities_to_win = (0..rules.alliances.len()).map(|index| (AllianceId::from_index(index), u16::MAX)).collect();
         let structure_setup = BTreeMap::from([(
             TerritoryId::new(EASTLAND),
             openapi_gen::StructurePlacement {
@@ -212,7 +225,7 @@ impl GameConfig {
             (TerritoryId::new(EASTLAND), TerritoryId::new(NARROW_SEA)),
             (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
         ];
-        let mut game_config = assemble_game_config(&catalogs, "tiny", edges, &[], &unit_setup, &structure_setup, &victory_cities_to_win);
+        let mut game_config = assemble_game_config(&rules, "tiny", edges, &[], &unit_setup, &structure_setup, &victory_cities_to_win);
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         game_config.strings = Some(GameConfigStrings {
             additional_properties: BTreeMap::from([("en".to_string(), Self::example_tiny_strings())]),
@@ -222,7 +235,7 @@ impl GameConfig {
         game_config
     }
 
-    /// Display names for [`Self::example_tiny`] catalogs.
+    /// Display names for [`Self::example_tiny`] rules.
     pub fn example_tiny_strings() -> CatalogStrings {
         let mut strings = CatalogStrings::default();
         strings.insert_alliance(0, "Axis");

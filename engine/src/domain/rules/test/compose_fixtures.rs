@@ -13,6 +13,7 @@ use crate::domain::api::openapi_gen::{
     GameConfigProfileOptionChoices, GameConfigProfileOptions,
 };
 use crate::domain::catalog::{AllianceId, CatalogStrings};
+use crate::domain::rules::Rules;
 
 const EASTLAND: u16 = 0;
 const NARROW_SEA: u16 = 2;
@@ -269,7 +270,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         StructureAbilityBombingTargetAbility, StructureAbilityMobilize, StructureAbilityMobilizeAbility, StructureCap, Territory, TerritoryTrait, Unit,
         UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
     };
-    use crate::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, UnitId};
+    use crate::domain::catalog::{PowerId, StructureId, TerritoryId, UnitId};
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;
@@ -355,8 +356,19 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
     .enumerate()
     .map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
     .collect();
-    let catalogs =
-        Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("edition catalogs must be valid");
+    let rules = Rules::from_maps(
+        &alliances,
+        &powers,
+        &units,
+        &territories,
+        &structures,
+        crate::domain::rules::empty_techs(),
+        [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+        &[],
+        &std::collections::BTreeMap::new(),
+        None,
+    )
+    .expect("edition rules must be valid");
 
     let stacks = [
         (EASTLAND, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),
@@ -400,7 +412,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         (TerritoryId::new(NARROW_SEA), TerritoryId::new(OUTER_SEA)),
     ];
     let document = crate::domain::api::game_config::test::assemble_game_config(
-        &catalogs,
+        &rules,
         "Edition Fixture",
         edges,
         &[],
@@ -414,7 +426,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         additional_properties: BTreeMap::from([("en".to_string(), strings.clone())]),
     });
     document.validate().expect("edition base must be valid");
-    let view = document.try_catalogs().expect("edition catalogs");
+    let view = document.try_rules().expect("edition catalogs");
     strings.validate_against(&view).expect("edition strings must be valid");
 
     (serde_json::to_value(document).expect("serialize edition base"), strings)

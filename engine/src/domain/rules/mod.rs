@@ -4,15 +4,19 @@
 //! Starting placements stay on wire [`Setup`](crate::domain::api::openapi_gen::Setup) (init-only).
 
 mod board;
+mod parse;
+mod validate;
 
 pub use board::Board;
+pub(crate) use parse::CatalogWireMaps;
+pub use parse::empty_techs;
+pub use validate::{CatalogKind, ValidateError};
 
 use std::collections::BTreeMap;
 
 use crate::domain::api::openapi_gen::{self, Structure as ApiStructure, Tech as ApiTech, Territory as ApiTerritory, Unit as ApiUnit};
 use crate::domain::board::CanalSpec;
-use crate::domain::catalog::{Alliance, AllianceId, Catalogs, Power, PowerId, Structure, StructureId, Tech, TechId, Territory, TerritoryId, Unit, UnitId};
-use crate::domain::ruleset::ValidateError;
+use crate::domain::catalog::{Alliance, AllianceId, Power, PowerId, Structure, StructureId, Tech, TechId, Territory, TerritoryId, Unit, UnitId};
 
 /// Owned domain view of `GameConfig.rules` after catalog parse + board graph construction.
 #[derive(Clone, Debug)]
@@ -30,22 +34,24 @@ pub struct Rules {
 impl Rules {
     /// Parse and validate wire [`openapi_gen::Rules`] into an owned domain projection.
     pub fn try_from_wire(wire: &openapi_gen::Rules) -> Result<Self, Vec<ValidateError>> {
-        let catalogs = Catalogs::from_rules(wire)?;
-        wire.validate(&catalogs)?;
+        let parsed = parse::parse_from_wire_rules(wire)?;
         let edges = pairs_from_openapi_edges(&wire.board.edges);
         let canals = canals_from_openapi(wire.board.canals.as_ref());
-        let mut board = Board::new(catalogs.territories.clone(), edges.iter().copied());
+        let mut board = Board::new(parsed.territories, edges.iter().copied());
         board.set_canals(canals.iter().map(CanalSpec::into_canal).collect());
-        Ok(Self {
-            alliances: catalogs.alliances,
-            powers: catalogs.powers,
-            units: catalogs.units,
-            structures: catalogs.structures,
-            techs: catalogs.techs,
+        let rules = Self {
+            alliances: parsed.alliances,
+            powers: parsed.powers,
+            units: parsed.units,
+            structures: parsed.structures,
+            techs: parsed.techs,
             board,
             victory_cities_to_win: parse_victory_cities_to_win(&wire.victory_cities_to_win),
             options: wire.options.clone(),
-        })
+        };
+        crate::domain::api::impls::catalogs::validate_catalogs(&rules)?;
+        wire.validate(&rules)?;
+        Ok(rules)
     }
 
     /// Build from owned catalog maps plus board edges/canals (test / builder staging).
@@ -61,30 +67,44 @@ impl Rules {
         victory_cities_to_win: &BTreeMap<AllianceId, u16>,
         options: Option<openapi_gen::Options>,
     ) -> Result<Self, Vec<ValidateError>> {
-        let catalogs = Catalogs::from_maps(alliances, powers, units, territories, structures, techs)?;
-        let mut board = Board::new(catalogs.territories.clone(), edges);
+        let parsed = parse::parse_from_maps(alliances, powers, units, territories, structures, techs)?;
+        let mut board = Board::new(parsed.territories, edges);
         board.set_canals(canals.iter().map(CanalSpec::into_canal).collect());
-        Ok(Self {
-            alliances: catalogs.alliances,
-            powers: catalogs.powers,
-            units: catalogs.units,
-            structures: catalogs.structures,
-            techs: catalogs.techs,
+        let rules = Self {
+            alliances: parsed.alliances,
+            powers: parsed.powers,
+            units: parsed.units,
+            structures: parsed.structures,
+            techs: parsed.techs,
             board,
             victory_cities_to_win: victory_cities_to_win.clone(),
             options,
-        })
+        };
+        crate::domain::api::impls::catalogs::validate_catalogs(&rules)?;
+        Ok(rules)
     }
 
-    /// Transitional catalog view for call sites that still take [`Catalogs`] (removed in PR4).
-    pub fn to_catalogs(&self) -> Catalogs {
-        Catalogs {
-            alliances: self.alliances.clone(),
-            powers: self.powers.clone(),
-            units: self.units.clone(),
-            territories: self.board.territories.clone(),
-            structures: self.structures.clone(),
-            techs: self.techs.clone(),
+    /// Clone catalog values back into OpenAPI string-keyed maps (builders / assemble).
+    pub(crate) fn to_wire_maps(&self) -> CatalogWireMaps {
+        CatalogWireMaps {
+            alliances: openapi_gen::RulesOverlayAlliances {
+                additional_properties: self.alliances.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
+            },
+            powers: openapi_gen::RulesOverlayPowers {
+                additional_properties: self.powers.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
+            },
+            units: openapi_gen::RulesOverlayUnits {
+                additional_properties: self.units.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
+            },
+            structures: openapi_gen::RulesOverlayStructures {
+                additional_properties: self.structures.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
+            },
+            techs: openapi_gen::RulesOverlayTechs {
+                additional_properties: self.techs.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
+            },
+            territories: openapi_gen::BoardOverlayTerritories {
+                additional_properties: self.board.territories.iter().map(|(id, entry)| (id.get().to_string(), entry.to_api())).collect(),
+            },
         }
     }
 
@@ -199,6 +219,19 @@ impl Rules {
     }
 }
 
+impl PartialEq for Rules {
+    fn eq(&self, other: &Self) -> bool {
+        self.alliances == other.alliances
+            && self.powers == other.powers
+            && self.units == other.units
+            && self.structures == other.structures
+            && self.techs == other.techs
+            && self.board == other.board
+            && self.victory_cities_to_win == other.victory_cities_to_win
+            && serde_json::to_value(&self.options).ok() == serde_json::to_value(&other.options).ok()
+    }
+}
+
 fn pairs_from_openapi_edges(edges: &[Vec<openapi_gen::TerritoryId>]) -> Vec<(TerritoryId, TerritoryId)> {
     edges.iter().filter(|pair| pair.len() == 2).map(|pair| (TerritoryId::new(pair[0]), TerritoryId::new(pair[1]))).collect()
 }
@@ -225,4 +258,332 @@ fn canals_from_openapi(canals: Option<&openapi_gen::BoardOverlayCanals>) -> Vec<
         ));
     }
     out
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::api::convert::test::wire_stack_carrier;
+    use crate::domain::api::openapi_gen::GameConfig;
+    use crate::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
+    use crate::domain::catalog::test::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
+    use crate::domain::rules::test::GameConfigBuilder;
+
+    const RED: u16 = 0;
+    const INFANTRY: u16 = 0;
+    const FIGHTER: u16 = 0;
+    const TRANSPORT: u16 = 0;
+    const HOME: u16 = 0;
+    const SEA: u16 = 1;
+
+    #[test]
+    fn example_tiny_is_valid() {
+        let game_config = GameConfig::example_tiny();
+        game_config.validate().expect("tiny example should validate");
+        assert_eq!(game_config.rules.board.territories.additional_properties.len(), 3);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        assert_eq!(rules.board.neighbors(TerritoryId::new(0)).len(), 1);
+        let eastland = rules.try_territory(TerritoryId::new(0)).map(|t| t.clone()).unwrap();
+        assert!(eastland.has_trait(TerritoryTrait::VictoryCity));
+    }
+
+    #[test]
+    fn example_tiny_json_roundtrip() {
+        let game_config = GameConfig::example_tiny();
+        let strings = GameConfig::example_tiny_strings();
+        let json = game_config.to_json_pretty().expect("serialize");
+        assert!(json.contains("\"structures\""));
+        assert!(json.contains("\"setup\""));
+        assert!(json.contains("\"units\""));
+        let strings_json = serde_json::to_string(&strings).expect("serialize strings");
+        let (roundtrip, roundtrip_strings) = GameConfig::from_json_with_strings(&json, &strings_json).expect("deserialize");
+        assert_eq!(roundtrip.name, game_config.name);
+        assert_eq!(
+            roundtrip.rules.powers.additional_properties.len(),
+            game_config.rules.powers.additional_properties.len()
+        );
+        assert_eq!(
+            roundtrip.setup.units.additional_properties.len(),
+            game_config.setup.units.additional_properties.len()
+        );
+        assert_eq!(
+            roundtrip.try_rules().unwrap().victory_cities_to_win,
+            game_config.try_rules().unwrap().victory_cities_to_win
+        );
+        assert_eq!(roundtrip_strings, strings);
+    }
+
+    #[test]
+    fn loads_tiny_config() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../test_config/tiny.json");
+        let json = std::fs::read_to_string(path).expect("read tiny.json");
+        let game_config: GameConfig = serde_json::from_str(&json).expect("deserialize tiny.json");
+        assert_eq!(game_config.name, "tiny");
+        assert_eq!(game_config.rules.powers.additional_properties.len(), 2);
+        assert_eq!(game_config.setup.units.additional_properties.len(), 3);
+        let rules = game_config.try_rules().expect("project rules");
+        assert_eq!(rules.board.territory_count(), 3);
+        assert_eq!(rules.victory_cities_to_win.len(), 2);
+    }
+
+    #[test]
+    fn rejects_no_values() {
+        let errors = GameConfigBuilder::new("bad").alliances(BTreeMap::new()).powers(BTreeMap::new()).build().unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::NoValues { .. })));
+    }
+
+    #[test]
+    fn rejects_unknown_alliance() {
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), Power::new(9u16, 0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED)])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownAlliance { .. })));
+    }
+
+    #[test]
+    fn rejects_self_adjacency_and_missing_territory() {
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED)])
+            .edges([(HOME, HOME), (HOME, 9u16)])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::SelfAdjacency(_))));
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownTerritory(_))));
+    }
+
+    #[test]
+    fn rejects_land_unit_on_sea() {
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED), Territory::sea()])
+            .stacks([(SEA, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 1))])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::DomainMismatch { .. })));
+    }
+
+    #[test]
+    fn rejects_sea_unit_on_land() {
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_TRANSPORT])
+            .catalog_territories(vec![Territory::land(1, RED)])
+            .stacks([(HOME, crate::domain::api::convert::test::wire_stack_new(RED, TRANSPORT, 1))])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::DomainMismatch { .. })));
+    }
+
+    #[test]
+    fn rejects_structure_on_sea() {
+        use crate::domain::api::openapi_gen::TerritoryKind;
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::sea()])
+            .catalog_structures(vec![crate::domain::structure::test::industrial_complex()])
+            .structure_placements([(0u16, 0u16)])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| {
+            matches!(
+                e,
+                ValidateError::StructureSetupNonLandTerritory {
+                    structure,
+                    territory,
+                    kind: TerritoryKind::Sea,
+                } if *structure == StructureId::new(0) && *territory == TerritoryId::new(0)
+            )
+        }));
+        assert!(!errors.iter().any(|e| matches!(e, ValidateError::DomainMismatch { .. })));
+    }
+
+    #[test]
+    fn allows_air_on_land_and_sea() {
+        let game_config = GameConfigBuilder::new("ok")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .unit(&UNIT_FIGHTER)
+            .land(1, RED)
+            .sea()
+            .edge(HOME, SEA)
+            .stack(HOME, crate::domain::api::convert::test::wire_stack_new(RED, FIGHTER, 1))
+            .stack(SEA, crate::domain::api::convert::test::wire_stack_new(RED, FIGHTER, 1))
+            .expect_build("air units may start on land or sea");
+        game_config.validate().unwrap();
+    }
+
+    #[test]
+    fn rejects_duplicate_connection() {
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED), Territory::land(1, RED)])
+            .edges([(0u16, 1u16), (1u16, 0u16)])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateConnection { .. })));
+    }
+
+    #[test]
+    fn rejects_canal_endpoints_not_adjacent() {
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .unit(&UNIT_INFANTRY)
+            .sea()
+            .sea()
+            .land(1, RED)
+            .edges([(0, 2), (1, 2)])
+            .canal("Gap", (0, 1), [2])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::CanalEndpointsNotAdjacent { .. })));
+    }
+
+    #[test]
+    fn rejects_canal_land_endpoint() {
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .unit(&UNIT_INFANTRY)
+            .land(1, RED)
+            .sea()
+            .land(1, RED)
+            .edges([(0, 1), (0, 2), (1, 2)])
+            .canal("Wrong", (0, 1), [2])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::CanalEndpointNotSea { .. })));
+    }
+
+    #[test]
+    fn rejects_canal_sea_controller() {
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .unit(&UNIT_INFANTRY)
+            .sea()
+            .sea()
+            .sea()
+            .edges([(0, 1), (0, 2), (1, 2)])
+            .canal("Wrong", (0, 1), [2])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::CanalControllerNotLand { .. })));
+    }
+
+    #[test]
+    fn rejects_duplicate_canal_on_same_edge() {
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .unit(&UNIT_INFANTRY)
+            .sea()
+            .sea()
+            .land(1, RED)
+            .edges([(0, 1), (0, 2), (1, 2)])
+            .canal("One", (0, 1), [2])
+            .canal("Two", (1, 0), [2])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateCanal { .. })));
+    }
+
+    #[test]
+    fn rejects_unknown_placement_refs() {
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED)])
+            .stacks([
+                (HOME, crate::domain::api::convert::test::wire_stack_new(9u16, INFANTRY, 1)),
+                (HOME, crate::domain::api::convert::test::wire_stack_new(RED, 9u16, 1)),
+                (9u16, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 1)),
+            ])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownPower(_))));
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownUnit(_))));
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownTerritory(_))));
+    }
+
+    #[test]
+    fn rejects_mergible_setup_stacks() {
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED)])
+            .stacks([
+                (HOME, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 2)),
+                (HOME, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),
+            ])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. })));
+    }
+
+    #[test]
+    fn rejects_mergible_carrier_duplicates() {
+        let errors = GameConfigBuilder::new("ok")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_TRANSPORT])
+            .catalog_territories(vec![Territory::sea()])
+            .stacks([
+                (HOME, crate::domain::api::convert::test::wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+                (HOME, crate::domain::api::convert::test::wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+            ])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. })));
+    }
+
+    #[test]
+    fn game_state_seeds_structure_placements_from_setup() {
+        use crate::domain::state::GameState;
+        use std::sync::Arc;
+
+        let game_config = GameConfig::example_tiny();
+        let rules = Arc::new(game_config.try_rules().expect("validated"));
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        assert_eq!(state.structures.iter().count(), 1);
+        let eastland = rules.expect_territory(TerritoryId::new(0)).clone();
+        let placement = state.structure_at(eastland.id).expect("IC on Eastland");
+        assert_eq!(GameConfig::example_tiny_strings().structure_name(placement.structure), "Industrial Complex");
+        assert_eq!(placement.damage, 0);
+    }
+
+    #[test]
+    fn rejects_duplicate_carrier_stacks_in_setup() {
+        let errors = GameConfigBuilder::new("carriers")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(10))]))
+            .units([&UNIT_TRANSPORT])
+            .catalog_territories(vec![Territory::sea()])
+            .stacks([
+                (0u16, wire_stack_carrier(RED, 0u16, Vec::new())),
+                (0u16, wire_stack_carrier(RED, 0u16, Vec::new())),
+            ])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. })));
+    }
 }

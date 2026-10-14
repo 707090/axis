@@ -7,9 +7,10 @@
 use crate::domain::catalog::Resolve;
 use std::collections::BTreeMap;
 
-use super::catalog::{Catalogs, Power, PowerId, Territory, TerritoryId};
+use super::catalog::{Power, PowerId, Territory, TerritoryId};
 use super::stack::{BattleSide, BoardPlacements, UnitStackSlice};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
+use crate::domain::rules::Rules;
 
 pub fn owner(control: &BTreeMap<TerritoryId, PowerId>, territory: TerritoryId) -> Option<PowerId> {
     control.get(&territory).copied()
@@ -29,13 +30,11 @@ pub fn is_territory_hostile(
     placements: &BoardPlacements,
     territory: Territory,
     to_power: Power,
-    catalogs: &Catalogs,
+    rules: &Rules,
 ) -> bool {
     match territory.kind {
-        TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| owner.resolve(&catalogs).alliance != to_power.alliance),
-        TerritoryKind::Sea => {
-            placements.stacks_in(territory.id).filter_units(catalogs, BattleSide::defending(to_power.id) & !UnitAbilityTag::Passive).has_any()
-        }
+        TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| owner.resolve(&rules).alliance != to_power.alliance),
+        TerritoryKind::Sea => placements.stacks_in(territory.id).filter_units(rules, BattleSide::defending(to_power.id) & !UnitAbilityTag::Passive).has_any(),
     }
 }
 
@@ -49,11 +48,11 @@ pub fn is_territory_friendly(
     placements: &BoardPlacements,
     territory: Territory,
     to_power: Power,
-    catalogs: &Catalogs,
+    rules: &Rules,
 ) -> bool {
     match territory.kind {
-        TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| owner.resolve(&catalogs).alliance == to_power.alliance),
-        TerritoryKind::Sea => !is_territory_hostile(control, placements, territory, to_power, catalogs),
+        TerritoryKind::Land => owner(control, territory.id).is_some_and(|owner| owner.resolve(&rules).alliance == to_power.alliance),
+        TerritoryKind::Sea => !is_territory_hostile(control, placements, territory, to_power, rules),
     }
 }
 
@@ -61,6 +60,6 @@ pub fn is_territory_friendly(
 ///
 /// Unlike [`is_territory_hostile`], this only considers units present in the territory, including
 /// [`Passive`](UnitAbilityTag::Passive) enemy units.
-pub fn is_territory_attackable(placements: &BoardPlacements, territory: Territory, to_power: PowerId, catalogs: &Catalogs) -> bool {
-    placements.stacks_in(territory.id).filter_units(catalogs, BattleSide::defending(to_power)).has_any()
+pub fn is_territory_attackable(placements: &BoardPlacements, territory: Territory, to_power: PowerId, rules: &Rules) -> bool {
+    placements.stacks_in(territory.id).filter_units(rules, BattleSide::defending(to_power)).has_any()
 }

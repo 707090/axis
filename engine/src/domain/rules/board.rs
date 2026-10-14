@@ -5,8 +5,7 @@ use crate::domain::catalog::{Territory, TerritoryId};
 
 /// Board under domain [`Rules`](super::Rules): owned territories, undirected adjacency, and canals.
 ///
-/// Unlike [`crate::domain::board::BoardTopology`], this type does **not** embed catalogs — territory
-/// lookups resolve from [`Self::territories`].
+/// Lookups resolve from [`Self::territories`] (no embedded catalog arc).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Board {
     pub territories: BTreeMap<TerritoryId, Territory>,

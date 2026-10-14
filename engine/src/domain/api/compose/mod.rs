@@ -1,7 +1,7 @@
 //! Compose a [`GameConfigDerivation`] into a full [`openapi_gen::GameConfig`] document.
 //!
 //! Locale display strings and behavioral options merge into the document like other layer fields.
-//! [`compose_derivation`] trims string packs to catalogs, validates the document (including
+//! [`compose_derivation`] trims string packs to rules, validates the document (including
 //! required locale strings), and returns the play document used to build a
 //! [`Game`](crate::domain::game::Game).
 
@@ -17,7 +17,7 @@ use std::fmt;
 use serde_json::{Map, Value};
 
 use crate::domain::api::openapi_gen::{self, GameConfig, GameConfigDerivation, GameConfigDerivationLayer, GameConfigStrings};
-use crate::domain::ruleset::ValidateError;
+use crate::domain::rules::ValidateError;
 
 use self::component_library::validate_component_id;
 
@@ -75,9 +75,9 @@ pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDer
     }
     let mut file: GameConfig = serde_json::from_value(doc)?;
     if let Some(mut packs) = file.strings.take() {
-        let catalogs = file.try_catalogs().map_err(ComposeError::Validate)?;
+        let rules = file.try_rules().map_err(ComposeError::Validate)?;
         for pack in packs.additional_properties.values_mut() {
-            pack.retain_for_catalogs(&catalogs);
+            pack.retain_for_catalogs(&rules);
         }
         file.strings = Some(packs);
     }
@@ -389,7 +389,7 @@ mod tests {
     use serde_json::json;
 
     use crate::domain::api::openapi_gen::{DiceMode, GameConfigDerivationLayer, GameConfigLayer, GameConfigLayerReference, Options};
-    use crate::domain::ruleset::test::edition_fixture_library;
+    use crate::domain::rules::test::edition_fixture_library;
 
     fn ref_layer(component: &str) -> GameConfigDerivationLayer {
         GameConfigDerivationLayer::GameConfigLayerReference(GameConfigLayerReference { component: component.into() })

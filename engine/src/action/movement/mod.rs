@@ -12,8 +12,8 @@ mod stranded;
 pub mod strategic_bombing;
 mod travel_search;
 
-use crate::domain::board::BoardTopology;
 use crate::domain::phase::TurnPhase;
+use crate::domain::rules::Board;
 use crate::domain::stack::UnitMoves;
 use crate::domain::state::GameState;
 pub use combat_move::{BombardSelection, CombatMoveOrders};
@@ -28,12 +28,7 @@ pub use travel_search::{legal_strategic_bombing_destinations, legal_travel_desti
 /// per-destination bomber rules are fully validated before any board mutation.
 /// All mutations run on a scratch copy; live state is replaced only after commit
 /// succeeds end-to-end (no partial relocation on error).
-pub fn apply_combat_move_orders<'a>(
-    state: &mut GameState,
-    board: &BoardTopology,
-    orders: &CombatMoveOrders,
-    escorts_allowed: bool,
-) -> Result<(), MovementError> {
+pub fn apply_combat_move_orders<'a>(state: &mut GameState, board: &Board, orders: &CombatMoveOrders, escorts_allowed: bool) -> Result<(), MovementError> {
     combat::validate_combat_move_orders(state, board, orders, escorts_allowed)?;
     let mut scratch = state.clone();
     scratch.turn_history.disengaged_territories = orders.disengaged_territories.clone();
@@ -47,7 +42,7 @@ pub fn apply_combat_move_orders<'a>(
 /// Movement is atomic: every path is validated for domain, adjacency, movement
 /// or fuel limits, and passability before any stack is relocated. Commit mutates
 /// a scratch copy only; live state is replaced after the full relocation succeeds.
-pub fn apply_noncombat_move<'a>(state: &mut GameState, board: &BoardTopology, movement: &UnitMoves) -> Result<(), MovementError> {
+pub fn apply_noncombat_move<'a>(state: &mut GameState, board: &Board, movement: &UnitMoves) -> Result<(), MovementError> {
     noncombat::validate_noncombat_moves(state, board, movement)?;
     let mut scratch = state.clone();
     commit::commit_relocation(&mut scratch, board, movement, TurnPhase::NoncombatMove)?;
@@ -58,7 +53,7 @@ pub fn apply_noncombat_move<'a>(state: &mut GameState, board: &BoardTopology, mo
 /// Commit already-validated relocation moves (submerge / interceptor commit after phase validators).
 ///
 /// Relocates on a scratch copy and assigns live state only when every move succeeds.
-pub(crate) fn apply_relocation<'a>(state: &mut GameState, board: &BoardTopology, movement: &UnitMoves, phase: TurnPhase) -> Result<(), MovementError> {
+pub(crate) fn apply_relocation<'a>(state: &mut GameState, board: &Board, movement: &UnitMoves, phase: TurnPhase) -> Result<(), MovementError> {
     let mut scratch = state.clone();
     commit::commit_relocation(&mut scratch, board, movement, phase)?;
     *state = scratch;
@@ -66,11 +61,6 @@ pub(crate) fn apply_relocation<'a>(state: &mut GameState, board: &BoardTopology,
 }
 
 /// Relocate `movement` on a scratch copy of the board (planning only; no validation).
-pub(crate) fn apply_relocation_scratch<'a>(
-    scratch: &mut GameState,
-    board: &BoardTopology,
-    movement: &UnitMoves,
-    phase: TurnPhase,
-) -> Result<(), MovementError> {
+pub(crate) fn apply_relocation_scratch<'a>(scratch: &mut GameState, board: &Board, movement: &UnitMoves, phase: TurnPhase) -> Result<(), MovementError> {
     apply_relocation(scratch, board, movement, phase)
 }

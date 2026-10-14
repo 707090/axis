@@ -9,15 +9,16 @@ use super::air_landing::{validate_air_combat_landing_reachable, validate_air_non
 use super::path::{is_valid_travel_destination, travel_budget, validate_canal_edge, validate_domain_on_territory, validate_territory_passable};
 use super::stranded::aircraft_can_safely_land_here;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
-use crate::domain::board::BoardTopology;
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Catalogs, PowerId, Territory, TerritoryId};
+use crate::domain::catalog::{PowerId, Territory, TerritoryId};
 use crate::domain::phase::TurnPhase;
+use crate::domain::rules::Board;
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves, UnitStack};
 use crate::domain::state::GameState;
 use crate::domain::structure::PlacedStructures;
 use crate::domain::territory_status;
 
+use crate::domain::rules::Rules;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 /// Whether combat-move search may blitz through empty hostile intermediates.
@@ -25,11 +26,11 @@ fn allow_blitz(phase: TurnPhase) -> bool {
     matches!(phase, TurnPhase::CombatMove)
 }
 
-fn search_supported(catalogs: &Catalogs, phase: TurnPhase, stack: &UnitStack) -> bool {
+fn search_supported(rules: &Rules, phase: TurnPhase, stack: &UnitStack) -> bool {
     match phase {
-        TurnPhase::CombatMove => !stack.unit.resolve(&catalogs).has_ability(UnitAbilityTag::NoCombatMovement),
+        TurnPhase::CombatMove => !stack.unit.resolve(&rules).has_ability(UnitAbilityTag::NoCombatMovement),
         TurnPhase::NoncombatMove => true,
-        TurnPhase::StrandedAircraftLanding { .. } => stack.unit.resolve(&catalogs).domain == UnitDomain::Air,
+        TurnPhase::StrandedAircraftLanding { .. } => stack.unit.resolve(&rules).domain == UnitDomain::Air,
         _ => false,
     }
 }
@@ -41,9 +42,9 @@ fn is_valid_strategic_bombing_destination(
     dest: Territory,
     stack: &UnitStack,
     escorts_allowed: bool,
-    catalogs: &Catalogs,
+    rules: &Rules,
 ) -> bool {
-    let unit = stack.unit.resolve(&catalogs);
+    let unit = stack.unit.resolve(&rules);
     let is_bomber = unit.has_ability(UnitAbilityTag::StrategicBomber);
     let is_escort = escorts_allowed && unit.has_ability(UnitAbilityTag::BomberEscort);
     if !is_bomber && !is_escort {
@@ -53,13 +54,13 @@ fn is_valid_strategic_bombing_destination(
         return false;
     }
     // Land hostility is control-only.
-    if !territory_status::owner(control, dest.id).is_some_and(|owner| owner.resolve(&catalogs).alliance != stack.power.resolve(&catalogs).alliance) {
+    if !territory_status::owner(control, dest.id).is_some_and(|owner| owner.resolve(&rules).alliance != stack.power.resolve(&rules).alliance) {
         return false;
     }
     let Some(placement) = structures.get(&dest.id) else {
         return false;
     };
-    placement.is_bombing_target(catalogs)
+    placement.is_bombing_target(rules)
 }
 
 /// BFS over legal Travel edges within an explicit hop `budget`.
@@ -69,7 +70,7 @@ fn is_valid_strategic_bombing_destination(
 /// `is_destination` decides which reachable territories count as destinations.
 fn bfs_travel<'a>(
     state: &GameState,
-    board: &BoardTopology,
+    board: &Board,
     origin: TerritoryId,
     stack: &UnitStack,
     phase: TurnPhase,
@@ -79,13 +80,13 @@ fn bfs_travel<'a>(
     let mut destinations = Vec::new();
     let mut parent: HashMap<TerritoryId, TerritoryId> = HashMap::new();
 
-    if !search_supported(&state.catalogs, phase, stack) || !board.has_territory(origin) {
+    if !search_supported(&state.rules, phase, stack) || !board.has_territory(origin) {
         return (destinations, parent);
     }
 
-    let origin_def = board.territory(origin);
-    let unit = stack.unit.resolve(&state.catalogs);
-    let power = *stack.power.resolve(&state.catalogs);
+    let origin_def = *board.expect_territory(origin);
+    let unit = stack.unit.resolve(&state.rules);
+    let power = *stack.power.resolve(&state.rules);
     if validate_domain_on_territory(unit, origin_def).is_err() {
         return (destinations, parent);
     }
@@ -106,11 +107,11 @@ fn bfs_travel<'a>(
             if visited.contains(&next) {
                 continue;
             }
-            let next_def = board.territory(next);
+            let next_def = *board.expect_territory(next);
             if validate_domain_on_territory(unit, next_def).is_err() {
                 continue;
             }
-            if validate_canal_edge(&state.turn_history, board, current, next, unit, power, &state.catalogs).is_err() {
+            if validate_canal_edge(&state.turn_history, board, current, next, unit, power, &state.rules).is_err() {
                 continue;
             }
 
@@ -147,7 +148,7 @@ fn reconstruct_path(origin: TerritoryId, destination: TerritoryId, parent: &Hash
 
 fn bfs_assault_travel<'a>(
     state: &GameState,
-    board: &BoardTopology,
+    board: &Board,
     origin: TerritoryId,
     stack: &UnitStack,
     phase: TurnPhase,
@@ -163,80 +164,68 @@ fn bfs_assault_travel<'a>(
 
 fn bfs_strategic_bombing_travel<'a>(
     state: &GameState,
-    board: &BoardTopology,
+    board: &Board,
     origin: TerritoryId,
     stack: &UnitStack,
     escorts_allowed: bool,
 ) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
-    let unit = stack.unit.resolve(&state.catalogs);
+    let unit = stack.unit.resolve(&state.rules);
     let is_bomber = unit.has_ability(UnitAbilityTag::StrategicBomber);
     let is_escort = escorts_allowed && unit.has_ability(UnitAbilityTag::BomberEscort);
     if !is_bomber && !is_escort {
         return (Vec::new(), HashMap::new());
     }
-    bfs_travel(
-        state,
-        board,
-        origin,
-        stack,
-        TurnPhase::CombatMove,
-        travel_budget(&state.catalogs, stack),
-        |dest| is_valid_strategic_bombing_destination(&state.control, &state.structures, dest, stack, escorts_allowed, &state.catalogs),
-    )
+    bfs_travel(state, board, origin, stack, TurnPhase::CombatMove, travel_budget(&state.rules, stack), |dest| {
+        is_valid_strategic_bombing_destination(&state.control, &state.structures, dest, stack, escorts_allowed, &state.rules)
+    })
 }
 
 /// Topology-only reachability parent map (no destination predicate).
-fn bfs_reachability<'a>(
-    state: &GameState,
-    board: &BoardTopology,
-    origin: TerritoryId,
-    stack: &UnitStack,
-    phase: TurnPhase,
-) -> HashMap<TerritoryId, TerritoryId> {
-    bfs_travel(state, board, origin, stack, phase, travel_budget(&state.catalogs, stack), |_| false).1
+fn bfs_reachability<'a>(state: &GameState, board: &Board, origin: TerritoryId, stack: &UnitStack, phase: TurnPhase) -> HashMap<TerritoryId, TerritoryId> {
+    bfs_travel(state, board, origin, stack, phase, travel_budget(&state.rules, stack), |_| false).1
 }
 
-fn travel_unit_move<'a>(path: &[TerritoryId], stack: &UnitStack, catalogs: &Catalogs) -> Option<UnitMove> {
+fn travel_unit_move<'a>(path: &[TerritoryId], stack: &UnitStack, rules: &Rules) -> Option<UnitMove> {
     if path.len() < 2 {
         return None;
     }
     let origin = path[0];
     let actions: Vec<_> = path[1..].iter().map(|&id| MoveAction::Travel(id)).collect();
-    UnitMove::new(origin, actions, stack.clone(), Default::default(), catalogs).ok()
+    UnitMove::new(origin, actions, stack.clone(), Default::default(), rules).ok()
 }
 
-fn needs_air_landing_check(catalogs: &Catalogs, stack: &UnitStack, phase: TurnPhase) -> bool {
+fn needs_air_landing_check(rules: &Rules, stack: &UnitStack, phase: TurnPhase) -> bool {
     match phase {
-        TurnPhase::CombatMove | TurnPhase::NoncombatMove => stack.abilities(catalogs).fuel().is_some(),
+        TurnPhase::CombatMove | TurnPhase::NoncombatMove => stack.abilities(rules).fuel().is_some(),
         TurnPhase::StrandedAircraftLanding { .. } => true,
         _ => false,
     }
 }
 
-fn air_landing_ok<'a>(state: &GameState, board: &BoardTopology, stack: &UnitStack, phase: TurnPhase, other_moves: &UnitMoves, path: &[TerritoryId]) -> bool {
+fn air_landing_ok<'a>(state: &GameState, board: &Board, stack: &UnitStack, phase: TurnPhase, other_moves: &UnitMoves, path: &[TerritoryId]) -> bool {
     match phase {
-        TurnPhase::CombatMove if stack.abilities(&state.catalogs).fuel().is_some() => {
-            let Some(unit_move) = travel_unit_move(path, stack, &state.catalogs) else {
+        TurnPhase::CombatMove if stack.abilities(&state.rules).fuel().is_some() => {
+            let Some(unit_move) = travel_unit_move(path, stack, &state.rules) else {
                 return false;
             };
             validate_air_combat_landing_reachable(state, board, other_moves, &unit_move).is_ok()
         }
-        TurnPhase::NoncombatMove if stack.abilities(&state.catalogs).fuel().is_some() => {
-            let Some(unit_move) = travel_unit_move(path, stack, &state.catalogs) else {
+        TurnPhase::NoncombatMove if stack.abilities(&state.rules).fuel().is_some() => {
+            let Some(unit_move) = travel_unit_move(path, stack, &state.rules) else {
                 return false;
             };
             validate_air_noncombat_destination(state, board, other_moves, &unit_move).is_ok()
         }
         TurnPhase::StrandedAircraftLanding { .. } => {
-            let dest = board.territory(*path.last().expect("path non-empty"));
+            let dest = *board.expect_territory(*path.last().expect("path non-empty"));
             aircraft_can_safely_land_here(
                 &state.control,
                 &state.board,
-                *stack.power.resolve(&state.catalogs),
-                stack.unit.resolve(&state.catalogs),
+                *stack.power.resolve(&state.rules),
+                stack.unit.resolve(&state.rules),
                 dest,
                 stack.count,
-                &state.catalogs,
+                &state.rules,
             )
         }
         _ => true,
@@ -245,7 +234,7 @@ fn air_landing_ok<'a>(state: &GameState, board: &BoardTopology, stack: &UnitStac
 
 fn filter_air_landing_destinations<'a>(
     state: &GameState,
-    board: &BoardTopology,
+    board: &Board,
     origin: TerritoryId,
     stack: &UnitStack,
     phase: TurnPhase,
@@ -253,7 +242,7 @@ fn filter_air_landing_destinations<'a>(
     destinations: Vec<TerritoryId>,
     parent: &HashMap<TerritoryId, TerritoryId>,
 ) -> Vec<TerritoryId> {
-    if !needs_air_landing_check(&state.catalogs, stack, phase) {
+    if !needs_air_landing_check(&state.rules, stack, phase) {
         return destinations;
     }
     destinations
@@ -274,13 +263,13 @@ fn filter_air_landing_destinations<'a>(
 /// stranded safe landing), using `other_moves` for ACC capacity across the draft batch.
 pub fn legal_travel_destinations<'a>(
     state: &GameState,
-    board: &BoardTopology,
+    board: &Board,
     origin: TerritoryId,
     stack: &UnitStack,
     phase: TurnPhase,
     other_moves: &UnitMoves,
 ) -> Vec<TerritoryId> {
-    legal_travel_destinations_with_budget(state, board, origin, stack, phase, other_moves, travel_budget(&state.catalogs, stack))
+    legal_travel_destinations_with_budget(state, board, origin, stack, phase, other_moves, travel_budget(&state.rules, stack))
 }
 
 /// Like [`legal_travel_destinations`], but caps Travel hops at `budget` (e.g. remaining movement
@@ -288,7 +277,7 @@ pub fn legal_travel_destinations<'a>(
 /// remaining budget so air-landing checks stay aligned.
 pub(super) fn legal_travel_destinations_with_budget<'a>(
     state: &GameState,
-    board: &BoardTopology,
+    board: &Board,
     origin: TerritoryId,
     stack: &UnitStack,
     phase: TurnPhase,
@@ -309,7 +298,7 @@ pub(super) fn legal_travel_destinations_with_budget<'a>(
 /// Returns `None` when unreachable or `destination == origin`. Client Travel hops are `path[1..]`.
 pub fn shortest_travel_path<'a>(
     state: &GameState,
-    board: &BoardTopology,
+    board: &Board,
     origin: TerritoryId,
     destination: TerritoryId,
     stack: &UnitStack,
@@ -319,8 +308,8 @@ pub fn shortest_travel_path<'a>(
     if destination == origin || !board.has_territory(destination) {
         return None;
     }
-    let dest_def = board.territory(destination);
-    if validate_domain_on_territory(stack.unit.resolve(&state.catalogs), dest_def).is_err() {
+    let dest_def = *board.expect_territory(destination);
+    if validate_domain_on_territory(stack.unit.resolve(&state.rules), dest_def).is_err() {
         return None;
     }
     if dest_def.has_trait(TerritoryTrait::Impassable) {
@@ -340,7 +329,7 @@ pub fn shortest_travel_path<'a>(
 /// reserve given `other_moves` (SBR sibling batch).
 pub fn legal_strategic_bombing_destinations<'a>(
     state: &GameState,
-    board: &BoardTopology,
+    board: &Board,
     origin: TerritoryId,
     stack: &UnitStack,
     other_moves: &UnitMoves,
@@ -352,7 +341,7 @@ pub fn legal_strategic_bombing_destinations<'a>(
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::rules::test::GameConfigBuilder;
 
     use super::*;
     use crate::domain::api::convert::test::{wire_stack_aircraft, wire_stack_new};
@@ -370,12 +359,12 @@ mod tests {
         UnitMoves::new(vec![])
     }
 
-    fn stack_from_wire<'a>(catalogs: &'a crate::domain::catalog::Catalogs, power: u16, unit: u16, count: u16) -> UnitStack {
-        UnitStack::from_wire(&catalogs, &wire_stack_new(power, unit, count)).expect("stack")
+    fn stack_from_wire<'a>(rules: &'a crate::domain::rules::Rules, power: u16, unit: u16, count: u16) -> UnitStack {
+        UnitStack::from_wire(&rules, &wire_stack_new(power, unit, count)).expect("stack")
     }
 
-    fn aircraft_from_wire<'a>(catalogs: &'a crate::domain::catalog::Catalogs, power: u16, unit: u16, count: u16, fuel: u16) -> UnitStack {
-        UnitStack::from_wire(&catalogs, &wire_stack_aircraft(power, unit, count, fuel)).expect("aircraft")
+    fn aircraft_from_wire<'a>(rules: &'a crate::domain::rules::Rules, power: u16, unit: u16, count: u16, fuel: u16) -> UnitStack {
+        UnitStack::from_wire(&rules, &wire_stack_aircraft(power, unit, count, fuel)).expect("aircraft")
     }
 
     fn three_friendly_land() -> GameConfig {
@@ -392,11 +381,10 @@ mod tests {
     #[test]
     fn noncombat_multi_hop_land_destinations_and_path() {
         let game_config = three_friendly_land();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = stack_from_wire(&catalogs, RED, 0, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
@@ -424,11 +412,10 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
             .expect_build("movement-1");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = stack_from_wire(&catalogs, RED, 0, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
@@ -449,7 +436,7 @@ mod tests {
 
     #[test]
     fn canal_block_excludes_destinations() {
-        let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("canal-search")
+        let game_config = crate::domain::rules::test::GameConfigBuilder::new("canal-search")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .sea()
@@ -460,11 +447,10 @@ mod tests {
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal-search");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = stack_from_wire(&catalogs, RED, 0, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
@@ -485,7 +471,7 @@ mod tests {
 
     #[test]
     fn friendly_canal_allows_sea_path() {
-        let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("canal-open")
+        let game_config = crate::domain::rules::test::GameConfigBuilder::new("canal-open")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .sea()
@@ -496,11 +482,10 @@ mod tests {
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal-open");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = stack_from_wire(&catalogs, RED, 0, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
@@ -530,11 +515,10 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
             .expect_build("blitz-search");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = stack_from_wire(&catalogs, RED, TANK, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = stack_from_wire(&rules, RED, TANK, 1);
         let other = no_moves();
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove, &other);
@@ -556,11 +540,10 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
             .expect_build("no-blitz-ncm");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = stack_from_wire(&catalogs, RED, TANK, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = stack_from_wire(&rules, RED, TANK, 1);
         let other = no_moves();
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
@@ -582,11 +565,10 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)])
             .stacks([(0u16, wire_stack_aircraft(RED, 0u16, 1, 2))])
             .expect_build("fuel-search");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = aircraft_from_wire(&catalogs, RED, 0, 1, 2);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = aircraft_from_wire(&rules, RED, 0, 1, 2);
         let other = no_moves();
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
@@ -615,11 +597,10 @@ mod tests {
             .edges([(0u16, 1u16)])
             .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
             .expect_build("phase-dest");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = stack_from_wire(&catalogs, RED, 0, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
         let combat = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove, &other);
@@ -640,11 +621,10 @@ mod tests {
             .edges([(0u16, 1u16)])
             .stacks([(0u16, wire_stack_new(RED, DESTROYER, 1)), (0u16, wire_stack_new(BLUE, DESTROYER, 1))])
             .expect_build("escape-search");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = stack_from_wire(&catalogs, RED, DESTROYER, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = stack_from_wire(&rules, RED, DESTROYER, 1);
         let other = no_moves();
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove, &other);
@@ -665,11 +645,10 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16), (0u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
             .expect_build("impassable-search");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = stack_from_wire(&catalogs, RED, 0, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);
@@ -711,11 +690,10 @@ mod tests {
             .edges([(0u16, 1u16)])
             .stacks([(0u16, wire_stack_new(RED, AAA, 1))])
             .expect_build("aaa-search");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = stack_from_wire(&catalogs, RED, AAA, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = stack_from_wire(&rules, RED, AAA, 1);
         let other = no_moves();
 
         assert!(legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove, &other).is_empty());
@@ -724,11 +702,10 @@ mod tests {
     #[test]
     fn unsupported_phase_returns_empty() {
         let game_config = three_friendly_land();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = stack_from_wire(&catalogs, RED, 0, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = stack_from_wire(&rules, RED, 0, 1);
         let other = no_moves();
 
         assert!(legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::Purchase, &other).is_empty());
@@ -738,14 +715,13 @@ mod tests {
     #[test]
     fn empty_hostile_ic_is_sbr_dest_not_assault() {
         use crate::domain::catalog::test::{BOMBER, HOME_A, HOME_B};
-        use crate::domain::ruleset::test::sbr_config;
+        use crate::domain::rules::test::sbr_config;
 
         let game_config = sbr_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = stack_from_wire(&catalogs, RED, BOMBER, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = stack_from_wire(&rules, RED, BOMBER, 1);
         let other = no_moves();
 
         assert!(legal_travel_destinations(&state, board, TerritoryId::new(HOME_A), &stack, TurnPhase::CombatMove, &other).is_empty());
@@ -771,14 +747,13 @@ mod tests {
     #[test]
     fn occupied_hostile_ic_is_both_assault_and_sbr() {
         use crate::domain::catalog::test::{BOMBER, HOME_A, HOME_B};
-        use crate::domain::ruleset::test::split_bomber_config;
+        use crate::domain::rules::test::split_bomber_config;
 
         let game_config = split_bomber_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = stack_from_wire(&catalogs, RED, BOMBER, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = stack_from_wire(&rules, RED, BOMBER, 1);
         let other = no_moves();
 
         assert_eq!(
@@ -793,14 +768,13 @@ mod tests {
 
     #[test]
     fn fighter_has_no_sbr_destinations() {
-        use crate::domain::ruleset::test::air_fuel_empty_enemy_b_config;
+        use crate::domain::rules::test::air_fuel_empty_enemy_b_config;
 
         let game_config = air_fuel_empty_enemy_b_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = aircraft_from_wire(&catalogs, RED, 0, 1, 4);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = aircraft_from_wire(&rules, RED, 0, 1, 4);
         let other = no_moves();
 
         assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &stack, &other, false).is_empty());
@@ -822,11 +796,10 @@ mod tests {
             .stacks([(0u16, wire_stack_aircraft(RED, BOMBER_UNIT, 1, 1))])
             .structure_placements([(2u16, 0u16)])
             .expect_build("sbr-fuel");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = aircraft_from_wire(&catalogs, RED, BOMBER_UNIT, 1, 1);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = aircraft_from_wire(&rules, RED, BOMBER_UNIT, 1, 1);
         let other = no_moves();
 
         // Adjacent empty hostile has no IC; two-hop IC needs 2 fuel to reach.
@@ -834,7 +807,7 @@ mod tests {
         assert!(shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &stack, TurnPhase::CombatMove, &other).is_none());
 
         // Fuel 2 reaches the IC but leaves no reserve to return to ally land — excluded.
-        let no_reserve = aircraft_from_wire(&catalogs, RED, BOMBER_UNIT, 1, 2);
+        let no_reserve = aircraft_from_wire(&rules, RED, BOMBER_UNIT, 1, 2);
         assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &no_reserve, &other, false).is_empty());
         assert!(
             shortest_travel_path(
@@ -850,7 +823,7 @@ mod tests {
         );
 
         // Fuel 4: 2 hops out, 2 back to origin landing.
-        let fueled = aircraft_from_wire(&catalogs, RED, BOMBER_UNIT, 1, 4);
+        let fueled = aircraft_from_wire(&rules, RED, BOMBER_UNIT, 1, 4);
         assert_eq!(
             legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &fueled, &other, false),
             vec![TerritoryId::new(2)]
@@ -864,14 +837,13 @@ mod tests {
     #[test]
     fn combat_air_excludes_dest_with_no_landing_reserve() {
         use crate::domain::catalog::test::HOME_C;
-        use crate::domain::ruleset::test::air_assault_linear_config;
+        use crate::domain::rules::test::air_assault_linear_config;
 
         let game_config = air_assault_linear_config(2);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = aircraft_from_wire(&catalogs, RED, 0, 1, 2);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = aircraft_from_wire(&rules, RED, 0, 1, 2);
         let other = no_moves();
 
         // Path burns all fuel into enemy land with no landing reserve.
@@ -901,11 +873,10 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_aircraft(RED, 0u16, 1, 4))])
             .expect_build("ncm-air-sea");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let board = &ruleset.board;
-        let state = GameState::from_game_config(&catalogs, &ruleset);
-        let stack = aircraft_from_wire(&catalogs, RED, 0, 1, 4);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let board = &rules.board;
+        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let stack = aircraft_from_wire(&rules, RED, 0, 1, 4);
         let other = no_moves();
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove, &other);

@@ -4,7 +4,7 @@ use crate::domain::api::openapi_gen::{
     StructureCap,
 };
 
-/// 1942 Second Edition industrial complex for test catalogs.
+/// 1942 Second Edition industrial complex for test rules.
 pub fn industrial_complex() -> Structure {
     Structure::new(
         15,

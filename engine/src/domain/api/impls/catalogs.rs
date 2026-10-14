@@ -1,31 +1,32 @@
-//! Validation for domain [`Catalogs`] built from `GameConfig.rules` catalog maps.
+//! Validation for domain [`Rules`] built from `GameConfig.rules` catalog maps.
 
 use crate::domain::catalog::Resolve;
 use std::collections::HashSet;
 use std::mem::{Discriminant, discriminant};
 
 use super::super::openapi_gen::{CargoSlot, StructureAbility, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude};
-use crate::domain::catalog::{Catalogs, UnitId};
-use crate::domain::ruleset::{CatalogKind, ValidateError};
+use crate::domain::catalog::UnitId;
+use crate::domain::rules::Rules;
+use crate::domain::rules::{CatalogKind, ValidateError};
 
 /// Validate catalog shape, cross-refs, and ability definitions.
-pub(crate) fn validate_catalogs(catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
+pub(crate) fn validate_catalogs(rules: &Rules) -> Result<(), Vec<ValidateError>> {
     let mut errors = Vec::new();
-    errors.extend(nonempty_catalog_errors(catalogs));
-    errors.extend(reference_errors(catalogs));
-    errors.extend(cargo_profile_errors(catalogs));
-    errors.extend(support_ability_errors(catalogs));
-    errors.extend(structure_ability_errors(catalogs));
+    errors.extend(nonempty_catalog_errors(rules));
+    errors.extend(reference_errors(rules));
+    errors.extend(cargo_profile_errors(rules));
+    errors.extend(support_ability_errors(rules));
+    errors.extend(structure_ability_errors(rules));
     if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
 
-fn nonempty_catalog_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
+fn nonempty_catalog_errors(rules: &Rules) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     for (kind, is_empty) in [
-        (CatalogKind::Alliance, catalogs.alliances.is_empty()),
-        (CatalogKind::Power, catalogs.powers.is_empty()),
-        (CatalogKind::Unit, catalogs.units.is_empty()),
-        (CatalogKind::Territory, catalogs.territories.is_empty()),
+        (CatalogKind::Alliance, rules.alliances.is_empty()),
+        (CatalogKind::Power, rules.powers.is_empty()),
+        (CatalogKind::Unit, rules.units.is_empty()),
+        (CatalogKind::Territory, rules.board.territories.is_empty()),
     ] {
         if is_empty {
             errors.push(ValidateError::NoValues { kind });
@@ -34,12 +35,12 @@ fn nonempty_catalog_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     errors
 }
 
-fn reference_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
+fn reference_errors(rules: &Rules) -> Vec<ValidateError> {
     let mut errors = Vec::new();
 
-    for power_id in catalogs.iter_powers() {
-        let power = power_id.resolve(&catalogs);
-        if catalogs.try_alliance(power.alliance).is_err() {
+    for power_id in rules.iter_powers() {
+        let power = power_id.resolve(&rules);
+        if rules.try_alliance(power.alliance).is_err() {
             errors.push(ValidateError::UnknownAlliance {
                 power: power_id,
                 alliance: power.alliance,
@@ -47,23 +48,23 @@ fn reference_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
         }
     }
 
-    // Territory::from_api already rejects an unknown original_owner while parsing catalogs.territories
-    // (see Catalogs::territories_from_api), so there is nothing left to check here.
+    // Territory::from_api already rejects an unknown original_owner while parsing rules.board.territories
+    // (see Rules::territories_from_api), so there is nothing left to check here.
 
     errors
 }
 
-fn cargo_profile_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
+fn cargo_profile_errors(rules: &Rules) -> Vec<ValidateError> {
     let mut errors = Vec::new();
-    for unit in catalogs.iter_units() {
+    for unit in rules.iter_units() {
         if let Some(profile) = unit.cargo_profile() {
-            errors.extend(validate_cargo_profile(unit.id, profile, &catalogs));
+            errors.extend(validate_cargo_profile(unit.id, profile, &rules));
         }
     }
     errors
 }
 
-fn validate_cargo_profile(owner: UnitId, profile: &UnitAbilityCargo, catalogs: &Catalogs) -> Vec<ValidateError> {
+fn validate_cargo_profile(owner: UnitId, profile: &UnitAbilityCargo, rules: &Rules) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     if profile.layouts.is_empty() {
         errors.push(ValidateError::EmptyCargoLayouts { unit: owner });
@@ -78,13 +79,13 @@ fn validate_cargo_profile(owner: UnitId, profile: &UnitAbilityCargo, catalogs: &
             continue;
         }
         for (slot_idx, slot) in layout.slots.iter().enumerate() {
-            errors.extend(validate_cargo_slot(owner, layout_idx, slot_idx, slot, &catalogs));
+            errors.extend(validate_cargo_slot(owner, layout_idx, slot_idx, slot, &rules));
         }
     }
     errors
 }
 
-fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &CargoSlot, catalogs: &Catalogs) -> Vec<ValidateError> {
+fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &CargoSlot, rules: &Rules) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     if slot_def.max == 0 || slot_def.min > slot_def.max {
         errors.push(ValidateError::InvalidCargoSlotBounds {
@@ -106,16 +107,16 @@ fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &Car
                 UnitFilter::UnitFilterInclude(UnitFilterInclude { include }) => include.as_slice(),
                 UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude }) => exclude.as_slice(),
             },
-            catalogs,
+            rules,
         )
         .map(|filter_unit| ValidateError::UnknownCargoFilterUnit { unit: owner, filter_unit }),
     );
     errors
 }
 
-fn support_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
+fn support_ability_errors(rules: &Rules) -> Vec<ValidateError> {
     let mut errors = Vec::new();
-    for unit in catalogs.iter_units() {
+    for unit in rules.iter_units() {
         for entry in &unit.abilities {
             let UnitAbilityBase::UnitAbilitySupport(support) = entry.base() else {
                 continue;
@@ -137,7 +138,7 @@ fn support_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
                         UnitFilter::UnitFilterInclude(UnitFilterInclude { include }) => include.as_slice(),
                         UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude }) => exclude.as_slice(),
                     },
-                    catalogs,
+                    rules,
                 )
                 .map(|filter_unit| ValidateError::UnknownSupportFilterUnit { unit: unit.id, filter_unit }),
             );
@@ -146,9 +147,9 @@ fn support_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     errors
 }
 
-fn structure_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
+fn structure_ability_errors(rules: &Rules) -> Vec<ValidateError> {
     let mut errors = Vec::new();
-    for (structure_id, structure) in &catalogs.structures {
+    for (structure_id, structure) in &rules.structures {
         for ability in duplicate_discriminants(&structure.abilities) {
             errors.push(ValidateError::DuplicateStructureAbility {
                 structure: *structure_id,
@@ -166,13 +167,13 @@ fn structure_ability_label(ability: &StructureAbility) -> &'static str {
     }
 }
 
-fn unknown_unit_ids<'a>(ids: &'a [u16], catalogs: &Catalogs) -> impl Iterator<Item = UnitId> + 'a {
+fn unknown_unit_ids<'a>(ids: &'a [u16], rules: &Rules) -> impl Iterator<Item = UnitId> + 'a {
     let unknown: Vec<UnitId> = ids
         .iter()
         .copied()
         .filter_map(|id| {
             let unit = UnitId::new(id);
-            (!catalogs.units.contains_key(&unit)).then_some(unit)
+            (!rules.units.contains_key(&unit)).then_some(unit)
         })
         .collect();
     unknown.into_iter()
@@ -214,28 +215,38 @@ mod tests {
     #[test]
     fn unknown_unit_ids_skips_present() {
         let units: BTreeMap<_, _> = (0..4u16).map(|id| (UnitId::new(id), test_unit(id))).collect();
-        let catalogs = Catalogs {
+        let rules = Rules {
             alliances: BTreeMap::new(),
             powers: BTreeMap::new(),
             units,
-            territories: BTreeMap::new(),
             structures: BTreeMap::new(),
             techs: BTreeMap::new(),
+            board: crate::domain::rules::Board::new(
+                BTreeMap::new(),
+                [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+            ),
+            victory_cities_to_win: BTreeMap::new(),
+            options: None,
         };
-        let bad: Vec<_> = unknown_unit_ids(&[0, 4, 2, 5], &catalogs).collect();
+        let bad: Vec<_> = unknown_unit_ids(&[0, 4, 2, 5], &rules).collect();
         assert_eq!(bad, vec![UnitId::new(4), UnitId::new(5)]);
     }
 
     #[test]
     fn rejects_empty_include_in_profile_validation() {
         let units = BTreeMap::from([(UnitId::new(0), test_unit(0))]);
-        let catalogs = Catalogs {
+        let rules = Rules {
             alliances: BTreeMap::new(),
             powers: BTreeMap::new(),
             units,
-            territories: BTreeMap::new(),
             structures: BTreeMap::new(),
             techs: BTreeMap::new(),
+            board: crate::domain::rules::Board::new(
+                BTreeMap::new(),
+                [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+            ),
+            victory_cities_to_win: BTreeMap::new(),
+            options: None,
         };
         let profile = UnitAbilityCargo {
             ability: UnitAbilityCargoAbility::Cargo,
@@ -247,7 +258,7 @@ mod tests {
                 }],
             }],
         };
-        let errors = validate_cargo_profile(UnitId::new(0), &profile, &catalogs);
+        let errors = validate_cargo_profile(UnitId::new(0), &profile, &rules);
         assert!(errors.iter().any(|err| matches!(err, ValidateError::EmptyIncludeFilter { .. })));
     }
 
@@ -285,15 +296,20 @@ mod tests {
                 }),
             ],
         };
-        let catalogs = Catalogs {
+        let rules = Rules {
             alliances: BTreeMap::new(),
             powers: BTreeMap::new(),
             units: BTreeMap::new(),
-            territories: BTreeMap::new(),
             structures: BTreeMap::from([(StructureId::from_index(0), structure)]),
             techs: BTreeMap::new(),
+            board: crate::domain::rules::Board::new(
+                BTreeMap::new(),
+                [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+            ),
+            victory_cities_to_win: BTreeMap::new(),
+            options: None,
         };
-        let errors = structure_ability_errors(&catalogs);
+        let errors = structure_ability_errors(&rules);
         assert_eq!(errors.len(), 1);
         assert!(matches!(
             &errors[0],

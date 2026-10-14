@@ -1,4 +1,4 @@
-//! In-memory playing instance: owned config plus a [`Game`] that borrows its catalogs.
+//! In-memory playing instance: owned config plus a [`Game`] that borrows its rules.
 
 use std::sync::Arc;
 
@@ -19,7 +19,7 @@ pub(crate) const GAME_BROADCAST_CAPACITY: usize = 128;
 
 /// In-memory playing instance: owned [`Arc<GameConfig>`] plus the [`Game`] built from it.
 ///
-/// `Game` no longer borrows its catalogs from `GameConfig` (both are owned), so this is a plain
+/// `Game` no longer borrows its rules from `GameConfig` (both are owned), so this is a plain
 /// pair rather than a self-referential cell -- `owner` is kept only because some callers (debug
 /// dumps, `#[cfg(test)]` assertions) still want the original config document.
 pub(crate) struct LiveGame {

@@ -3,17 +3,16 @@ use crate::action::movement::{CombatMoveOrders, MovementError, air_carrier, air_
 use crate::action::{AttackOrder, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, combat, mobilization, movement, purchase, research};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::convert;
-use crate::domain::api::openapi_gen::{self, DiceMode, Options, TerritoryKind, UnitDomain};
-use crate::domain::board::BoardTopology;
+use crate::domain::api::openapi_gen::{self, DiceMode, TerritoryKind, UnitDomain};
 use crate::domain::catalog::CatalogResolved;
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Catalogs, Territory};
+use crate::domain::catalog::Territory;
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{with_active_first_strike, with_active_submersible};
 use crate::domain::phase::{CombatStep, ResearchStep, SbrRaidStep, TurnPhase};
 use crate::domain::research::ResearchRules;
-use crate::domain::ruleset::Ruleset;
+use crate::domain::rules::{Board, Rules};
 use crate::domain::stack::{BattleSide, LayeredUnitStacks, UnitMoves, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::tech::owned_techs;
@@ -23,14 +22,7 @@ use crate::random::GameRng;
 impl<'a> GameState {
     /// Apply one action. `rng` supplies combat dice; it mints a fresh public sub-seed per roll
     /// batch (see [`crate::random`]).
-    pub fn next_phase(
-        &mut self,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
-        optional_rules: &Options,
-        action: PhaseAction,
-        rng: &mut dyn GameRng,
-    ) -> Result<(), NextPhaseError> {
+    pub fn next_phase(&mut self, rules: &Rules, action: PhaseAction, rng: &mut dyn GameRng) -> Result<(), NextPhaseError> {
         if let TurnPhase::GameOver { victor } = self.phase {
             return Err(NextPhaseError::GameOver { victor });
         }
@@ -39,25 +31,26 @@ impl<'a> GameState {
             return Err(NextPhaseError::WrongPhase { expected: self.phase });
         }
 
-        let board = &ruleset.board;
-        let escorts_allowed = optional_rules.sbr_escorts_interceptors;
-        let dice_mode = optional_rules.dice_mode.as_ref().unwrap_or(&DiceMode::Normal);
-        let research_enabled = optional_rules.research.is_some();
-        let research = optional_rules.research.as_ref().map(|wire| ResearchRules::expect_from_wire(catalogs, wire));
+        let board = &rules.board;
+        let options = rules.options.as_ref();
+        let escorts_allowed = options.map(|o| o.sbr_escorts_interceptors).unwrap_or(false);
+        let dice_mode = options.and_then(|o| o.dice_mode.as_ref()).unwrap_or(&DiceMode::Normal);
+        let research_enabled = options.and_then(|o| o.research.as_ref()).is_some();
+        let research = options.and_then(|o| o.research.as_ref()).map(|wire| ResearchRules::expect_from_wire(rules, wire));
 
         self.phase = match action {
             PhaseAction::ResearchBuy { dice_count } => {
-                let research = research.as_ref().expect("Research phase requires optional_rules.research");
+                let research = research.as_ref().expect("Research phase requires rules.options.research");
                 research::apply_buy(self, research, dice_count, dice_mode, rng)?
             }
             PhaseAction::ResearchSelectChart { chart } => {
-                let research = research.as_ref().expect("Research phase requires optional_rules.research");
+                let research = research.as_ref().expect("Research phase requires rules.options.research");
                 research::apply_select_chart(self, research, chart, rng)?
             }
             PhaseAction::Purchase(action) => self.attempt_purchase(board, action, research.as_ref())?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(board, movement, escorts_allowed)?,
             PhaseAction::ResolveCombat { territory, kind } => {
-                self.attempt_resolve_combat(board, *territory.resolve(catalogs), kind, dice_mode, escorts_allowed, rng)?
+                self.attempt_resolve_combat(board, *territory.resolve(rules), kind, dice_mode, escorts_allowed, rng)?
             }
             PhaseAction::SelectBombardment(commitments) => self.attempt_select_bombardment(board, &commitments, dice_mode, escorts_allowed, rng)?,
             PhaseAction::SelectStacks(stacks) => match self.phase {
@@ -90,34 +83,21 @@ impl<'a> GameState {
             PhaseAction::AttackerCombatDecision { order } => self.attempt_attacker_combat_decision(board, order, dice_mode, escorts_allowed, rng)?,
             PhaseAction::Move(movement) => match self.phase {
                 TurnPhase::StrandedAircraftLanding { .. } => self.attempt_stranded_aircraft_landing(board, movement)?,
-                TurnPhase::NoncombatMove => self.attempt_noncombat_move(board, movement, catalogs, ruleset, research_enabled)?,
+                TurnPhase::NoncombatMove => self.attempt_noncombat_move(board, movement, rules, research_enabled)?,
                 TurnPhase::CommitInterceptors { .. } => self.attempt_commit_interceptors(board, movement)?,
                 TurnPhase::Combat {
                     step: CombatStep::Submerge { battleside },
                 } => self.attempt_submerge(board, &movement, battleside, dice_mode, escorts_allowed, rng)?,
                 _ => return Err(NextPhaseError::WrongPhase { expected: self.phase }),
             },
-            PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, catalogs, ruleset, research_enabled)?,
+            PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, rules, research_enabled)?,
         };
         Ok(())
     }
 
     /// Resolve an OpenAPI wire action and apply via [`GameState::next_phase`].
-    pub fn play_wire(
-        &mut self,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
-        optional_rules: &Options,
-        wire: &openapi_gen::PhaseAction,
-        rng: &mut dyn GameRng,
-    ) -> Result<(), NextPhaseError> {
-        self.next_phase(
-            &catalogs,
-            ruleset,
-            optional_rules,
-            convert::phase_action_from_openapi(&catalogs, ruleset, wire)?,
-            rng,
-        )
+    pub fn play_wire(&mut self, rules: &Rules, wire: &openapi_gen::PhaseAction, rng: &mut dyn GameRng) -> Result<(), NextPhaseError> {
+        self.next_phase(rules, convert::phase_action_from_openapi(rules, wire)?, rng)
     }
 
     /// Start the active power's turn: snapshot turn history, and enter Research (when enabled) or
@@ -125,13 +105,13 @@ impl<'a> GameState {
     ///
     /// Air fuel is refreshed at combat-move entry (after Research) so Long-Range granted this turn
     /// applies immediately.
-    pub(crate) fn begin_turn_state(&mut self, catalogs: &Catalogs, research_enabled: bool) -> TurnPhase {
+    pub(crate) fn begin_turn_state(&mut self, rules: &Rules, research_enabled: bool) -> TurnPhase {
         self.turn_history = TurnHistory::begin_turn(
             &self.control,
             &self.board,
             self.current_power(),
-            catalogs.iter_territories().map(|id| *id.resolve(&catalogs)),
-            catalogs,
+            rules.iter_territories().map(|id| *id.resolve(&rules)),
+            rules,
         );
         if self.capital_controlled_by_original_owner(self.current_power()) {
             if research_enabled {
@@ -149,43 +129,43 @@ impl<'a> GameState {
     fn begin_combat_move(&mut self) -> TurnPhase {
         let power = self.current_power();
         let owned = owned_techs(&self.techs, power.id).clone();
-        self.board.refresh_air_fuel_for_power(&self.catalogs, power.id, &owned);
-        air_carrier::launch_active_power_aircraft_from_carriers(&self.catalogs, &mut self.board, power);
+        self.board.refresh_air_fuel_for_power(&self.rules, power.id, &owned);
+        air_carrier::launch_active_power_aircraft_from_carriers(&self.rules, &mut self.board, power);
         TurnPhase::CombatMove
     }
 
     /// Collect income (when allowed), advance to the next power, then [`begin_turn_state`].
-    fn end_turn(&mut self, catalogs: &Catalogs, ruleset: &Ruleset, research_enabled: bool) -> TurnPhase {
+    fn end_turn(&mut self, rules: &Rules, research_enabled: bool) -> TurnPhase {
         // Capital held: no Collect Income phase (1942 2e p.21); turn routing already skipped Purchase.
         if self.capital_controlled_by_original_owner(self.current_power()) {
             self.collect_income();
         }
-        self.board.merge_up_moved(catalogs, self.current_power);
-        let next = catalogs.next_power_after(self.current_power);
+        self.board.merge_up_moved(rules, self.current_power);
+        let next = rules.next_power_after(self.current_power);
         if next.as_usize() == 0 {
-            if let Some(victor) = self.concluding_victor(&ruleset.victory_cities_to_win) {
+            if let Some(victor) = self.concluding_victor(&rules.victory_cities_to_win) {
                 return TurnPhase::GameOver { victor };
             }
         }
         self.current_power = next;
-        self.begin_turn_state(catalogs, research_enabled)
+        self.begin_turn_state(rules, research_enabled)
     }
 
     /// After Noncombat Move: Mobilization, or end the turn when Purchase was skipped (capital held).
-    fn after_noncombat(&mut self, catalogs: &Catalogs, ruleset: &Ruleset, research_enabled: bool) -> TurnPhase {
+    fn after_noncombat(&mut self, rules: &Rules, research_enabled: bool) -> TurnPhase {
         if self.capital_controlled_by_original_owner(self.current_power()) {
             TurnPhase::Mobilization
         } else {
-            self.end_turn(catalogs, ruleset, research_enabled)
+            self.end_turn(rules, research_enabled)
         }
     }
 
-    fn attempt_purchase(&mut self, board: &BoardTopology, action: PurchaseAction, research: Option<&ResearchRules>) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_purchase(&mut self, board: &Board, action: PurchaseAction, research: Option<&ResearchRules>) -> Result<TurnPhase, NextPhaseError> {
         purchase::apply(self, board, action, research)?;
         Ok(self.begin_combat_move())
     }
 
-    fn attempt_combat_move(&mut self, board: &BoardTopology, orders: CombatMoveOrders, escorts_allowed: bool) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_combat_move(&mut self, board: &Board, orders: CombatMoveOrders, escorts_allowed: bool) -> Result<TurnPhase, NextPhaseError> {
         // Scratch the whole combat-move + pending-resolution sequence so a late failure
         // (trivial drain / flatten) cannot leave relocated units on the live board.
         let mut scratch = self.clone();
@@ -199,11 +179,7 @@ impl<'a> GameState {
         Ok(next)
     }
 
-    fn enter_commit_interceptors_or_after(
-        &mut self,
-        board: &BoardTopology,
-        after: Option<crate::domain::catalog::PowerId>,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn enter_commit_interceptors_or_after(&mut self, board: &Board, after: Option<crate::domain::catalog::PowerId>) -> Result<TurnPhase, NextPhaseError> {
         let next = self.powers_needing_sbr_interceptor_commit(board).into_iter().find(|power| after.is_none_or(|prior| power.id > prior));
         match next {
             Some(power) => Ok(TurnPhase::CommitInterceptors { power: power.id }),
@@ -211,7 +187,7 @@ impl<'a> GameState {
         }
     }
 
-    fn attempt_commit_interceptors(&mut self, board: &BoardTopology, movement: UnitMoves) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_commit_interceptors(&mut self, board: &Board, movement: UnitMoves) -> Result<TurnPhase, NextPhaseError> {
         let TurnPhase::CommitInterceptors { power: acting_id } = self.phase else {
             return Err(NextPhaseError::WrongPhase { expected: self.phase });
         };
@@ -224,47 +200,33 @@ impl<'a> GameState {
         Ok(next)
     }
 
-    fn attempt_noncombat_move(
-        &mut self,
-        board: &BoardTopology,
-        movement: UnitMoves,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
-        research_enabled: bool,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_noncombat_move(&mut self, board: &Board, movement: UnitMoves, rules: &Rules, research_enabled: bool) -> Result<TurnPhase, NextPhaseError> {
         // Scratch flatten + relocate + stow + landing check so an unlanded-aircraft rejection
         // cannot leave partial noncombat relocation on the live board.
         let mut scratch = self.clone();
-        scratch.board.flatten_overlays_to_default(catalogs)?;
+        scratch.board.flatten_overlays_to_default(rules)?;
         movement::apply_noncombat_move(&mut scratch, board, &movement)?;
-        air_carrier::stow_aircraft_on_carriers(&scratch.catalogs, &mut scratch.board, scratch.current_power);
+        air_carrier::stow_aircraft_on_carriers(&scratch.rules, &mut scratch.board, scratch.current_power);
         air_landing::validate_active_power_aircraft_landed(&scratch)?;
         // Land/sea cannot move again this turn; collapse moved vs unmoved splits now
         // instead of waiting after mobilization.
-        scratch.board.merge_up_moved(catalogs, scratch.current_power);
-        let next = scratch.after_noncombat(catalogs, ruleset, research_enabled);
+        scratch.board.merge_up_moved(rules, scratch.current_power);
+        let next = scratch.after_noncombat(rules, research_enabled);
         *self = scratch;
         Ok(next)
     }
 
-    fn attempt_mobilization(
-        &mut self,
-        board: &BoardTopology,
-        action: MobilizationAction,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
-        research_enabled: bool,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_mobilization(&mut self, board: &Board, action: MobilizationAction, rules: &Rules, research_enabled: bool) -> Result<TurnPhase, NextPhaseError> {
         mobilization::apply(self, board, action)?;
-        Ok(self.end_turn(catalogs, ruleset, research_enabled))
+        Ok(self.end_turn(rules, research_enabled))
     }
 
-    fn attempt_stranded_aircraft_landing(&mut self, board: &BoardTopology, movement: UnitMoves) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_stranded_aircraft_landing(&mut self, board: &Board, movement: UnitMoves) -> Result<TurnPhase, NextPhaseError> {
         let TurnPhase::StrandedAircraftLanding { power: acting_id } = self.phase else {
             return Err(NextPhaseError::WrongPhase { expected: self.phase });
         };
         let Some(power) =
-            movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power, &self.catalogs).into_iter().find(|owner| owner.id == acting_id)
+            movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power, &self.rules).into_iter().find(|owner| owner.id == acting_id)
         else {
             return Err(MovementError::NoStrandedAircraft.into());
         };
@@ -284,7 +246,7 @@ impl<'a> GameState {
     /// Resolve them — auto-drain handles the normal path).
     fn attempt_resolve_combat(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         territory: Territory,
         kind: BattleKind,
         dice_mode: &DiceMode,
@@ -303,12 +265,12 @@ impl<'a> GameState {
         let battle_territory = opened.territory;
         self.active_battle = Some(opened);
         let power = self.current_power();
-        combat::mark_participating_stacks_moved(&self.catalogs, &mut self.board, power, battle_territory);
+        combat::mark_participating_stacks_moved(&self.rules, &mut self.board, power, battle_territory);
 
         if kind == BattleKind::StrategicBombing {
             return self.begin_sbr_raid(board, dice_mode, escorts_allowed, rng);
         }
-        if land_step && combat::bombard::land_needs_bombardment_select(&self.catalogs, &self.turn_history, &self.board, self.current_power, board, land) {
+        if land_step && combat::bombard::land_needs_bombardment_select(&self.rules, &self.turn_history, &self.board, self.current_power, board, land) {
             return self.after_combat_step(board, Some(CombatStep::SelectBombardment), dice_mode, escorts_allowed, rng);
         }
         self.attempt_aaa_defense(board, dice_mode, escorts_allowed, rng)
@@ -316,7 +278,7 @@ impl<'a> GameState {
 
     fn attempt_select_bombardment(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         selections: &[crate::action::movement::BombardSelection],
         dice_mode: &DiceMode,
         escorts_allowed: bool,
@@ -324,7 +286,7 @@ impl<'a> GameState {
     ) -> Result<TurnPhase, NextPhaseError> {
         combat::bombard::apply_selection(self, board, selections)?;
         let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-        if combat::roll::roll_bombard(&self.catalogs, battle, selections, rng, dice_mode) {
+        if combat::roll::roll_bombard(&self.rules, battle, selections, rng, dice_mode) {
             self.after_combat_step(board, Some(CombatStep::BombardCasualties), dice_mode, escorts_allowed, rng)
         } else {
             self.attempt_aaa_defense(board, dice_mode, escorts_allowed, rng)
@@ -334,17 +296,11 @@ impl<'a> GameState {
     /// Shared tail of battle-opening: AAA opening fire, then round 1 (or an immediate casualty
     /// phase). Reached both fresh off `attempt_resolve_combat` and after bombard casualties
     /// resolve, so AAA still gets its chance even when bombard fired first.
-    fn attempt_aaa_defense(
-        &mut self,
-        board: &BoardTopology,
-        dice_mode: &DiceMode,
-        escorts_allowed: bool,
-        rng: &mut dyn GameRng,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_aaa_defense(&mut self, board: &Board, dice_mode: &DiceMode, escorts_allowed: bool, rng: &mut dyn GameRng) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power();
         let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-        if combat::roll::roll_aaa(&self.catalogs, battle, &battle_stacks, attacker, rng, dice_mode) {
+        if combat::roll::roll_aaa(&self.rules, battle, &battle_stacks, attacker, rng, dice_mode) {
             self.after_combat_step(board, Some(CombatStep::AaaCasualties), dice_mode, escorts_allowed, rng)
         } else {
             self.begin_combat_round(board, dice_mode, escorts_allowed, rng)
@@ -353,7 +309,7 @@ impl<'a> GameState {
 
     fn attempt_bombard_casualties(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         casualties: &LayeredUnitStacks,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
@@ -363,24 +319,18 @@ impl<'a> GameState {
         let casualties = ValidatedCasualties::new(casualties.clone());
         let current = self.current_power;
         let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-        combat::casualties::stage_casualties(&self.catalogs, battle, current, &battle_stacks, &casualties, BattleSide::Defender)?;
+        combat::casualties::stage_casualties(&self.rules, battle, current, &battle_stacks, &casualties, BattleSide::Defender)?;
         self.attempt_aaa_defense(board, dice_mode, escorts_allowed, rng)
     }
 
-    fn begin_sbr_raid(
-        &mut self,
-        board: &BoardTopology,
-        dice_mode: &DiceMode,
-        escorts_allowed: bool,
-        rng: &mut dyn GameRng,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn begin_sbr_raid(&mut self, board: &Board, dice_mode: &DiceMode, escorts_allowed: bool, rng: &mut dyn GameRng) -> Result<TurnPhase, NextPhaseError> {
         let step = combat::strategic_bombing::begin_raid(self, escorts_allowed, dice_mode, rng)?;
         self.after_sbr_raid_step(board, step, dice_mode, escorts_allowed, rng)
     }
 
     fn after_sbr_raid_step(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         step: Option<crate::domain::phase::SbrRaidStep>,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
@@ -394,7 +344,7 @@ impl<'a> GameState {
 
     fn after_combat_step(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         step: Option<CombatStep>,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
@@ -408,7 +358,7 @@ impl<'a> GameState {
 
     fn attempt_sbr_defender_casualties(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         casualties: &LayeredUnitStacks,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
@@ -419,15 +369,7 @@ impl<'a> GameState {
         let current = self.current_power;
         {
             let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-            combat::casualties::apply(
-                &self.catalogs,
-                &mut self.board,
-                battle,
-                current,
-                &battle_stacks,
-                &casualties,
-                BattleSide::Defender,
-            )?;
+            combat::casualties::apply(&self.rules, &mut self.board, battle, current, &battle_stacks, &casualties, BattleSide::Defender)?;
         }
         let step = combat::strategic_bombing::after_defender_intercept_casualties(self, dice_mode, rng)?;
         self.after_sbr_raid_step(board, step, dice_mode, escorts_allowed, rng)
@@ -435,7 +377,7 @@ impl<'a> GameState {
 
     fn attempt_sbr_attacker_casualties(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         casualties: &LayeredUnitStacks,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
@@ -446,15 +388,7 @@ impl<'a> GameState {
         let current = self.current_power;
         {
             let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-            combat::casualties::apply(
-                &self.catalogs,
-                &mut self.board,
-                battle,
-                current,
-                &battle_stacks,
-                &casualties,
-                BattleSide::Attacker,
-            )?;
+            combat::casualties::apply(&self.rules, &mut self.board, battle, current, &battle_stacks, &casualties, BattleSide::Attacker)?;
         }
         let step = combat::strategic_bombing::after_attacker_intercept_casualties(self, dice_mode, rng)?;
         self.after_sbr_raid_step(board, step, dice_mode, escorts_allowed, rng)
@@ -462,7 +396,7 @@ impl<'a> GameState {
 
     fn attempt_sbr_aaa_casualties(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         casualties: &LayeredUnitStacks,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
@@ -473,7 +407,7 @@ impl<'a> GameState {
         let current = self.current_power;
         {
             let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-            combat::casualties::apply_aaa(&self.catalogs, &mut self.board, battle, current, &battle_stacks, &casualties)?;
+            combat::casualties::apply_aaa(&self.rules, &mut self.board, battle, current, &battle_stacks, &casualties)?;
         }
         combat::strategic_bombing::apply_structure_damage(self, rng)?;
         self.end_battle(board, dice_mode, escorts_allowed, rng)
@@ -481,7 +415,7 @@ impl<'a> GameState {
 
     fn attempt_submerge(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         movement: &UnitMoves,
         side: BattleSide,
         dice_mode: &DiceMode,
@@ -499,7 +433,7 @@ impl<'a> GameState {
 
     fn attempt_aaa_casualties(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         casualties: &LayeredUnitStacks,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
@@ -515,14 +449,14 @@ impl<'a> GameState {
         let current = self.current_power;
         {
             let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-            combat::casualties::apply_aaa(&self.catalogs, &mut self.board, battle, current, &battle_stacks, &casualties)?;
+            combat::casualties::apply_aaa(&self.rules, &mut self.board, battle, current, &battle_stacks, &casualties)?;
         }
         self.begin_combat_round(board, dice_mode, escorts_allowed, rng)
     }
 
     fn attempt_first_strike_casualties(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         casualties: &LayeredUnitStacks,
         side: BattleSide,
         dice_mode: &DiceMode,
@@ -534,7 +468,7 @@ impl<'a> GameState {
         let current = self.current_power;
         {
             let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-            combat::casualties::apply(&self.catalogs, &mut self.board, battle, current, &battle_stacks, &casualties, side)?;
+            combat::casualties::apply(&self.rules, &mut self.board, battle, current, &battle_stacks, &casualties, side)?;
         }
         match side {
             BattleSide::Defender => self.enter_attacker_first_strike_casualties(board, dice_mode, escorts_allowed, rng),
@@ -544,7 +478,7 @@ impl<'a> GameState {
 
     fn attempt_casualties(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         casualties: &LayeredUnitStacks,
         side: BattleSide,
         dice_mode: &DiceMode,
@@ -556,7 +490,7 @@ impl<'a> GameState {
         let current = self.current_power;
         {
             let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-            combat::casualties::apply(&self.catalogs, &mut self.board, battle, current, &battle_stacks, &casualties, side)?;
+            combat::casualties::apply(&self.rules, &mut self.board, battle, current, &battle_stacks, &casualties, side)?;
         }
         match side {
             BattleSide::Defender => self.enter_attacker_casualties_or_order(board, dice_mode, escorts_allowed, rng),
@@ -566,7 +500,7 @@ impl<'a> GameState {
 
     fn attempt_attacker_combat_decision(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         order: AttackOrder,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
@@ -596,7 +530,7 @@ impl<'a> GameState {
     /// After defender casualties: assign attacker hits if any, else press/retreat or end.
     fn enter_attacker_casualties_or_order(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
         rng: &mut dyn GameRng,
@@ -621,7 +555,7 @@ impl<'a> GameState {
     /// Press/retreat only while both sides remain; otherwise the battle ends automatically.
     fn enter_attacker_order_or_end(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
         rng: &mut dyn GameRng,
@@ -635,20 +569,14 @@ impl<'a> GameState {
 
     fn determine_attacker_submersibles(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
         rng: &mut dyn GameRng,
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks().ok_or(CombatError::NoActiveBattle)?;
         let attacker = self.current_power;
-        if battle_stacks
-            .filter_units(
-                &self.catalogs,
-                BattleSide::attacking(attacker) & with_active_submersible(battle_stacks, attacker),
-            )
-            .has_any()
-        {
+        if battle_stacks.filter_units(&self.rules, BattleSide::attacking(attacker) & with_active_submersible(battle_stacks, attacker)).has_any() {
             self.after_combat_step(
                 board,
                 Some(CombatStep::Submerge {
@@ -665,20 +593,14 @@ impl<'a> GameState {
 
     fn determine_defender_submersibles(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
         rng: &mut dyn GameRng,
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks().ok_or(CombatError::NoActiveBattle)?;
         let attacker = self.current_power;
-        if battle_stacks
-            .filter_units(
-                &self.catalogs,
-                BattleSide::defending(attacker) & with_active_submersible(battle_stacks, attacker),
-            )
-            .has_any()
-        {
+        if battle_stacks.filter_units(&self.rules, BattleSide::defending(attacker) & with_active_submersible(battle_stacks, attacker)).has_any() {
             self.after_combat_step(
                 board,
                 Some(CombatStep::Submerge {
@@ -693,19 +615,13 @@ impl<'a> GameState {
         }
     }
 
-    fn execute_first_strike(
-        &mut self,
-        board: &BoardTopology,
-        dice_mode: &DiceMode,
-        escorts_allowed: bool,
-        rng: &mut dyn GameRng,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn execute_first_strike(&mut self, board: &Board, dice_mode: &DiceMode, escorts_allowed: bool, rng: &mut dyn GameRng) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power;
-        let rolling: Vec<_> = battle_stacks.filter_units(&self.catalogs, with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
+        let rolling: Vec<_> = battle_stacks.filter_units(&self.rules, with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
         let techs = self.techs.clone();
         let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-        combat::roll::roll_and_store_hits(&self.catalogs, battle, &rolling, attacker, rng, dice_mode, &techs);
+        combat::roll::roll_and_store_hits(&self.rules, battle, &rolling, attacker, rng, dice_mode, &techs);
         if !battle.attacker_hits.is_empty() {
             self.after_combat_step(
                 board,
@@ -722,13 +638,7 @@ impl<'a> GameState {
         }
     }
 
-    fn begin_combat_round(
-        &mut self,
-        board: &BoardTopology,
-        dice_mode: &DiceMode,
-        escorts_allowed: bool,
-        rng: &mut dyn GameRng,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn begin_combat_round(&mut self, board: &Board, dice_mode: &DiceMode, escorts_allowed: bool, rng: &mut dyn GameRng) -> Result<TurnPhase, NextPhaseError> {
         if !self.side_has_units_in_active_battle(BattleSide::Attacker) || !self.side_has_units_in_active_battle(BattleSide::Defender) {
             return self.end_battle(board, dice_mode, escorts_allowed, rng);
         }
@@ -737,7 +647,7 @@ impl<'a> GameState {
 
     fn enter_attacker_first_strike_casualties(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
         rng: &mut dyn GameRng,
@@ -761,7 +671,7 @@ impl<'a> GameState {
 
     fn execute_general_combat(
         &mut self,
-        board: &BoardTopology,
+        board: &Board,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
         rng: &mut dyn GameRng,
@@ -771,18 +681,18 @@ impl<'a> GameState {
         }
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power;
-        let rolling: Vec<_> = battle_stacks.filter_units(&self.catalogs, !with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
+        let rolling: Vec<_> = battle_stacks.filter_units(&self.rules, !with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
         let techs = self.techs.clone();
         {
             let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-            combat::roll::roll_and_store_hits(&self.catalogs, battle, &rolling, attacker, rng, dice_mode, &techs);
+            combat::roll::roll_and_store_hits(&self.rules, battle, &rolling, attacker, rng, dice_mode, &techs);
         }
         // Casualties staged before this roll (e.g. shore bombardment's opening fire) fought as live
         // defenders in the roll above via the live-board read in `battle_stacks`; now that round is
         // resolved, actually remove them — before the defender is asked to pick further casualties.
         {
             let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-            combat::casualties::resolve_staged_casualties(&self.catalogs, &mut self.board, battle)?;
+            combat::casualties::resolve_staged_casualties(&self.rules, &mut self.board, battle)?;
         }
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         if !battle.attacker_hits.is_empty() {
@@ -801,35 +711,34 @@ impl<'a> GameState {
         }
     }
 
-    fn end_battle(&mut self, board: &BoardTopology, dice_mode: &DiceMode, escorts_allowed: bool, rng: &mut dyn GameRng) -> Result<TurnPhase, NextPhaseError> {
+    fn end_battle(&mut self, board: &Board, dice_mode: &DiceMode, escorts_allowed: bool, rng: &mut dyn GameRng) -> Result<TurnPhase, NextPhaseError> {
         // Safety net: a battle can end before `execute_general_combat` ever resolves staged
         // casualties (e.g. the attacker is wiped out by AAA before round 1), so drain them here too.
         if let Some(battle) = self.active_battle.as_mut() {
-            combat::casualties::resolve_staged_casualties(&self.catalogs, &mut self.board, battle)?;
+            combat::casualties::resolve_staged_casualties(&self.rules, &mut self.board, battle)?;
         }
 
         let battle = self.active_battle.take().ok_or(CombatError::NoActiveBattle)?;
         let territory_id = battle.territory;
-        let territory = *territory_id.resolve(&self.catalogs);
+        let territory = *territory_id.resolve(&self.rules);
         self.turn_history.record_concluded_combat(territory_id);
 
         // If the active battle has an amphibious target, it means the battle is part of an amphibious assault and we need to resolve the next step of that assault.
         if let Some(land) = battle.amphibious_target {
-            let land = *land.resolve(&self.catalogs);
+            let land = *land.resolve(&self.rules);
             return self.attempt_resolve_combat(board, land, BattleKind::Amphibious, dice_mode, escorts_allowed, rng);
         }
 
         let stacks = self.board.fighting_stacks_at(territory_id);
         // Territory capture
-        if stacks.filter_units(&self.catalogs, BattleSide::attacking(self.current_power) & UnitDomain::Land).has_any() && territory.kind == TerritoryKind::Land
-        {
+        if stacks.filter_units(&self.rules, BattleSide::attacking(self.current_power) & UnitDomain::Land).has_any() && territory.kind == TerritoryKind::Land {
             // end_battle should not be called if there are still defending units left.
             debug_assert!(
-                !stacks.filter_units(&self.catalogs, BattleSide::defending(self.current_power)).has_any(),
+                !stacks.filter_units(&self.rules, BattleSide::defending(self.current_power)).has_any(),
                 "battle ended with defenders still present in land territory {territory:?}"
             );
             let current = self.current_power();
-            combat::decision::capture_territory(&mut self.control, &mut self.ipc, current, territory, &self.catalogs)?;
+            combat::decision::capture_territory(&mut self.control, &mut self.ipc, current, territory, &self.rules)?;
         }
 
         self.after_pending_resolved(board)
@@ -837,10 +746,10 @@ impl<'a> GameState {
 
     /// After a battle (trivial or otherwise) finishes: drain newly-resolvable trivials, then
     /// CombatSelectBattle, StrandedAircraftLanding, or NoncombatMove.
-    fn after_pending_resolved(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
+    fn after_pending_resolved(&mut self, board: &Board) -> Result<TurnPhase, NextPhaseError> {
         combat::drain_resolvable_trivial_battles(self, board)?;
         if self.pending_battles(board).is_empty() {
-            self.board.flatten_overlays_to_default(&self.catalogs)?;
+            self.board.flatten_overlays_to_default(&self.rules)?;
             self.enter_stranded_landing_or_noncombat(None)
         } else {
             Ok(TurnPhase::CombatSelectBattle)
@@ -848,8 +757,8 @@ impl<'a> GameState {
     }
 
     fn enter_stranded_landing_or_noncombat(&mut self, after: Option<crate::domain::catalog::PowerId>) -> Result<TurnPhase, NextPhaseError> {
-        movement::restow_non_active_aircraft_onto_carriers(&self.catalogs, &mut self.board, self.current_power);
-        let next = movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power, &self.catalogs)
+        movement::restow_non_active_aircraft_onto_carriers(&self.rules, &mut self.board, self.current_power);
+        let next = movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power, &self.rules)
             .into_iter()
             .find(|owner| after.is_none_or(|prior| owner.id > prior));
         match next {
@@ -859,9 +768,6 @@ impl<'a> GameState {
     }
 
     fn side_has_units_in_active_battle(&self, side: BattleSide) -> bool {
-        self.active_battle_stacks_owned()
-            .ok()
-            .map(|stacks| stacks.filter_units(&self.catalogs, side.relative_to(self.current_power)).has_any())
-            .unwrap_or(false)
+        self.active_battle_stacks_owned().ok().map(|stacks| stacks.filter_units(&self.rules, side.relative_to(self.current_power)).has_any()).unwrap_or(false)
     }
 }

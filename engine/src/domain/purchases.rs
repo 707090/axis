@@ -3,12 +3,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use educe::Educe;
 
-use super::catalog::{CatalogResolved, Catalogs, StructureId, TechId, TerritoryId};
+use super::catalog::{CatalogResolved, StructureId, TechId, TerritoryId};
 use super::research::ResearchRules;
-use super::ruleset::ValidateError;
+use super::rules::ValidateError;
 use super::stack::UnitStacks;
 use super::tech::effective_cost;
 use crate::domain::api::openapi_gen;
+use crate::domain::rules::Rules;
 
 /// Combined purchase-phase orders: units, new structures, and structure repairs.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -31,12 +32,12 @@ impl Purchases {
     ///
     /// Unit costs use [`effective_cost`](super::tech::effective_cost) so Improved Shipyards
     /// discounts apply when `owned` contains that tech and `research` supplies the table.
-    pub fn total_cost(&self, catalogs: &Catalogs, owned: &BTreeSet<TechId>, research: Option<&ResearchRules>) -> Option<u16> {
+    pub fn total_cost(&self, rules: &Rules, owned: &BTreeSet<TechId>, research: Option<&ResearchRules>) -> Option<u16> {
         let units = self.units.iter().try_fold(0u16, |acc, stack| {
-            let unit_cost = effective_cost(stack.unit.resolve(&catalogs), owned, research);
+            let unit_cost = effective_cost(stack.unit.resolve(&rules), owned, research);
             acc.checked_add(unit_cost.checked_mul(stack.count)?)
         })?;
-        let structures = self.structures.total_cost(catalogs)?;
+        let structures = self.structures.total_cost(rules)?;
         let repairs = self.repairs.total_cost()?;
         units.checked_add(structures)?.checked_add(repairs)
     }
@@ -46,19 +47,19 @@ impl CatalogResolved for Purchases {
     type Input = openapi_gen::Purchases;
     type Output = Purchases;
 
-    fn from_wire(catalogs: &Catalogs, purchases: &openapi_gen::Purchases) -> Result<Purchases, ValidateError> {
+    fn from_wire(rules: &Rules, purchases: &openapi_gen::Purchases) -> Result<Purchases, ValidateError> {
         Ok(Purchases {
-            units: UnitStacks::from_wire(&catalogs, purchases.units.as_ref())?,
-            structures: StructureOrders::from_wire(&catalogs, &purchases.structures)?,
-            repairs: StructureRepairs::from_wire(&catalogs, &purchases.repairs)?,
+            units: UnitStacks::from_wire(&rules, purchases.units.as_ref())?,
+            structures: StructureOrders::from_wire(&rules, &purchases.structures)?,
+            repairs: StructureRepairs::from_wire(&rules, &purchases.repairs)?,
         })
     }
 
-    fn to_wire(catalogs: &Catalogs, purchases: &Purchases) -> openapi_gen::Purchases {
+    fn to_wire(rules: &Rules, purchases: &Purchases) -> openapi_gen::Purchases {
         openapi_gen::Purchases {
-            units: Box::new(UnitStacks::to_wire(&catalogs, &purchases.units)),
-            structures: StructureOrders::to_wire(&catalogs, &purchases.structures),
-            repairs: StructureRepairs::to_wire(&catalogs, &purchases.repairs),
+            units: Box::new(UnitStacks::to_wire(&rules, &purchases.units)),
+            structures: StructureOrders::to_wire(&rules, &purchases.structures),
+            repairs: StructureRepairs::to_wire(&rules, &purchases.repairs),
         }
     }
 }
@@ -88,9 +89,9 @@ impl StructureOrders {
     }
 
     /// IPC cost of these structure orders. `None` on `u16` overflow.
-    pub fn total_cost(&self, catalogs: &Catalogs) -> Option<u16> {
+    pub fn total_cost(&self, rules: &Rules) -> Option<u16> {
         self.inner.iter().try_fold(0u16, |acc, order| {
-            let cost = order.structure.resolve(&catalogs).cost;
+            let cost = order.structure.resolve(&rules).cost;
             cost.checked_mul(order.count).and_then(|cost| acc.checked_add(cost))
         })
     }
@@ -126,17 +127,17 @@ impl CatalogResolved for StructureOrders {
     type Input = openapi_gen::StructureOrders;
     type Output = StructureOrders;
 
-    fn from_wire(catalogs: &Catalogs, orders: &openapi_gen::StructureOrders) -> Result<StructureOrders, ValidateError> {
+    fn from_wire(rules: &Rules, orders: &openapi_gen::StructureOrders) -> Result<StructureOrders, ValidateError> {
         let mut resolved = Vec::with_capacity(orders.len());
         for order in orders {
             let structure = StructureId::new(order.structure);
-            catalogs.try_structure(structure)?;
+            rules.try_structure(structure)?;
             resolved.push(StructureOrder { structure, count: order.count });
         }
         Ok(StructureOrders::from_vec(resolved))
     }
 
-    fn to_wire(_catalogs: &Catalogs, orders: &StructureOrders) -> openapi_gen::StructureOrders {
+    fn to_wire(_catalogs: &Rules, orders: &StructureOrders) -> openapi_gen::StructureOrders {
         orders
             .iter()
             .map(|order| openapi_gen::StructureOrder {
@@ -183,18 +184,18 @@ impl CatalogResolved for StructureRepairs {
     type Input = openapi_gen::StructureRepairs;
     type Output = StructureRepairs;
 
-    fn from_wire(catalogs: &Catalogs, repairs: &openapi_gen::StructureRepairs) -> Result<StructureRepairs, ValidateError> {
+    fn from_wire(rules: &Rules, repairs: &openapi_gen::StructureRepairs) -> Result<StructureRepairs, ValidateError> {
         let mut map = BTreeMap::new();
         for (key, repair) in &repairs.additional_properties {
             let (territory_id, structure_id) = parse_structure_repair_key(key)?;
-            catalogs.try_territory(territory_id)?;
-            catalogs.try_structure(structure_id)?;
+            rules.try_territory(territory_id)?;
+            rules.try_structure(structure_id)?;
             map.insert((territory_id, structure_id), *repair);
         }
         Ok(StructureRepairs::from_map(map))
     }
 
-    fn to_wire(_catalogs: &Catalogs, repairs: &StructureRepairs) -> openapi_gen::StructureRepairs {
+    fn to_wire(_catalogs: &Rules, repairs: &StructureRepairs) -> openapi_gen::StructureRepairs {
         let mut additional_properties = BTreeMap::new();
         for (&(territory_id, structure_id), &repair) in repairs.iter() {
             additional_properties.insert(format!("{}:{}", territory_id.get(), structure_id.get()), repair);
@@ -220,15 +221,15 @@ mod tests {
     #[test]
     fn total_cost_none_on_unit_cost_overflow() {
         let game_config = GameConfig::example_tiny();
-        let red = *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(0));
-        let infantry = game_config.try_catalogs().expect("validated").expect_unit(UnitId::new(0)).clone();
+        let red = *game_config.try_rules().expect("validated").expect_power(PowerId::new(0));
+        let infantry = game_config.try_rules().expect("validated").expect_unit(UnitId::new(0)).clone();
         let purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(red, infantry, u16::MAX)),
             structures: StructureOrders::new(),
             repairs: StructureRepairs::new(),
         };
-        let catalogs = game_config.try_catalogs().expect("validated");
-        assert_eq!(purchases.total_cost(&catalogs, &BTreeSet::new(), None), None);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        assert_eq!(purchases.total_cost(&rules, &BTreeSet::new(), None), None);
     }
 
     #[test]

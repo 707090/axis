@@ -8,17 +8,16 @@ use axis_engine::domain::structure::MobilizationSite;
 #[test]
 fn mobilization_sites_survive_wire_round_trip() {
     let game_config = GameConfig::example_tiny();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-    let live = MobilizationSite::all_mobilization_sites(&state, &ruleset.board);
+    let live = MobilizationSite::all_mobilization_sites(&state, &rules.board);
     assert!(!live.is_empty(), "example_tiny should expose at least one mobilization site");
 
-    let wire = game_state_to_openapi(&catalogs, &state).expect("encode");
-    let restored = game_state_from_openapi(&catalogs, &wire).expect("decode");
+    let wire = game_state_to_openapi(&rules, &state).expect("encode");
+    let restored = game_state_from_openapi(&rules, &wire).expect("decode");
     assert_eq!(
-        MobilizationSite::all_mobilization_sites(&restored, &ruleset.board),
+        MobilizationSite::all_mobilization_sites(&restored, &rules.board),
         live,
         "reconstructed state must recompute the same mobilization_sites"
     );

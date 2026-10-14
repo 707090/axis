@@ -8,24 +8,19 @@ use super::travel_search::legal_travel_destinations_with_budget;
 use crate::action::movement::load::is_amphbious_hostile_unload_move;
 use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
-use crate::domain::board::BoardTopology;
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Catalogs, Power, PowerId, TerritoryId};
+use crate::domain::catalog::{Power, PowerId, TerritoryId};
 use crate::domain::phase::TurnPhase;
+use crate::domain::rules::Board;
 use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitMoveInBatch, UnitMoves, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
 
+use crate::domain::rules::Rules;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Determines whether a territory is contested by enemy units. Expects disengaged array to be valid (cannot disengage a territory with non-passive enemy units).
-fn is_territory_contested(
-    catalogs: &Catalogs,
-    placements: &BoardPlacements,
-    disengaged: &BTreeSet<TerritoryId>,
-    territory: TerritoryId,
-    power: PowerId,
-) -> bool {
-    placements.stacks_in(territory).filter_units(catalogs, BattleSide::defending(power)).has_any() && !disengaged.contains(&territory)
+fn is_territory_contested(rules: &Rules, placements: &BoardPlacements, disengaged: &BTreeSet<TerritoryId>, territory: TerritoryId, power: PowerId) -> bool {
+    placements.stacks_in(territory).filter_units(rules, BattleSide::defending(power)).has_any() && !disengaged.contains(&territory)
 }
 
 /// Validate a single combat-move order with its batch as sibling context (no error laundering).
@@ -33,27 +28,27 @@ fn is_territory_contested(
 /// Shared travel/cargo checks, then destination rules by [`BoardLayer`] (assault vs SBR).
 pub(super) fn validate_combat_move(
     state: &GameState,
-    board: &BoardTopology,
+    board: &Board,
     ctx: UnitMoveInBatch<'_>,
     disengaged: &BTreeSet<TerritoryId>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
-    if unit_move.stack.unit.resolve(&state.catalogs).has_ability(UnitAbilityTag::NoCombatMovement) {
+    if unit_move.stack.unit.resolve(&state.rules).has_ability(UnitAbilityTag::NoCombatMovement) {
         return Err(MovementError::NoCombatMovement { unit: unit_move.stack.unit });
     }
     validate_unit_move_travel_path(state, board, unit_move, true)?;
     validate_unit_move_cargo_path(state, board, unit_move)?;
-    validate_destination_passable(unit_move, &state.catalogs)?;
-    if unit_move.stack.abilities(&state.catalogs).fuel().is_some() {
+    validate_destination_passable(unit_move, &state.rules)?;
+    if unit_move.stack.abilities(&state.rules).fuel().is_some() {
         validate_air_combat_landing_reachable(state, board, ctx.batch(), unit_move)?;
     }
     match unit_move.destination_layer {
         BoardLayer::Default => {
-            validate_bombarding_ships_arriving_above_unloaded_land_units(&state.catalogs, &state.board, ctx, disengaged)?;
+            validate_bombarding_ships_arriving_above_unloaded_land_units(&state.rules, &state.board, ctx, disengaged)?;
             validate_escort_for_move(state, ctx, disengaged)?;
             let amphibious_assault_from_sea =
-                !unit_move.traveled() && is_amphbious_hostile_unload_move(&state.control, &state.board, state.current_power(), unit_move, &state.catalogs);
+                !unit_move.traveled() && is_amphbious_hostile_unload_move(&state.control, &state.board, state.current_power(), unit_move, &state.rules);
             let via_blitz = path_has_blitz_intermediate(state, unit_move);
             let valid_movement = amphibious_assault_from_sea
                 || is_valid_travel_destination(
@@ -64,15 +59,15 @@ pub(super) fn validate_combat_move(
                     TurnPhase::CombatMove,
                     via_blitz,
                 )
-                || is_uncontested_bombard_travel(&state.catalogs, &state.board, unit_move, disengaged)
-                || is_uncontested_amphibious_transport_travel(&state.control, &state.board, state.current_power(), unit_move, disengaged, &state.catalogs);
+                || is_uncontested_bombard_travel(&state.rules, &state.board, unit_move, disengaged)
+                || is_uncontested_amphibious_transport_travel(&state.control, &state.board, state.current_power(), unit_move, disengaged, &state.rules);
             if !valid_movement {
                 return invalid_or_incomplete_combat_destination(state, board, ctx);
             }
         }
         BoardLayer::StructureAirspace => {
             validate_strategic_bombing_destination(state, unit_move, escorts_allowed)?;
-            validate_no_lone_escorts_without_bomber(&state.catalogs, ctx, escorts_allowed)?;
+            validate_no_lone_escorts_without_bomber(&state.rules, ctx, escorts_allowed)?;
         }
         layer => return Err(MovementError::InvalidDestinationLayer { layer }),
     }
@@ -81,12 +76,12 @@ pub(super) fn validate_combat_move(
 
 /// When the tip is not a legal combat-move end: Incomplete if a legal end is still reachable with
 /// remaining hops, else [`MovementError::InvalidMovementDestination`].
-fn invalid_or_incomplete_combat_destination(state: &GameState, board: &BoardTopology, ctx: UnitMoveInBatch<'_>) -> Result<(), MovementError> {
+fn invalid_or_incomplete_combat_destination(state: &GameState, board: &Board, ctx: UnitMoveInBatch<'_>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
     let tip = unit_move.destination();
-    let remaining = travel_budget(&state.catalogs, &unit_move.stack).saturating_sub(unit_move.distance_travelled());
+    let remaining = travel_budget(&state.rules, &unit_move.stack).saturating_sub(unit_move.distance_travelled());
     let mut search_stack = unit_move.stack.clone();
-    if let Some(fuel) = search_stack.abilities_mut(&state.catalogs).fuel_mut() {
+    if let Some(fuel) = search_stack.abilities_mut(&state.rules).fuel_mut() {
         *fuel = remaining;
     }
     let other = UnitMoves::new(ctx.others().cloned().collect());
@@ -102,10 +97,10 @@ fn invalid_or_incomplete_combat_destination(state: &GameState, board: &BoardTopo
 /// combat destinations and must not go through this exception (or its unload-cap arrival gate).
 /// `legal_travel_destinations` is left unchanged — the client would otherwise highlight every
 /// clear sea with no unload cap.
-fn is_uncontested_bombard_travel(catalogs: &Catalogs, board: &BoardPlacements, unit_move: &UnitMove, disengaged: &BTreeSet<TerritoryId>) -> bool {
+fn is_uncontested_bombard_travel(rules: &Rules, board: &BoardPlacements, unit_move: &UnitMove, disengaged: &BTreeSet<TerritoryId>) -> bool {
     unit_move.traveled()
-        && unit_move.stack.unit.resolve(&catalogs).bombard_attack().is_some()
-        && !is_territory_contested(catalogs, board, disengaged, unit_move.destination(), unit_move.stack.power)
+        && unit_move.stack.unit.resolve(&rules).bombard_attack().is_some()
+        && !is_territory_contested(rules, board, disengaged, unit_move.destination(), unit_move.stack.power)
 }
 
 /// Combat Move exception: a transport may Travel into an uncontested sea when the path includes an
@@ -119,14 +114,14 @@ fn is_uncontested_amphibious_transport_travel(
     current: Power,
     unit_move: &UnitMove,
     disengaged: &BTreeSet<TerritoryId>,
-    catalogs: &Catalogs,
+    rules: &Rules,
 ) -> bool {
-    let unit = unit_move.stack.unit.resolve(&catalogs);
+    let unit = unit_move.stack.unit.resolve(&rules);
     unit_move.traveled()
         && unit.has_ability(UnitAbilityTag::MoveLoading)
         && unit.cargo_profile().is_some()
-        && !is_territory_contested(catalogs, board, disengaged, unit_move.destination(), unit_move.stack.power)
-        && is_amphbious_hostile_unload_move(control, board, current, unit_move, catalogs)
+        && !is_territory_contested(rules, board, disengaged, unit_move.destination(), unit_move.stack.power)
+        && is_amphbious_hostile_unload_move(control, board, current, unit_move, rules)
 }
 
 fn unload_counts_by_sea_and_land(movement: &UnitMoves) -> BTreeMap<(TerritoryId, TerritoryId), u16> {
@@ -142,13 +137,13 @@ fn unload_counts_by_sea_and_land(movement: &UnitMoves) -> BTreeMap<(TerritoryId,
 
 /// If `unit_move` is an uncontested bombard arrival, fail when batch arrivals exceed unload cap.
 fn validate_bombarding_ships_arriving_above_unloaded_land_units(
-    catalogs: &Catalogs,
+    rules: &Rules,
     board: &BoardPlacements,
     ctx: UnitMoveInBatch<'_>,
     disengaged: &BTreeSet<TerritoryId>,
 ) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
-    if !is_uncontested_bombard_travel(catalogs, board, unit_move, disengaged) {
+    if !is_uncontested_bombard_travel(rules, board, unit_move, disengaged) {
         return Ok(());
     }
     let sea = unit_move.destination();
@@ -158,7 +153,7 @@ fn validate_bombarding_ships_arriving_above_unloaded_land_units(
         .batch()
         .moves
         .iter()
-        .filter(|m| is_uncontested_bombard_travel(catalogs, board, m, disengaged) && m.destination() == sea)
+        .filter(|m| is_uncontested_bombard_travel(rules, board, m, disengaged) && m.destination() == sea)
         .map(|m| m.stack.count)
         .fold(0u16, u16::saturating_add);
     if arriving > cap {
@@ -173,7 +168,7 @@ fn validate_bombarding_ships_arriving_above_unloaded_land_units(
 /// or unmoved warships still present on the live board.
 fn validate_escort_for_move(state: &GameState, ctx: UnitMoveInBatch<'_>, disengaged: &BTreeSet<TerritoryId>) -> Result<(), MovementError> {
     let unit_move = ctx.selected();
-    if !is_amphbious_hostile_unload_move(&state.control, &state.board, state.acting_power(), unit_move, &state.catalogs) {
+    if !is_amphbious_hostile_unload_move(&state.control, &state.board, state.acting_power(), unit_move, &state.rules) {
         return Ok(());
     }
     let attacker = state.current_power();
@@ -183,15 +178,15 @@ fn validate_escort_for_move(state: &GameState, ctx: UnitMoveInBatch<'_>, disenga
             continue;
         }
         let stacks = state.board.stacks_in(sea);
-        if !stacks.filter_units(&state.catalogs, BattleSide::defending(attacker.id) & UnitAbilityTag::Submersible).has_any() {
+        if !stacks.filter_units(&state.rules, BattleSide::defending(attacker.id) & UnitAbilityTag::Submersible).has_any() {
             continue;
         }
         let mut remaining = UnitStacks::from(stacks.to_vec());
         let take_ok = ctx.batch().moves.iter().filter(|m| m.origin == sea && m.destination() != sea).all(|m| remaining.take(&m.stack).is_ok());
         let staying = if take_ok {
             remaining
-                .filter_units(&state.catalogs, BattleSide::attacking(attacker.id) & UnitDomain::Sea)
-                .filter(|stack| !stack.unit.resolve(&state.catalogs).is_1942_transport())
+                .filter_units(&state.rules, BattleSide::attacking(attacker.id) & UnitDomain::Sea)
+                .filter(|stack| !stack.unit.resolve(&state.rules).is_1942_transport())
                 .map(|stack| stack.count)
                 .fold(0u16, u16::saturating_add)
         } else {
@@ -202,7 +197,7 @@ fn validate_escort_for_move(state: &GameState, ctx: UnitMoveInBatch<'_>, disenga
             .moves
             .iter()
             .filter(|m| {
-                let unit = m.stack.unit.resolve(&state.catalogs);
+                let unit = m.stack.unit.resolve(&state.rules);
                 m.destination() == sea && unit.domain == UnitDomain::Sea && !unit.is_1942_transport() && (m.origin != sea || m.traveled())
             })
             .map(|m| m.stack.count)
@@ -214,45 +209,35 @@ fn validate_escort_for_move(state: &GameState, ctx: UnitMoveInBatch<'_>, disenga
     Ok(())
 }
 
-pub(super) fn validate_combat_move_orders(
-    state: &GameState,
-    board: &BoardTopology,
-    orders: &CombatMoveOrders,
-    escorts_allowed: bool,
-) -> Result<(), MovementError> {
+pub(super) fn validate_combat_move_orders(state: &GameState, board: &Board, orders: &CombatMoveOrders, escorts_allowed: bool) -> Result<(), MovementError> {
     for index in 0..orders.moves.moves.len() {
         validate_combat_move(state, board, orders.moves.select(index), &orders.disengaged_territories, escorts_allowed)?;
     }
     let mut scratch = state.clone();
     for unit_move in &orders.moves.moves {
-        scratch.board.take_stack_for_move(&scratch.catalogs, unit_move.origin, &unit_move.stack)?;
+        scratch.board.take_stack_for_move(&scratch.rules, unit_move.origin, &unit_move.stack)?;
     }
     // Dry-run the full relocation (assault + SBR) so commit-time load/unload and layer
     // failures are caught before any live mutation. Disengage checks use post-move positions.
     let mut post_move = state.clone();
     super::commit::commit_relocation(&mut post_move, board, &orders.moves, TurnPhase::CombatMove)?;
-    validate_disengaged_territories(&post_move.catalogs, &post_move.board, post_move.current_power, &orders.disengaged_territories)?;
+    validate_disengaged_territories(&post_move.rules, &post_move.board, post_move.current_power, &orders.disengaged_territories)?;
     // Per-move escort estimate should already match post-move board positions.
     debug_assert!(validate_amphibious_ignored_sub_warship(&post_move, &orders.moves, &orders.disengaged_territories).is_ok());
     Ok(())
 }
 
-fn validate_disengaged_territories(
-    catalogs: &Catalogs,
-    board: &BoardPlacements,
-    attacker: PowerId,
-    disengaged: &BTreeSet<TerritoryId>,
-) -> Result<(), MovementError> {
+fn validate_disengaged_territories(rules: &Rules, board: &BoardPlacements, attacker: PowerId, disengaged: &BTreeSet<TerritoryId>) -> Result<(), MovementError> {
     for &territory in disengaged {
         let stacks = board.stacks_in(territory);
-        if !stacks.filter_units(catalogs, BattleSide::defending(attacker)).has_any() {
+        if !stacks.filter_units(rules, BattleSide::defending(attacker)).has_any() {
             return Err(MovementError::DisengageNoEnemies { territory });
         }
-        if stacks.filter_units(catalogs, BattleSide::defending(attacker) & !UnitAbilityTag::Passive).has_any() {
+        if stacks.filter_units(rules, BattleSide::defending(attacker) & !UnitAbilityTag::Passive).has_any() {
             return Err(MovementError::DisengageNotEligible { territory });
         }
-        let attackers_present = stacks.filter_units(catalogs, BattleSide::attacking(attacker)).has_any()
-            || board.stacks_in_beaches(territory).filter_units(catalogs, BattleSide::attacking(attacker)).has_any();
+        let attackers_present = stacks.filter_units(rules, BattleSide::attacking(attacker)).has_any()
+            || board.stacks_in_beaches(territory).filter_units(rules, BattleSide::attacking(attacker)).has_any();
         if !attackers_present {
             return Err(MovementError::DisengageNoAttackers { territory });
         }
@@ -271,7 +256,7 @@ fn validate_amphibious_ignored_sub_warship(state: &GameState, movement: &UnitMov
             continue;
         }
         // Same combat-amphibious path gate as assault validation / uncontested transport Travel.
-        if !is_amphbious_hostile_unload_move(&state.control, &state.board, state.current_power(), unit_move, &state.catalogs) {
+        if !is_amphbious_hostile_unload_move(&state.control, &state.board, state.current_power(), unit_move, &state.rules) {
             continue;
         }
         for (sea, _) in unit_move.unloads_with_location() {
@@ -282,12 +267,12 @@ fn validate_amphibious_ignored_sub_warship(state: &GameState, movement: &UnitMov
                 continue;
             }
             let stacks = state.board.stacks_in(sea);
-            if !stacks.filter_units(&state.catalogs, BattleSide::defending(attacker.id) & UnitAbilityTag::Submersible).has_any() {
+            if !stacks.filter_units(&state.rules, BattleSide::defending(attacker.id) & UnitAbilityTag::Submersible).has_any() {
                 continue;
             }
             let has_warship = stacks
-                .filter_units(&state.catalogs, BattleSide::attacking(attacker.id) & UnitDomain::Sea)
-                .any(|stack| !stack.unit.resolve(&state.catalogs).is_1942_transport());
+                .filter_units(&state.rules, BattleSide::attacking(attacker.id) & UnitDomain::Sea)
+                .any(|stack| !stack.unit.resolve(&state.rules).is_1942_transport());
             if !has_warship {
                 return Err(MovementError::NeedsCompanion(NeedsCompanion::LoneTransportDisengagingSub { sea }));
             }
@@ -300,7 +285,7 @@ fn validate_amphibious_ignored_sub_warship(state: &GameState, movement: &UnitMov
 mod tests {
 
     use crate::domain::api::openapi_gen::Options;
-    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::rules::test::GameConfigBuilder;
 
     use crate::action::{MovementError, NeedsCompanion, NeedsContinuation, NextPhaseError};
     use crate::domain::PendingBattle;
@@ -315,7 +300,7 @@ mod tests {
     use crate::domain::catalog::{TerritoryId, UnitId};
     use crate::domain::combat::BattleKind;
     use crate::domain::phase::TurnPhase;
-    use crate::domain::ruleset::test::{air_assault_linear_config, air_fuel_empty_enemy_b_config, air_sea_landing_config, two_land_config};
+    use crate::domain::rules::test::{air_assault_linear_config, air_fuel_empty_enemy_b_config, air_sea_landing_config, two_land_config};
     use crate::domain::stack::test::red_fighter_fuel;
     use crate::domain::state::GameState;
     use crate::random::test::TestGameRng;
@@ -324,7 +309,7 @@ mod tests {
     fn rejects_aaa_combat_move() {
         let mut rng = TestGameRng::new();
         const AAA: u16 = 0;
-        let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("aaa-combat-move")
+        let game_config = crate::domain::rules::test::GameConfigBuilder::new("aaa-combat-move")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .unit(&UNIT_AAA)
@@ -333,16 +318,13 @@ mod tests {
             .edge(HOME_A, HOME_B)
             .stack(HOME_A, wire_stack_new(RED, AAA, 1))
             .expect_build("aaa-combat-move ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, AAA, 1))]),
                 &mut rng,
             )
@@ -379,28 +361,23 @@ mod tests {
                 (HOME_B, wire_stack_new(BLUE, 2u16, 1)),
             ])
             .expect_build("ability-decouple-combat-move");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
 
-        let mut allowed = GameState::from_game_config(&catalogs, &ruleset);
+        let mut allowed = GameState::from_game_config(rules.clone(), &game_config.setup);
         allowed.phase = TurnPhase::CombatMove;
         allowed
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, MOVER, 1))]),
                 &mut rng,
             )
             .expect("AntiAircraft alone must not block combat move");
 
-        let mut blocked = GameState::from_game_config(&catalogs, &ruleset);
+        let mut blocked = GameState::from_game_config(rules.clone(), &game_config.setup);
         blocked.phase = TurnPhase::CombatMove;
         let err = blocked
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BLOCKED, 1))]),
                 &mut rng,
             )
@@ -423,18 +400,15 @@ mod tests {
             .edges([(HOME_A, HOME_B)])
             .stacks([(HOME_A, wire_stack_new(RED, AAA, 1))])
             .expect_build("aaa-noncombat-move ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &Options::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, AAA, 1))]),
                 &mut rng,
             )
@@ -447,16 +421,13 @@ mod tests {
     fn rejects_combat_move_between_friendly_territories() {
         let mut rng = TestGameRng::new();
         let game_config = two_land_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
                 &mut rng,
             )
@@ -481,16 +452,13 @@ mod tests {
             .edges([(HOME_A, HOME_B), (HOME_B, HOME_C)])
             .stacks([(HOME_A, wire_stack_new(RED, 0u16, 1)), (HOME_C, wire_stack_new(BLUE, 0u16, 1))])
             .expect_build("tank-friendly-mid-hostile-end");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
             )
@@ -515,16 +483,13 @@ mod tests {
             .edges([(HOME_A, HOME_B), (HOME_B, HOME_C)])
             .stack(HOME_A, wire_stack_new(RED, 0u16, 1))
             .expect_build("tank-friendly-mid-no-hostile");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
             )
@@ -539,17 +504,14 @@ mod tests {
     fn rejects_combat_air_move_to_empty_enemy_land() {
         let mut rng = TestGameRng::new();
         let game_config = air_fuel_empty_enemy_b_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
         const FIGHTER: u16 = 0;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
                 &mut rng,
             )
@@ -564,16 +526,13 @@ mod tests {
     fn rejects_aircraft_move_when_fuel_less_than_hops() {
         let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 1))]),
                 &mut rng,
             )
@@ -592,16 +551,13 @@ mod tests {
     fn rejects_overcommitted_aircraft_combat_moves() {
         let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![
                     wire_move_new([EASTLAND, NARROW_SEA], wire_stack_aircraft(RED, FIGHTER, 1, 4)),
                     wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 4)),
@@ -625,16 +581,13 @@ mod tests {
         let mut rng = TestGameRng::new();
         const AIR_FIGHTER: u16 = 0;
         let game_config = air_assault_linear_config(2);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([0u16, 1, 2], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 2))]),
                 &mut rng,
             )
@@ -654,16 +607,13 @@ mod tests {
         let mut rng = TestGameRng::new();
         const AIR_FIGHTER: u16 = 0;
         let game_config = air_assault_linear_config(3);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([0u16, 1, 2], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 3))]),
                 &mut rng,
             )
@@ -683,16 +633,13 @@ mod tests {
         let mut rng = TestGameRng::new();
         const AIR_FIGHTER: u16 = 0;
         let game_config = air_sea_landing_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([0u16, 1, 2], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
                 &mut rng,
             )
@@ -712,16 +659,13 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, INFANTRY, 1))])
             .expect_build("long path");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -747,16 +691,13 @@ mod tests {
             .edges([(0u16, 1u16)])
             .stacks([(0u16, wire_stack_new(RED, TRANSPORT_UNIT, 1)), (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1))])
             .expect_build("combat-into-contested-sea ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, TRANSPORT_UNIT, 1))]),
                 &mut rng,
             )
@@ -764,7 +705,7 @@ mod tests {
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
         assert_eq!(
-            state.pending_battles(&ruleset.board),
+            state.pending_battles(&rules.board),
             vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
         );
     }
@@ -786,16 +727,13 @@ mod tests {
                 (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
             ])
             .expect_build("escape-to-contested-is-battle ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER_UNIT, 1))]),
                 &mut rng,
             )
@@ -803,7 +741,7 @@ mod tests {
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
         assert_eq!(
-            state.pending_battles(&ruleset.board),
+            state.pending_battles(&rules.board),
             vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
         );
     }
@@ -824,16 +762,13 @@ mod tests {
                 (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
             ])
             .expect_build("escape-to-hostile-is-battle ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER_UNIT, 1))]),
                 &mut rng,
             )
@@ -841,7 +776,7 @@ mod tests {
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
         assert_eq!(
-            state.pending_battles(&ruleset.board),
+            state.pending_battles(&rules.board),
             vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
         );
     }
@@ -890,16 +825,13 @@ mod tests {
             (RED_SEA, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
             (BEACH, wire_stack_new(BLUE, ARRIVAL_INFANTRY, 1)),
         ]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_with_actions(
                     RED_SEA,
                     [
@@ -915,7 +847,7 @@ mod tests {
 
         let land = TerritoryId::new(BEACH);
         assert!(
-            state.pending_battles(&ruleset.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious),
+            state.pending_battles(&rules.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious),
             "unload onto hostile land creates an amphibious pending battle"
         );
         let transport = state
@@ -925,7 +857,7 @@ mod tests {
             .find(|s| s.unit == UnitId::new(ARRIVAL_TRANSPORT))
             .expect("transport ends in the assault sea");
         assert!(transport.moved);
-        assert!(transport.abilities(&catalogs).cargo().is_some_and(|c| c.is_empty()));
+        assert!(transport.abilities(&rules).cargo().is_some_and(|c| c.is_empty()));
         assert_eq!(state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>(), 1);
     }
 
@@ -939,16 +871,13 @@ mod tests {
             ),
             (BEACH, wire_stack_new(BLUE, ARRIVAL_INFANTRY, 1)),
         ]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_with_actions(
                     RED_SEA,
                     [wire_travel(CHANNEL), wire_unload(BEACH)],
@@ -959,7 +888,7 @@ mod tests {
             .unwrap();
 
         let land = TerritoryId::new(BEACH);
-        assert!(state.pending_battles(&ruleset.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
+        assert!(state.pending_battles(&rules.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
         assert!(state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().any(|s| s.unit == UnitId::new(ARRIVAL_TRANSPORT) && s.moved));
     }
 
@@ -970,16 +899,13 @@ mod tests {
             RED_SEA,
             wire_stack_carrier(RED, ARRIVAL_TRANSPORT, unit_stacks_single(wire_stack_new(RED, ARRIVAL_INFANTRY, 1))),
         )]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new(
                     [RED_SEA, CHANNEL],
                     wire_stack_carrier(RED, ARRIVAL_TRANSPORT, unit_stacks_single(wire_stack_new(RED, ARRIVAL_INFANTRY, 1))),
@@ -1001,16 +927,13 @@ mod tests {
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
             (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
         ]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![
                     channel_unload(1),
                     wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
@@ -1038,16 +961,13 @@ mod tests {
             (CHANNEL, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 3)),
             (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2)),
         ]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![
                     channel_unload(1),
                     channel_unload(1),
@@ -1082,16 +1002,13 @@ mod tests {
             (CHANNEL, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 3)),
             (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2)),
         ]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![
                     channel_unload(1),
                     wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2)),
@@ -1118,16 +1035,13 @@ mod tests {
             (CHANNEL, wire_stack_carrier(BLUE, ARRIVAL_TRANSPORT, Vec::new())),
             (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
         ]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1))]),
                 &mut rng,
             )
@@ -1149,16 +1063,13 @@ mod tests {
             (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
             (BEACH, wire_stack_new(BLUE, ARRIVAL_INFANTRY, 1)),
         ]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move_disengaged(
                     vec![channel_unload(1), wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1))],
                     vec![CHANNEL],
@@ -1184,16 +1095,13 @@ mod tests {
             (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2)),
             (BEACH, wire_stack_new(BLUE, ARRIVAL_INFANTRY, 1)),
         ]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move_disengaged(
                     vec![channel_unload(1), wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2))],
                     vec![CHANNEL],
@@ -1223,16 +1131,13 @@ mod tests {
             (RED_SEA, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
             (BEACH, wire_stack_new(BLUE, ARRIVAL_INFANTRY, 1)),
         ]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move_disengaged(
                     vec![wire_move_with_actions(
                         RED_SEA,
@@ -1252,7 +1157,7 @@ mod tests {
         assert!(state.turn_history.is_disengaged(TerritoryId::new(CHANNEL)));
         let land = TerritoryId::new(BEACH);
         assert!(
-            state.pending_battles(&ruleset.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious),
+            state.pending_battles(&rules.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious),
             "unload onto hostile land creates an amphibious pending battle"
         );
         assert!(
@@ -1269,16 +1174,13 @@ mod tests {
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
             (RED_SEA, wire_stack_new(RED, ARRIVAL_DESTROYER, 1)),
         ]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![
                     channel_unload(1),
                     wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_DESTROYER, 1)),
@@ -1300,16 +1202,13 @@ mod tests {
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
             (RED_SEA, wire_stack_carrier(RED, ARRIVAL_CARRIER, Vec::new())),
         ]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![
                     channel_unload(1),
                     wire_move_new([RED_SEA, CHANNEL], wire_stack_carrier(RED, ARRIVAL_CARRIER, Vec::new())),
@@ -1331,16 +1230,13 @@ mod tests {
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
             (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
         ]);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![
                     channel_unload(1),
                     wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
@@ -1354,9 +1250,7 @@ mod tests {
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &noncombat_move(vec![wire_move_new([CHANNEL, RED_SEA], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1))]),
                 &mut rng,
             )
@@ -1375,17 +1269,14 @@ mod tests {
     fn errored_combat_orders_leave_board_unchanged() {
         let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
         let before = state.clone();
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &Options::default(),
+                &rules,
                 &combat_move(vec![
                     wire_move_new([EASTLAND, NARROW_SEA], wire_stack_aircraft(RED, FIGHTER, 1, 4)),
                     wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 4)),

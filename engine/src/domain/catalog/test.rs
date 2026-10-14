@@ -5,7 +5,7 @@
 //! takes an explicit id).
 //!
 //! Catalog wire types are [`LazyLock`] [`ApiUnit`] / alliance / power values — pass `&UNIT_INFANTRY`
-//! into [`crate::domain::ruleset::test::IntoRulesetUnit`].
+//! into [`crate::domain::rules::test::IntoRulesetUnit`].
 
 // --- id constants ---
 
@@ -36,6 +36,7 @@ use crate::domain::api::openapi_gen::{
     Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory as ApiTerritory, TerritoryKind, Unit as ApiUnit, UnitAbility,
     UnitAbilitySupportStat, UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
 };
+use crate::domain::rules::Rules;
 
 /// Forced d6 that hits any unit with attack or defense ≥ 1.
 pub const HIT: u8 = 1;
@@ -235,7 +236,7 @@ pub fn catalog_unit(id: u16) -> ApiUnit {
     }
 }
 
-/// Static land territory stub for unit tests that have no catalogs (battle-order tables, etc.).
+/// Static land territory stub for unit tests that have no rules (battle-order tables, etc.).
 pub fn stub_land_territory(id: u16) -> Territory {
     Territory {
         id: TerritoryId::new(id),
@@ -286,8 +287,8 @@ impl CatalogStrings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::catalog::{Catalogs, StructureId, UnitId};
-    use crate::domain::ruleset::ValidateError;
+    use crate::domain::catalog::{StructureId, UnitId};
+    use crate::domain::rules::ValidateError;
     use std::collections::BTreeMap;
 
     #[test]
@@ -297,7 +298,19 @@ mod tests {
         let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
         let territories = BTreeMap::from([(TerritoryId::new(0), ApiTerritory::land(1, RED))]);
         let structures = BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new();
-        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("catalogs");
+        let rules = Rules::from_maps(
+            &alliances,
+            &powers,
+            &units,
+            &territories,
+            &structures,
+            crate::domain::rules::empty_techs(),
+            [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+            &[],
+            &std::collections::BTreeMap::new(),
+            None,
+        )
+        .expect("catalogs");
         let mut strings = CatalogStrings::default();
         strings.insert_alliance(0, "Axis");
         strings.insert_alliance(1, "Allies");
@@ -305,7 +318,7 @@ mod tests {
         strings.insert_power(1, "Red");
         strings.insert_unit(0, "Infantry");
         strings.insert_territory(0, "Home");
-        let errors = strings.validate_against(&catalogs).unwrap_err();
+        let errors = strings.validate_against(&rules).unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateName { .. })));
     }
 
@@ -316,7 +329,19 @@ mod tests {
         let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
         let territories = BTreeMap::from([(TerritoryId::new(0), ApiTerritory::land(1, RED))]);
         let structures = BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new();
-        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("catalogs");
+        let rules = Rules::from_maps(
+            &alliances,
+            &powers,
+            &units,
+            &territories,
+            &structures,
+            crate::domain::rules::empty_techs(),
+            [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+            &[],
+            &std::collections::BTreeMap::new(),
+            None,
+        )
+        .expect("catalogs");
         let mut strings = CatalogStrings::default();
         strings.insert_alliance(0, "Axis");
         strings.insert_alliance(1, "Allies");
@@ -326,8 +351,8 @@ mod tests {
         strings.insert_unit(0, "Infantry");
         strings.insert_territory(0, "Home");
         strings.insert_territory(99, "Ghost");
-        strings.retain_for_catalogs(&catalogs);
-        strings.validate_against(&catalogs).expect("orphans dropped");
+        strings.retain_for_catalogs(&rules);
+        strings.validate_against(&rules).expect("orphans dropped");
         assert!(!strings.catalogs.alliances.additional_properties.contains_key("9"));
         assert!(!strings.catalogs.territories.additional_properties.contains_key("99"));
     }
