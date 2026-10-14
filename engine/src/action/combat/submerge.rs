@@ -8,7 +8,7 @@ use crate::domain::state::GameState;
 ///
 /// Requires same-territory empty paths with `destination_layer: retreated`, originating in the
 /// active battle territory, and stacks drawable from [`eligible_submerge_stacks`].
-pub fn validate_for_submerge<'a>(state: &GameState, movement: &UnitMoves) -> Result<(), CombatError> {
+pub fn validate_for_submerge(state: &GameState, movement: &UnitMoves) -> Result<(), CombatError> {
     let TurnPhase::Combat {
         step: CombatStep::Submerge { .. },
     } = state.phase
@@ -35,7 +35,6 @@ pub fn validate_for_submerge<'a>(state: &GameState, movement: &UnitMoves) -> Res
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::Options;
     use crate::domain::rules::test::GameConfigBuilder;
 
     use super::validate_for_submerge;

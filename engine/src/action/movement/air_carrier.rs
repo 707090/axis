@@ -223,8 +223,6 @@ pub fn stow_aircraft_on_carriers_for(rules: &Rules, board: &mut BoardPlacements,
 
 #[cfg(test)]
 mod tests {
-
-    use crate::domain::api::openapi_gen::Options;
     use crate::domain::rules::test::GameConfigBuilder;
 
     use crate::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, purchase_orders, resolve_combat_kind};

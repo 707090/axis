@@ -5,7 +5,6 @@ use axis_engine::domain::api::convert::test::{
 };
 use axis_engine::domain::api::convert::test::{empty_purchases, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, Resolve, StructureId, TerritoryId};
@@ -242,7 +241,7 @@ fn retreat_rejects_air_only_attack_source() {
 }
 
 /// Play one regular combat round of all-misses through to press/retreat (no first-strike units).
-fn resolve_sea_to_attacker_decision<'a>(state: &mut GameState, rules: &Rules, ruleset: &Rules, battle: TerritoryId, rng: &mut TestGameRng) {
+fn resolve_sea_to_attacker_decision(state: &mut GameState, rules: &Rules, battle: TerritoryId, rng: &mut TestGameRng) {
     rng.constant(MISS);
     state.play_wire(&rules, &resolve_combat(battle), rng).unwrap();
     assert_eq!(
@@ -286,7 +285,7 @@ fn sea_retreat_rejects_origin_that_was_hostile_at_turn_start() {
         .unwrap();
     assert!(state.turn_history.valid_retreat_destination(TerritoryId::new(SEA_B), TerritoryId::new(SEA_A)));
 
-    resolve_sea_to_attacker_decision(&mut state, &rules, &rules, TerritoryId::new(SEA_B), &mut rng);
+    resolve_sea_to_attacker_decision(&mut state, &rules, TerritoryId::new(SEA_B), &mut rng);
 
     assert!(
         !legal_retreat_destinations(&state).contains(&Some(TerritoryId::new(SEA_A))),
@@ -366,7 +365,7 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
         "Sea B is empty/friendly on the live board after the first battle"
     );
 
-    resolve_sea_to_attacker_decision(&mut state, &rules, &rules, TerritoryId::new(SEA_C), &mut rng);
+    resolve_sea_to_attacker_decision(&mut state, &rules, TerritoryId::new(SEA_C), &mut rng);
 
     assert!(!legal_retreat_destinations(&state).contains(&Some(TerritoryId::new(SEA_B))));
     let err = state.play_wire(&rules, &retreat(TerritoryId::new(SEA_B)), &mut rng).unwrap_err();
@@ -405,7 +404,7 @@ fn sea_retreat_allows_empty_friendly_route_established_from_hostile_start() {
         .unwrap();
     assert!(state.turn_history.valid_retreat_destination(TerritoryId::new(SEA_HOSTILE), TerritoryId::new(SEA_ROUTE)));
 
-    resolve_sea_to_attacker_decision(&mut state, &rules, &rules, TerritoryId::new(SEA_HOSTILE), &mut rng);
+    resolve_sea_to_attacker_decision(&mut state, &rules, TerritoryId::new(SEA_HOSTILE), &mut rng);
 
     assert!(legal_retreat_destinations(&state).contains(&Some(TerritoryId::new(SEA_ROUTE))));
     state.play_wire(&rules, &retreat(TerritoryId::new(SEA_ROUTE)), &mut rng).unwrap();
@@ -449,7 +448,7 @@ fn sea_retreat_allows_origin_with_only_enemy_passive_at_turn_start() {
         )
         .unwrap();
 
-    resolve_sea_to_attacker_decision(&mut state, &rules, &rules, TerritoryId::new(SEA_B), &mut rng);
+    resolve_sea_to_attacker_decision(&mut state, &rules, TerritoryId::new(SEA_B), &mut rng);
 
     assert!(legal_retreat_destinations(&state).contains(&Some(TerritoryId::new(SEA_A))));
     state.play_wire(&rules, &retreat(TerritoryId::new(SEA_A)), &mut rng).unwrap();

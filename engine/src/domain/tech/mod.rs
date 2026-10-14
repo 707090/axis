@@ -10,7 +10,6 @@ use std::sync::OnceLock;
 use super::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 use super::catalog::{PowerId, TechId, Unit};
 use super::research::ResearchRules;
-use super::rules::Rules;
 use super::stack::BattleSide;
 use crate::random::GameRng;
 
@@ -134,6 +133,7 @@ mod tests {
     use crate::domain::api::openapi_gen::{self, Unit as WireUnit};
     use crate::domain::catalog::UnitId;
     use crate::domain::catalog::test::{UNIT_BOMBER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE};
+    use crate::domain::rules::Rules;
     use crate::domain::rules::test::GameConfigBuilder;
     use std::collections::BTreeMap;
 

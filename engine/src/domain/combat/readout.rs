@@ -47,7 +47,7 @@ pub struct CombatRollPreview {
     pub facility_aa: bool,
 }
 
-fn empty_preview<'a>() -> CombatRollPreview {
+fn empty_preview() -> CombatRollPreview {
     CombatRollPreview {
         groups: Vec::new(),
         bombard: Vec::new(),
@@ -118,7 +118,7 @@ fn flatten_dice(groups: &[CombatRollGroup], include: impl Fn(&CombatRollGroup) -
     slots
 }
 
-fn fired_bombard_groups<'a>(
+fn fired_bombard_groups(
     rules: &Rules,
     battle: &ActiveBattle,
     turn_history: &TurnHistory,

@@ -6,7 +6,6 @@ use axis_engine::domain::api::convert::test::{
     unit_stacks_from_wire, unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};

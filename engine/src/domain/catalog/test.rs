@@ -33,10 +33,9 @@ use std::sync::LazyLock;
 
 use super::{AllianceId, CatalogStrings, NamedEntry, PowerId, Territory, TerritoryId};
 use crate::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory as ApiTerritory, TerritoryKind, Unit as ApiUnit, UnitAbility,
-    UnitAbilitySupportStat, UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
+    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, TerritoryKind, Unit as ApiUnit, UnitAbility, UnitAbilitySupportStat, UnitAbilityTag,
+    UnitDomain, UnitFilter, UnitFilterInclude,
 };
-use crate::domain::rules::Rules;
 
 /// Forced d6 that hits any unit with attack or defense ≥ 1.
 pub const HIT: u8 = 1;
@@ -287,8 +286,9 @@ impl CatalogStrings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::api::openapi_gen::Territory as ApiTerritory;
     use crate::domain::catalog::{StructureId, UnitId};
-    use crate::domain::rules::ValidateError;
+    use crate::domain::rules::{Rules, ValidateError};
     use std::collections::BTreeMap;
 
     #[test]

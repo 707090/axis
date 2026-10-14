@@ -10,7 +10,7 @@ use super::RequiredCasualtySelection;
 use super::hits::{hit_can_apply, lookup_firer};
 use crate::domain::rules::Rules;
 
-pub fn eligible_casualties<'a>(rules: &Rules, stacks: &[UnitStack], side: BattleSidePred) -> UnitStacks {
+pub fn eligible_casualties(rules: &Rules, stacks: &[UnitStack], side: BattleSidePred) -> UnitStacks {
     stacks.filter_units(rules, side).collect_stacks()
 }
 
@@ -51,7 +51,7 @@ pub fn required_casualty_selection(phase: TurnPhase, battle: &ActiveBattle) -> O
 /// Filters to units that can absorb at least one hit in the required bucket.
 /// AAA casualty phases further restrict to air units (phase-enforced, not firer constraint).
 /// Eligible stacks are keyed under their board layer (SBR → structure_airspace; land → default and beaches).
-pub fn eligible_casualty_stacks<'a>(state: &'a GameState) -> LayeredUnitStacks {
+pub fn eligible_casualty_stacks(state: &GameState) -> LayeredUnitStacks {
     let Some(battle) = state.active_battle.as_ref() else {
         return LayeredUnitStacks::new();
     };

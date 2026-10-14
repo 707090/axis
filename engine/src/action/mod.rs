@@ -48,7 +48,7 @@ pub enum PhaseAction {
     Mobilization(MobilizationAction),
 }
 
-impl<'a> PhaseAction {
+impl PhaseAction {
     /// Whether this action is legal for the current turn phase (ignores contextual payloads such as
     /// [`TurnPhase::CommitInterceptors`]` power`).
     pub fn valid_for(&self, phase: TurnPhase) -> bool {

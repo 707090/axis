@@ -4,7 +4,6 @@ use axis_engine::domain::api::convert::test::{
     unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, PowerId, Resolve, TerritoryId};
@@ -404,7 +403,7 @@ fn beach_assault_config(with_overland_neighbor: bool) -> GameConfig {
         .expect_build("beach assault ruleset")
 }
 
-fn play_to_attacker_decision_on_land<'a>(state: &mut GameState, rules: &Rules, ruleset: &Rules, land: TerritoryId, rng: &mut TestGameRng) {
+fn play_to_attacker_decision_on_land(state: &mut GameState, rules: &Rules, land: TerritoryId, rng: &mut TestGameRng) {
     rng.constant(MISS);
     state.play_wire(&rules, &resolve_combat_kind(land, BattleKind::Amphibious), rng).unwrap();
     while state.phase
@@ -515,7 +514,7 @@ fn pure_beach_retreat_is_rejected() {
         .unwrap();
 
     let land = TerritoryId::new(2);
-    play_to_attacker_decision_on_land(&mut state, &rules, &rules, land, &mut rng);
+    play_to_attacker_decision_on_land(&mut state, &rules, land, &mut rng);
     let err = state.play_wire(&rules, &retreat(TerritoryId::new(0)), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::NoUnitsToRetreat(Some(TerritoryId::new(0)))));
     assert!(state.active_battle.is_some());
@@ -548,7 +547,7 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
     assert!(!state.board.stacks_in_beaches(land).is_empty());
     assert!(state.board.stacks_in(land).iter().any(|s| s.power.get() == RED));
 
-    play_to_attacker_decision_on_land(&mut state, &rules, &rules, land, &mut rng);
+    play_to_attacker_decision_on_land(&mut state, &rules, land, &mut rng);
     // Casualties already assigned in CombatAttackerCasualties; decision is order-only.
     // Ensure survivors remain on both overland and beach for a continuing battle after retreat.
     let overland = state.board.stacks_in(land).iter().filter(|s| s.power.get() == RED).map(|s| s.count).sum::<u16>();

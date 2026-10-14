@@ -303,8 +303,6 @@ pub(super) fn validate_unit_move_travel_path(state: &GameState, unit_move: &Unit
 
 #[cfg(test)]
 mod tests {
-
-    use crate::domain::api::openapi_gen::Options;
     use crate::domain::catalog::Resolve;
     use crate::domain::rules::test::GameConfigBuilder;
 

@@ -45,8 +45,8 @@ pub enum ReplayError {
     },
 }
 
-impl<'a> Game {
-    pub fn with_rng(game_config: &'a openapi_gen::GameConfig, rng: GameRngBox) -> Self {
+impl Game {
+    pub fn with_rng(game_config: &openapi_gen::GameConfig, rng: GameRngBox) -> Self {
         let rules = Arc::new(game_config.try_rules().expect("GameConfig must be validated before Game::with_rng"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         if rules.options.as_ref().and_then(|o| o.research.as_ref()).is_some() && state.capital_controlled_by_original_owner(state.current_power()) {
@@ -64,7 +64,7 @@ impl<'a> Game {
     }
 
     /// Live game whose dice come from a secret master seed (callers supply CSPRNG bytes).
-    pub fn secure(game_config: &'a openapi_gen::GameConfig, master: [u8; 32]) -> Self {
+    pub fn secure(game_config: &openapi_gen::GameConfig, master: [u8; 32]) -> Self {
         Self::with_rng(game_config, GameRngBox::Secure(SecureMasterRng::from_master(master)))
     }
 
@@ -90,7 +90,7 @@ impl<'a> Game {
     /// This is the client-scrub / audit path: identical dice to the live game, with no ability to
     /// roll anything new.
     pub fn replay_from_log(
-        game_config: &'a openapi_gen::GameConfig,
+        game_config: &openapi_gen::GameConfig,
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,
     ) -> Result<Self, ReplayError> {
@@ -120,7 +120,7 @@ impl<'a> Game {
     /// Rebuild a live game from a persisted event log: replay public history/roll log, then
     /// restore [`SecureMasterRng`] so subsequent batches continue from the same master.
     pub fn resume_secure(
-        game_config: &'a openapi_gen::GameConfig,
+        game_config: &openapi_gen::GameConfig,
         master: [u8; 32],
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,

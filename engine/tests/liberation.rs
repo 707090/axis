@@ -4,7 +4,6 @@ use axis_engine::action::combat::decision::capture_territory;
 use axis_engine::domain::api::convert::test::{combat_move, empty_combat_move, empty_mobilization, empty_noncombat_move, empty_purchase};
 use axis_engine::domain::api::convert::test::{wire_move_new, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::{Power as ApiPower, Territory as ApiTerritory, TerritoryTrait};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, Resolve, TerritoryId};
@@ -63,7 +62,7 @@ fn liberation_board(units: Vec<(u16, axis_engine::domain::api::openapi_gen::Unit
         .expect_build("liberation ruleset")
 }
 
-fn uk_takes_ukraine_trivial<'a>(state: &mut GameState, rules: &Rules) {
+fn uk_takes_ukraine_trivial(state: &mut GameState, rules: &Rules) {
     let mut rng = TestGameRng::new();
     begin_as_power(state, &rules, UK);
     state.phase = TurnPhase::CombatMove;

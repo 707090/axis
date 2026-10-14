@@ -13,7 +13,7 @@ pub struct LayeredUnitStacks {
     inner: BTreeMap<BoardLayer, UnitStacks>,
 }
 
-impl<'a> LayeredUnitStacks {
+impl LayeredUnitStacks {
     pub fn new() -> Self {
         Self::default()
     }

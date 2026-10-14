@@ -21,6 +21,8 @@ impl Alliance {
         Self { id }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+
     pub(crate) fn to_api(&self) -> crate::domain::api::openapi_gen::Alliance {
         crate::domain::api::openapi_gen::Alliance {}
     }
@@ -42,6 +44,8 @@ impl Power {
             starting_ipc: wire.starting_ipc,
         }
     }
+
+    #[cfg(any(test, feature = "test-support"))]
 
     pub(crate) fn to_api(&self) -> crate::domain::api::openapi_gen::Power {
         crate::domain::api::openapi_gen::Power {
@@ -76,6 +80,8 @@ impl Unit {
             abilities: wire.abilities.clone(),
         }
     }
+
+    #[cfg(any(test, feature = "test-support"))]
 
     pub(crate) fn to_api(&self) -> ApiUnit {
         ApiUnit {
@@ -156,6 +162,8 @@ impl Structure {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+
     pub(crate) fn to_api(&self) -> ApiStructure {
         ApiStructure {
             abilities: self.abilities.clone(),
@@ -212,6 +220,8 @@ impl Tech {
     pub(crate) fn from_api(id: TechId, _wire: &ApiTech) -> Self {
         Self { id }
     }
+
+    #[cfg(any(test, feature = "test-support"))]
 
     pub(crate) fn to_api(&self) -> ApiTech {
         ApiTech {}
@@ -292,6 +302,8 @@ impl Territory {
             }),
         }
     }
+
+    #[cfg(any(test, feature = "test-support"))]
 
     pub(crate) fn to_api(&self) -> ApiTerritory {
         match self.kind {

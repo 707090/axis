@@ -61,7 +61,7 @@ impl CombatHits {
 /// Eligible submerge selection for the current attacker/defender submerge phase (Default layer).
 ///
 /// Empty outside submerge phases or when no active battle / no eligible subs.
-pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState) -> crate::domain::stack::LayeredUnitStacks {
+pub fn eligible_submerge_stacks(state: &crate::domain::state::GameState) -> crate::domain::stack::LayeredUnitStacks {
     use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::stack::BoardLayer;
     use crate::domain::stack::LayeredUnitStacks;
@@ -87,7 +87,7 @@ pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState) 
 /// Hits are recorded per AAA firer unit id as defender hits (against the attacker).
 /// AAA casualty phases restrict assignment to air units; do not rely on firer hit_constraint.
 /// Each firer stack uses its own power's owned techs for the Radar threshold.
-pub fn roll_aaa<'a>(
+pub fn roll_aaa(
     rules: &Rules,
     stacks: &[UnitStack],
     rng: &mut dyn GameRng,
@@ -145,7 +145,7 @@ fn add_unit_hits(hits: &mut CombatHits, unit: UnitId, count: u16) {
     *hits.by_unit.entry(unit).or_insert(0) += count;
 }
 
-pub fn roll_side<'a>(
+pub fn roll_side(
     rules: &Rules,
     stacks: &[UnitStack],
     rng: &mut dyn GameRng,
@@ -187,7 +187,7 @@ pub fn roll_side<'a>(
 /// target stack is claimed at most once; later supporters fill remaining unclaimed units.
 /// Target order is also by unit id — not bonus-maximizing. See
 /// `docs/backlog/backend/support-assignment-priority.md` for multi-Support preference.
-pub(crate) fn support_roll_segments<'a>(
+pub(crate) fn support_roll_segments(
     rules: &Rules,
     side_stacks: &[&UnitStack],
     all_stacks: &[UnitStack],

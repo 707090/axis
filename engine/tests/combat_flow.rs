@@ -5,7 +5,6 @@ use axis_engine::domain::api::convert::test::{
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryTrait, UnitDomain};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, Resolve, TerritoryId, UnitId};
@@ -14,7 +13,6 @@ use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::combat::test::resolve_regular_battle_to_noncombat;
 use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
-use axis_engine::domain::rules::Rules;
 use axis_engine::domain::rules::test::GameConfigBuilder;
 use axis_engine::domain::rules::test::contested_land_config;
 use axis_engine::domain::stack::BattleSide;
@@ -678,7 +676,7 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
 
 #[test]
 fn same_master_seed_replays_the_same_combat() {
-    fn run_combat<'a>(game_config: &GameConfig, master: [u8; 32]) -> (GameState, Vec<RollSeed>) {
+    fn run_combat(game_config: &GameConfig, master: [u8; 32]) -> (GameState, Vec<RollSeed>) {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut source = TestGameRng::from_master(master);
         let mut roll_log = Vec::new();

@@ -15,7 +15,6 @@ use axis_engine::domain::api::convert::test::{
     unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryKind, Unit};
 use axis_engine::domain::catalog::test::{
     BLUE, HIT, MISS, RED, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue,
@@ -57,7 +56,7 @@ fn build(name: &str, territories: Vec<Territory>, edges: Vec<(u16, u16)>, stacks
 /// sea-to-land transition reaches `CombatDefenderCasualties` again immediately, within the very
 /// call that answers the previous one. The next fight's dice are rolled inside that same call,
 /// so re-force rolls *before* answering when the chained battle's die count differs.
-fn answer_defender_casualties<'a>(state: &mut GameState, rules: &Rules, ruleset: &Rules, rng: &mut TestGameRng) {
+fn answer_defender_casualties(state: &mut GameState, rules: &Rules, rng: &mut TestGameRng) {
     assert_eq!(
         state.phase,
         TurnPhase::Combat {
@@ -152,7 +151,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
     // Answering Channel's defender casualties auto-chains straight into the land battle — no
     // second `ResolveCombat` was issued. Land is 2 infantry (atk 1) vs 1 infantry (def 2).
     rng.force_rolls_cycling([HIT, MISS, MISS]);
-    answer_defender_casualties(&mut state, &rules, &rules, &mut rng);
+    answer_defender_casualties(&mut state, &rules, &mut rng);
 
     let battle = state.active_battle.as_ref().expect("auto-chained straight into the land battle");
     assert_eq!(battle.territory, TerritoryId::new(2));
@@ -172,7 +171,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
         "no bombard commitment here, straight to round 1"
     );
 
-    answer_defender_casualties(&mut state, &rules, &rules, &mut rng);
+    answer_defender_casualties(&mut state, &rules, &mut rng);
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -244,14 +243,14 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
 
     // Answering Channel A's defender casualties auto-chains straight into Channel B, not back to
     // `CombatSelectBattle`.
-    answer_defender_casualties(&mut state, &rules, &rules, &mut rng);
+    answer_defender_casualties(&mut state, &rules, &mut rng);
     let second_battle = state.active_battle.as_ref().expect("auto-chained into Channel B");
     assert_eq!(second_battle.territory, TerritoryId::new(2));
     assert_eq!(second_battle.kind, BattleKind::Amphibious);
 
     // Both sea zones clear — now auto-chained into the land battle itself (4 infantry vs 1).
     rng.force_rolls_cycling([HIT, HIT, HIT, HIT, MISS]);
-    answer_defender_casualties(&mut state, &rules, &rules, &mut rng);
+    answer_defender_casualties(&mut state, &rules, &mut rng);
     let land_battle = state.active_battle.as_ref().expect("auto-chained into the land battle");
     assert_eq!(land_battle.territory, TerritoryId::new(3));
     assert_eq!(land_battle.kind, BattleKind::Amphibious);
@@ -260,7 +259,7 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
         "the land battle resets the amphibious target, since it identifies the land itself"
     );
 
-    answer_defender_casualties(&mut state, &rules, &rules, &mut rng);
+    answer_defender_casualties(&mut state, &rules, &mut rng);
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
 }
 
@@ -321,7 +320,7 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
     assert_eq!(state.active_battle.as_ref().unwrap().territory, TerritoryId::new(1));
     // Land A is 2 infantry vs 1; those dice are rolled as this answer auto-chains.
     rng.force_rolls_cycling([HIT, MISS, MISS]);
-    answer_defender_casualties(&mut state, &rules, &rules, &mut rng);
+    answer_defender_casualties(&mut state, &rules, &mut rng);
 
     // Land A auto-continues into its own land battle...
     let battle = state.active_battle.as_ref().expect("auto-chained into land A");
@@ -339,7 +338,7 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
         "land B is independently resolvable now"
     );
 
-    answer_defender_casualties(&mut state, &rules, &rules, &mut rng);
+    answer_defender_casualties(&mut state, &rules, &mut rng);
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle, "land B still needs its own explicit pick");
 }
@@ -411,7 +410,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
         "Channel is the only contested invading sea zone"
     );
 
-    answer_defender_casualties(&mut state, &rules, &rules, &mut rng);
+    answer_defender_casualties(&mut state, &rules, &mut rng);
 
     let battle = state.active_battle.as_ref().expect("auto-chained into the land battle");
     assert_eq!(battle.territory, TerritoryId::new(3));

@@ -273,8 +273,6 @@ fn validate_amphibious_ignored_sub_warship(state: &GameState, movement: &UnitMov
 
 #[cfg(test)]
 mod tests {
-
-    use crate::domain::api::openapi_gen::Options;
     use crate::domain::rules::test::GameConfigBuilder;
 
     use crate::action::{MovementError, NeedsCompanion, NeedsContinuation, NextPhaseError};

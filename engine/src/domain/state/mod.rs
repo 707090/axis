@@ -40,7 +40,7 @@ pub struct GameState {
     pub turn_history: TurnHistory,
 }
 
-impl<'a> GameState {
+impl GameState {
     /// Seed live state from domain [`Rules`] plus wire setup (init-only placements).
     pub fn from_game_config(rules: Arc<Rules>, setup: &openapi_gen::Setup) -> Self {
         let mut control = BTreeMap::new();
@@ -397,8 +397,6 @@ impl<'a> GameState {
 
 #[cfg(test)]
 mod tests {
-
-    use crate::domain::api::openapi_gen::Options;
     use crate::domain::catalog::Resolve;
     use crate::domain::rules::test::GameConfigBuilder;
 
