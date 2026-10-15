@@ -19,11 +19,14 @@ import {
   eligibleCasualtyStacks,
   flattenEligibleStacks,
   hitSlotsPerShip,
+  lastCasualtyBlockedTooltip,
   maxCountsForEligible,
+  nonLastCasualtyFullyAssigned,
   pressOrder,
   requiredAssignableCasualties,
   RETREAT_IN_PLACE,
   retreatOrder,
+  sanitizeLastCasualtyCounts,
   type EligibleCasualtyStack,
 } from './casualties'
 
@@ -293,5 +296,67 @@ assert(
   chosenDecisionOrder('Retreat', null).kind === 'Press',
   'unselected retreat falls back to press',
 )
+
+const destroyerKey = combatStackIdentityKey('default', 0, 7, {})
+const transportKey = combatStackIdentityKey('default', 0, 8, {})
+const seaEligible: EligibleCasualtyStack[] = [
+  {
+    key: destroyerKey,
+    layer: 'default',
+    power: 0,
+    unit: 7,
+    shipCount: 2,
+    max: 2,
+    abilities: {},
+  },
+  {
+    key: transportKey,
+    layer: 'default',
+    power: 0,
+    unit: 8,
+    shipCount: 1,
+    max: 1,
+    abilities: {},
+  },
+]
+const isTransport = (unit: number) => unit === 8
+assert(
+  !nonLastCasualtyFullyAssigned(seaEligible, { [destroyerKey]: 0, [transportKey]: 0 }, isTransport),
+  'LastCasualty locked while warships remain',
+)
+assert(
+  !nonLastCasualtyFullyAssigned(seaEligible, { [destroyerKey]: 1, [transportKey]: 0 }, isTransport),
+  'LastCasualty locked until all warship hit slots are assigned',
+)
+assert(
+  nonLastCasualtyFullyAssigned(seaEligible, { [destroyerKey]: 2, [transportKey]: 0 }, isTransport),
+  'LastCasualty unlocks once non-LastCasualty stacks are exhausted',
+)
+assert(
+  nonLastCasualtyFullyAssigned(
+    seaEligible.filter((row) => row.unit === 8),
+    { [transportKey]: 0 },
+    isTransport,
+  ),
+  'LastCasualty-only eligible is unlocked immediately',
+)
+assert(
+  lastCasualtyBlockedTooltip('Transport') ===
+    'Transport must be among the last casualties selected for a battle',
+  'blocked tooltip matches card copy',
+)
+const cleared = sanitizeLastCasualtyCounts(
+  seaEligible,
+  { [destroyerKey]: 1, [transportKey]: 1 },
+  isTransport,
+)
+assert(cleared[transportKey] === 0, 'sanitize clears LastCasualty when warships remain')
+assert(cleared[destroyerKey] === 1, 'sanitize leaves non-LastCasualty counts alone')
+const kept = sanitizeLastCasualtyCounts(
+  seaEligible,
+  { [destroyerKey]: 2, [transportKey]: 1 },
+  isTransport,
+)
+assert(kept[transportKey] === 1, 'sanitize keeps LastCasualty once warships are exhausted')
 
 console.log('casualties.test.ts: ok')

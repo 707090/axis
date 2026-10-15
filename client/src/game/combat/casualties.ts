@@ -48,6 +48,46 @@ export function maxCountsForEligible(
   return Object.fromEntries(eligible.map((stack) => [stack.key, stack.max]))
 }
 
+/**
+ * Tooltip when a LastCasualty stack is shown but not yet selectable
+ * (mirrors engine `TransportBeforeWarship` / LastCasualty-last validation).
+ */
+export function lastCasualtyBlockedTooltip(unitName: string): string {
+  return `${unitName} must be among the last casualties selected for a battle`
+}
+
+/**
+ * True when every non-LastCasualty eligible stack is fully assigned (or none exist).
+ * LastCasualty chips may only gain hits once this is true.
+ */
+export function nonLastCasualtyFullyAssigned(
+  eligible: readonly EligibleCasualtyStack[],
+  counts: Record<string, number>,
+  isLastCasualty: (unit: UnitStack['unit']) => boolean,
+): boolean {
+  return eligible
+    .filter((stack) => !isLastCasualty(stack.unit))
+    .every((stack) => (counts[stack.key] ?? 0) >= stack.max)
+}
+
+/** Zero LastCasualty stepper counts when non-LastCasualty stacks are no longer exhausted. */
+export function sanitizeLastCasualtyCounts(
+  eligible: readonly EligibleCasualtyStack[],
+  counts: Record<string, number>,
+  isLastCasualty: (unit: UnitStack['unit']) => boolean,
+): Record<string, number> {
+  if (nonLastCasualtyFullyAssigned(eligible, counts, isLastCasualty)) return counts
+  let changed = false
+  const next = { ...counts }
+  for (const stack of eligible) {
+    if (!isLastCasualty(stack.unit)) continue
+    if ((next[stack.key] ?? 0) === 0) continue
+    next[stack.key] = 0
+    changed = true
+  }
+  return changed ? next : counts
+}
+
 export function casualtyPhaseLabel(phase: TurnPhase): string {
   if (isStrategicBombingPhase(phase)) {
     switch (phase.step) {
