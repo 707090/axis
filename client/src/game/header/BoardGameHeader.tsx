@@ -5,7 +5,6 @@ import { actingSeatPower } from '../auth/seatKeys'
 import { catalogEntryIds } from '../board/gameConfig'
 import { useGame } from '../GameContext'
 import { formatTurnPhase, isGameOverPhase } from '../turnPhase'
-import { playRound } from './playRound'
 import { GameSettingsModal } from './GameSettingsModal'
 import { HeaderIcon } from './headerChrome'
 import { MobilizationZonePopout } from './MobilizationZonePopout'
@@ -47,10 +46,7 @@ export function BoardGameHeader({
   const winnerName = concluded ? gameConfig.allianceName(phase.victor) : null
   const bank = state.ipc[String(perspectivePower)] ?? 0
   const online = seatOnlinePowers(gameConfig, gameId)
-  const round = playRound(
-    historyLength,
-    catalogEntryIds(gameConfig.rules.powers ?? {}).length,
-  )
+  const round = Math.floor(historyLength / catalogEntryIds(gameConfig.rules.powers ?? {}).length) + 1
 
   const status = concluded ? 'Game over' : canAct ? 'Your turn' : 'Waiting'
   const phaseText = concluded ? `${winnerName} won` : formatTurnPhase(phase)
