@@ -9,6 +9,6 @@ properties:
     type: boolean
     description: >
       True when this pending battle has no real fight (empty/AAA-only land takeover,
-      transport-only sea sink, or amphibious with clear seas and trivial land). The
-      engine auto-resolves resolvable trivial battles; clients may label them but
-      players do not submit ResolveCombat for them.
+      transport-only sea sink, or amphibious with clear-or-transport-only seas and
+      trivial land). The engine auto-resolves resolvable trivial battles; clients may
+      label them but players do not submit ResolveCombat for them.
