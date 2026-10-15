@@ -80,7 +80,7 @@ fn commit_unit_move(state: &mut GameState, unit_move: &UnitMove) -> Result<(), M
                 )?;
                 // Combat Move amphibious unload is announce-only: intent is stored in
                 // `turn_history.combat_unloads` and beaches materialize at land-battle start.
-                if phase != TurnPhase::CombatMove {
+                if phase == TurnPhase::NoncombatMove {
                     load::apply_unload_step(&state.rules, &mut state.board, state.current_power, &mut moving, land_to, phase)?;
                 }
             }
