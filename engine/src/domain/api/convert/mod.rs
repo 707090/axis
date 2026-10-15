@@ -196,7 +196,6 @@ pub fn game_state_to_openapi(rules: &Rules, state: &GameState) -> Result<openapi
             openapi_gen::GameStateIpc { additional_properties }
         },
         current_power: state.current_power().id.get(),
-        round: state.round,
         phase: state.phase.into(),
         mobilization_zone: Purchases::to_wire(&rules, &state.mobilization_zone),
         techs: techs_to_openapi(&state.techs),
@@ -350,9 +349,6 @@ pub fn game_state_from_openapi(rules: &Rules, wire: &openapi_gen::GameState) -> 
     let structures = structures_from_openapi(rules, &wire.structures)?;
     let current_power = PowerId::new(wire.current_power);
     rules.try_power(current_power).map_err(ConvertError::from_validate)?;
-    if wire.round == 0 {
-        return Err(ConvertError::InvalidWire("round must be at least 1".to_string()));
-    }
     let mobilization_zone = Purchases::from_wire(&rules, &wire.mobilization_zone).map_err(ConvertError::from_validate)?;
     let techs = techs_from_openapi(rules, &wire.techs)?;
     let active_battle = wire.active_battle.as_ref().map(|battle| active_battle_from_openapi(rules, battle)).transpose()?;
@@ -366,7 +362,6 @@ pub fn game_state_from_openapi(rules: &Rules, wire: &openapi_gen::GameState) -> 
         structures,
         ipc,
         current_power,
-        wire.round,
         wire.phase.clone().into(),
         mobilization_zone,
         techs,
@@ -828,7 +823,6 @@ mod tests {
         assert!(!openapi.control.additional_properties.contains_key("1"));
         assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
         assert_eq!(openapi.current_power, 0);
-        assert_eq!(openapi.round, 1);
         assert!(matches!(openapi.phase, openapi_gen::TurnPhase::TurnPhaseCombatMove(_)));
         assert!(openapi.active_battle.is_none());
         assert!(!openapi.board.default.additional_properties.is_empty());
@@ -889,17 +883,6 @@ mod tests {
         );
         let back = game_state_from_openapi(&rules, &wire).unwrap();
         assert_eq!(back.techs, state.techs);
-    }
-
-    #[test]
-    fn game_state_from_openapi_rejects_round_zero() {
-        let game_config = GameConfig::example_tiny();
-        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let mut wire = game_state_to_openapi(&rules, &state).unwrap();
-        wire.round = 0;
-        let err = game_state_from_openapi(&rules, &wire).unwrap_err();
-        assert!(matches!(err, ConvertError::InvalidWire(message) if message.contains("round")));
     }
 
     #[test]

@@ -40,7 +40,6 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub success_threshold: i64,", "pub success_threshold: u16,"),
     ("pub chart: i64,", "pub chart: u16,"),
     ("pub n_charts: i64,", "pub n_charts: u16,"),
-    ("pub round: i64,", "pub round: u16,"),
     ("std::collections::BTreeMap<String, i64>", "std::collections::BTreeMap<String, u16>"),
 ];
 
@@ -134,7 +133,6 @@ pub type TechId = i64;
     pub success_threshold: i64,
     pub chart: i64,
     pub n_charts: i64,
-    pub round: i64,
     pub additional_properties: std::collections::BTreeMap<String, i64>,
 "#;
         let out = apply_patch(input);
@@ -159,7 +157,6 @@ pub type TechId = i64;
         assert!(out.contains("pub success_threshold: u16,"));
         assert!(out.contains("pub chart: u16,"));
         assert!(out.contains("pub n_charts: u16,"));
-        assert!(out.contains("pub round: u16,"));
         assert!(out.contains("pub history_len: i64,"));
         assert!(out.contains("BTreeMap<String, u16>"));
         assert!(already_native_uint16(&out));

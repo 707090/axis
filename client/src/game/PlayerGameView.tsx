@@ -343,6 +343,7 @@ export function PlayerGameView({
         <BoardGameHeader
           gameId={game.id}
           state={game.state}
+          historyLength={game.history.length}
           perspectivePower={perspectivePower}
           ownedPowers={ownedPowers}
           busy={busy}

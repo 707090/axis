@@ -32,8 +32,6 @@ pub struct GameState {
     pub structures: PlacedStructures,
     pub ipc: BTreeMap<PowerId, u16>,
     pub(crate) current_power: PowerId,
-    /// 1-indexed round of play. Increments when turn order wraps to the first catalog power.
-    pub round: u16,
     pub phase: TurnPhase,
     pub mobilization_zone: Purchases,
     /// Technologies owned by each power (keyed by power catalog id).
@@ -86,7 +84,6 @@ impl GameState {
             structures,
             ipc,
             current_power,
-            round: 1,
             phase: TurnPhase::Purchase,
             mobilization_zone: Purchases::new(),
             techs: BTreeMap::new(),
@@ -103,7 +100,6 @@ impl GameState {
         structures: PlacedStructures,
         ipc: BTreeMap<PowerId, u16>,
         current_power: PowerId,
-        round: u16,
         phase: TurnPhase,
         mobilization_zone: Purchases,
         techs: BTreeMap<PowerId, BTreeSet<TechId>>,
@@ -117,7 +113,6 @@ impl GameState {
             structures,
             ipc,
             current_power,
-            round,
             phase,
             mobilization_zone,
             techs,

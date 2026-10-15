@@ -5,7 +5,6 @@ required:
   - structures
   - ipc
   - current_power
-  - round
   - phase
   - mobilization_zone
   - techs
@@ -40,15 +39,6 @@ properties:
       power in the ruleset must have an entry.
   current_power:
     $ref: '../game_config/catalogs/PowerId.yaml'
-  round:
-    type: integer
-    format: uint16
-    minimum: 1
-    description: >
-      1-indexed round of play. Starts at 1. Increments when turn order wraps
-      to the first catalog power after a complete cycle (the same wrap that
-      checks victory cities). A concluded game keeps the round that just
-      completed.
   phase:
     $ref: './TurnPhase.yaml'
   mobilization_zone:
