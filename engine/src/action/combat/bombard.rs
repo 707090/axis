@@ -12,7 +12,7 @@ use crate::domain::rules::Board;
 use crate::domain::rules::Rules;
 use crate::domain::stack::{BoardPlacements, UnitStack};
 use crate::domain::state::GameState;
-use crate::domain::turn_history::TurnHistory;
+use crate::domain::turn_history::{TurnHistory, announced_own_unload_cargo_count};
 
 /// One invading sea zone the firer picker must cover for the active amphibious land battle.
 #[derive(Clone, Debug)]
@@ -170,7 +170,7 @@ fn remaining_other_unload_cap(state: &GameState, sea: TerritoryId, this_land: Te
             }
             let other = *state.rules.board.expect_territory(land);
             if state.next_amphibious_step(other).is_some() {
-                cap = cap.saturating_add(crate::domain::turn_history::announced_own_unload_cargo_count(unit_move, current, &state.rules));
+                cap = cap.saturating_add(announced_own_unload_cargo_count(unit_move, current, &state.rules));
             }
         }
     }

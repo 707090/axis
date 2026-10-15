@@ -23,8 +23,9 @@ pub struct TurnHistory {
     pub materialized_combat_unload_lands: BTreeSet<TerritoryId>,
     /// Battle territory → territories attackers entered from during combat move.
     pub combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
-    /// Territories where Conduct Combat has been fought this turn. Shore bombardment is
-    /// ineligible from seas in this set even after the zone is cleared.
+    /// Territories where Conduct Combat has been fought this turn (including trivial
+    /// takeovers / transport sinks / amphibious captures). Shore bombardment is ineligible
+    /// from seas in this set even after the zone is cleared.
     pub concluded_combats: BTreeSet<TerritoryId>,
     /// Territories the attacker opted out of Air-only combat during Combat Move.
     pub disengaged_territories: BTreeSet<TerritoryId>,

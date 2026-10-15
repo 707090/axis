@@ -1,6 +1,7 @@
 //! Auto-resolve pending battles that have no real fight (trivial takeovers / transport sinks).
 
 use crate::action::combat::decision::capture_territory;
+use crate::action::movement::load::materialize_amphibious_unloads_for_land;
 use crate::domain::PendingBattle;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
@@ -19,16 +20,29 @@ pub fn resolve_trivial_battle(state: &mut GameState, battle: PendingBattle) -> R
     super::mark_participating_stacks_moved(&state.rules, &mut state.board, power, territory.id);
 
     match battle.kind {
-        BattleKind::StrategicBombing => Err(CombatError::NotContested(battle.territory)),
+        BattleKind::StrategicBombing => return Err(CombatError::NotContested(battle.territory)),
         BattleKind::Amphibious => {
             debug_assert!(territory.kind == TerritoryKind::Land);
-            resolve_trivial_land(state, territory)
+            // Transport-only invading seas are part of a trivial amphibious assault: sink them and
+            // mark each sea concluded so shore bombardment stays ineligible from those zones.
+            for sea in state.invading_sea_zones(territory.id).collect::<Vec<_>>() {
+                if state.is_trivial_transport_only_sea(sea) {
+                    super::mark_participating_stacks_moved(&state.rules, &mut state.board, power, sea);
+                    resolve_trivial_transport_sea(&state.rules, &mut state.board, state.current_power, sea)?;
+                    state.turn_history.record_concluded_combat(sea);
+                }
+            }
+            resolve_trivial_land(state, territory)?;
         }
         BattleKind::Regular => match territory.kind {
-            TerritoryKind::Land => resolve_trivial_land(state, territory),
-            TerritoryKind::Sea => resolve_trivial_transport_sea(&state.rules, &mut state.board, state.current_power, territory.id),
+            TerritoryKind::Land => resolve_trivial_land(state, territory)?,
+            TerritoryKind::Sea => resolve_trivial_transport_sea(&state.rules, &mut state.board, state.current_power, territory.id)?,
         },
     }
+    // Match `end_battle`: every concluded Conduct Combat territory (including trivial takeovers /
+    // transport sinks / amphibious captures) is recorded for bombardment and history.
+    state.turn_history.record_concluded_combat(battle.territory);
+    Ok(())
 }
 
 /// Drain every currently-resolvable trivial pending battle (battle-order aware).
@@ -41,7 +55,7 @@ pub fn drain_resolvable_trivial_battles(state: &mut GameState) -> Result<(), Com
         for battle in trivial {
             if battle.kind == BattleKind::Amphibious {
                 let land = *state.rules.board.expect_territory(battle.territory);
-                crate::action::movement::load::materialize_amphibious_unloads_for_land(state, land).map_err(|_| CombatError::InvalidUnitMovement)?;
+                materialize_amphibious_unloads_for_land(state, land).map_err(|_| CombatError::InvalidUnitMovement)?;
             }
             resolve_trivial_battle(state, battle)?;
         }
