@@ -87,6 +87,7 @@ fn game_state_with_null_control_converts_to_openapi() {
 
     let openapi = game_state_to_openapi(&rules, &state).unwrap();
     assert_eq!(openapi.current_power, 0);
+    assert_eq!(openapi.round, 1);
     assert_eq!(openapi.control.additional_properties.get("0"), Some(&0));
     assert!(!openapi.control.additional_properties.contains_key("1"));
     assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
@@ -180,6 +181,7 @@ fn game_state_wire_round_trips() {
     };
 
     let wire = game_state_to_openapi(&rules, &state).unwrap();
+    assert_eq!(wire.round, 1);
     let restored = game_state_from_openapi(&rules, &wire).unwrap();
     assert_eq!(restored, state);
     assert_eq!(restored.pending_battles(), state.pending_battles());

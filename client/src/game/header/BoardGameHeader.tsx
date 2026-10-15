@@ -21,8 +21,8 @@ export type BoardGameHeaderProps = {
 }
 
 /**
- * Full-width game board header: acting power roster, turn/phase status,
- * bank + mobilization zone, and settings (UI scale + debug dump).
+ * Full-width game board header: acting power roster (round + power), turn/phase
+ * status, bank + mobilization zone, and settings (UI scale + debug dump).
  */
 export function BoardGameHeader({
   gameId,
@@ -59,6 +59,7 @@ export function BoardGameHeader({
           }}
           onClose={() => setRosterOpen(false)}
           acting={acting}
+          round={state.round}
           ownedPowers={ownedPowers}
           online={online}
         />

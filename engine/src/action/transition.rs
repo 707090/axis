@@ -143,6 +143,7 @@ impl GameState {
             if let Some(victor) = self.concluding_victor(&rules.victory_cities_to_win) {
                 return TurnPhase::GameOver { victor };
             }
+            self.round = self.round.saturating_add(1);
         }
         self.current_power = next;
         self.begin_turn_state(rules, research_enabled)

@@ -88,13 +88,16 @@ fn play_full_round(game: &mut Game) {
 fn wrap_concludes_for_the_alliance_holding_the_city() {
     let game_config = one_vc(1);
     let mut game = Game::from_game_config(&game_config);
+    assert_eq!(game.state.round, 1);
 
     skip_turn(&mut game);
     assert_eq!(game.state.phase, TurnPhase::Purchase);
     assert_eq!(game.state.current_power().id, PowerId::new(BLUE));
+    assert_eq!(game.state.round, 1);
 
     skip_turn(&mut game);
     assert_eq!(game.state.phase, TurnPhase::GameOver { victor: AllianceId::new(AXIS) });
+    assert_eq!(game.state.round, 1, "concluded game keeps the round that just completed");
     assert_eq!(
         game.state.current_power().id,
         PowerId::new(BLUE),
@@ -106,10 +109,12 @@ fn wrap_concludes_for_the_alliance_holding_the_city() {
 fn impossible_threshold_keeps_wrapping_to_purchase() {
     let game_config = one_vc(u16::MAX);
     let mut game = Game::from_game_config(&game_config);
+    assert_eq!(game.state.round, 1);
 
     play_full_round(&mut game);
     assert_eq!(game.state.phase, TurnPhase::Purchase);
     assert_eq!(game.state.current_power().id, PowerId::new(RED));
+    assert_eq!(game.state.round, 2);
 }
 
 #[test]
