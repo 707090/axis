@@ -316,24 +316,13 @@ export function CombatCasualtiesSubview({
     if (!canAct || busy || mustTakeAll) return
     const stack = eligible.find((row) => row.key === key)
     if (!stack) return
-    if (
-      delta > 0 &&
-      isLastCasualty(stack.unit) &&
-      !nonLastCasualtyFullyAssigned(eligible, counts, isLastCasualty)
-    ) {
-      return
-    }
     const current = counts[key] ?? 0
     const assigned = Object.values(counts).reduce((sum, count) => sum + count, 0)
     const rem = assignTotal - assigned
     const maxAllowed = maxForStack(stack, current, rem, mustTakeAll)
     const nextCount = Math.max(0, Math.min(maxAllowed, current + delta))
     if (nextCount === current) return
-    const next = sanitizeLastCasualtyCounts(
-      eligible,
-      { ...counts, [key]: nextCount },
-      isLastCasualty,
-    )
+    const next = { ...counts, [key]: nextCount }
     setCounts(next)
     emitCasualtyDraft(next, orderKind, retreatTerritory)
   }
