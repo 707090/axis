@@ -2,6 +2,7 @@ import { useState } from 'react'
 import clsx from 'clsx'
 import type { GameState, PowerId } from '../api/types'
 import { actingSeatPower } from '../auth/seatKeys'
+import { catalogEntryIds } from '../board/gameConfig'
 import { useGame } from '../GameContext'
 import { formatTurnPhase, isGameOverPhase } from '../turnPhase'
 import { GameSettingsModal } from './GameSettingsModal'
@@ -15,18 +16,20 @@ import './BoardGameHeader.css'
 export type BoardGameHeaderProps = {
   gameId: string
   state: GameState
+  historyLength: number
   perspectivePower: PowerId
   ownedPowers: readonly PowerId[]
   busy: boolean
 }
 
 /**
- * Full-width game board header: acting power roster, turn/phase status,
- * bank + mobilization zone, and settings (UI scale + debug dump).
+ * Full-width game board header: acting power roster (round + power), turn/phase
+ * status, bank + mobilization zone, and settings (UI scale + debug dump).
  */
 export function BoardGameHeader({
   gameId,
   state,
+  historyLength,
   perspectivePower,
   ownedPowers,
   busy,
@@ -43,6 +46,7 @@ export function BoardGameHeader({
   const winnerName = concluded ? gameConfig.allianceName(phase.victor) : null
   const bank = state.ipc[String(perspectivePower)] ?? 0
   const online = seatOnlinePowers(gameConfig, gameId)
+  const round = Math.floor(historyLength / catalogEntryIds(gameConfig.rules.powers ?? {}).length) + 1
 
   const status = concluded ? 'Game over' : canAct ? 'Your turn' : 'Waiting'
   const phaseText = concluded ? `${winnerName} won` : formatTurnPhase(phase)
@@ -59,6 +63,7 @@ export function BoardGameHeader({
           }}
           onClose={() => setRosterOpen(false)}
           acting={acting}
+          round={round}
           ownedPowers={ownedPowers}
           online={online}
         />
