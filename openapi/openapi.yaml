@@ -90,9 +90,9 @@ paths:
       summary: Get the composed game-config for a game
       description: >
         Returns the composed [`GameConfig`](./schemas/game_config/GameConfig.yaml)
-        for the game's stored derivation (catalogs, ruleset, embedded geometry,
-        `optional_rules`, and locale-projected `strings`). Clients read
-        behavioral flags from `optional_rules` and display names from
+        for the game's stored derivation (`name`, `rules`, `setup`, optional
+        embedded geometry, and locale-projected `strings`). Clients read
+        behavioral flags from `rules.options` and display names from
         `strings.<locale>`.
       responses:
         '200':
@@ -197,21 +197,25 @@ paths:
 
 components:
   schemas:
-    # Game-config file types (catalogs/ruleset, geometry, strings) are not on
+    # Game-config file types (rules/setup, geometry, strings) are not on
     # HTTP paths yet; listed here so codegen includes them (prune_models =
-    # false) for a future ruleset / config API.
-    Catalogs:
-      $ref: './schemas/game_config/catalogs/Catalogs.yaml'
-    Ruleset:
-      $ref: './schemas/game_config/catalogs/Ruleset.yaml'
+    # false) for a future rules / config API.
     GameConfig:
       $ref: './schemas/game_config/GameConfig.yaml'
-    RulesetOverlay:
-      $ref: './schemas/game_config/catalogs/RulesetOverlay.yaml'
-    BoardTopology:
-      $ref: './schemas/game_config/catalogs/BoardTopology.yaml'
-    BoardTopologyOverlay:
-      $ref: './schemas/game_config/catalogs/BoardTopologyOverlay.yaml'
+    Rules:
+      $ref: './schemas/game_config/rules/Rules.yaml'
+    RulesOverlay:
+      $ref: './schemas/game_config/rules/RulesOverlay.yaml'
+    Board:
+      $ref: './schemas/game_config/rules/Board.yaml'
+    BoardOverlay:
+      $ref: './schemas/game_config/rules/BoardOverlay.yaml'
+    Setup:
+      $ref: './schemas/game_config/setup/Setup.yaml'
+    SetupOverlay:
+      $ref: './schemas/game_config/setup/SetupOverlay.yaml'
+    Options:
+      $ref: './schemas/game_config/rules/Options.yaml'
     OptionalRuleCategory:
       $ref: './schemas/game_config/catalogs/OptionalRuleCategory.yaml'
     OptionalRulesTable:
@@ -234,10 +238,12 @@ components:
       $ref: './schemas/game_config/strings/NamedEntry.yaml'
     GameConfigDerivation:
       $ref: './schemas/game_config/GameConfigDerivation.yaml'
+    GameConfigDerivationLayer:
+      $ref: './schemas/game_config/GameConfigDerivationLayer.yaml'
     GameConfigLayer:
       $ref: './schemas/game_config/GameConfigLayer.yaml'
-    GameConfigOptionalRules:
-      $ref: './schemas/game_config/GameConfigOptionalRules.yaml'
+    GameConfigLayerReference:
+      $ref: './schemas/game_config/GameConfigLayerReference.yaml'
     GameConfigProfile:
       $ref: './schemas/game_config/GameConfigProfile.yaml'
     GameConfigProfileLayer:
@@ -268,6 +274,14 @@ components:
       $ref: './schemas/game_config/catalogs/StructureId.yaml'
     StructurePlacement:
       $ref: './schemas/game_config/catalogs/StructurePlacement.yaml'
+    Tech:
+      $ref: './schemas/game_config/catalogs/Tech.yaml'
+    TechId:
+      $ref: './schemas/game_config/catalogs/TechId.yaml'
+    ResearchRules:
+      $ref: './schemas/game_config/ResearchRules.yaml'
+    ResearchStep:
+      $ref: './schemas/domain/ResearchStep.yaml'
     PlacedUnitStacks:
       $ref: './schemas/domain/PlacedUnitStacks.yaml'
     BoardLayer:

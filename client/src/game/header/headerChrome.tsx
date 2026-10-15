@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import type { PowerId } from '../api/types'
 import purchaseSvg from './icons/purchase.svg?raw'
 import settingsSvg from './icons/settings.svg?raw'
@@ -36,17 +37,13 @@ export function OnlineDot({
   onAccent?: boolean
   lightAccent?: boolean
 }) {
-  const className = [
-    'board-game-header-online',
-    online ? 'is-online' : '',
-    onAccent ? 'on-accent' : '',
-    lightAccent ? 'is-light' : '',
-  ]
-    .filter(Boolean)
-    .join(' ')
   return (
     <span
-      className={className}
+      className={clsx('board-game-header-online', {
+        'is-online': online,
+        'on-accent': onAccent,
+        'is-light': lightAccent,
+      })}
       title={online ? 'Online' : 'Offline'}
       aria-label={online ? 'Online' : 'Offline'}
     />
@@ -56,11 +53,7 @@ export function OnlineDot({
 export function YouBadge({ lightAccent }: { lightAccent?: boolean }) {
   return (
     <span
-      className={
-        lightAccent
-          ? 'board-game-header-you on-accent is-light'
-          : 'board-game-header-you on-accent'
-      }
+      className={clsx('board-game-header-you', 'on-accent', { 'is-light': lightAccent })}
     >
       YOU
     </span>

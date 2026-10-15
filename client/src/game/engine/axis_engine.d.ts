@@ -16,6 +16,7 @@ declare module '*axis_engine.js' {
     casualty_selection(state_json: string): string
     legal_retreat_destinations(state_json: string): string
     submerge_selection(state_json: string): string
+    bombard_selection(state_json: string): string
     acting_power(state_json: string): number
     format_next_phase_error(error_json: string, locale: string): string
     action_signing_message(
@@ -23,47 +24,47 @@ declare module '*axis_engine.js' {
       history_len: bigint,
       action_json: string,
     ): Uint8Array
-    legal_travel_destinations(
+    graded_travel_destinations(
       state_json: string,
-      origin: number,
-      stack_json: string,
-      phase_json: string,
-      other_moves_json: string,
+      draft_combat_moves_json: string,
+      selected_index: number,
     ): string
     shortest_travel_path(
       state_json: string,
       origin: number,
       destination: number,
       stack_json: string,
-      phase_json: string,
       other_moves_json: string,
     ): string
-    legal_strategic_bombing_destinations(
+    graded_unload_destinations(
       state_json: string,
-      origin: number,
-      stack_json: string,
-      other_moves_json: string,
+      draft_combat_moves_json: string,
+      selected_index: number,
     ): string
-    legal_load_destinations(
+    graded_load_destinations(
       state_json: string,
-      at: number,
-      stack_json: string,
-      phase_json: string,
+      draft_combat_moves_json: string,
+      selected_index: number,
     ): string
-    legal_unload_destinations(
+    grade_unit_move(
       state_json: string,
-      at: number,
-      stack_json: string,
-      phase_json: string,
+      draft_combat_moves_json: string,
+      selected_index: number,
     ): string
     legal_load_cargo(
       state_json: string,
       at: number,
       land: number,
       stack_json: string,
-      phase_json: string,
     ): string
     carrier_can_accept_cargoes(carrier_json: string, additions_json: string): boolean
     combat_dice(seed_hex: string, count: number): Uint8Array
+    combat_roll_preview(state_json: string): string
+    ability_is_active(state_json: string, stack_json: string, ability_json: string): boolean
+    enemy_has_ability(
+      state_json: string,
+      holder_side_json: string,
+      ability_json: string,
+    ): boolean
   }
 }

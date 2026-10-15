@@ -8,17 +8,17 @@ use super::unit_stacks::UnitStacks;
 /// Unit stacks keyed by [`BoardLayer`] (casualty / submerge selections).
 #[derive(Clone, Debug, Default, Eq, PartialEq, Educe)]
 #[educe(Deref, DerefMut)]
-pub struct LayeredUnitStacks<'a> {
+pub struct LayeredUnitStacks {
     #[educe(Deref, DerefMut)]
-    inner: BTreeMap<BoardLayer, UnitStacks<'a>>,
+    inner: BTreeMap<BoardLayer, UnitStacks>,
 }
 
-impl<'a> LayeredUnitStacks<'a> {
+impl LayeredUnitStacks {
     pub fn new() -> Self {
         Self::default()
     }
 
-    pub fn from_layer(layer: BoardLayer, stacks: UnitStacks<'a>) -> Self {
+    pub fn from_layer(layer: BoardLayer, stacks: UnitStacks) -> Self {
         let mut out = Self::new();
         if !stacks.is_empty() {
             out.inner.insert(layer, stacks);
@@ -31,12 +31,12 @@ impl<'a> LayeredUnitStacks<'a> {
         self.inner.values().all(|stacks| stacks.is_empty())
     }
 
-    pub fn into_iter_layers(self) -> impl Iterator<Item = (BoardLayer, UnitStacks<'a>)> {
+    pub fn into_iter_layers(self) -> impl Iterator<Item = (BoardLayer, UnitStacks)> {
         self.inner.into_iter()
     }
 
     /// Flatten all layers into one stack list (order: Default, StructureAirspace, Beaches, Retreated).
-    pub fn flattened(&self) -> UnitStacks<'a> {
+    pub fn flattened(&self) -> UnitStacks {
         let mut out = UnitStacks::new();
         for layer in BoardLayer::ALL {
             if let Some(stacks) = self.inner.get(&layer) {

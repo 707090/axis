@@ -5,7 +5,7 @@ import type { MobilizationData } from './mobilizationHelpers'
 import {
   compareMobilizationSites,
   eligibleStructureTerritories,
-  pendingPurchaseUnits,
+  mobilizationZoneUnits,
   pendingStructureCount,
 } from './mobilizationHelpers'
 
@@ -29,11 +29,11 @@ export function fetchMobilizationData(
   gameConfig: GameConfig,
   state: GameState,
 ): MobilizationData {
-  const pendingStructures = state.pending_purchases.structures
+  const pendingStructures = state.mobilization_zone.structures
   return {
     currentPower: state.current_power,
     territories: mobilizationTerritories(queries, gameConfig, state),
-    pendingUnits: pendingPurchaseUnits(state),
+    pendingUnits: mobilizationZoneUnits(state),
     pendingStructures,
     pendingStructuresCount: pendingStructureCount(pendingStructures),
     eligibleStructureTerritories: eligibleStructureTerritories(gameConfig, state),

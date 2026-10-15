@@ -1,22 +1,21 @@
-//! Combat randomness: a secret master seed that mints one public sub-seed per roll batch.
+//! Game randomness: a secret master seed that mints one public sub-seed per roll batch.
 //!
-//! A *batch* is a group of dice with no player decision inside it (shore bombardment, one AAA
-//! volley, one combat round's simultaneous fire, one strategic-bombing damage roll). Each batch
-//! gets a fresh [`RollSeed`] derived from the secret master, and only the sub-seed is published.
-//! Rolls that already happened are therefore reproducible by anyone, while the next batch stays
-//! unpredictable — an attacker cannot preview the coming round before choosing to press.
+//! A *batch* is a group of rolls with no player decision inside it (shore bombardment, one AAA
+//! volley, one combat round's simultaneous fire, one strategic-bombing damage roll, research
+//! success dice). Each batch gets a fresh [`RollSeed`] derived from the secret master, and only
+//! the sub-seed is published. Rolls that already happened are therefore reproducible by anyone,
+//! while the next batch stays unpredictable — an attacker cannot preview the coming round before
+//! choosing to press.
 
 use hkdf::Hkdf;
 use rand_chacha::ChaCha20Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use sha2::Sha256;
 
+use crate::domain::tech::RollPolicy;
+
 /// Domain separation for batch-seed derivation. Bump if the derivation changes meaning.
 const BATCH_INFO: &[u8] = b"axis-roll-batch-v1";
-
-/// Largest multiple of 6 that fits in a `u32`; draws at or above it are rejected so that the
-/// accepted range divides evenly into six faces (plain `% 6` favours low faces).
-const D6_LIMIT: u32 = u32::MAX - (u32::MAX % 6);
 
 /// Public per-batch sub-seed. Safe to publish once its rolls have resolved.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -39,28 +38,44 @@ impl RollSeed {
     }
 }
 
-/// Dice source for one game. Implementors differ only in where batch seeds come from.
-pub trait CombatRng {
+/// Dice / uniform source for one game. Implementors differ only in where batch seeds come from.
+pub trait GameRng {
     /// Start a new roll batch and return its public sub-seed.
     ///
-    /// Every subsequent [`Self::roll_d6`] draws from this batch until the next `begin_batch`.
+    /// Every subsequent [`Self::roll_uniform`] / [`Self::roll_d6`] draws from this batch until the
+    /// next `begin_batch`.
     fn begin_batch(&mut self) -> RollSeed;
 
-    fn roll_d6(&mut self) -> u8;
+    /// Uniform value in `0..limit` (`limit >= 1`).
+    fn roll_uniform(&mut self, limit: u16) -> u16;
+
+    /// Roll one d6 (faces `1..=6`). Default: [`Self::roll_uniform`]`(6) + 1`.
+    fn roll_d6(&mut self) -> u8 {
+        u8::try_from(self.roll_uniform(6)).expect("limit 6 fits u8") + 1
+    }
 }
 
 /// Roll `dice` d6 in the current batch and count results `<= threshold`.
 ///
 /// [`DiceMode::LowLuck`] resolves `floor(dice * threshold / 6)` automatic hits plus one remainder
 /// die against `dice * threshold % 6` (classic Low Luck expected-hit math).
-pub fn roll_hits(rng: &mut dyn CombatRng, dice: u16, threshold: u16, mode: &crate::domain::api::openapi_gen::DiceMode) -> u16 {
+pub fn roll_hits(rng: &mut dyn GameRng, dice: u16, threshold: u16, mode: &crate::domain::api::openapi_gen::DiceMode) -> u16 {
+    roll_hits_with_policy(rng, dice, threshold, mode, RollPolicy::Single)
+}
+
+/// Like [`roll_hits`], but each unit may consume a [`RollPolicy`].
+///
+/// [`RollPolicy::BestOfTwo`] (Heavy Bombers combat): per unit, roll two dice and keep the minimum
+/// face (most favorable for `<= threshold` hits). Low Luck uses the best-of-two hit probability
+/// `1 - ((6-t)/6)^2` rather than doubling dice.
+pub fn roll_hits_with_policy(rng: &mut dyn GameRng, dice: u16, threshold: u16, mode: &crate::domain::api::openapi_gen::DiceMode, policy: RollPolicy) -> u16 {
     use crate::domain::api::openapi_gen::DiceMode;
 
     if dice == 0 || threshold == 0 {
         return 0;
     }
-    match mode {
-        DiceMode::Normal => {
+    match (mode, policy) {
+        (DiceMode::Normal, RollPolicy::Single) => {
             let threshold = u8::try_from(threshold).unwrap_or(u8::MAX);
             let mut hits = 0u16;
             for _ in 0..dice {
@@ -70,7 +85,19 @@ pub fn roll_hits(rng: &mut dyn CombatRng, dice: u16, threshold: u16, mode: &crat
             }
             hits
         }
-        DiceMode::LowLuck => {
+        (DiceMode::Normal, RollPolicy::BestOfTwo) => {
+            let threshold = u8::try_from(threshold).unwrap_or(u8::MAX);
+            let mut hits = 0u16;
+            for _ in 0..dice {
+                let a = rng.roll_d6();
+                let b = rng.roll_d6();
+                if a.min(b) <= threshold {
+                    hits += 1;
+                }
+            }
+            hits
+        }
+        (DiceMode::LowLuck, RollPolicy::Single) => {
             let face = u32::from(threshold.min(6));
             let product = u32::from(dice) * face;
             let automatic = (product / 6) as u16;
@@ -82,6 +109,34 @@ pub fn roll_hits(rng: &mut dyn CombatRng, dice: u16, threshold: u16, mode: &crat
             } else {
                 automatic
             }
+        }
+        (DiceMode::LowLuck, RollPolicy::BestOfTwo) => {
+            // P(min(d1,d2) <= t) = 1 - ((6-t)/6)^2 = (36 - (6-t)^2) / 36.
+            let t = u32::from(threshold.min(6));
+            let miss_faces = 6u32.saturating_sub(t);
+            let fav = 36 - miss_faces * miss_faces;
+            let product = u32::from(dice) * fav;
+            let automatic = (product / 36) as u16;
+            let remainder = (product % 36) as u16;
+            if remainder == 0 {
+                automatic
+            } else if rng.roll_uniform(36) < remainder {
+                automatic.saturating_add(1)
+            } else {
+                automatic
+            }
+        }
+    }
+}
+
+/// One industrial-damage face for SBR. [`RollPolicy::BestOfTwo`] keeps the higher face.
+pub fn roll_damage_die(rng: &mut dyn GameRng, policy: RollPolicy) -> u16 {
+    match policy {
+        RollPolicy::Single => u16::from(rng.roll_d6()),
+        RollPolicy::BestOfTwo => {
+            let a = rng.roll_d6();
+            let b = rng.roll_d6();
+            u16::from(a.max(b))
         }
     }
 }
@@ -107,12 +162,18 @@ impl BatchStream {
         self.0 = Some(ChaCha20Rng::from_seed(seed.0));
     }
 
-    pub(crate) fn roll_d6(&mut self) -> u8 {
-        let stream = self.0.as_mut().expect("roll_d6 outside a roll batch; call begin_batch first");
+    pub(crate) fn roll_uniform(&mut self, limit: u16) -> u16 {
+        assert!(limit >= 1, "roll_uniform limit must be >= 1");
+        let stream = self.0.as_mut().expect("roll_uniform outside a roll batch; call begin_batch first");
+        if limit == 1 {
+            return 0;
+        }
+        let limit_u32 = u32::from(limit);
+        let max = (u32::MAX / limit_u32) * limit_u32;
         loop {
             let draw = stream.next_u32();
-            if draw < D6_LIMIT {
-                return (draw % 6) as u8 + 1;
+            if draw < max {
+                return (draw % limit_u32) as u16;
             }
         }
     }
@@ -144,7 +205,7 @@ impl SecureMasterRng {
     }
 }
 
-impl CombatRng for SecureMasterRng {
+impl GameRng for SecureMasterRng {
     fn begin_batch(&mut self) -> RollSeed {
         let mut info = [0u8; BATCH_INFO.len() + 8];
         info[..BATCH_INFO.len()].copy_from_slice(BATCH_INFO);
@@ -159,8 +220,8 @@ impl CombatRng for SecureMasterRng {
         seed
     }
 
-    fn roll_d6(&mut self) -> u8 {
-        self.stream.roll_d6()
+    fn roll_uniform(&mut self, limit: u16) -> u16 {
+        self.stream.roll_uniform(limit)
     }
 }
 
@@ -198,7 +259,7 @@ impl ReplayRng {
     }
 }
 
-impl CombatRng for ReplayRng {
+impl GameRng for ReplayRng {
     fn begin_batch(&mut self) -> RollSeed {
         let seed = match self.batches.get(self.next) {
             Some(&seed) => {
@@ -214,39 +275,39 @@ impl CombatRng for ReplayRng {
         seed
     }
 
-    fn roll_d6(&mut self) -> u8 {
-        self.stream.roll_d6()
+    fn roll_uniform(&mut self, limit: u16) -> u16 {
+        self.stream.roll_uniform(limit)
     }
 }
 
 /// Wraps another RNG to append every minted batch seed to a game's public roll log.
 pub struct RecordingRng<'a> {
-    pub inner: &'a mut dyn CombatRng,
+    pub inner: &'a mut dyn GameRng,
     pub log: &'a mut Vec<RollSeed>,
 }
 
-impl CombatRng for RecordingRng<'_> {
+impl GameRng for RecordingRng<'_> {
     fn begin_batch(&mut self) -> RollSeed {
         let seed = self.inner.begin_batch();
         self.log.push(seed);
         seed
     }
 
-    fn roll_d6(&mut self) -> u8 {
-        self.inner.roll_d6()
+    fn roll_uniform(&mut self, limit: u16) -> u16 {
+        self.inner.roll_uniform(limit)
     }
 }
 
 /// Owned RNG for a [`Game`](crate::domain::Game), which stays `Clone`/`Debug`.
 #[derive(Clone, Debug)]
-pub enum CombatRngBox {
+pub enum GameRngBox {
     Secure(SecureMasterRng),
     #[cfg(any(test, feature = "test-support"))]
-    Test(test::TestCombatRng),
+    Test(test::TestGameRng),
     Replay(ReplayRng),
 }
 
-impl CombatRng for CombatRngBox {
+impl GameRng for GameRngBox {
     fn begin_batch(&mut self) -> RollSeed {
         match self {
             Self::Secure(rng) => rng.begin_batch(),
@@ -256,23 +317,23 @@ impl CombatRng for CombatRngBox {
         }
     }
 
-    fn roll_d6(&mut self) -> u8 {
+    fn roll_uniform(&mut self, limit: u16) -> u16 {
         match self {
-            Self::Secure(rng) => rng.roll_d6(),
+            Self::Secure(rng) => rng.roll_uniform(limit),
             #[cfg(any(test, feature = "test-support"))]
-            Self::Test(rng) => rng.roll_d6(),
-            Self::Replay(rng) => rng.roll_d6(),
+            Self::Test(rng) => rng.roll_uniform(limit),
+            Self::Replay(rng) => rng.roll_uniform(limit),
         }
     }
 }
 
-impl From<SecureMasterRng> for CombatRngBox {
+impl From<SecureMasterRng> for GameRngBox {
     fn from(rng: SecureMasterRng) -> Self {
         Self::Secure(rng)
     }
 }
 
-impl From<ReplayRng> for CombatRngBox {
+impl From<ReplayRng> for GameRngBox {
     fn from(rng: ReplayRng) -> Self {
         Self::Replay(rng)
     }
@@ -283,7 +344,7 @@ pub mod test;
 
 #[cfg(test)]
 mod tests {
-    use super::test::TestCombatRng;
+    use super::test::TestGameRng;
     use super::test::hit_miss_seeds::{HIT_MISS_MASK_COUNT, HIT_MISS_PATTERN_LEN, HIT_MISS_SEEDS};
     use super::*;
     use crate::domain::api::openapi_gen::DiceMode;
@@ -380,7 +441,7 @@ mod tests {
 
     #[test]
     fn force_hit_miss_rejects_patterns_longer_than_table() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let too_long = vec![true; HIT_MISS_PATTERN_LEN + 1];
         let err = rng.force_hit_miss(&too_long).expect_err("over-long pattern must fail");
         assert!(err.contains(&format!("exceeds maximum {HIT_MISS_PATTERN_LEN}")), "{err}");
@@ -400,7 +461,7 @@ mod tests {
         mask2[1] = HIT;
         assert_eq!(dice_from_seed(RollSeed(HIT_MISS_SEEDS[2]), HIT_MISS_PATTERN_LEN as u16), mask2);
 
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         rng.force_hit_miss(&[true]).unwrap(); // pad → mask 1
         let seed = rng.begin_batch();
         assert_eq!(seed, RollSeed(HIT_MISS_SEEDS[1]));
@@ -409,7 +470,7 @@ mod tests {
 
     #[test]
     fn force_hit_miss_recording_replays_identical_faces() {
-        let mut rng = TestCombatRng::from_master([0x44; 32]);
+        let mut rng = TestGameRng::from_master([0x44; 32]);
         // HIT MISS HIT (+ MISS padding) → mask 0b101 = 5
         rng.force_hit_miss(&[true, false, true]).unwrap();
 
@@ -441,7 +502,7 @@ mod tests {
     #[test]
     fn force_hit_miss_keeps_master_batch_index_in_lockstep_for_resume() {
         let master = [0x7e; 32];
-        let mut rng = TestCombatRng::from_master(master);
+        let mut rng = TestGameRng::from_master(master);
         rng.force_hit_miss(&[false, true]).unwrap(); // mask 2
 
         let mut log = Vec::new();
@@ -481,7 +542,7 @@ mod tests {
 
     #[test]
     fn forced_rolls_apply_until_changed() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         rng.constant(HIT);
         rng.begin_batch();
         assert!((0..20).all(|_| rng.roll_d6() == HIT));
@@ -501,7 +562,7 @@ mod tests {
 
     #[test]
     fn low_luck_uses_expected_hits_plus_remainder_die() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         rng.begin_batch();
         // 10 dice at 1: floor(10/6)=1 automatic, remainder 4 → one die <= 4.
         rng.constant(HIT);
@@ -511,6 +572,22 @@ mod tests {
         // Exact multiple of 6: no remainder die.
         assert_eq!(roll_hits(&mut rng, 6, 1, &DiceMode::LowLuck), 1);
         assert_eq!(roll_hits(&mut rng, 0, 1, &DiceMode::LowLuck), 0);
+    }
+
+    #[test]
+    fn best_of_two_keeps_min_face_for_hits_and_max_for_damage() {
+        let mut rng = TestGameRng::new();
+        rng.begin_batch();
+        // Faces 6 then 1 → min 1 hits at threshold 1; single die of 6 would miss.
+        rng.force_rolls_cycling([MISS, HIT]);
+        assert_eq!(roll_hits_with_policy(&mut rng, 1, 1, &DiceMode::Normal, RollPolicy::BestOfTwo), 1);
+        // Damage keeps the higher face.
+        rng.force_rolls_cycling([HIT, MISS]);
+        assert_eq!(roll_damage_die(&mut rng, RollPolicy::BestOfTwo), u16::from(MISS));
+        // Low Luck best-of-two at threshold 1: fav = 36-(6-1)^2 = 11 over 36; 36 dice → 11 automatic.
+        // Naive dice*=2 would be 72 dice at t=1 → 12 automatic — must not match.
+        assert_eq!(roll_hits_with_policy(&mut rng, 36, 1, &DiceMode::LowLuck, RollPolicy::BestOfTwo), 11);
+        assert_eq!(roll_hits(&mut rng, 72, 1, &DiceMode::LowLuck), 12);
     }
 
     #[test]
@@ -526,10 +603,27 @@ mod tests {
         assert!(seen.iter().all(|&hit| hit));
     }
 
-    /// Rejection sampling only removes `% 6`'s bias if the accepted range is itself a multiple of 6.
+    /// Rejection sampling only removes `% limit`'s bias if the accepted range is a multiple of `limit`.
     #[test]
-    fn the_accepted_draw_range_divides_evenly_into_six_faces() {
-        assert_eq!(D6_LIMIT % 6, 0);
-        assert!(u32::MAX - D6_LIMIT < 6, "rejecting more than one short block wastes entropy");
+    fn the_accepted_draw_range_divides_evenly_into_uniform_limits() {
+        for limit in [2u32, 6, 7, 10, 100] {
+            let max = (u32::MAX / limit) * limit;
+            assert_eq!(max % limit, 0);
+            assert!(u32::MAX - max < limit, "rejecting more than one short block wastes entropy");
+        }
+    }
+
+    #[test]
+    fn roll_uniform_covers_every_index() {
+        let mut rng = SecureMasterRng::from_master([9u8; 32]);
+        rng.begin_batch();
+        let limit = 7u16;
+        let mut seen = [false; 7];
+        for _ in 0..700 {
+            let idx = rng.roll_uniform(limit);
+            assert!((idx as usize) < limit as usize);
+            seen[idx as usize] = true;
+        }
+        assert!(seen.iter().all(|&hit| hit));
     }
 }

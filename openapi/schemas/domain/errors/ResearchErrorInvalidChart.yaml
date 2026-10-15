@@ -1,0 +1,15 @@
+type: object
+required: [kind, chart, n_charts]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [InvalidChart]
+  chart:
+    type: integer
+    format: uint16
+    description: Requested chart index.
+  n_charts:
+    type: integer
+    format: uint16
+    description: Number of configured charts.

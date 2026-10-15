@@ -8,5 +8,4 @@ export type {
   Room,
   RoomSeat,
   RoomSettings,
-  RoomStatus,
 } from './generated/types.gen'

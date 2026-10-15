@@ -311,6 +311,27 @@
   stroke: #68d391;
 }
 
+.editor-hitzone-path {
+  stroke: #9f7aea;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.editor-hitzone-path--selected {
+  stroke: #b794f4;
+  opacity: 1;
+}
+
+.editor-hitzone-path--draft {
+  stroke: #d6bcfa;
+}
+
+.editor-hitzone-waypoint {
+  fill: #9f7aea;
+}
+
 .editor-dot-label {
   fill: #ebf8ff;
   font-weight: 700;
@@ -420,6 +441,16 @@
   color: #68d391;
   text-transform: uppercase;
   letter-spacing: 0.03em;
+}
+
+.ring-actions {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+.ring-actions .assign-btn {
+  flex: 1;
 }
 
 .territory-dot-list {

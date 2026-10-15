@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
+import clsx from 'clsx'
 import type { BoardLayer, GameState, PhaseAction, TerritoryId, UnitMove } from '../api/types'
+import type { GradeUnitMoveResult } from '../engine'
 import { useGame } from '../GameContext'
-import { formatTurnPhase } from '../turnPhase'
-import { DockBreakout } from '../ui/DockBreakout'
+import { formatTurnPhase, isStrandedAircraftLandingPhase } from '../turnPhase'
+import { ChipStepper } from '../ui/ChipStepper'
 import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { MoveRemainingBadge } from './MoveRemainingBadge'
@@ -20,6 +22,7 @@ import {
   carrierUnloadLands,
   moveTravelBudget,
   pathSeaTip,
+  searchUnitMove,
 } from './movePath'
 import { PathMinis } from './PathMinis'
 import {
@@ -42,7 +45,7 @@ export type MovementSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onMove: (action: PhaseAction) => void | Promise<void>
+  onMove: (action: PhaseAction) => Promise<boolean>
 } & DockMovementProps
 
 /** Props Dock needs for the move subview (everything except state/busy/canAct/chrome). */
@@ -51,6 +54,8 @@ export type DockMovementProps = {
   selectedStack: SelectedStack | null
   /** Primary draft path for the selected stack (tip / cargo after path). */
   selectedDraftMove?: UnitMove
+  /** Full graded draft batch for the selected stack (`moves` includes the selected seed). */
+  gradedBatchForSelected?: { moves: UnitMove[]; selectedIndex: number }
   cargoPick: CargoPickState | null
   draft: MoveDraftAction | null
   draftEntries: readonly { key: DraftSlotKey; move: UnitMove }[]
@@ -63,6 +68,8 @@ export type DockMovementProps = {
     stackIndex: number,
     delta: number,
   ) => void
+  /** Change unit count on a queued path chip (capped by undrafted origin units). */
+  onAdjustDraftMoveCount: (key: DraftSlotKey, delta: number) => void
   onSetDestinationLayer: (layer: BoardLayer) => void
   onRemoveDraftMove: (keys: readonly DraftSlotKey[]) => void
   onTruncateDraftMoveAt: (keys: readonly DraftSlotKey[], pathIndex: number) => void
@@ -73,6 +80,9 @@ export type DockMovementProps = {
   onClearDraft: () => void
   listFilter: ListFilter
   onClearListFilter: () => void
+  /** Per-move re-grade results for dock badges / confirm gate. */
+  draftMoveGrades?: readonly { move: UnitMove; grade: GradeUnitMoveResult }[]
+  allDraftMovesOk?: boolean
 }
 
 function queuedCount(draft: MoveDraftAction | null): number {
@@ -80,8 +90,18 @@ function queuedCount(draft: MoveDraftAction | null): number {
   return draft.moves.length
 }
 
-function confirmLabel(phase: GameState['phase'], count: number): string {
-  if (phase === 'StrandedAircraftLanding') {
+function confirmLabel(
+  phase: GameState['phase'],
+  count: number,
+  unresolved: { continuation: number; companion: number },
+): string {
+  if (unresolved.continuation + unresolved.companion > 0) {
+    const parts: string[] = []
+    if (unresolved.continuation > 0) parts.push(`${unresolved.continuation} incomplete`)
+    if (unresolved.companion > 0) parts.push(`${unresolved.companion} need companion`)
+    return `Resolve ${parts.join(', ')}`
+  }
+  if (isStrandedAircraftLandingPhase(phase)) {
     if (count === 0) return 'Confirm landings'
     return `Confirm ${count} landing${count === 1 ? '' : 's'}`
   }
@@ -104,6 +124,7 @@ export function MovementSubview({
   selectedTerritoryId,
   selectedStack,
   selectedDraftMove,
+  gradedBatchForSelected,
   cargoPick,
   draft,
   draftEntries,
@@ -111,6 +132,7 @@ export function MovementSubview({
   destinationLayer,
   onSelectStack,
   onAdjustSelectedCount,
+  onAdjustDraftMoveCount,
   onSetDestinationLayer,
   onRemoveDraftMove,
   onTruncateDraftMoveAt,
@@ -121,11 +143,14 @@ export function MovementSubview({
   onClearDraft,
   listFilter,
   onClearListFilter,
+  draftMoveGrades = [],
+  allDraftMovesOk = true,
 }: MovementSubviewProps) {
   const { config: gameConfig, queries } = useGame()
   const [cargoCounts, setCargoCounts] = useState<Record<string, number>>({})
   const [focusedPeel, setFocusedPeel] = useState(false)
   const [focusedCargoId, setFocusedCargoId] = useState<string | null>(null)
+  const [focusedQueuedKey, setFocusedQueuedKey] = useState<DraftSlotKey | null>(null)
 
   const phase = state.phase
   const inMovePhase = isMovePhase(phase)
@@ -150,6 +175,15 @@ export function MovementSubview({
   useEffect(() => {
     setFocusedPeel(false)
   }, [selectedStack?.territoryId, selectedStack?.stackIndex])
+
+  useEffect(() => {
+    if (
+      focusedQueuedKey !== null &&
+      !draftEntries.some((entry) => entry.key === focusedQueuedKey)
+    ) {
+      setFocusedQueuedKey(null)
+    }
+  }, [draftEntries, focusedQueuedKey])
 
   const selectedUnit = useMemo(() => {
     if (!selectedStack) return null
@@ -179,19 +213,33 @@ export function MovementSubview({
         : undefined
   const loadLands = useMemo(() => {
     if (!inMovePhase || tip === undefined || !carrierForActions) return [] as TerritoryId[]
-    return carrierLoadLands(queries, state, tip, carrierForActions, phase)
-  }, [inMovePhase, tip, carrierForActions, queries, state, phase])
+    const batch =
+      gradedBatchForSelected && gradedBatchForSelected.moves.length > 0
+        ? gradedBatchForSelected
+        : {
+            moves: [searchUnitMove(tip, carrierForActions, [], 'default')],
+            selectedIndex: 0,
+          }
+    return carrierLoadLands(queries, state, batch.moves, batch.selectedIndex)
+  }, [inMovePhase, tip, carrierForActions, gradedBatchForSelected, queries, state, phase])
   const unloadLands = useMemo(() => {
     if (!inMovePhase || tip === undefined || !carrierForActions) return [] as TerritoryId[]
-    return carrierUnloadLands(queries, state, tip, carrierForActions, phase)
-  }, [inMovePhase, tip, carrierForActions, queries, state, phase])
+    const batch =
+      gradedBatchForSelected && gradedBatchForSelected.moves.length > 0
+        ? gradedBatchForSelected
+        : {
+            moves: [searchUnitMove(tip, carrierForActions, [], 'default')],
+            selectedIndex: 0,
+          }
+    return carrierUnloadLands(queries, state, batch.moves, batch.selectedIndex)
+  }, [inMovePhase, tip, carrierForActions, gradedBatchForSelected, queries, state, phase])
   const showTransportActions =
     carrierForActions !== undefined &&
     !cargoPick &&
     (loadLands.length > 0 || unloadLands.length > 0)
 
   const selectedIsBomber =
-    phase === 'CombatMove' &&
+    phase.kind === 'CombatMove' &&
     selectedUnit !== null &&
     gameConfig.unitCanStrategicBomb(selectedUnit.stack.unit, gameConfig.sbrEscortsInterceptors) &&
     !isCarrierStack(selectedUnit.stack)
@@ -224,8 +272,7 @@ export function MovementSubview({
 
   async function onSubmit() {
     if (!canAct || !draft) return
-    await onMove(draft)
-    onClearDraft()
+    if (await onMove(draft)) onClearDraft()
   }
 
   function adjustPeel(delta: number) {
@@ -266,12 +313,23 @@ export function MovementSubview({
     })
   }
 
-  const label = confirmLabel(phase, count)
+  const unresolvedCounts = useMemo(() => {
+    let continuation = 0
+    let companion = 0
+    for (const { grade } of draftMoveGrades) {
+      if (grade.error === null) continue
+      if (grade.error.kind === 'NeedsCompanion') companion += 1
+      else continuation += 1
+    }
+    return { continuation, companion }
+  }, [draftMoveGrades])
+
+  const label = confirmLabel(phase, count, unresolvedCounts)
   const confirmButton = (
     <button
       type="button"
       className="movement-dock-confirm"
-      disabled={busy || !canAct}
+      disabled={busy || !canAct || (count > 0 && !allDraftMovesOk)}
       onClick={(e) => {
         e.stopPropagation()
         void onSubmit()
@@ -306,17 +364,38 @@ export function MovementSubview({
               )
             })
           const first = group.entries[0]!
+          const rowGrade =
+            draftMoveGrades.find(
+              ({ move }) =>
+                move.origin === first.move.origin &&
+                move.stack.unit === first.move.stack.unit &&
+                move.path.length === first.move.path.length &&
+                JSON.stringify(move.path) === JSON.stringify(first.move.path),
+            )?.grade ?? null
           return (
             <li key={group.key}>
               <div
-                className={
-                  isRowSel ? 'movement-dock-row is-selected' : 'movement-dock-row'
-                }
+                className={clsx('movement-dock-row', {
+                  'is-selected': isRowSel,
+                  'is-legal': rowGrade !== null && rowGrade.error === null,
+                  'is-needs-companion':
+                    rowGrade !== null &&
+                    rowGrade.error !== null &&
+                    rowGrade.error.kind === 'NeedsCompanion',
+                  'is-needs-continuation':
+                    rowGrade !== null &&
+                    rowGrade.error !== null &&
+                    rowGrade.error.kind !== 'NeedsCompanion',
+                })}
                 role={canAct ? 'button' : undefined}
                 tabIndex={canAct ? 0 : undefined}
                 title={canAct ? 'Select a stack on this path' : undefined}
                 onClick={() => {
                   selectQueuedRow(first.key, first.move)
+                }}
+                onContextMenu={(e) => {
+                  // Chip / path RMB gestures; never show the browser menu on a queue row.
+                  e.preventDefault()
                 }}
                 onKeyDown={(e) => {
                   if (e.key !== 'Enter' && e.key !== ' ') return
@@ -333,36 +412,65 @@ export function MovementSubview({
                         parsed !== null &&
                         selectedStack.territoryId === parsed.origin &&
                         selectedStack.stackIndex === parsed.stackIndex
+                      const remaining =
+                        parsed !== null ? remainingCount(parsed.origin, parsed.stackIndex) : 0
+                      const pathMax = move.stack.count + remaining
+                      const canAdd = canAct && remaining > 0
+                      const canRemove = canAct && move.stack.count > 1
+                      const unitName = gameConfig.unitName(move.stack.unit)
+                      const chipItem = chipFromUnit(gameConfig, move.stack.unit, {
+                        id: `queued:${key}`,
+                        costLabel: gameConfig.unitAbbrev(move.stack.unit),
+                      })
                       return (
                         <span
                           key={key}
-                          className={
-                            isChipSel
-                              ? 'movement-dock-row-unit is-selected'
-                              : 'movement-dock-row-unit'
-                          }
-                          title={
-                            canAct
-                              ? `Select ${gameConfig.unitName(move.stack.unit)} ×${move.stack.count}`
-                              : `${gameConfig.unitName(move.stack.unit)} ×${move.stack.count}`
-                          }
+                          className={clsx('movement-dock-row-unit', { 'is-selected': isChipSel })}
                           onClick={(e) => {
                             e.stopPropagation()
                             selectQueuedRow(key, move)
                           }}
+                          onContextMenu={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                          }}
                         >
                           <Chip
-                            item={chipFromUnit(gameConfig, move.stack.unit, {
-                              id: `queued:${key}`,
-                              costLabel: gameConfig.unitAbbrev(move.stack.unit),
-                            })}
+                            item={chipItem}
                             qty={move.stack.count}
-                            canAdd={false}
-                            canRemove={false}
-                            busy={busy}
-                            mode="desktop"
-                            title={`${gameConfig.unitName(move.stack.unit)} ×${move.stack.count}`}
+                            canAdd={canAdd}
+                            canRemove={canRemove}
+                            busy={busy || !canAct}
+                            mode={mode}
+                            focused={focusedQueuedKey === key}
+                            title={
+                              canAct
+                                ? `${unitName}: path count (max ${pathMax}) · click +1 · right-click −1 · scroll/drag`
+                                : `${unitName} ×${move.stack.count}`
+                            }
+                            onAdjust={
+                              mode === 'desktop' && canAct
+                                ? (delta) => onAdjustDraftMoveCount(key, delta)
+                                : undefined
+                            }
+                            onFocus={
+                              mode === 'mobile' && canAct
+                                ? () =>
+                                    setFocusedQueuedKey((prev) => (prev === key ? null : key))
+                                : undefined
+                            }
                           />
+                          {compact && focusedQueuedKey === key ? (
+                            <ChipStepper
+                              item={chipItem}
+                              qty={move.stack.count}
+                              canAdd={canAdd}
+                              canRemove={canRemove}
+                              busy={busy || !canAct}
+                              title={`${unitName} · path count`}
+                              onAdjust={(delta) => onAdjustDraftMoveCount(key, delta)}
+                            />
+                          ) : null}
                         </span>
                       )
                     })}
@@ -431,7 +539,7 @@ export function MovementSubview({
         <DockHeader
           title={title}
           meta={count === 0 ? 'No moves yet' : `${count} queued`}
-          onDone={() => onExpandedChange(false)}
+          onCollapse={() => onExpandedChange(false)}
         />
       ) : (
         <div className="dock-toolbar">
@@ -453,9 +561,7 @@ export function MovementSubview({
             <div className="dock-toolbar">
               <strong className="dock-title">Queued</strong>
               <span
-                className={
-                  filterOn ? 'dock-meta grow movement-dock-filter-active' : 'dock-meta grow'
-                }
+                className={clsx('dock-meta', 'grow', { 'movement-dock-filter-active': filterOn })}
               >
                 {filterOn ? listFilterLabel(gameConfig, listFilter) : count === 0 ? 'None' : `${count}`}
               </span>
@@ -478,11 +584,9 @@ export function MovementSubview({
             <div className="movement-dock-pills" role="group" aria-label="Combat move order type">
               <button
                 type="button"
-                className={
-                  destinationLayer === 'default'
-                    ? 'movement-dock-pill is-active'
-                    : 'movement-dock-pill'
-                }
+                className={clsx('movement-dock-pill', {
+                  'is-active': destinationLayer === 'default',
+                })}
                 disabled={busy}
                 aria-pressed={destinationLayer === 'default'}
                 onClick={() => onSetDestinationLayer('default')}
@@ -491,11 +595,9 @@ export function MovementSubview({
               </button>
               <button
                 type="button"
-                className={
-                  destinationLayer === 'structure_airspace'
-                    ? 'movement-dock-pill is-active'
-                    : 'movement-dock-pill'
-                }
+                className={clsx('movement-dock-pill', {
+                  'is-active': destinationLayer === 'structure_airspace',
+                })}
                 disabled={busy}
                 aria-pressed={destinationLayer === 'structure_airspace'}
                 onClick={() => onSetDestinationLayer('structure_airspace')}
@@ -556,7 +658,7 @@ export function MovementSubview({
                 </div>
               )}
               {compact ? (
-                <DockBreakout
+                <ChipStepper
                   item={focusCargo?.item ?? null}
                   qty={focusCargo ? (cargoCounts[focusCargo.item.id] ?? 0) : 0}
                   canAdd={
@@ -610,7 +712,7 @@ export function MovementSubview({
                       />
                     </div>
                     {compact ? (
-                      <DockBreakout
+                      <ChipStepper
                         item={peelItem}
                         qty={peelQty}
                         canAdd={peelCanAdd}
@@ -623,7 +725,8 @@ export function MovementSubview({
                   </>
                 ) : (
                   <p className="muted movement-dock-hint">
-                    Select a stack on the board, peel count, then right-click a destination.
+                    Select a stack on the board, peel count, then{' '}
+                    {compact ? 'tap' : 'right-click'} a destination.
                     Transports can also Load/Unload from the dock.
                   </p>
                 )}
@@ -675,9 +778,9 @@ export function MovementSubview({
                 <div className="dock-toolbar">
                   <strong className="dock-title">Queued</strong>
                   <span
-                    className={
-                      filterOn ? 'dock-meta grow movement-dock-filter-active' : 'dock-meta grow'
-                    }
+                    className={clsx('dock-meta', 'grow', {
+                      'movement-dock-filter-active': filterOn,
+                    })}
                   >
                     {filterOn
                       ? listFilterLabel(gameConfig, listFilter)

@@ -1,0 +1,9 @@
+type: object
+required: [kind]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [CombatSelectBattle]
+description: >
+  Choose the next pending battle to resolve. Wire: {"kind":"CombatSelectBattle"}.

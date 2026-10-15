@@ -1,9 +1,7 @@
 import { client } from './generated/client.gen'
 import {
-  deleteGame as deleteGameSdk,
   dumpGameState as dumpGameStateSdk,
   getGame as getGameSdk,
-  listGames as listGamesSdk,
   playAction as playActionSdk,
 } from './generated/sdk.gen'
 import type {
@@ -14,7 +12,6 @@ import type {
   GameState,
   GameStateDumpBody,
   GameStateDumpResponse,
-  GameSummary,
   NextPhaseError,
   SignedPhaseAction,
 } from './types'
@@ -71,12 +68,13 @@ function errorMessage(error: unknown, status: number): string {
 async function unwrap<T>(result: {
   data?: T
   error?: unknown
-  response: Response
+  response?: Response
 }): Promise<T> {
-  if (result.error !== undefined || !result.response.ok) {
+  const status = result.response?.status ?? 0
+  if (result.error !== undefined || !result.response?.ok) {
     throw new ApiError(
-      result.response.status,
-      errorMessage(result.error, result.response.status),
+      status,
+      errorMessage(result.error, status),
       isPlayActionErrorBody(result.error) ? result.error.error : undefined,
     )
   }
@@ -86,7 +84,7 @@ async function unwrap<T>(result: {
 async function unwrapGame(result: {
   data?: GameResponse
   error?: unknown
-  response: Response
+  response?: Response
 }): Promise<GameResponse> {
   return normalizeGame(await unwrap(result))
 }
@@ -107,18 +105,14 @@ export function gameWebSocketUrl(id: string): string {
   return `${wsProtocol}//${host}${path}`
 }
 
-export async function listGames(): Promise<GameSummary[]> {
-  return unwrap(await listGamesSdk())
-}
-
 export async function getGame(id: string): Promise<GameResponse> {
   return unwrapGame(await getGameSdk({ path: { id } }))
 }
 
 /**
  * Composed game-config document for a live game (`GET /games/{id}/config`).
- * Same shape as `GameConfig.fromDocument` — catalogs, ruleset, optional geometry,
- * optional_rules, and locale-projected `strings`.
+ * Same shape as `GameConfig.fromDocument` — name, rules, setup, optional geometry,
+ * and locale-projected `strings`.
  */
 export async function getGameConfig(id: string, locale = 'en'): Promise<GameConfig> {
   // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
@@ -135,20 +129,16 @@ export async function getGameConfig(id: string, locale = 'en'): Promise<GameConf
     throw new ApiError(res.status, message)
   }
   const data = (await res.json()) as Partial<GameConfig>
-  if (!data.catalogs || typeof data.catalogs !== 'object') {
-    throw new ApiError(500, `Game config for ${id} is missing catalogs`)
+  if (typeof data.name !== 'string' || data.name.length === 0) {
+    throw new ApiError(500, `Game config for ${id} is missing name`)
   }
-  if (!data.ruleset || typeof data.ruleset !== 'object') {
-    throw new ApiError(500, `Game config for ${id} is missing ruleset`)
+  if (!data.rules || typeof data.rules !== 'object') {
+    throw new ApiError(500, `Game config for ${id} is missing rules`)
+  }
+  if (!data.setup || typeof data.setup !== 'object') {
+    throw new ApiError(500, `Game config for ${id} is missing setup`)
   }
   return data as GameConfig
-}
-
-export async function deleteGame(id: string): Promise<void> {
-  const result = await deleteGameSdk({ path: { id } })
-  if (result.error !== undefined || !result.response.ok) {
-    throw new ApiError(result.response.status, errorMessage(result.error, result.response.status))
-  }
 }
 
 export async function playAction(

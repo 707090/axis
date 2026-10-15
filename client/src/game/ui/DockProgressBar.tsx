@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import clsx from 'clsx'
 import './DockProgressBar.css'
 
 export type DockProgressBarProps = {
@@ -12,9 +13,8 @@ export type DockProgressBarProps = {
 /** Shared labels + fill bar used by purchase and mobilization docks. */
 export function DockProgressBar({ leftLabel, rightLabel, percent, className }: DockProgressBarProps) {
   const pct = Math.max(0, Math.min(100, percent))
-  const rootClass = className ? `dock-progress-bar ${className}` : 'dock-progress-bar'
   return (
-    <div className={rootClass}>
+    <div className={clsx('dock-progress-bar', className)}>
       <div className="dock-progress-bar-labels">
         <span>{leftLabel}</span>
         <span>{rightLabel}</span>

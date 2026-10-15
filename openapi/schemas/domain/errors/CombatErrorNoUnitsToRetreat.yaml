@@ -1,0 +1,14 @@
+type: object
+required: [kind]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [NoUnitsToRetreat]
+  territory:
+    description: >
+      Null: no air units to retreat in place. Present: no land/sea units to
+      move to that destination.
+    oneOf:
+      - type: 'null'
+      - $ref: '../../game_config/catalogs/TerritoryId.yaml'

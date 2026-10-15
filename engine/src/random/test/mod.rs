@@ -1,23 +1,26 @@
 pub mod hit_miss_seeds;
 use hit_miss_seeds::{HIT_MISS_MASK_COUNT, HIT_MISS_PATTERN_LEN, HIT_MISS_SEEDS};
 
-use super::{BatchStream, CombatRng, RollSeed, SecureMasterRng};
+use super::{BatchStream, GameRng, RollSeed, SecureMasterRng};
 
 /// Test RNG that can be swapped between reproducible dice and forced rolls mid-game.
 ///
 /// ```ignore
-/// let mut rng = TestCombatRng::new();
+/// let mut rng = TestGameRng::new();
 /// rng.constant(1);
-/// state.play_wire(&catalogs, ruleset, &GameConfigOptionalRules::default(), &resolve_combat(sea), &mut rng)?;  // AAA hits with every die
+/// state.play_wire(&rules, ruleset, &Options::default(), &resolve_combat(sea), &mut rng)?;  // AAA hits with every die
 /// rng.constant(6);
-/// state.play_wire(&catalogs, ruleset, &GameConfigOptionalRules::default(), &select_aaa_casualty(..), &mut rng)?; // max bombing damage
+/// state.play_wire(&rules, ruleset, &Options::default(), &select_aaa_casualty(..), &mut rng)?; // max bombing damage
 /// ```
 #[derive(Clone, Debug)]
-pub struct TestCombatRng {
+pub struct TestGameRng {
     inner: SecureMasterRng,
     /// Not resume-safe: constant face overrides that bypass the ChaCha stream.
     /// Prefer [`Self::force_hit_miss`] when the roll log must round-trip through
     /// [`super::ReplayRng`] / [`crate::domain::Game::resume_secure`].
+    ///
+    /// Values are d6 faces (`1..=6`). [`GameRng::roll_uniform`]`(6)` returns `face - 1`; other
+    /// limits use `(face - 1) % limit`.
     forced: Vec<u8>,
     next_forced: usize,
     /// Resume-safe HIT/MISS mask into [`HIT_MISS_SEEDS`]. Armed until cleared.
@@ -26,7 +29,7 @@ pub struct TestCombatRng {
     hit_miss_stream: BatchStream,
 }
 
-impl TestCombatRng {
+impl TestGameRng {
     /// Reproducible pseudo-random dice from a fixed master seed.
     pub fn new() -> Self {
         Self::from_master([0xa5; 32])
@@ -66,7 +69,7 @@ impl TestCombatRng {
     /// `true` = HIT (face 1), `false` = MISS (face 6). Patterns shorter than
     /// [`HIT_MISS_PATTERN_LEN`] are padded with MISS. Patterns longer than that return an error.
     ///
-    /// While armed, [`CombatRng::begin_batch`] still advances the inner [`SecureMasterRng`] (so
+    /// While armed, [`GameRng::begin_batch`] still advances the inner [`SecureMasterRng`] (so
     /// [`crate::domain::Game::resume_secure`] stays in lockstep with the roll log), but returns a
     /// precached ChaCha-compatible seed from [`HIT_MISS_SEEDS`] and draws dice from that stream.
     pub fn force_hit_miss(&mut self, pattern: &[bool]) -> Result<(), String> {
@@ -97,13 +100,13 @@ impl TestCombatRng {
     }
 }
 
-impl Default for TestCombatRng {
+impl Default for TestGameRng {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl CombatRng for TestCombatRng {
+impl GameRng for TestGameRng {
     fn begin_batch(&mut self) -> RollSeed {
         // Always mint on the inner master so `next_batch` / roll_log length stay aligned for
         // `Game::resume_secure` even when we discard the master-derived sub-seed.
@@ -116,21 +119,30 @@ impl CombatRng for TestCombatRng {
         minted
     }
 
-    fn roll_d6(&mut self) -> u8 {
+    fn roll_uniform(&mut self, limit: u16) -> u16 {
+        assert!(limit >= 1, "roll_uniform limit must be >= 1");
         if self.hit_miss_mask.is_some() {
-            return self.hit_miss_stream.roll_d6();
+            // HIT/MISS seeds are authored as d6 faces; map through the d6 wrapper path.
+            if limit == 6 {
+                return u16::from(self.hit_miss_stream.roll_uniform(6));
+            }
+            return self.hit_miss_stream.roll_uniform(limit);
         }
         if self.forced.is_empty() {
-            return self.inner.roll_d6();
+            return self.inner.roll_uniform(limit);
         }
         let face = self.forced[self.next_forced % self.forced.len()];
         self.next_forced += 1;
-        face
+        let zero_based = u16::from(face).saturating_sub(1);
+        if limit == 6 {
+            return zero_based.min(5);
+        }
+        zero_based % limit
     }
 }
 
-impl From<TestCombatRng> for super::CombatRngBox {
-    fn from(rng: TestCombatRng) -> Self {
+impl From<TestGameRng> for super::GameRngBox {
+    fn from(rng: TestGameRng) -> Self {
         Self::Test(rng)
     }
 }

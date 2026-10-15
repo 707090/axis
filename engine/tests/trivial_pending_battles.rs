@@ -6,17 +6,16 @@ use axis_engine::domain::api::convert::test::{
     unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
-use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
-use axis_engine::domain::ruleset::test::GameConfigBuilder;
+use axis_engine::domain::rules::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 
 const AAA: u16 = 1;
 const TRANSPORT: u16 = 1;
@@ -24,7 +23,7 @@ const DESTROYER: u16 = 2;
 
 #[test]
 fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("trivial-empty-land")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -33,29 +32,26 @@ fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
         .edges([(HOME_A, HOME_B)])
         .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 1))])
         .expect_build("ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
             &mut rng,
         )
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert!(state.pending_battles(&ruleset.board).is_empty());
+    assert!(state.pending_battles().is_empty());
     assert_eq!(state.owner(TerritoryId::new(HOME_B)).map(|p| p.id.get()), Some(RED));
 }
 
 #[test]
 fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("trivial-aaa-land")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -64,16 +60,13 @@ fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
         .edges([(HOME_A, HOME_B)])
         .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 1)), (HOME_B, wire_stack_new(BLUE, AAA, 1))])
         .expect_build("ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
             &mut rng,
         )
@@ -82,14 +75,14 @@ fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert_eq!(state.owner(TerritoryId::new(HOME_B)).map(|p| p.id.get()), Some(RED));
     assert!(
-        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().all(|s| s.unit.id != UnitId::new(AAA)),
+        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().all(|s| s.unit != UnitId::new(AAA)),
         "1942 2e: AAA guns are destroyed on capture, not transferred"
     );
 }
 
 #[test]
 fn transport_only_sea_auto_sinks_transports_and_cargo() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("trivial-transport-sea")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -101,32 +94,29 @@ fn transport_only_sea_auto_sinks_transports_and_cargo() {
             (1u16, wire_stack_carrier(BLUE, TRANSPORT, vec![Box::new(wire_stack_new(BLUE, INFANTRY, 1))])),
         ])
         .expect_build("ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER, 1))]),
             &mut rng,
         )
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert!(state.pending_battles(&ruleset.board).is_empty());
+    assert!(state.pending_battles().is_empty());
     let sea_b = state.board.stacks_in(TerritoryId::new(1));
     assert_eq!(sea_b.len(), 1);
-    assert_eq!(sea_b[0].unit.id, UnitId::new(DESTROYER));
-    assert_eq!(sea_b[0].power.id, PowerId::new(RED));
+    assert_eq!(sea_b[0].unit, UnitId::new(DESTROYER));
+    assert_eq!(sea_b[0].power, PowerId::new(RED));
 }
 
 #[test]
 fn staying_warships_that_sink_transports_are_marked_moved() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("trivial-stay-sink")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -138,23 +128,22 @@ fn staying_warships_that_sink_transports_are_marked_moved() {
             (0u16, wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),
         ])
         .expect_build("ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
-    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     let sea_a = state.board.stacks_in(TerritoryId::new(0));
     assert_eq!(sea_a.len(), 1);
-    assert_eq!(sea_a[0].unit.id, UnitId::new(DESTROYER));
+    assert_eq!(sea_a[0].unit, UnitId::new(DESTROYER));
     assert!(sea_a[0].moved);
 }
 
 #[test]
 fn amphibious_empty_beach_with_clear_seas_auto_captures() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("trivial-amphib-empty")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -163,16 +152,13 @@ fn amphibious_empty_beach_with_clear_seas_auto_captures() {
         .edges([(0u16, 1u16), (1u16, 2u16)])
         .stacks([(0u16, wire_stack_new(RED, INFANTRY, 1)), (1u16, wire_stack_carrier(RED, TRANSPORT, Vec::new()))])
         .expect_build("ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, INFANTRY, 1)), wire_unload(2u16)],
@@ -188,7 +174,7 @@ fn amphibious_empty_beach_with_clear_seas_auto_captures() {
 
 #[test]
 fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     // Transport (atk 0, no dice) + destroyer (atk 2) vs destroyer (def 2).
     rng.force_rolls_cycling([HIT, MISS]);
     let game_config = GameConfigBuilder::new("trivial-amphib-sea-first")
@@ -204,16 +190,13 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
             (1u16, wire_stack_new(BLUE, 2u16, 1)),
         ])
         .expect_build("ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![wire_move_with_actions(
                 3u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_travel(1u16), wire_unload(2u16)],
@@ -225,21 +208,13 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     assert_eq!(
-        state.pending_battles(&ruleset.board),
+        state.pending_battles(),
         vec![PendingBattle::new(2u16, BattleKind::Amphibious)],
         "contested sea keeps the assault non-trivial"
     );
     assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(BLUE));
 
-    state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
-            &resolve_combat_kind(2u16, BattleKind::Amphibious),
-            &mut rng,
-        )
-        .unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
     assert_eq!(
         state.phase,
         TurnPhase::Combat {
@@ -249,15 +224,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
             }
         }
     );
-    state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
-            &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, 2u16, 1))),
-            &mut rng,
-        )
-        .unwrap();
+    state.play_wire(&rules, &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, 2u16, 1))), &mut rng).unwrap();
 
     // Sea cleared; empty beach is trivial and auto-captures via amphibious chain short-circuit.
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -266,7 +233,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
 
 #[test]
 fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, MISS]);
     let game_config = GameConfigBuilder::new("trivial-behind-amphib")
         .alliances(alliances_axis_allies())
@@ -285,16 +252,13 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
             (2u16, wire_stack_new(BLUE, 0u16, 1)),
         ])
         .expect_build("ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![
                 wire_move_with_actions(
                     1u16,
@@ -308,7 +272,7 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    let pending = state.pending_battles(&ruleset.board);
+    let pending = state.pending_battles();
     assert!(
         pending.iter().any(|b| b.territory == TerritoryId::new(2) && b.kind == BattleKind::Amphibious && !b.trivial),
         "contested beach amphibious is non-trivial: {pending:?}"
@@ -319,15 +283,7 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
     );
     assert_eq!(state.owner(TerritoryId::new(3)).map(|p| p.id.get()), Some(BLUE));
 
-    state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
-            &resolve_combat_kind(2u16, BattleKind::Amphibious),
-            &mut rng,
-        )
-        .unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
     assert_eq!(
         state.phase,
         TurnPhase::Combat {
@@ -337,25 +293,17 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
             }
         }
     );
-    state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
-            &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, 0u16, 1))),
-            &mut rng,
-        )
-        .unwrap();
+    state.play_wire(&rules, &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, 0u16, 1))), &mut rng).unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(RED));
     assert_eq!(state.owner(TerritoryId::new(3)).map(|p| p.id.get()), Some(RED));
-    assert!(state.pending_battles(&ruleset.board).is_empty());
+    assert!(state.pending_battles().is_empty());
 }
 
 #[test]
 fn trivial_flag_survives_wire_round_trip_when_blocked_by_amphibious() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("trivial-parity")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -373,15 +321,12 @@ fn trivial_flag_survives_wire_round_trip_when_blocked_by_amphibious() {
             (2u16, wire_stack_new(BLUE, 0u16, 1)),
         ])
         .expect_build("ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![
                 wire_move_with_actions(
                     1u16,
@@ -394,9 +339,9 @@ fn trivial_flag_survives_wire_round_trip_when_blocked_by_amphibious() {
         )
         .unwrap();
 
-    let live = state.pending_battles(&ruleset.board);
+    let live = state.pending_battles();
     assert!(live.iter().any(|b| b.trivial));
-    let wire = game_state_to_openapi(&catalogs, &state).expect("encode");
-    let restored = game_state_from_openapi(&catalogs, &wire).expect("decode");
-    assert_eq!(restored.pending_battles(&ruleset.board), live);
+    let wire = game_state_to_openapi(&rules, &state).expect("encode");
+    let restored = game_state_from_openapi(&rules, &wire).expect("decode");
+    assert_eq!(restored.pending_battles(), live);
 }

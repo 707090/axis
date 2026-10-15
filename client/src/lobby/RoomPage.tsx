@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
+import { getGame } from '../game/api/games'
 import {
   ApiError,
   claimSeat,
   getRoom,
   leaveSeat,
-  listMyGames,
   listProfiles,
   roomWebSocketUrl,
   startRoom,
   updateRoomSettings,
 } from './api/lobby'
 import { parseRoomWsMessage } from './api/roomWs'
-import type { Player, PlayerGame, ProfileSummary, Room } from './api/types'
+import type { Player, ProfileSummary, Room } from './api/types'
 import { navigate, seatUrl } from '../routes'
 
 const WS_RECONNECT_MIN_MS = 500
@@ -36,31 +36,34 @@ function effectiveSelections(room: Room, profile: ProfileSummary | undefined): R
   return selections
 }
 
+/** Room id equals game id after start; bounce stale lobby links to the table. */
+async function redirectIfGameExists(roomId: string): Promise<boolean> {
+  try {
+    await getGame(roomId)
+    window.location.replace(seatUrl(roomId))
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function RoomPage({ player, roomId }: Props) {
   const [room, setRoom] = useState<Room | null>(null)
   const [profile, setProfile] = useState<ProfileSummary | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [myGames, setMyGames] = useState<PlayerGame[]>([])
 
-  const applyRoom = useCallback(async (next: Room) => {
-    setRoom(next)
-    if (next.game_id) {
-      try {
-        const games = await listMyGames()
-        setMyGames(games.filter((game) => game.game_id === next.game_id))
-      } catch {
-        // Keep last known memberships if the follow-up GET fails.
+  const refresh = useCallback(async (): Promise<'ok' | 'redirected'> => {
+    try {
+      setRoom(await getRoom(roomId))
+      return 'ok'
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        if (await redirectIfGameExists(roomId)) return 'redirected'
       }
-    } else {
-      setMyGames([])
+      throw err
     }
-  }, [])
-
-  const refresh = useCallback(async () => {
-    const next = await getRoom(roomId)
-    await applyRoom(next)
-  }, [applyRoom, roomId])
+  }, [roomId])
 
   useEffect(() => {
     let cancelled = false
@@ -117,11 +120,16 @@ export function RoomPage({ player, roomId }: Props) {
     const connect = async () => {
       if (cancelled) return
       try {
-        await refresh()
-        if (!cancelled) setError(null)
+        const result = await refresh()
+        if (result === 'redirected' || cancelled) return
+        setError(null)
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : String(err))
+        }
+        // Missing room (and no game) — do not spin the websocket reconnect loop.
+        if (err instanceof ApiError && err.status === 404) {
+          return
         }
       }
       if (cancelled) return
@@ -137,7 +145,7 @@ export function RoomPage({ player, roomId }: Props) {
         if (typeof event.data !== 'string') return
         const message = parseRoomWsMessage(event.data)
         if (!message) return
-        void applyRoom(message.room)
+        setRoom(message.room)
       }
 
       ws.onclose = () => {
@@ -158,7 +166,7 @@ export function RoomPage({ player, roomId }: Props) {
       socket?.close()
       socket = null
     }
-  }, [applyRoom, refresh, roomId])
+  }, [refresh, roomId])
 
   async function withBusy(run: () => Promise<void>) {
     setBusy(true)
@@ -175,14 +183,13 @@ export function RoomPage({ player, roomId }: Props) {
   async function patchSelections(next: Record<string, string>) {
     if (!room) return
     await withBusy(async () => {
-      const updated = await updateRoomSettings(room.id, next)
-      await applyRoom(updated)
+      setRoom(await updateRoomSettings(room.id, next))
     })
   }
 
-  const seatsFilled = room?.seats.every((seat) => seat.player_name) ?? false
-  const isHost = room?.host_name === player.name
-  const canEditSettings = Boolean(room && room.status === 'open' && isHost)
+  const seatsFilled = room?.seats.every((seat) => seat.player_id) ?? false
+  const isHost = room?.host_id === player.id
+  const canEditSettings = Boolean(room && isHost)
   const selections = room ? effectiveSelections(room, profile) : null
 
   return (
@@ -196,7 +203,7 @@ export function RoomPage({ player, roomId }: Props) {
         <h1>Room</h1>
         {room ? (
           <p className="muted">
-            {profile?.name ?? room.settings.profile_id} · host {room.host_name} · {room.status}
+            {profile?.name ?? room.settings.profile_id} · host {room.host_name}
           </p>
         ) : null}
       </header>
@@ -250,37 +257,35 @@ export function RoomPage({ player, roomId }: Props) {
             </div>
             <ul className="seat-list">
               {room.seats.map((seat) => {
-                const mine = seat.player_name === player.name
-                const empty = !seat.player_name
+                const mine = seat.player_id === player.id
+                const empty = !seat.player_id
                 return (
                   <li key={seat.power_id}>
                     <span>
                       <strong>{seat.power_name}</strong>
                       <span className="muted"> · {seat.player_name ?? 'open'}</span>
                     </span>
-                    {room.status === 'open' ? (
-                      empty ? (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void withBusy(async () => setRoom(await claimSeat(room.id, seat.power_id)))}
-                        >
-                          Claim
-                        </button>
-                      ) : mine ? (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            void withBusy(async () => {
-                              await leaveSeat(room.id, seat.power_id)
-                              await refresh()
-                            })
-                          }
-                        >
-                          Leave
-                        </button>
-                      ) : null
+                    {empty ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void withBusy(async () => setRoom(await claimSeat(room.id, seat.power_id)))}
+                      >
+                        Claim
+                      </button>
+                    ) : mine ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void withBusy(async () => {
+                            await leaveSeat(room.id, seat.power_id)
+                            await refresh()
+                          })
+                        }
+                      >
+                        Leave
+                      </button>
                     ) : null}
                   </li>
                 )
@@ -288,15 +293,15 @@ export function RoomPage({ player, roomId }: Props) {
             </ul>
           </section>
 
-          {room.status === 'open' && isHost ? (
+          {isHost ? (
             <section className="panel">
               <button
                 type="button"
                 disabled={busy || !seatsFilled}
                 onClick={() =>
                   void withBusy(async () => {
-                    await startRoom(room.id)
-                    await refresh()
+                    const { game_id } = await startRoom(room.id)
+                    navigate(`/game/${encodeURIComponent(game_id)}`)
                   })
                 }
               >
@@ -304,14 +309,6 @@ export function RoomPage({ player, roomId }: Props) {
               </button>
               {!seatsFilled ? <p className="muted">Every power must be claimed before start.</p> : null}
             </section>
-          ) : null}
-
-          {myGames.length > 0 ? (
-            <p>
-              <a className="linkish" href={seatUrl(myGames[0].game_id)}>
-                Open table
-              </a>
-            </p>
           ) : null}
         </>
       ) : (

@@ -9,8 +9,28 @@ properties:
     description: Label centroid `[x, y]` in board presentation space.
   path:
     type: string
-    description: Closed SVG path `d` in board presentation space.
+    description: >
+      Closed SVG path `d` in board presentation space. May be a compound path
+      with multiple `M…Z` subpaths (disconnected islands, or hole rings inside
+      an outer sea-zone ring).
+  hitzone:
+    type: string
+    description: >
+      Optional pick outline in board presentation space. Used only for UI hit
+      testing; never drawn as the territory fill. Omit when picking should use
+      `path`.
+  bbox:
+    type: array
+    items:
+      type: number
+    minItems: 4
+    maxItems: 4
+    description: >
+      Exact axis-aligned bounds `[minX, minY, maxX, maxY]` of `path` in board
+      presentation space. Computed by the bake step for TerritoryMini and
+      similar thumbnails.
 description: >
   Territory outline and label in board space. `width` / `height` on
   [`BoardGeometry`](./BoardGeometry.yaml) are the board, not this entry.
-  Either field may be omitted when the bake step has no data for that id.
+  Fields may be omitted when the bake step has no data for that id. When
+  `path` is present, `bbox` is present too.

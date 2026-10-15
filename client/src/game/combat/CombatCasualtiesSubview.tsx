@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
+import clsx from 'clsx'
 import type { AttackOrder, GameState, PhaseAction, TerritoryId } from '../api/types'
 import type { GameConfig } from '../board/gameConfig'
 import { casualtySelection, legalRetreatDestinations } from '../engine'
 import { useGame } from '../GameContext'
 import { isCombatAttackerDecisionPhase } from '../turnPhase'
-import { DockBreakout } from '../ui/DockBreakout'
+import { ChipStepper } from '../ui/ChipStepper'
 import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
@@ -40,7 +41,7 @@ export type CombatCasualtiesSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onAction: (action: PhaseAction) => void | Promise<void>
+  onAction: (action: PhaseAction) => Promise<boolean>
   /** Local editor emit only (does not run on inbound setDraft). */
   updateDraft?: (action: PhaseAction | null) => void
   /** Inbound hydrate when this seat can act (no emit). */
@@ -383,9 +384,7 @@ export function CombatCasualtiesSubview({
       <div className="casualty-decision-pills" role="group" aria-label="Attack order">
         <button
           type="button"
-          className={
-            orderKind === 'Press' ? 'casualty-decision-pill is-active' : 'casualty-decision-pill'
-          }
+          className={clsx('casualty-decision-pill', { 'is-active': orderKind === 'Press' })}
           disabled={decisionLocked}
           onClick={() => onSelectOrder('Press')}
         >
@@ -393,9 +392,7 @@ export function CombatCasualtiesSubview({
         </button>
         <button
           type="button"
-          className={
-            orderKind === 'Retreat' ? 'casualty-decision-pill is-active' : 'casualty-decision-pill'
-          }
+          className={clsx('casualty-decision-pill', { 'is-active': orderKind === 'Retreat' })}
           disabled={decisionLocked || retreatDestinations.length === 0}
           onClick={() => onSelectOrder('Retreat')}
         >
@@ -414,11 +411,7 @@ export function CombatCasualtiesSubview({
               <button
                 key={territory === RETREAT_IN_PLACE ? RETREAT_IN_PLACE : territory}
                 type="button"
-                className={
-                  selected
-                    ? 'casualty-decision-pill is-active'
-                    : 'casualty-decision-pill'
-                }
+                className={clsx('casualty-decision-pill', { 'is-active': selected })}
                 disabled={decisionLocked}
                 onClick={() => onSelectRetreatDest(territory)}
               >
@@ -462,7 +455,7 @@ export function CombatCasualtiesSubview({
   return (
     <>
       {compact ? (
-        <DockHeader title={title} meta={phaseLabel} onDone={() => onExpandedChange(false)} />
+        <DockHeader title={title} meta={phaseLabel} onCollapse={() => onExpandedChange(false)} />
       ) : (
         <div className="dock-toolbar">
           <strong className="dock-title">{title}</strong>
@@ -528,7 +521,7 @@ export function CombatCasualtiesSubview({
             ))}
           </div>
           {compact ? (
-            <DockBreakout
+            <ChipStepper
               item={focusChip?.item ?? null}
               title={
                 focusChip

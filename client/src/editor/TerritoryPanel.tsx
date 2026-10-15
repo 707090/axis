@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import type { IntersectionDot, Point2 } from './editorTypes'
 import {
   partitionTerritoryOptions,
@@ -8,7 +9,14 @@ type TerritoryPanelProps = {
   territoryOptions: readonly TerritoryOption[]
   selectedTerritoryId: number
   onSelectTerritory: (id: number) => void
-  territoryDotIds: string[]
+  /** Rings for the selected territory. */
+  territoryRings: readonly string[][]
+  activeRingIndex: number
+  onSelectRing: (index: number) => void
+  onAddRing: () => void
+  onRemoveActiveRing: () => void
+  /** Whether the active ring's dots+borders form a closed loop. */
+  activeRingClosed: boolean
   dotsById: Map<string, IntersectionDot>
   selectedDotId: string | null
   onSelectDot: (id: string) => void
@@ -16,11 +24,19 @@ type TerritoryPanelProps = {
   onRemoveDotFromTerritory: (dotId: string) => void
   onMoveDot: (dotId: string, direction: -1 | 1) => void
   canAssignSelected: boolean
-  /** Territories whose dots + paths form a closed ring. */
+  /** Territories whose every ring is closed. */
   closedRingTerritoryIds: ReadonlySet<number>
   labelPosition: Point2 | null
   pendingLabelPlacement: boolean
   onArmLabelPlacement: () => void
+  /** Committed hitzone path for the selected territory, if any. */
+  hitzonePath: string | null
+  hitzoneDrafting: boolean
+  hitzoneDraftPointCount: number
+  onStartHitzoneDraft: () => void
+  onFinishHitzoneDraft: () => void
+  onCancelHitzoneDraft: () => void
+  onClearHitzone: () => void
 }
 
 function renderOption(opt: TerritoryOption) {
@@ -31,11 +47,20 @@ function renderOption(opt: TerritoryOption) {
   )
 }
 
+function ringLabel(index: number): string {
+  return index === 0 ? 'Outer (0)' : `Ring ${index} (island/hole)`
+}
+
 export function TerritoryPanel({
   territoryOptions,
   selectedTerritoryId,
   onSelectTerritory,
-  territoryDotIds,
+  territoryRings,
+  activeRingIndex,
+  onSelectRing,
+  onAddRing,
+  onRemoveActiveRing,
+  activeRingClosed,
   dotsById,
   selectedDotId,
   onSelectDot,
@@ -47,11 +72,21 @@ export function TerritoryPanel({
   labelPosition,
   pendingLabelPlacement,
   onArmLabelPlacement,
+  hitzonePath,
+  hitzoneDrafting,
+  hitzoneDraftPointCount,
+  onStartHitzoneDraft,
+  onFinishHitzoneDraft,
+  onCancelHitzoneDraft,
+  onClearHitzone,
 }: TerritoryPanelProps) {
   const { inProgress, completeRings } = partitionTerritoryOptions(
     territoryOptions,
     closedRingTerritoryIds,
   )
+  const territoryDotIds = territoryRings[activeRingIndex] ?? []
+  const canRemoveRing =
+    territoryRings.length > 1 || (territoryRings.length === 1 && territoryDotIds.length === 0)
 
   return (
     <section className="territory-panel">
@@ -75,6 +110,41 @@ export function TerritoryPanel({
         ) : null}
       </select>
 
+      <label className="territory-select-label" htmlFor="ring-select">
+        Active ring
+      </label>
+      <select
+        id="ring-select"
+        className="territory-select"
+        value={activeRingIndex}
+        onChange={(e) => onSelectRing(Number(e.target.value))}
+      >
+        {(territoryRings.length === 0 ? [0] : territoryRings.map((_, i) => i)).map((i) => (
+          <option key={i} value={i}>
+            {ringLabel(i)}
+          </option>
+        ))}
+      </select>
+      <div className="ring-actions">
+        <button
+          type="button"
+          className="tool-btn assign-btn"
+          onClick={onAddRing}
+          title="Add another ring (island outline or sea-zone hole)"
+        >
+          Add ring
+        </button>
+        <button
+          type="button"
+          className="tool-btn assign-btn danger-btn"
+          disabled={!canRemoveRing}
+          onClick={onRemoveActiveRing}
+          title="Remove the active ring"
+        >
+          Remove ring
+        </button>
+      </div>
+
       <button
         type="button"
         className="tool-btn assign-btn"
@@ -82,7 +152,7 @@ export function TerritoryPanel({
         onClick={onAssignSelectedDot}
         title={
           canAssignSelected
-            ? 'Append the selected map dot to this territory'
+            ? 'Append the selected map dot to this ring'
             : 'Select a dot that is not already on this territory'
         }
       >
@@ -91,11 +161,9 @@ export function TerritoryPanel({
 
       <button
         type="button"
-        className={
-          pendingLabelPlacement
-            ? 'tool-btn assign-btn label-place-btn label-place-btn--armed'
-            : 'tool-btn assign-btn label-place-btn'
-        }
+        className={clsx('tool-btn', 'assign-btn', 'label-place-btn', {
+          'label-place-btn--armed': pendingLabelPlacement,
+        })}
         onClick={onArmLabelPlacement}
         title="Arm placement, then click the map to set this territory's label"
       >
@@ -113,19 +181,77 @@ export function TerritoryPanel({
       </p>
 
       <p className="muted territory-hint">
-        New dots in Create mode are appended here. Use Assign to add an
-        existing selected dot. Territories with a closed path ring appear in
-        Complete rings (A–Z).
+        Ring 0 is the outer boundary. Extra rings are islands (land) or holes
+        cut out of a sea zone. New Create-mode dots append to the active ring.
+        A territory is complete when every ring is closed.
       </p>
+
+      <h4 className="territory-dots-heading">Hitzone</h4>
+      <p className="muted territory-hint">
+        Optional pick outline (not drawn as fill). Click the map to place
+        waypoints, then Finish. Enter finishes, Esc cancels.
+      </p>
+      <p className="muted territory-hint">
+        Status:{' '}
+        {hitzoneDrafting
+          ? `drafting (${hitzoneDraftPointCount} points)`
+          : hitzonePath
+            ? 'authored'
+            : 'none (falls back to path)'}
+      </p>
+      <div className="ring-actions">
+        {hitzoneDrafting ? (
+          <>
+            <button
+              type="button"
+              className="tool-btn assign-btn"
+              disabled={hitzoneDraftPointCount < 3}
+              onClick={onFinishHitzoneDraft}
+              title="Close the hitzone path"
+            >
+              Finish hitzone
+            </button>
+            <button
+              type="button"
+              className="tool-btn assign-btn danger-btn"
+              onClick={onCancelHitzoneDraft}
+            >
+              Cancel
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="tool-btn assign-btn"
+              onClick={onStartHitzoneDraft}
+              title="Start placing hitzone waypoints on the map"
+            >
+              {hitzonePath ? 'Redraw hitzone' : 'Draw hitzone'}
+            </button>
+            <button
+              type="button"
+              className="tool-btn assign-btn danger-btn"
+              disabled={!hitzonePath}
+              onClick={onClearHitzone}
+            >
+              Clear
+            </button>
+          </>
+        )}
+      </div>
 
       <h4 className="territory-dots-heading">
         Ordered dots ({territoryDotIds.length})
-        {closedRingTerritoryIds.has(selectedTerritoryId) ? (
+        {activeRingClosed ? (
           <span className="ring-complete-badge"> ring complete</span>
+        ) : null}
+        {closedRingTerritoryIds.has(selectedTerritoryId) ? (
+          <span className="ring-complete-badge"> territory complete</span>
         ) : null}
       </h4>
       {territoryDotIds.length === 0 ? (
-        <p className="muted empty-logs">No dots for this territory yet.</p>
+        <p className="muted empty-logs">No dots for this ring yet.</p>
       ) : (
         <ol className="territory-dot-list">
           {territoryDotIds.map((dotId, index) => {
@@ -134,11 +260,9 @@ export function TerritoryPanel({
             return (
               <li
                 key={`${dotId}-${index}`}
-                className={
-                  isSelected
-                    ? 'territory-dot-item territory-dot-item--selected'
-                    : 'territory-dot-item'
-                }
+                className={clsx('territory-dot-item', {
+                  'territory-dot-item--selected': isSelected,
+                })}
               >
                 <button
                   type="button"

@@ -61,9 +61,10 @@ function errorMessage(error: unknown, status: number): string {
   return `HTTP ${status}`
 }
 
-async function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): Promise<T> {
-  if (result.error !== undefined || !result.response.ok) {
-    throw new ApiError(result.response.status, errorMessage(result.error, result.response.status))
+async function unwrap<T>(result: { data?: T; error?: unknown; response?: Response }): Promise<T> {
+  const status = result.response?.status ?? 0
+  if (result.error !== undefined || !result.response?.ok) {
+    throw new ApiError(status, errorMessage(result.error, status))
   }
   return result.data as T
 }
@@ -90,8 +91,9 @@ export async function currentPlayer(): Promise<Player> {
 
 export async function logout(): Promise<void> {
   const result = await deleteSessionSdk()
-  if (result.error !== undefined || !result.response.ok) {
-    throw new ApiError(result.response.status, errorMessage(result.error, result.response.status))
+  const status = result.response?.status ?? 0
+  if (result.error !== undefined || !result.response?.ok) {
+    throw new ApiError(status, errorMessage(result.error, status))
   }
 }
 
@@ -129,8 +131,9 @@ export async function claimSeat(id: string, powerId: number): Promise<Room> {
 
 export async function leaveSeat(id: string, powerId: number): Promise<void> {
   const result = await leaveSeatSdk({ path: { id, power_id: powerId } })
-  if (result.error !== undefined || !result.response.ok) {
-    throw new ApiError(result.response.status, errorMessage(result.error, result.response.status))
+  const status = result.response?.status ?? 0
+  if (result.error !== undefined || !result.response?.ok) {
+    throw new ApiError(status, errorMessage(result.error, status))
   }
 }
 

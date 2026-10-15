@@ -1,33 +1,35 @@
 mod error;
 
+use crate::domain::catalog::Resolve;
 use std::collections::BTreeMap;
 
 use crate::action::MovementError;
 use crate::action::movement::air_carrier;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
-use crate::domain::board::BoardTopology;
-use crate::domain::catalog::TerritoryDef;
+use crate::domain::catalog::{Territory, TerritoryId};
 use crate::domain::purchases::{Purchases, StructureTakeError};
+use crate::domain::rules::Board;
 use crate::domain::stack::{BoardPlacements, PlacedUnitStacks, UnitStacks};
 use crate::domain::state::GameState;
-use crate::domain::structure::{PlacedStructures, StructurePlacement, mobilization_site, validate_new_ic_placement};
+use crate::domain::structure::{MobilizationSite, PlacedStructures, StructureStack, validate_new_ic_placement};
 
+use crate::domain::rules::Rules;
 pub use error::MobilizationError;
 
 /// Units to mobilize, keyed by the industrial complex that produces them.
 ///
 /// Each value is destination territory → stacks. Land units go on the complex
 /// territory; sea and carrier-based air go in an adjacent sea zone.
-pub type MobilizationPlacements<'a> = BTreeMap<TerritoryDef<'a>, PlacedUnitStacks<'a>>;
+pub type MobilizationPlacements = BTreeMap<TerritoryId, PlacedUnitStacks>;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct MobilizationAction<'a> {
-    pub placements: MobilizationPlacements<'a>,
-    pub structure_placements: BTreeMap<TerritoryDef<'a>, StructurePlacement<'a>>,
+pub struct MobilizationAction {
+    pub placements: MobilizationPlacements,
+    pub structure_placements: BTreeMap<TerritoryId, StructureStack>,
 }
 
-impl<'a> MobilizationAction<'a> {
-    pub fn new(placements: MobilizationPlacements<'a>, structure_placements: BTreeMap<TerritoryDef<'a>, StructurePlacement<'a>>) -> Self {
+impl MobilizationAction {
+    pub fn new(placements: MobilizationPlacements, structure_placements: BTreeMap<TerritoryId, StructureStack>) -> Self {
         Self {
             placements,
             structure_placements,
@@ -42,15 +44,15 @@ fn map_placement_err(err: MovementError) -> MobilizationError {
     }
 }
 
-fn valid_mobilize_destination(board: &BoardTopology<'_>, factory: TerritoryDef<'_>, destination: TerritoryDef<'_>) -> bool {
-    destination.id == factory.id || (destination.kind == TerritoryKind::Sea && board.is_adjacent(factory.id, destination.id))
+fn valid_mobilize_destination(board: &Board, factory: TerritoryId, destination: Territory) -> bool {
+    destination.id == factory || (destination.kind == TerritoryKind::Sea && board.is_adjacent(factory, destination.id))
 }
 
-fn validate_sea_air_landing<'a>(board: &BoardPlacements<'a>, territory: TerritoryDef<'a>, planned: &UnitStacks<'a>) -> Result<(), MobilizationError> {
+fn validate_sea_air_landing(rules: &Rules, board: &BoardPlacements, territory: TerritoryId, planned: &UnitStacks) -> Result<(), MobilizationError> {
     let mut air = Vec::new();
     let mut rest = UnitStacks::new();
     for stack in planned.iter().cloned() {
-        if stack.unit.domain == UnitDomain::Air {
+        if stack.unit.resolve(&rules).domain == UnitDomain::Air {
             air.push(stack);
         } else {
             rest.merge(stack);
@@ -60,40 +62,37 @@ fn validate_sea_air_landing<'a>(board: &BoardPlacements<'a>, territory: Territor
         return Ok(());
     }
 
-    let mut scratch = board.stacks().get(&territory.id).cloned().unwrap_or_default();
+    let mut scratch = board.stacks().get(&territory).cloned().unwrap_or_default();
     for stack in rest {
         scratch.merge(stack);
     }
-    air_carrier::split_stacked_cargo_units(&mut scratch);
+    air_carrier::split_stacked_cargo_units(rules, &mut scratch);
     for aircraft in air {
-        if let Some(leftover) = air_carrier::stow_aircraft_stack(&mut scratch, aircraft, air_carrier::CarrierStowPolicy::OwnPower) {
+        if let Some(leftover) = air_carrier::stow_aircraft_stack(rules, &mut scratch, aircraft, air_carrier::CarrierStowPolicy::OwnPower) {
             return Err(MobilizationError::NoSeaLanding {
-                territory: territory.id,
-                unit: leftover.unit.id,
+                territory,
+                unit: leftover.unit,
             });
         }
     }
     Ok(())
 }
 
-fn plan_unit_placements<'a>(
-    state: &GameState<'a>,
-    board: &BoardTopology<'_>,
-    action: &MobilizationAction<'a>,
-) -> Result<PlacedUnitStacks<'a>, MobilizationError> {
-    if state.pending_purchases.units.is_empty() && action.placements.is_empty() {
+fn plan_unit_placements(state: &GameState, action: &MobilizationAction) -> Result<PlacedUnitStacks, MobilizationError> {
+    let board = &state.rules.board;
+    if state.mobilization_zone.units.is_empty() && action.placements.is_empty() {
         return Ok(PlacedUnitStacks::new());
     }
 
-    let mut remaining = state.pending_purchases.units.clone();
+    let mut remaining = state.mobilization_zone.units.clone();
     let mut planned = PlacedUnitStacks::new();
     for (factory, destinations) in &action.placements {
-        let site = mobilization_site(state, *factory, board)?;
+        let site = MobilizationSite::at_location(state, *factory)?;
         let mut count = 0u16;
         for (destination, stacks) in destinations.iter() {
             if !valid_mobilize_destination(board, *factory, *destination) {
                 return Err(MobilizationError::InvalidMobilizeDestination {
-                    factory: factory.id,
+                    factory: *factory,
                     destination: destination.id,
                 });
             }
@@ -101,12 +100,12 @@ fn plan_unit_placements<'a>(
             count = count.checked_add(unit_count).ok_or(MobilizationError::UnitCountOverflow)?;
             for stack in stacks.iter() {
                 let taken = remaining.take(stack).map_err(|_| MobilizationError::PurchaseMismatch)?;
-                planned.merge(*destination, taken).map_err(map_placement_err)?;
+                planned.merge(&state.rules, *destination, taken).map_err(map_placement_err)?;
             }
         }
         if count > site.capacity {
             return Err(MobilizationError::ExceedsMobilizeCapacity {
-                territory: factory.id,
+                territory: *factory,
                 count,
                 cap: site.capacity,
             });
@@ -118,31 +117,31 @@ fn plan_unit_placements<'a>(
 
     for (territory, stacks) in planned.iter() {
         if territory.kind == TerritoryKind::Sea {
-            validate_sea_air_landing(&state.board, *territory, stacks)?;
+            validate_sea_air_landing(&state.rules, &state.board, territory.id, stacks)?;
         }
     }
     Ok(planned)
 }
 
-fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAction<'a>) -> Result<PlacedStructures<'a>, MobilizationError> {
-    if state.pending_purchases.structures.is_empty() && action.structure_placements.is_empty() {
+fn plan_structure_placements(state: &GameState, action: &MobilizationAction) -> Result<PlacedStructures, MobilizationError> {
+    if state.mobilization_zone.structures.is_empty() && action.structure_placements.is_empty() {
         return Ok(PlacedStructures::new());
     }
 
-    let mut remaining = state.pending_purchases.structures.clone();
+    let mut remaining = state.mobilization_zone.structures.clone();
     let mut planned = PlacedStructures::new();
     for (territory, placement) in action.structure_placements.iter() {
         remaining.take(placement.structure, 1).map_err(|StructureTakeError| MobilizationError::StructurePurchaseMismatch)?;
         validate_new_ic_placement(state, &state.structures, *territory)?;
-        if state.structures.get(&territory.id).is_some() || planned.get(&territory.id).is_some() {
+        if state.structures.get(territory).is_some() || planned.get(territory).is_some() {
             return Err(MobilizationError::InvalidStructurePlacement {
-                territory: territory.id,
+                territory: *territory,
                 reason: "duplicate structure placement for territory".to_string(),
             });
         }
         planned.insert(
             *territory,
-            StructurePlacement {
+            StructureStack {
                 structure: placement.structure,
                 damage: 0,
             },
@@ -154,10 +153,10 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
     Ok(planned)
 }
 
-/// Spend pending purchases by placing units and structures on the board.
+/// Place units and structures from the mobilization zone onto the board.
 ///
 /// Mobilization is atomic: the action is fully validated against the current
-/// state before any board mutation. Planning clones pending purchase orders and
+/// state before any board mutation. Planning clones mobilization-zone orders and
 /// resolves placements into scratch collections; commit merges those results
 /// into [`GameState`] only when both unit and structure plans succeed.
 ///
@@ -168,48 +167,48 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
 ///   (IPC minus bombing damage)
 /// - sea-zone aircraft have deck space on a carrier owned by the mobilizing power
 ///   (existing or newly placed; not a friendly power's carrier)
-/// - every placed stack can be taken from pending unit purchases (exact match, no leftovers)
+/// - every placed stack can be taken from the mobilization zone (exact match, no leftovers)
 /// - domain and ownership rules for each stack
 ///
 /// Structure planning checks, per placement:
-/// - the structure exists in pending structure purchases (exact match, no leftovers)
+/// - the structure exists in the mobilization zone (exact match, no leftovers)
 /// - the territory is eligible for a new IC (land, IPC, control, no existing IC)
 /// - at most one new structure per territory in this action
-pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, action: MobilizationAction<'a>) -> Result<(), MobilizationError> {
-    let unit_placements = plan_unit_placements(state, board, &action)?;
+pub fn apply(state: &mut GameState, action: MobilizationAction) -> Result<(), MobilizationError> {
+    let unit_placements = plan_unit_placements(state, &action)?;
     let structure_placements = plan_structure_placements(state, &action)?;
 
     for (territory, stacks) in unit_placements {
         let mut air = Vec::new();
         for stack in stacks {
-            if territory.kind == TerritoryKind::Sea && stack.unit.domain == UnitDomain::Air {
+            if territory.kind == TerritoryKind::Sea && stack.unit.resolve(&state.rules).domain == UnitDomain::Air {
                 air.push(stack);
             } else {
-                state.board.add_stack(territory, stack).map_err(map_placement_err)?;
+                state.board.add_stack(&state.rules, territory, stack).map_err(map_placement_err)?;
             }
         }
         if air.is_empty() {
             continue;
         }
         let dest = state.board.stacks_mut().or_default_stacks(territory);
-        air_carrier::split_stacked_cargo_units(dest);
+        air_carrier::split_stacked_cargo_units(&state.rules, dest);
         for aircraft in air {
-            if air_carrier::stow_aircraft_stack(dest, aircraft, air_carrier::CarrierStowPolicy::OwnPower).is_some() {
+            if air_carrier::stow_aircraft_stack(&state.rules, dest, aircraft, air_carrier::CarrierStowPolicy::OwnPower).is_some() {
                 panic!("sea-zone air landing was validated during planning");
             }
         }
     }
     for (territory, placement) in structure_placements.iter() {
-        state.structures.insert(*territory, *placement);
+        state.structures.insert(*territory, placement.clone());
     }
 
-    state.pending_purchases = Purchases::new();
+    state.mobilization_zone = Purchases::new();
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
+    use crate::domain::catalog::Resolve;
     use std::collections::BTreeMap;
 
     use super::MobilizationError;
@@ -221,36 +220,25 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::UnitDomain;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, TerritoryId, UnitId};
-    use crate::domain::ruleset::test::red_land_sea;
+    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+    use crate::domain::rules::test::red_land_sea;
     use crate::domain::state::GameState;
     use crate::domain::structure::test::industrial_complex;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
 
     #[test]
-    fn mobilization_rejects_stacks_not_in_pending() {
-        let mut rng = TestCombatRng::new();
+    fn mobilization_rejects_stacks_not_in_mobilization_zone() {
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, INFANTRY, 1),
-                &mut rng,
-            )
-            .unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
 
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(BLUE, INFANTRY, 1))),
                 &mut rng,
             )
@@ -261,23 +249,21 @@ mod tests {
     #[test]
     fn mobilization_rejects_exceeding_production_cap() {
         use crate::domain::api::convert::test::empty_purchase;
-        use crate::domain::catalog::{PowerDef, UnitDef};
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_purchase(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
-        // Inject over-cap pending units (purchase validation would reject this order).
-        state.pending_purchases = Purchases {
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.play_wire(&rules, &empty_purchase(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
+        // Inject over-cap mobilization-zone units (purchase validation would reject this order).
+        state.mobilization_zone = Purchases {
             units: UnitStacks::single(UnitStack::new(
-                PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED))),
-                UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY))),
+                *PowerId::new(RED).resolve(&rules),
+                UnitId::new(INFANTRY).resolve(&rules).clone(),
                 4,
             )),
             structures: Default::default(),
@@ -285,9 +271,7 @@ mod tests {
         };
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 4))),
                 &mut rng,
             )
@@ -305,25 +289,23 @@ mod tests {
     #[test]
     fn mobilization_respects_damage_reduced_unit_cap() {
         use crate::domain::api::convert::test::empty_purchase;
-        use crate::domain::catalog::{PowerDef, UnitDef};
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let eastland = TerritoryId::new(EASTLAND).resolve(&rules).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_purchase(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
-        state.pending_purchases = Purchases {
+        state.play_wire(&rules, &empty_purchase(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
+        state.mobilization_zone = Purchases {
             units: UnitStacks::single(UnitStack::new(
-                PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED))),
-                UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY))),
+                *PowerId::new(RED).resolve(&rules),
+                UnitId::new(INFANTRY).resolve(&rules).clone(),
                 2,
             )),
             structures: Default::default(),
@@ -331,9 +313,7 @@ mod tests {
         };
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 2))),
                 &mut rng,
             )
@@ -350,27 +330,16 @@ mod tests {
 
     #[test]
     fn mobilizes_sea_unit_into_adjacent_sea_zone() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.play_wire(&rules, &purchase_stack(RED, DESTROYER, 1), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, DESTROYER, 1),
-                &mut rng,
-            )
-            .unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &mobilization_from(
                     TerritoryId::new(EASTLAND),
                     TerritoryId::new(NARROW_SEA),
@@ -381,38 +350,34 @@ mod tests {
             .unwrap();
 
         let sea = state.board.stacks_in(TerritoryId::new(NARROW_SEA));
-        let destroyer = sea.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(DESTROYER)).expect("red destroyer in Narrow Sea");
+        let destroyer = sea.iter().find(|s| s.power == PowerId::new(RED) && s.unit == UnitId::new(DESTROYER)).expect("red destroyer in Narrow Sea");
         assert_eq!(destroyer.count, 1);
     }
 
     #[test]
     fn sea_and_land_placements_share_ic_production_cap() {
         use crate::domain::api::convert::test::empty_purchase;
-        use crate::domain::catalog::{PowerDef, UnitDef};
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_purchase(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let mut pending = UnitStacks::single(UnitStack::new(red, UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY))), 3));
-        pending.merge(UnitStack::new(red, UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER))), 1));
-        state.pending_purchases = Purchases {
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.play_wire(&rules, &empty_purchase(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
+        let red = *PowerId::new(RED).resolve(&rules);
+        let mut pending = UnitStacks::single(UnitStack::new(red, UnitId::new(INFANTRY).resolve(&rules).clone(), 3));
+        pending.merge(UnitStack::new(red, UnitId::new(DESTROYER).resolve(&rules).clone(), 1));
+        state.mobilization_zone = Purchases {
             units: pending,
             structures: Default::default(),
             repairs: Default::default(),
         };
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &mobilization(BTreeMap::from([(
                     TerritoryId::new(EASTLAND),
                     BTreeMap::from([
@@ -448,27 +413,16 @@ mod tests {
 
     #[test]
     fn mobilizes_fighter_onto_existing_carrier() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = sea_mobilize_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.play_wire(&rules, &purchase_stack(RED, 0u16, 1), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, 0u16, 1),
-                &mut rng,
-            )
-            .unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &mobilization_from(
                     TerritoryId::new(0),
                     TerritoryId::new(1),
@@ -478,39 +432,28 @@ mod tests {
             )
             .unwrap();
 
-        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.abilities.cargo.as_ref()).expect("carrier cargo");
-        assert!(cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
-        assert!(!state.board.stacks_in(TerritoryId::new(1)).iter().any(|stack| stack.unit.domain == UnitDomain::Air));
+        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.cargo(&rules)).expect("carrier cargo");
+        assert!(cargo.iter().any(|unit| unit.unit.resolve(&rules).domain == UnitDomain::Air && unit.count == 1));
+        assert!(!state.board.stacks_in(TerritoryId::new(1)).iter().any(|stack| stack.unit.resolve(&rules).domain == UnitDomain::Air));
     }
 
     #[test]
     fn rejects_fighter_mobilized_without_carrier_space() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = red_land_sea()
             .name("sea-mobilize-no-carrier")
             .structure(industrial_complex())
             .structure_at(HOME_A, 0)
             .unit(&UNIT_FIGHTER)
             .expect_build("sea-mobilize-no-carrier ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, 0u16, 1),
-                &mut rng,
-            )
-            .unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.play_wire(&rules, &purchase_stack(RED, 0u16, 1), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &mobilization_from(
                     TerritoryId::new(0),
                     TerritoryId::new(1),
@@ -524,7 +467,7 @@ mod tests {
 
     #[test]
     fn mobilizes_fighter_onto_newly_placed_carrier() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = red_land_sea()
             .name("sea-mobilize-new-carrier")
             .structure(industrial_complex())
@@ -532,26 +475,21 @@ mod tests {
             .unit(&UNIT_FIGHTER)
             .unit(carrier_for_fighter(0))
             .expect_build("sea-mobilize-new-carrier ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.ipc[0] = 40;
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.ipc.insert(crate::domain::catalog::PowerId::new(0), 40);
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &purchase_stacks([wire_stack_aircraft(RED, 0u16, 1, 4), wire_stack_carrier(RED, 1u16, Vec::new())]),
                 &mut rng,
             )
             .unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &mobilization_from(
                     TerritoryId::new(HOME_A),
                     TerritoryId::new(1),
@@ -561,8 +499,8 @@ mod tests {
             )
             .unwrap();
 
-        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.abilities.cargo.as_ref()).expect("carrier cargo");
-        assert!(cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
+        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.cargo(&rules)).expect("carrier cargo");
+        assert!(cargo.iter().any(|unit| unit.unit.resolve(&rules).domain == UnitDomain::Air && unit.count == 1));
     }
 
     fn sea_mobilize_ally_setup(name: &str, red_carrier: Option<crate::domain::api::openapi_gen::UnitStacks>) -> GameConfig {
@@ -587,27 +525,16 @@ mod tests {
 
     #[test]
     fn rejects_fighter_mobilized_onto_ally_carrier_only() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = sea_mobilize_ally_setup("sea-mobilize-ally-only", None);
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, 0u16, 1),
-                &mut rng,
-            )
-            .unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.play_wire(&rules, &purchase_stack(RED, 0u16, 1), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &mobilization_from(
                     TerritoryId::new(HOME_A),
                     TerritoryId::new(1),
@@ -622,46 +549,42 @@ mod tests {
     #[test]
     fn rejects_fighter_when_own_carrier_full_even_if_ally_has_room() {
         use crate::domain::api::convert::test::empty_purchase;
-        use crate::domain::catalog::{PowerDef, UnitDef};
         use crate::domain::phase::TurnPhase;
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
 
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         // Empty own + ally carriers: combat takeoff would otherwise clear cargo set in setup.
         let game_config = sea_mobilize_ally_setup("sea-mobilize-own-full-ally-free", Some(Vec::new()));
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_purchase(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.play_wire(&rules, &empty_purchase(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::Mobilization);
 
         // Fill Red's carrier to capacity; Green still has free slots.
         let sea = TerritoryId::new(1);
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let red = *PowerId::new(RED).resolve(&rules);
+        let fighter = UnitId::new(0).resolve(&rules);
         let carrier = state
             .board
             .stacks_mut()
             .get_mut(&sea)
             .expect("sea stacks")
             .iter_mut()
-            .find(|s| s.power.id == PowerId::new(RED) && s.unit.cargo_profile().is_some())
+            .find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&rules).cargo_profile().is_some())
             .expect("red carrier");
-        *carrier.abilities.cargo.as_mut().expect("cargo") = UnitStacks::single(UnitStack::new(red, fighter, 2));
+        *carrier.cargo_mut(&rules).expect("cargo") = UnitStacks::single(UnitStack::new(red, fighter.clone(), 2));
 
-        state.pending_purchases = Purchases {
-            units: UnitStacks::single(UnitStack::new(red, fighter, 1)),
+        state.mobilization_zone = Purchases {
+            units: UnitStacks::single(UnitStack::new(red, fighter.clone(), 1)),
             structures: Default::default(),
             repairs: Default::default(),
         };
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &mobilization_from(
                     TerritoryId::new(HOME_A),
                     TerritoryId::new(1),
@@ -675,27 +598,16 @@ mod tests {
 
     #[test]
     fn mobilizes_fighter_onto_own_carrier_not_ally() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = sea_mobilize_ally_setup("sea-mobilize-own-over-ally", Some(Vec::new()));
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.play_wire(&rules, &purchase_stack(RED, 0u16, 1), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, 0u16, 1),
-                &mut rng,
-            )
-            .unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &mobilization_from(
                     TerritoryId::new(HOME_A),
                     TerritoryId::new(1),
@@ -706,37 +618,26 @@ mod tests {
             .unwrap();
 
         let sea = state.board.stacks_in(TerritoryId::new(1));
-        let red_carrier = sea.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.cargo_profile().is_some()).expect("red carrier");
-        let green_carrier = sea.iter().find(|s| s.power.id == PowerId::new(1) && s.unit.cargo_profile().is_some()).expect("green carrier");
-        let red_cargo = red_carrier.abilities.cargo.as_ref().expect("red cargo");
-        assert!(red_cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
-        let green_cargo = green_carrier.abilities.cargo.as_ref().expect("green cargo");
-        assert!(!green_cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air));
+        let red_carrier = sea.iter().find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&rules).cargo_profile().is_some()).expect("red carrier");
+        let green_carrier = sea.iter().find(|s| s.power == PowerId::new(1) && s.unit.resolve(&rules).cargo_profile().is_some()).expect("green carrier");
+        let red_cargo = red_carrier.cargo(&rules).expect("red cargo");
+        assert!(red_cargo.iter().any(|unit| unit.unit.resolve(&rules).domain == UnitDomain::Air && unit.count == 1));
+        let green_cargo = green_carrier.cargo(&rules).expect("green cargo");
+        assert!(!green_cargo.iter().any(|unit| unit.unit.resolve(&rules).domain == UnitDomain::Air));
     }
 
     #[test]
     fn rejects_land_placement_away_from_producing_ic() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, INFANTRY, 1),
-                &mut rng,
-            )
-            .unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &mobilization_from(
                     TerritoryId::new(EASTLAND),
                     TerritoryId::new(WESTLAND),
@@ -756,7 +657,7 @@ mod tests {
 
     #[test]
     fn rejects_sea_placement_not_adjacent_to_producing_ic() {
-        let mut rng = TestCombatRng::new();
+        let mut rng = TestGameRng::new();
         let game_config = red_land_sea()
             .name("far-sea-mobilize")
             .structure(industrial_complex())
@@ -764,26 +665,15 @@ mod tests {
             .sea()
             .unit(&UNIT_DESTROYER)
             .expect_build("far-sea-mobilize ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, 0u16, 1),
-                &mut rng,
-            )
-            .unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_noncombat_move(), &mut rng).unwrap();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.play_wire(&rules, &purchase_stack(RED, 0u16, 1), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
         let far_sea = TerritoryId::new(2);
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &mobilization_from(TerritoryId::new(HOME_A), far_sea, unit_stacks_single(wire_stack_new(RED, 0u16, 1))),
                 &mut rng,
             )

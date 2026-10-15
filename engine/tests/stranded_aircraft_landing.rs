@@ -1,5 +1,6 @@
 //! Stranded defending-fighter landing phase (carrier destroyed / one-space land).
 
+use axis_engine::action::movement::stranded_aircraft_owners;
 use axis_engine::action::{MovementError, NextPhaseError};
 use axis_engine::domain::api::convert::test::{
     empty_combat_move, empty_stranded_aircraft_landing, press, resolve_combat, select_attacker_casualties, select_defender_casualties,
@@ -7,15 +8,14 @@ use axis_engine::domain::api::convert::test::{
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, UnitDomain};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{PowerId, Resolve, TerritoryId, UnitId};
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
-use axis_engine::domain::ruleset::test::GameConfigBuilder;
+use axis_engine::domain::rules::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 use std::collections::BTreeMap;
 
 const DESTROYER: u16 = 0;
@@ -52,29 +52,17 @@ fn carrier_fighter_sea_config() -> GameConfig {
 /// Sink the defending carrier in round 1; mutual annihilation of the destroyer vs fighter avoided by
 /// assigning the carrier (not the fighter) as the defender casualty and the destroyer as the
 /// attacker casualty so the fighter remains free on the sea.
-fn resolve_sink_carrier_fighter_survives<'a>(
-    state: &mut GameState<'a>,
-    catalogs: &'a axis_engine::domain::catalog::Catalogs,
-    ruleset: &axis_engine::domain::ruleset::Ruleset<'a>,
-) {
-    let mut rng = TestCombatRng::new();
+fn resolve_sink_carrier_fighter_survives(state: &mut GameState, rules: &axis_engine::domain::rules::Rules) {
+    let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, HIT]);
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(&catalogs, ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    state
-        .play_wire(
-            &catalogs,
-            ruleset,
-            &GameConfigOptionalRules::default(),
-            &resolve_combat(TerritoryId::new(SEA)),
-            &mut rng,
-        )
-        .unwrap();
+    state.play_wire(&rules, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
 
     // Defender aircraft take off before casualties.
     assert!(
-        state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit.domain == UnitDomain::Air && s.power.id == PowerId::new(BLUE)),
+        state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit.resolve(&rules).domain == UnitDomain::Air && s.power == PowerId::new(BLUE)),
         "fighter should be free on the sea after battle opens"
     );
 
@@ -90,9 +78,7 @@ fn resolve_sink_carrier_fighter_survives<'a>(
                 assert!(hits >= 1, "expected at least one attacker hit to sink the carrier");
                 state
                     .play_wire(
-                        &catalogs,
-                        ruleset,
-                        &GameConfigOptionalRules::default(),
+                        &rules,
                         &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, CARRIER, 1))),
                         &mut rng,
                     )
@@ -108,9 +94,7 @@ fn resolve_sink_carrier_fighter_survives<'a>(
                 assert!(hits >= 1, "expected defender hit to remove the destroyer");
                 state
                     .play_wire(
-                        &catalogs,
-                        ruleset,
-                        &GameConfigOptionalRules::default(),
+                        &rules,
                         &select_attacker_casualties(unit_stacks_single(wire_stack_new(RED, DESTROYER, 1))),
                         &mut rng,
                     )
@@ -119,7 +103,7 @@ fn resolve_sink_carrier_fighter_survives<'a>(
             TurnPhase::Combat {
                 step: CombatStep::AttackerDecision,
             } => {
-                state.play_wire(&catalogs, ruleset, &GameConfigOptionalRules::default(), &press(), &mut rng).unwrap();
+                state.play_wire(&rules, &press(), &mut rng).unwrap();
             }
             other => panic!("unexpected phase {other:?}"),
         }
@@ -129,42 +113,39 @@ fn resolve_sink_carrier_fighter_survives<'a>(
 #[test]
 fn sunk_carrier_leaves_launched_fighter_for_stranded_landing_then_noncombat() {
     let game_config = carrier_fighter_sea_config();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-    resolve_sink_carrier_fighter_survives(&mut state, &catalogs, &ruleset);
+    resolve_sink_carrier_fighter_survives(&mut state, &rules);
 
     let fighter = state
         .board
         .stacks_in(TerritoryId::new(SEA))
         .iter()
-        .find(|s| s.unit.id == UnitId::new(AIR_FIGHTER) && s.power.id == PowerId::new(BLUE))
+        .find(|s| s.unit == UnitId::new(AIR_FIGHTER) && s.power == PowerId::new(BLUE))
         .cloned()
         .expect("fighter remains on the sea board after launch and carrier sink");
-    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit.id != UnitId::new(CARRIER)));
-    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding);
-    assert_eq!(state.acting_power(false).id, PowerId::new(BLUE));
+    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit != UnitId::new(CARRIER)));
+    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(BLUE) });
+    assert_eq!(state.acting_power().id, PowerId::new(BLUE));
     assert_eq!(state.current_power().id, PowerId::new(RED));
 
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &stranded_aircraft_landing(vec![wire_move_new(
                 [SEA, BLUE_LAND],
-                wire_stack_aircraft(BLUE, AIR_FIGHTER, 1, fighter.abilities.fuel.unwrap_or(1)),
+                wire_stack_aircraft(BLUE, AIR_FIGHTER, 1, fighter.fuel(&rules).unwrap_or(1)),
             )]),
             &mut rng,
         )
         .unwrap();
 
-    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit.domain != UnitDomain::Air));
-    assert!(state.board.stacks_in(TerritoryId::new(BLUE_LAND)).iter().any(|s| s.unit.id == UnitId::new(AIR_FIGHTER) && s.power.id == PowerId::new(BLUE)));
+    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit.resolve(&rules).domain != UnitDomain::Air));
+    assert!(state.board.stacks_in(TerritoryId::new(BLUE_LAND)).iter().any(|s| s.unit == UnitId::new(AIR_FIGHTER) && s.power == PowerId::new(BLUE)));
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert_eq!(state.acting_power(false).id, PowerId::new(RED));
+    assert_eq!(state.acting_power().id, PowerId::new(RED));
 }
 
 #[test]
@@ -184,11 +165,10 @@ fn same_sea_friendly_carrier_restows_without_stranded_phase() {
             (SEA, wire_stack_carrier(BLUE, CARRIER, Vec::new())),
         ])
         .expect_build("stranded-second-carrier ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-    resolve_sink_carrier_fighter_survives(&mut state, &catalogs, &ruleset);
+    resolve_sink_carrier_fighter_survives(&mut state, &rules);
 
     // Same-sea carrier capacity is a safe landing — restow skips the stranded phase.
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -197,7 +177,7 @@ fn same_sea_friendly_carrier_restows_without_stranded_phase() {
             .board
             .stacks_in(TerritoryId::new(SEA))
             .iter()
-            .any(|s| s.unit.id == UnitId::new(CARRIER) && s.abilities.cargo.as_ref().is_some_and(|c| c.iter().any(|u| u.unit.id == UnitId::new(AIR_FIGHTER)))),
+            .any(|s| s.unit == UnitId::new(CARRIER) && s.cargo(&rules).is_some_and(|c| c.iter().any(|u| u.unit == UnitId::new(AIR_FIGHTER)))),
         "fighter should restow onto the remaining friendly carrier"
     );
 }
@@ -239,19 +219,18 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
             (SEA, wire_stack_carrier(BLUE, 3u16, Vec::new())),
         ])
         .expect_build("stranded-capacity-short ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-    resolve_sink_carrier_fighter_survives(&mut state, &catalogs, &ruleset);
+    resolve_sink_carrier_fighter_survives(&mut state, &rules);
 
     // One fighter restows onto the capacity-1 carrier; the other remains free and stranded.
-    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding);
+    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(BLUE) });
     let free_fighters: u16 = state
         .board
         .stacks_in(TerritoryId::new(SEA))
         .iter()
-        .filter(|s| s.unit.id == UnitId::new(AIR_FIGHTER) && s.power.id == PowerId::new(BLUE))
+        .filter(|s| s.unit == UnitId::new(AIR_FIGHTER) && s.power == PowerId::new(BLUE))
         .map(|s| s.count)
         .sum();
     assert_eq!(free_fighters, 1, "one fighter should remain free after partial restow");
@@ -260,28 +239,21 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
             .board
             .stacks_in(TerritoryId::new(SEA))
             .iter()
-            .any(|s| s.unit.id == UnitId::new(3) && s.abilities.cargo.as_ref().is_some_and(|c| c.iter().any(|u| u.unit.id == UnitId::new(AIR_FIGHTER)))),
+            .any(|s| s.unit == UnitId::new(3) && s.cargo(&rules).is_some_and(|c| c.iter().any(|u| u.unit == UnitId::new(AIR_FIGHTER)))),
         "capacity-1 carrier should have restowed one fighter"
     );
 }
 
 #[test]
 fn stranded_action_errors_when_no_stranded_aircraft() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfig::example_tiny();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
-    state.phase = TurnPhase::StrandedAircraftLanding;
-    let err = state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
-            &empty_stranded_aircraft_landing(),
-            &mut rng,
-        )
-        .unwrap_err();
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    state.phase = TurnPhase::StrandedAircraftLanding {
+        power: state.current_power().id,
+    };
+    let err = state.play_wire(&rules, &empty_stranded_aircraft_landing(), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::MovementError(MovementError::NoStrandedAircraft));
 }
 
@@ -301,40 +273,30 @@ fn stranded_fighter_destroyed_when_no_legal_landing() {
             ),
         ])
         .expect_build("stranded-no-landing ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-    resolve_sink_carrier_fighter_survives(&mut state, &catalogs, &ruleset);
-    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding);
-    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit.id == UnitId::new(AIR_FIGHTER)));
+    resolve_sink_carrier_fighter_survives(&mut state, &rules);
+    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(BLUE) });
+    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit == UnitId::new(AIR_FIGHTER)));
 
-    let mut rng = TestCombatRng::new();
-    state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
-            &empty_stranded_aircraft_landing(),
-            &mut rng,
-        )
-        .unwrap();
+    let mut rng = TestGameRng::new();
+    state.play_wire(&rules, &empty_stranded_aircraft_landing(), &mut rng).unwrap();
 
-    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit.id != UnitId::new(AIR_FIGHTER)));
+    assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit != UnitId::new(AIR_FIGHTER)));
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
 }
 
 #[test]
 fn no_stranded_fighters_skips_directly_to_noncombat() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfig::example_tiny();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert!(!state.has_stranded_aircraft());
+    assert!(stranded_aircraft_owners(&state.control, &state.board, state.current_power().id, &state.rules).is_empty());
 }
 
 #[test]
@@ -362,27 +324,18 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
             ),
         ])
         .expect_build("stranded-two-powers ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
-    let mut rng = TestCombatRng::new();
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, HIT, HIT, HIT]);
 
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
 
     for sea in [SEA, SEA_B] {
         let defender = if sea == SEA { BLUE } else { GREEN };
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat(TerritoryId::new(sea)),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &resolve_combat(TerritoryId::new(sea)), &mut rng).unwrap();
         while state.active_battle.is_some() {
             match state.phase {
                 TurnPhase::Combat {
@@ -394,9 +347,7 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
                 } => {
                     state
                         .play_wire(
-                            &catalogs,
-                            &ruleset,
-                            &GameConfigOptionalRules::default(),
+                            &rules,
                             &select_defender_casualties(unit_stacks_single(wire_stack_new(defender, CARRIER, 1))),
                             &mut rng,
                         )
@@ -411,9 +362,7 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
                 } => {
                     state
                         .play_wire(
-                            &catalogs,
-                            &ruleset,
-                            &GameConfigOptionalRules::default(),
+                            &rules,
                             &select_attacker_casualties(unit_stacks_single(wire_stack_new(RED, DESTROYER, 1))),
                             &mut rng,
                         )
@@ -422,53 +371,49 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
                 TurnPhase::Combat {
                     step: CombatStep::AttackerDecision,
                 } => {
-                    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &press(), &mut rng).unwrap();
+                    state.play_wire(&rules, &press(), &mut rng).unwrap();
                 }
                 other => panic!("unexpected phase {other:?} for sea {sea}"),
             }
         }
     }
 
-    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding);
-    assert_eq!(state.acting_power(false).id, PowerId::new(BLUE), "lowest id stranded owner acts first");
+    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(BLUE) });
+    assert_eq!(state.acting_power().id, PowerId::new(BLUE), "lowest id stranded owner acts first");
 
     let blue_fuel = state
         .board
         .stacks_in(TerritoryId::new(SEA))
         .iter()
-        .find(|s| s.unit.id == UnitId::new(AIR_FIGHTER) && s.power.id == PowerId::new(BLUE))
-        .and_then(|s| s.abilities.fuel)
+        .find(|s| s.unit == UnitId::new(AIR_FIGHTER) && s.power == PowerId::new(BLUE))
+        .and_then(|s| s.fuel(&rules))
         .unwrap_or(1);
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &stranded_aircraft_landing(vec![wire_move_new([SEA, BLUE_LAND], wire_stack_aircraft(BLUE, AIR_FIGHTER, 1, blue_fuel))]),
             &mut rng,
         )
         .unwrap();
 
-    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding);
-    assert_eq!(state.acting_power(false).id, PowerId::new(GREEN));
+    assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding { power: PowerId::new(GREEN) });
+    assert_eq!(state.acting_power().id, PowerId::new(GREEN));
 
     let green_fuel = state
         .board
         .stacks_in(TerritoryId::new(SEA_B))
         .iter()
-        .find(|s| s.unit.id == UnitId::new(AIR_FIGHTER) && s.power.id == PowerId::new(GREEN))
-        .and_then(|s| s.abilities.fuel)
+        .find(|s| s.unit == UnitId::new(AIR_FIGHTER) && s.power == PowerId::new(GREEN))
+        .and_then(|s| s.fuel(&rules))
         .unwrap_or(1);
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &stranded_aircraft_landing(vec![wire_move_new([SEA_B, GREEN_LAND], wire_stack_aircraft(GREEN, AIR_FIGHTER, 1, green_fuel))]),
             &mut rng,
         )
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert_eq!(state.acting_power(false).id, PowerId::new(RED));
+    assert_eq!(state.acting_power().id, PowerId::new(RED));
 }

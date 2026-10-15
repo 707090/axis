@@ -1,36 +1,33 @@
-use super::catalog::Catalogs;
-use super::ruleset::Ruleset;
+use std::sync::Arc;
+
+use super::rules::Rules;
 use super::state::GameState;
 use crate::action::{NextPhaseError, PhaseAction};
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
-use crate::random::{CombatRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterRng};
+use crate::random::{GameRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterRng};
 
-/// Live match bound to an OpenAPI [`GameConfig`](openapi_gen::GameConfig) via borrowed catalogs.
+/// Live match built from an OpenAPI [`GameConfig`](openapi_gen::GameConfig), with its own owned
+/// [`Rules`] and state -- nothing here borrows from the originating document.
 ///
-/// Prefer [`Game::with_rng`] / [`Game::secure`]. Catalogs and the ruleset are projected from
-/// the document; [`GameState`](super::state::GameState) and resolved [`PhaseAction`]s must not
-/// outlive that document borrow.
+/// Prefer [`Game::with_rng`] / [`Game::secure`]. Domain [`Rules`] are projected from the document
+/// once at construction and then stand alone.
 ///
 /// Display strings live on the owning [`GameConfig`](openapi_gen::GameConfig) (`strings`).
-/// Behavioral flags (`dice_mode`, SBR escorts) are copied from
-/// [`GameConfig::optional_rules`](openapi_gen::GameConfig) at construction.
+/// Behavioral flags (`dice_mode`, SBR escorts) live on [`Rules::options`].
 ///
 /// History stores OpenAPI wire actions ([`openapi_gen::PhaseAction`]). Prefer
 /// [`Game::play_wire`] for the typical flow (resolve, play, append wire form).
 #[derive(Clone, Debug)]
-pub struct Game<'a> {
-    pub catalogs: Catalogs<'a>,
-    pub ruleset: Ruleset<'a>,
-    pub state: GameState<'a>,
+pub struct Game {
+    pub rules: Arc<Rules>,
+    pub state: GameState,
     pub history: Vec<openapi_gen::PhaseAction>,
     /// Public per-batch sub-seeds in mint order. Safe to publish: `history` + `roll_log` replay the
     /// whole game without the master seed.
     pub roll_log: Vec<RollSeed>,
     /// Secret in production. Never serialized — publishing it would let clients predict future dice.
-    pub rng: CombatRngBox,
-    /// Per-game behavioral flags from [`GameConfig::optional_rules`](openapi_gen::GameConfig).
-    pub optional_rules: openapi_gen::GameConfigOptionalRules,
+    pub rng: GameRngBox,
 }
 
 /// Replaying recorded history against a recorded roll log went off the rails.
@@ -48,46 +45,41 @@ pub enum ReplayError {
     },
 }
 
-impl<'a> Game<'a> {
-    pub fn with_rng(game_config: &'a openapi_gen::GameConfig, rng: CombatRngBox) -> Self {
-        let catalogs = game_config.try_catalogs().expect("GameConfig must be validated before Game::with_rng");
-        let ruleset = game_config.ruleset();
-        let optional_rules = game_config.optional_rules.clone().unwrap_or_default();
-        let state = GameState::from_game_config(&catalogs, &ruleset);
+impl Game {
+    pub fn with_rng(game_config: &openapi_gen::GameConfig, rng: GameRngBox) -> Self {
+        let rules = Arc::new(game_config.try_rules().expect("GameConfig must be validated before Game::with_rng"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        if rules.options.as_ref().and_then(|o| o.research.as_ref()).is_some() && state.capital_controlled_by_original_owner(state.current_power()) {
+            state.phase = crate::domain::phase::TurnPhase::Research {
+                step: crate::domain::phase::ResearchStep::BuyDice,
+            };
+        }
         Self {
-            catalogs,
-            ruleset,
+            rules: state.rules.clone(),
             state,
             history: Vec::new(),
             roll_log: Vec::new(),
             rng,
-            optional_rules,
         }
     }
 
     /// Live game whose dice come from a secret master seed (callers supply CSPRNG bytes).
-    pub fn secure(game_config: &'a openapi_gen::GameConfig, master: [u8; 32]) -> Self {
-        Self::with_rng(game_config, CombatRngBox::Secure(SecureMasterRng::from_master(master)))
+    pub fn secure(game_config: &openapi_gen::GameConfig, master: [u8; 32]) -> Self {
+        Self::with_rng(game_config, GameRngBox::Secure(SecureMasterRng::from_master(master)))
     }
 
     /// Apply a resolved phase action, recording any minted batch seeds. Does not append to history.
-    pub fn play(&mut self, action: PhaseAction<'a>) -> Result<(), NextPhaseError> {
+    pub fn play(&mut self, action: PhaseAction) -> Result<(), NextPhaseError> {
         let Self {
-            catalogs,
-            ruleset,
-            state,
-            roll_log,
-            rng,
-            optional_rules,
-            ..
+            rules, state, roll_log, rng, ..
         } = self;
         let mut recording = RecordingRng { inner: rng, log: roll_log };
-        state.next_phase(&catalogs, ruleset, optional_rules, action, &mut recording)
+        state.next_phase(rules, action, &mut recording)
     }
 
     /// Resolve a wire action, apply it, and append the wire payload to history on success.
     pub fn play_wire(&mut self, wire: openapi_gen::PhaseAction) -> Result<(), NextPhaseError> {
-        let action = convert::phase_action_from_openapi(&self.catalogs, &self.ruleset, &wire)?;
+        let action = convert::phase_action_from_openapi(&self.rules, &wire)?;
         self.play(action)?;
         self.history.push(wire);
         Ok(())
@@ -98,7 +90,7 @@ impl<'a> Game<'a> {
     /// This is the client-scrub / audit path: identical dice to the live game, with no ability to
     /// roll anything new.
     pub fn replay_from_log(
-        game_config: &'a openapi_gen::GameConfig,
+        game_config: &openapi_gen::GameConfig,
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,
     ) -> Result<Self, ReplayError> {
@@ -110,7 +102,7 @@ impl<'a> Game<'a> {
 
         // `play` records whatever the ReplayRng hands back, so a faithful replay rebuilds the log it
         // was given; a shortfall or overrun means the replay diverged from the live game.
-        let CombatRngBox::Replay(rng) = &game.rng else {
+        let GameRngBox::Replay(rng) = &game.rng else {
             unreachable!("replay_from_log installs a ReplayRng");
         };
         if rng.missing() > 0 {
@@ -128,7 +120,7 @@ impl<'a> Game<'a> {
     /// Rebuild a live game from a persisted event log: replay public history/roll log, then
     /// restore [`SecureMasterRng`] so subsequent batches continue from the same master.
     pub fn resume_secure(
-        game_config: &'a openapi_gen::GameConfig,
+        game_config: &openapi_gen::GameConfig,
         master: [u8; 32],
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,
@@ -196,17 +188,18 @@ mod tests {
     }
 
     #[test]
-    fn optional_rules_copied_from_game_config() {
+    fn options_copied_from_game_config() {
         let mut game_config = tiny();
-        game_config.optional_rules = Some(openapi_gen::GameConfigOptionalRules {
+        game_config.rules.options = Some(openapi_gen::Options {
             dice_mode: None,
-            sbr_escorts_interceptors: Some(true),
+            sbr_escorts_interceptors: true,
+            research: None,
         });
         let game = Game::from_game_config(&game_config);
-        assert_eq!(game.optional_rules.sbr_escorts_interceptors, Some(true));
+        assert!(game.rules.options.as_ref().is_some_and(|o| o.sbr_escorts_interceptors));
     }
 
-    fn live_red_turn(game_config: &GameConfig) -> Game<'_> {
+    fn live_red_turn(game_config: &GameConfig) -> Game {
         let mut game = Game::from_game_config(game_config);
         game.play_wire(purchase_stacks([])).unwrap();
         game.play_wire(empty_combat_move()).unwrap();

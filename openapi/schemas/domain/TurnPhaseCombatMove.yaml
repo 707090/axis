@@ -1,0 +1,9 @@
+type: object
+required: [kind]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [CombatMove]
+description: >
+  Combat movement. Wire: {"kind":"CombatMove"}.

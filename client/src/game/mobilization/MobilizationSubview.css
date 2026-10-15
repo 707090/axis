@@ -45,57 +45,6 @@
   margin-bottom: 0.25rem;
 }
 
-.mobilization-dock-section-label-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.25rem;
-}
-
-.mobilization-dock-section-label-row .mobilization-dock-section-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin-bottom: 0;
-}
-
-.mobilization-dock-trays {
-  display: flex;
-  flex-direction: row;
-  gap: 1rem;
-  align-items: stretch;
-  margin-bottom: 0.5rem;
-}
-
-.mobilization-dock-trays.is-stacked {
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.mobilization-dock-tray {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.mobilization-dock-tray-divider {
-  width: 1px;
-  background: #d5dde6;
-  flex-shrink: 0;
-  align-self: stretch;
-}
-
-.mobilization-dock-trays.is-stacked .mobilization-dock-tray-divider {
-  width: auto;
-  height: 1px;
-}
-
-.mobilization-dock-chips {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 0.55rem 0.65rem;
-  min-height: 2.5rem;
-}
-
 .mobilization-dock-facilities {
   margin-bottom: 0.5rem;
 }

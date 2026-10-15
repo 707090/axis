@@ -50,3 +50,4 @@ int_id!(PowerId);
 int_id!(UnitId);
 int_id!(TerritoryId);
 int_id!(StructureId);
+int_id!(TechId);

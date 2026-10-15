@@ -1,11 +1,12 @@
 use crate::domain::active_battle::ActiveBattle;
-use crate::domain::catalog::{PowerDef, TerritoryId};
+use crate::domain::catalog::{PowerId, TerritoryId};
 use crate::domain::combat::BattleSide;
 use crate::domain::combat::CombatError;
 use crate::domain::stack::{BoardLayer, BoardPlacements, UnitStack};
 
 use super::ValidatedCasualties;
 use super::validate::{validate, validate_aaa};
+use crate::domain::rules::Rules;
 
 /// Apply one casualty stack in the active battle: damage sustain units or destroy.
 ///
@@ -16,24 +17,32 @@ use super::validate::{validate, validate_aaa};
 /// Defending carrier fighters are already free on the sea when combat starts
 /// ([`crate::action::movement::air_carrier::launch_defender_aircraft_from_carriers`]), so destroying
 /// a carrier never needs to eject air cargo.
-fn apply_casualty_in_active_battle_at_layer<'a>(
-    board: &mut BoardPlacements<'a>,
+fn apply_casualty_in_active_battle_at_layer(
+    rules: &Rules,
+    board: &mut BoardPlacements,
     territory: TerritoryId,
     layer: BoardLayer,
-    casualty: &UnitStack<'a>,
+    casualty: &UnitStack,
 ) -> Result<(), CombatError> {
     let Some(stacks) = board.layer_mut(layer).get_mut(&territory) else {
         return Err(CombatError::BadCasualties);
     };
 
-    if casualty.is_sustain_damage_intent() {
-        let taken = stacks.take_unit(casualty).map_err(|_| CombatError::BadCasualties)?;
-        stacks.merge(taken.with_sustain_damage(true));
-    } else if casualty.abilities.sustain_damage == Some(true) {
+    // Damage (not destroy) intent: flip an undamaged sustain unit to damaged (1 hit).
+    if casualty.sustain_damage(rules) == Some(false) {
+        let mut taken = stacks.take_unit(casualty).map_err(|_| CombatError::BadCasualties)?;
+        if let Some(damaged) = taken.sustain_damage_mut(rules) {
+            *damaged = true;
+        }
+        stacks.merge(taken);
+    } else if casualty.sustain_damage(rules) == Some(true) {
         match stacks.take_unit(casualty) {
             Ok(_) => {}
             Err(_) => {
-                let undamaged = casualty.with_sustain_damage(false);
+                let mut undamaged = casualty.clone();
+                if let Some(damaged) = undamaged.sustain_damage_mut(rules) {
+                    *damaged = false;
+                }
                 stacks.take_unit(&undamaged).map_err(|_| CombatError::BadCasualties)?;
             }
         }
@@ -49,16 +58,17 @@ fn apply_casualty_in_active_battle_at_layer<'a>(
 }
 
 /// Apply validated casualties (damage or destroy) and clear hits scored against `side`.
-fn remove_casualties<'a>(
-    board: &mut BoardPlacements<'a>,
-    battle: &mut ActiveBattle<'a>,
-    casualties: &ValidatedCasualties<'a>,
+fn remove_casualties(
+    rules: &Rules,
+    board: &mut BoardPlacements,
+    battle: &mut ActiveBattle,
+    casualties: &ValidatedCasualties,
     side: BattleSide,
 ) -> Result<(), CombatError> {
-    let territory = battle.territory.id;
+    let territory = battle.territory;
     for (layer, stacks) in casualties.iter() {
         for stack in stacks.iter() {
-            apply_casualty_in_active_battle_at_layer(board, territory, *layer, stack)?;
+            apply_casualty_in_active_battle_at_layer(rules, board, territory, *layer, stack)?;
         }
     }
     match side {
@@ -71,33 +81,35 @@ fn remove_casualties<'a>(
 /// Validate and remove casualties for `side`; clear that side's hit bucket.
 ///
 /// Caller must ensure an active battle exists.
-pub fn apply<'a>(
-    board: &mut BoardPlacements<'a>,
-    battle: &mut ActiveBattle<'a>,
-    current: PowerDef<'a>,
-    battle_stacks: &[UnitStack<'a>],
-    casualties: &ValidatedCasualties<'a>,
+pub fn apply(
+    rules: &Rules,
+    board: &mut BoardPlacements,
+    battle: &mut ActiveBattle,
+    current: PowerId,
+    battle_stacks: &[UnitStack],
+    casualties: &ValidatedCasualties,
     side: BattleSide,
 ) -> Result<(), CombatError> {
     let hits = match side {
         BattleSide::Attacker => battle.defender_hits.clone(),
         BattleSide::Defender => battle.attacker_hits.clone(),
     };
-    validate(battle_stacks, current, &hits, casualties.inner(), side)?;
-    remove_casualties(board, battle, casualties, side)
+    validate(rules, battle_stacks, current, &hits, casualties.inner(), side)?;
+    remove_casualties(rules, board, battle, casualties, side)
 }
 
 /// Validate and remove AAA-phase air casualties; clear defender hit bucket.
-pub fn apply_aaa<'a>(
-    board: &mut BoardPlacements<'a>,
-    battle: &mut ActiveBattle<'a>,
-    current: PowerDef<'a>,
-    battle_stacks: &[UnitStack<'a>],
-    casualties: &ValidatedCasualties<'a>,
+pub fn apply_aaa(
+    rules: &Rules,
+    board: &mut BoardPlacements,
+    battle: &mut ActiveBattle,
+    current: PowerId,
+    battle_stacks: &[UnitStack],
+    casualties: &ValidatedCasualties,
 ) -> Result<(), CombatError> {
     let hits = battle.defender_hits.clone();
-    validate_aaa(battle_stacks, current, &hits, casualties.inner())?;
-    remove_casualties(board, battle, casualties, BattleSide::Attacker)
+    validate_aaa(rules, battle_stacks, current, &hits, casualties.inner())?;
+    remove_casualties(rules, board, battle, casualties, BattleSide::Attacker)
 }
 
 /// Validate casualties against `side`'s hit bucket and stage them on the active battle instead of
@@ -106,18 +118,19 @@ pub fn apply_aaa<'a>(
 /// [`apply`] path.
 ///
 /// Caller must ensure an active battle exists.
-pub fn stage_casualties<'a>(
-    battle: &mut ActiveBattle<'a>,
-    current: PowerDef<'a>,
-    battle_stacks: &[UnitStack<'a>],
-    casualties: &ValidatedCasualties<'a>,
+pub fn stage_casualties(
+    rules: &Rules,
+    battle: &mut ActiveBattle,
+    current: PowerId,
+    battle_stacks: &[UnitStack],
+    casualties: &ValidatedCasualties,
     side: BattleSide,
 ) -> Result<(), CombatError> {
     let hits = match side {
         BattleSide::Attacker => battle.defender_hits.clone(),
         BattleSide::Defender => battle.attacker_hits.clone(),
     };
-    validate(battle_stacks, current, &hits, casualties.inner(), side)?;
+    validate(rules, battle_stacks, current, &hits, casualties.inner(), side)?;
 
     battle.staged_casualties = casualties.clone().into_inner();
     match side {
@@ -132,12 +145,12 @@ pub fn stage_casualties<'a>(
 /// this is called.
 ///
 /// Caller must ensure an active battle exists.
-pub fn resolve_staged_casualties<'a>(board: &mut BoardPlacements<'a>, battle: &mut ActiveBattle<'a>) -> Result<(), CombatError> {
-    let territory = battle.territory.id;
+pub fn resolve_staged_casualties(rules: &Rules, board: &mut BoardPlacements, battle: &mut ActiveBattle) -> Result<(), CombatError> {
+    let territory = battle.territory;
     let staged = std::mem::take(&mut battle.staged_casualties);
     for (layer, stacks) in staged.into_iter_layers() {
         for stack in stacks.iter() {
-            apply_casualty_in_active_battle_at_layer(board, territory, layer, stack)?;
+            apply_casualty_in_active_battle_at_layer(rules, board, territory, layer, stack)?;
         }
     }
     Ok(())

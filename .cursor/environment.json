@@ -1,7 +1,8 @@
 {
   "name": "axis",
   "build": {
-    "dockerfile": "Dockerfile"
+    "dockerfile": "Dockerfile",
+    "context": ".."
   },
   "install": "bash .cursor/install.sh",
   "ports": [

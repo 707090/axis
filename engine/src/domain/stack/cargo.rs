@@ -1,10 +1,12 @@
+use crate::domain::catalog::Resolve;
 use std::collections::BTreeMap;
 
-use super::UnitStacks;
+use super::{UnitStack, UnitStacks};
 use crate::domain::api::openapi_gen::{
     CargoLayout, CargoSlot, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude, UnitStacks as WireUnitStacks,
 };
 use crate::domain::catalog::UnitId;
+use crate::domain::rules::Rules;
 
 pub fn unit_matches_filter(unit_id: UnitId, filter: &UnitFilter) -> bool {
     let id = unit_id.get();
@@ -24,20 +26,35 @@ pub fn counts_from_wire(stacks: &WireUnitStacks) -> BTreeMap<UnitId, u16> {
     counts
 }
 
-pub fn counts_from_stacks(stacks: &UnitStacks<'_>) -> BTreeMap<UnitId, u16> {
+pub fn counts_from_stacks(stacks: &UnitStacks) -> BTreeMap<UnitId, u16> {
     let mut counts = BTreeMap::new();
     for stack in stacks.iter() {
-        *counts.entry(stack.unit.id).or_insert(0) += stack.count;
+        *counts.entry(stack.unit).or_insert(0) += stack.count;
     }
     counts
 }
 
-pub fn cargo_matches(profile: &UnitAbilityCargo, cargo: &UnitStacks<'_>) -> bool {
+pub fn cargo_matches(profile: &UnitAbilityCargo, cargo: &UnitStacks) -> bool {
     let counts = counts_from_stacks(cargo);
     if counts.values().all(|count| *count == 0) {
         return true;
     }
     profile.layouts.iter().any(|layout| layout_matches(layout, &counts))
+}
+
+/// Whether `carrier`'s hold plus `additions` still matches its cargo profile.
+pub fn carrier_can_accept_cargoes(rules: &Rules, carrier: &UnitStack, additions: &[UnitStack]) -> bool {
+    let Some(profile) = carrier.unit.resolve(&rules).cargo_profile() else {
+        return false;
+    };
+    let Some(hold) = carrier.cargo(rules) else {
+        return false;
+    };
+    let mut merged = hold.clone();
+    for add in additions {
+        merged.merge(add.clone());
+    }
+    cargo_matches(profile, &merged)
 }
 
 pub fn wire_cargo_matches(profile: &UnitAbilityCargo, cargo: &WireUnitStacks) -> bool {
@@ -58,14 +75,14 @@ pub fn cargo_accepts_unit(profile: &UnitAbilityCargo, unit: UnitId) -> bool {
 }
 
 /// Whether `cargo` can absorb `add_count` more of `unit` under `profile`.
-pub fn cargo_has_capacity_for_unit(profile: &UnitAbilityCargo, cargo: &UnitStacks<'_>, unit: UnitId, add_count: u16) -> bool {
+pub fn cargo_has_capacity_for_unit(profile: &UnitAbilityCargo, cargo: &UnitStacks, unit: UnitId, add_count: u16) -> bool {
     let mut counts = counts_from_stacks(cargo);
     *counts.entry(unit).or_insert(0) = counts.get(&unit).copied().unwrap_or(0).saturating_add(add_count);
     profile.layouts.iter().any(|layout| layout_matches(layout, &counts))
 }
 
 /// Maximum additional count of `unit` that `cargo` can absorb under `profile`.
-pub fn cargo_remaining_capacity_for_unit(profile: &UnitAbilityCargo, cargo: &UnitStacks<'_>, unit: UnitId) -> u16 {
+pub fn cargo_remaining_capacity_for_unit(profile: &UnitAbilityCargo, cargo: &UnitStacks, unit: UnitId) -> u16 {
     if !cargo_accepts_unit(profile, unit) {
         return 0;
     }
@@ -239,7 +256,7 @@ mod tests {
     fn transport_with_infantry_cargo_setup_validates() {
         use crate::domain::api::convert::test::{wire_stack_carrier, wire_stack_new};
         use crate::domain::catalog::test::{UNIT_INFANTRY, UNIT_TRANSPORT};
-        use crate::domain::ruleset::test::red_land_sea;
+        use crate::domain::rules::test::red_land_sea;
 
         let game_config = red_land_sea()
             .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])

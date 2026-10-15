@@ -1,5 +1,6 @@
 {
-  "catalogs": {
+  "name": "Axis & Allies 1942 Second Edition",
+  "rules": {
     "alliances": {
       "0": {},
       "1": {}
@@ -94,6 +95,11 @@
             "ability": {
               "ability": "AntiAircraft"
             }
+          },
+          {
+            "ability": {
+              "ability": "NoCombatMovement"
+            }
           }
         ]
       },
@@ -115,6 +121,11 @@
           {
             "ability": {
               "ability": "BomberInterceptor"
+            }
+          },
+          {
+            "ability": {
+              "ability": "JetUpgradable"
             }
           }
         ]
@@ -333,954 +344,6 @@
         ]
       }
     },
-    "territories": {
-      "0": {
-        "Sea": {}
-      },
-      "1": {
-        "Sea": {}
-      },
-      "2": {
-        "Sea": {}
-      },
-      "3": {
-        "Sea": {}
-      },
-      "4": {
-        "Sea": {}
-      },
-      "5": {
-        "Sea": {}
-      },
-      "6": {
-        "Sea": {}
-      },
-      "7": {
-        "Sea": {}
-      },
-      "8": {
-        "Sea": {}
-      },
-      "9": {
-        "Sea": {}
-      },
-      "10": {
-        "Sea": {}
-      },
-      "11": {
-        "Sea": {}
-      },
-      "12": {
-        "Sea": {}
-      },
-      "13": {
-        "Sea": {}
-      },
-      "14": {
-        "Sea": {}
-      },
-      "15": {
-        "Sea": {}
-      },
-      "16": {
-        "Sea": {}
-      },
-      "17": {
-        "Sea": {}
-      },
-      "18": {
-        "Sea": {}
-      },
-      "19": {
-        "Sea": {}
-      },
-      "20": {
-        "Sea": {}
-      },
-      "21": {
-        "Sea": {}
-      },
-      "22": {
-        "Sea": {}
-      },
-      "23": {
-        "Sea": {}
-      },
-      "24": {
-        "Sea": {}
-      },
-      "25": {
-        "Sea": {}
-      },
-      "26": {
-        "Sea": {}
-      },
-      "27": {
-        "Sea": {}
-      },
-      "28": {
-        "Sea": {}
-      },
-      "29": {
-        "Sea": {}
-      },
-      "30": {
-        "Sea": {}
-      },
-      "31": {
-        "Sea": {}
-      },
-      "32": {
-        "Sea": {}
-      },
-      "33": {
-        "Sea": {}
-      },
-      "34": {
-        "Sea": {}
-      },
-      "35": {
-        "Sea": {}
-      },
-      "36": {
-        "Sea": {}
-      },
-      "37": {
-        "Sea": {}
-      },
-      "38": {
-        "Sea": {}
-      },
-      "39": {
-        "Sea": {}
-      },
-      "40": {
-        "Sea": {}
-      },
-      "41": {
-        "Sea": {}
-      },
-      "42": {
-        "Sea": {}
-      },
-      "43": {
-        "Sea": {}
-      },
-      "44": {
-        "Sea": {}
-      },
-      "45": {
-        "Sea": {}
-      },
-      "46": {
-        "Sea": {}
-      },
-      "47": {
-        "Sea": {}
-      },
-      "48": {
-        "Sea": {}
-      },
-      "49": {
-        "Sea": {}
-      },
-      "50": {
-        "Sea": {}
-      },
-      "51": {
-        "Sea": {}
-      },
-      "52": {
-        "Sea": {}
-      },
-      "53": {
-        "Sea": {}
-      },
-      "54": {
-        "Sea": {}
-      },
-      "55": {
-        "Sea": {}
-      },
-      "56": {
-        "Sea": {}
-      },
-      "57": {
-        "Sea": {}
-      },
-      "58": {
-        "Sea": {}
-      },
-      "59": {
-        "Sea": {}
-      },
-      "60": {
-        "Sea": {}
-      },
-      "61": {
-        "Sea": {}
-      },
-      "62": {
-        "Sea": {}
-      },
-      "63": {
-        "Sea": {}
-      },
-      "64": {
-        "Sea": {}
-      },
-      "65": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "66": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 4,
-          "traits": []
-        }
-      },
-      "67": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 1,
-          "traits": []
-        }
-      },
-      "68": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "69": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "70": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 4,
-          "traits": []
-        }
-      },
-      "71": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 0,
-          "traits": []
-        }
-      },
-      "72": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 1,
-          "traits": []
-        }
-      },
-      "73": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "74": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 1,
-          "traits": []
-        }
-      },
-      "75": {
-        "Land": {
-          "ipc_value": 4,
-          "original_owner": 3,
-          "traits": []
-        }
-      },
-      "76": {
-        "Land": {
-          "ipc_value": 3,
-          "original_owner": 4,
-          "traits": []
-        }
-      },
-      "77": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 1,
-          "traits": []
-        }
-      },
-      "78": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "79": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 0,
-          "traits": []
-        }
-      },
-      "80": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": 3,
-          "traits": []
-        }
-      },
-      "81": {
-        "Land": {
-          "ipc_value": 4,
-          "original_owner": 0,
-          "traits": []
-        }
-      },
-      "82": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 4,
-          "traits": []
-        }
-      },
-      "83": {
-        "Land": {
-          "ipc_value": 6,
-          "original_owner": 4,
-          "traits": []
-        }
-      },
-      "84": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "85": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "86": {
-        "Land": {
-          "ipc_value": 4,
-          "original_owner": 3,
-          "traits": []
-        }
-      },
-      "87": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": 4,
-          "traits": []
-        }
-      },
-      "88": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "89": {
-        "Land": {
-          "ipc_value": 3,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "90": {
-        "Land": {
-          "ipc_value": 12,
-          "original_owner": 4,
-          "traits": [
-            "Capital",
-            "VictoryCity"
-          ]
-        }
-      },
-      "91": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "92": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "93": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 0,
-          "traits": []
-        }
-      },
-      "94": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 1,
-          "traits": []
-        }
-      },
-      "95": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": 3,
-          "traits": []
-        }
-      },
-      "96": {
-        "Land": {
-          "ipc_value": 6,
-          "original_owner": 1,
-          "traits": [
-            "VictoryCity"
-          ]
-        }
-      },
-      "97": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "98": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 3,
-          "traits": []
-        }
-      },
-      "99": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "100": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "101": {
-        "Land": {
-          "ipc_value": 10,
-          "original_owner": 1,
-          "traits": [
-            "Capital",
-            "VictoryCity"
-          ]
-        }
-      },
-      "102": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "103": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": 4,
-          "traits": []
-        }
-      },
-      "104": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 4,
-          "traits": [
-            "VictoryCity"
-          ]
-        }
-      },
-      "105": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "106": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "107": {
-        "Land": {
-          "ipc_value": 3,
-          "original_owner": 2,
-          "traits": [
-            "VictoryCity"
-          ]
-        }
-      },
-      "108": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "109": {
-        "Land": {
-          "ipc_value": 3,
-          "original_owner": 1,
-          "traits": [
-            "VictoryCity"
-          ]
-        }
-      },
-      "110": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": 3,
-          "traits": []
-        }
-      },
-      "111": {
-        "Land": {
-          "ipc_value": 8,
-          "original_owner": 3,
-          "traits": [
-            "Capital",
-            "VictoryCity"
-          ]
-        }
-      },
-      "112": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 0,
-          "traits": [
-            "VictoryCity"
-          ]
-        }
-      },
-      "113": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 0,
-          "traits": []
-        }
-      },
-      "114": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 3,
-          "traits": [
-            "VictoryCity"
-          ]
-        }
-      },
-      "115": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 3,
-          "traits": []
-        }
-      },
-      "116": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 1,
-          "traits": []
-        }
-      },
-      "117": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 3,
-          "traits": []
-        }
-      },
-      "118": {
-        "Land": {
-          "ipc_value": 3,
-          "original_owner": 3,
-          "traits": []
-        }
-      },
-      "119": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 4,
-          "traits": []
-        }
-      },
-      "120": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": 4,
-          "traits": []
-        }
-      },
-      "121": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "122": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 1,
-          "traits": []
-        }
-      },
-      "123": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "124": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 3,
-          "traits": []
-        }
-      },
-      "125": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "126": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 1,
-          "traits": []
-        }
-      },
-      "127": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 1,
-          "traits": []
-        }
-      },
-      "128": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 0,
-          "traits": []
-        }
-      },
-      "129": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": 3,
-          "traits": []
-        }
-      },
-      "130": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "131": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "132": {
-        "Land": {
-          "ipc_value": 3,
-          "original_owner": 3,
-          "traits": [
-            "VictoryCity"
-          ]
-        }
-      },
-      "133": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 1,
-          "traits": []
-        }
-      },
-      "134": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "135": {
-        "Land": {
-          "ipc_value": 8,
-          "original_owner": 0,
-          "traits": [
-            "Capital",
-            "VictoryCity"
-          ]
-        }
-      },
-      "136": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "137": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "138": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 4,
-          "traits": []
-        }
-      },
-      "139": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": 3,
-          "traits": []
-        }
-      },
-      "140": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 1,
-          "traits": []
-        }
-      },
-      "141": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 0,
-          "traits": []
-        }
-      },
-      "142": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "143": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "144": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "145": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 4,
-          "traits": []
-        }
-      },
-      "146": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "147": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "148": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 1,
-          "traits": []
-        }
-      },
-      "149": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "150": {
-        "Land": {
-          "ipc_value": 8,
-          "original_owner": 2,
-          "traits": [
-            "Capital",
-            "VictoryCity"
-          ]
-        }
-      },
-      "151": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": null,
-          "traits": [
-            "Impassable",
-            "Neutral"
-          ]
-        }
-      },
-      "152": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 0,
-          "traits": []
-        }
-      },
-      "153": {
-        "Land": {
-          "ipc_value": 0,
-          "original_owner": 3,
-          "traits": []
-        }
-      },
-      "154": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 4,
-          "traits": []
-        }
-      },
-      "155": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 1,
-          "traits": []
-        }
-      },
-      "156": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "157": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 2,
-          "traits": []
-        }
-      },
-      "158": {
-        "Land": {
-          "ipc_value": 10,
-          "original_owner": 4,
-          "traits": [
-            "VictoryCity"
-          ]
-        }
-      },
-      "159": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 0,
-          "traits": []
-        }
-      },
-      "160": {
-        "Land": {
-          "ipc_value": 1,
-          "original_owner": 4,
-          "traits": []
-        }
-      }
-    },
     "structures": {
       "0": {
         "cost": 15,
@@ -1295,11 +358,957 @@
           }
         ]
       }
-    }
-  },
-  "ruleset": {
-    "name": "Axis & Allies 1942 Second Edition",
+    },
+    "techs": {},
     "board": {
+      "territories": {
+        "0": {
+          "Sea": {}
+        },
+        "1": {
+          "Sea": {}
+        },
+        "2": {
+          "Sea": {}
+        },
+        "3": {
+          "Sea": {}
+        },
+        "4": {
+          "Sea": {}
+        },
+        "5": {
+          "Sea": {}
+        },
+        "6": {
+          "Sea": {}
+        },
+        "7": {
+          "Sea": {}
+        },
+        "8": {
+          "Sea": {}
+        },
+        "9": {
+          "Sea": {}
+        },
+        "10": {
+          "Sea": {}
+        },
+        "11": {
+          "Sea": {}
+        },
+        "12": {
+          "Sea": {}
+        },
+        "13": {
+          "Sea": {}
+        },
+        "14": {
+          "Sea": {}
+        },
+        "15": {
+          "Sea": {}
+        },
+        "16": {
+          "Sea": {}
+        },
+        "17": {
+          "Sea": {}
+        },
+        "18": {
+          "Sea": {}
+        },
+        "19": {
+          "Sea": {}
+        },
+        "20": {
+          "Sea": {}
+        },
+        "21": {
+          "Sea": {}
+        },
+        "22": {
+          "Sea": {}
+        },
+        "23": {
+          "Sea": {}
+        },
+        "24": {
+          "Sea": {}
+        },
+        "25": {
+          "Sea": {}
+        },
+        "26": {
+          "Sea": {}
+        },
+        "27": {
+          "Sea": {}
+        },
+        "28": {
+          "Sea": {}
+        },
+        "29": {
+          "Sea": {}
+        },
+        "30": {
+          "Sea": {}
+        },
+        "31": {
+          "Sea": {}
+        },
+        "32": {
+          "Sea": {}
+        },
+        "33": {
+          "Sea": {}
+        },
+        "34": {
+          "Sea": {}
+        },
+        "35": {
+          "Sea": {}
+        },
+        "36": {
+          "Sea": {}
+        },
+        "37": {
+          "Sea": {}
+        },
+        "38": {
+          "Sea": {}
+        },
+        "39": {
+          "Sea": {}
+        },
+        "40": {
+          "Sea": {}
+        },
+        "41": {
+          "Sea": {}
+        },
+        "42": {
+          "Sea": {}
+        },
+        "43": {
+          "Sea": {}
+        },
+        "44": {
+          "Sea": {}
+        },
+        "45": {
+          "Sea": {}
+        },
+        "46": {
+          "Sea": {}
+        },
+        "47": {
+          "Sea": {}
+        },
+        "48": {
+          "Sea": {}
+        },
+        "49": {
+          "Sea": {}
+        },
+        "50": {
+          "Sea": {}
+        },
+        "51": {
+          "Sea": {}
+        },
+        "52": {
+          "Sea": {}
+        },
+        "53": {
+          "Sea": {}
+        },
+        "54": {
+          "Sea": {}
+        },
+        "55": {
+          "Sea": {}
+        },
+        "56": {
+          "Sea": {}
+        },
+        "57": {
+          "Sea": {}
+        },
+        "58": {
+          "Sea": {}
+        },
+        "59": {
+          "Sea": {}
+        },
+        "60": {
+          "Sea": {}
+        },
+        "61": {
+          "Sea": {}
+        },
+        "62": {
+          "Sea": {}
+        },
+        "63": {
+          "Sea": {}
+        },
+        "64": {
+          "Sea": {}
+        },
+        "65": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "66": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "67": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "68": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "69": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "70": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "71": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "72": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "73": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "74": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "75": {
+          "Land": {
+            "ipc_value": 4,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "76": {
+          "Land": {
+            "ipc_value": 3,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "77": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "78": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "79": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "80": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "81": {
+          "Land": {
+            "ipc_value": 4,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "82": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "83": {
+          "Land": {
+            "ipc_value": 6,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "84": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "85": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "86": {
+          "Land": {
+            "ipc_value": 4,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "87": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "88": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "89": {
+          "Land": {
+            "ipc_value": 3,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "90": {
+          "Land": {
+            "ipc_value": 12,
+            "original_owner": 4,
+            "traits": [
+              "Capital",
+              "VictoryCity"
+            ]
+          }
+        },
+        "91": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "92": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "93": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "94": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "95": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "96": {
+          "Land": {
+            "ipc_value": 6,
+            "original_owner": 1,
+            "traits": [
+              "VictoryCity"
+            ]
+          }
+        },
+        "97": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "98": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "99": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "100": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "101": {
+          "Land": {
+            "ipc_value": 10,
+            "original_owner": 1,
+            "traits": [
+              "Capital",
+              "VictoryCity"
+            ]
+          }
+        },
+        "102": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "103": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "104": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 4,
+            "traits": [
+              "VictoryCity"
+            ]
+          }
+        },
+        "105": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "106": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "107": {
+          "Land": {
+            "ipc_value": 3,
+            "original_owner": 2,
+            "traits": [
+              "VictoryCity"
+            ]
+          }
+        },
+        "108": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "109": {
+          "Land": {
+            "ipc_value": 3,
+            "original_owner": 1,
+            "traits": [
+              "VictoryCity"
+            ]
+          }
+        },
+        "110": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "111": {
+          "Land": {
+            "ipc_value": 8,
+            "original_owner": 3,
+            "traits": [
+              "Capital",
+              "VictoryCity"
+            ]
+          }
+        },
+        "112": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 0,
+            "traits": [
+              "VictoryCity"
+            ]
+          }
+        },
+        "113": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "114": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 3,
+            "traits": [
+              "VictoryCity"
+            ]
+          }
+        },
+        "115": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "116": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "117": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "118": {
+          "Land": {
+            "ipc_value": 3,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "119": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "120": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "121": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "122": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "123": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "124": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "125": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "126": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "127": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "128": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "129": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "130": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "131": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "132": {
+          "Land": {
+            "ipc_value": 3,
+            "original_owner": 3,
+            "traits": [
+              "VictoryCity"
+            ]
+          }
+        },
+        "133": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "134": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "135": {
+          "Land": {
+            "ipc_value": 8,
+            "original_owner": 0,
+            "traits": [
+              "Capital",
+              "VictoryCity"
+            ]
+          }
+        },
+        "136": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "137": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "138": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "139": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "140": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "141": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "142": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "143": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "144": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "145": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "146": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "147": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "148": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "149": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "150": {
+          "Land": {
+            "ipc_value": 8,
+            "original_owner": 2,
+            "traits": [
+              "Capital",
+              "VictoryCity"
+            ]
+          }
+        },
+        "151": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "152": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "153": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "154": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "155": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "156": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "157": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "158": {
+          "Land": {
+            "ipc_value": 10,
+            "original_owner": 4,
+            "traits": [
+              "VictoryCity"
+            ]
+          }
+        },
+        "159": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "160": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 4,
+            "traits": []
+          }
+        }
+      },
       "edges": [
         [
           0,
@@ -2942,7 +2951,13 @@
         }
       }
     },
-    "unit_setup": {
+    "victory_cities_to_win": {
+      "0": 9,
+      "1": 10
+    }
+  },
+  "setup": {
+    "units": {
       "3": [
         {
           "power": 0,
@@ -4114,7 +4129,7 @@
         }
       ]
     },
-    "structure_setup": {
+    "structures": {
       "81": {
         "structure": 0,
         "damage": 0
@@ -4155,10 +4170,6 @@
         "structure": 0,
         "damage": 0
       }
-    },
-    "victory_cities_to_win": {
-      "0": 9,
-      "1": 10
     }
   },
   "strings": {
@@ -4729,7 +4740,8 @@
             "name": "Industrial Complex",
             "abbrev": "IC"
           }
-        }
+        },
+        "techs": {}
       }
     }
   }

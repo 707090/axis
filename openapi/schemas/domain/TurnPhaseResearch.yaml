@@ -1,0 +1,13 @@
+type: object
+required: [kind, step]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [Research]
+  step:
+    $ref: './ResearchStep.yaml'
+description: >
+  Research & Development nest before Purchase when the optional rule is on.
+  Wire examples: {"kind":"Research","step":"BuyDice"},
+  {"kind":"Research","step":"SelectChart"}.

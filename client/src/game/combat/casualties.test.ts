@@ -35,14 +35,14 @@ const stacks: LayeredUnitStacks = {
   default: [{ power: 0, unit: 0, count: 2, abilities: {} }],
 }
 
-const bombard = buildCasualtyAction({ kind: 'Combat', step: 'BombardCasualties' }, stacks)
+const bombard = buildCasualtyAction({ kind: 'Combat', step: { kind: 'BombardCasualties' } }, stacks)
 assert(bombard?.kind === 'SelectStacks', 'bombard phase maps to SelectStacks')
 assert(
   bombard?.kind === 'SelectStacks' && bombard.SelectStacks.default?.[0]?.count === 2,
   'bombard payload is the assigned stacks',
 )
 
-const aaa = buildCasualtyAction({ kind: 'Combat', step: 'AaaCasualties' }, stacks)
+const aaa = buildCasualtyAction({ kind: 'Combat', step: { kind: 'AaaCasualties' } }, stacks)
 assert(aaa?.kind === 'SelectStacks', 'AAA phase maps to SelectStacks')
 
 const defender = buildCasualtyAction(
@@ -52,15 +52,15 @@ const defender = buildCasualtyAction(
 assert(defender?.kind === 'SelectStacks', 'defender casualties mapping')
 
 assert(
-  buildCasualtyAction('CombatSelectBattle', stacks) === null,
+  buildCasualtyAction({ kind: 'CombatSelectBattle' }, stacks) === null,
   'non-casualty combat phases do not build a casualty action',
 )
-assert(buildCasualtyAction('Purchase', stacks) === null, 'purchase is not a casualty action')
+assert(buildCasualtyAction({ kind: 'Purchase' }, stacks) === null, 'purchase is not a casualty action')
 
-const press = buildCasualtyAction({ kind: 'Combat', step: 'AttackerDecision' }, {}, pressOrder())
+const press = buildCasualtyAction({ kind: 'Combat', step: { kind: 'AttackerDecision' } }, {}, pressOrder())
 assert(press?.kind === 'AttackerCombatDecision' && press.order.kind === 'Press', 'press order')
 
-const retreat = buildCasualtyAction({ kind: 'Combat', step: 'AttackerDecision' }, {}, retreatOrder(12))
+const retreat = buildCasualtyAction({ kind: 'Combat', step: { kind: 'AttackerDecision' } }, {}, retreatOrder(12))
 assert(
   retreat?.kind === 'AttackerCombatDecision' &&
     retreat.order.kind === 'Retreat' &&
@@ -69,7 +69,7 @@ assert(
 )
 
 const retreatInPlace = buildCasualtyAction(
-  { kind: 'Combat', step: 'AttackerDecision' },
+  { kind: 'Combat', step: { kind: 'AttackerDecision' } },
   {},
   retreatOrder(RETREAT_IN_PLACE),
 )
@@ -135,7 +135,7 @@ assert(
 )
 assert(countsFromCasualtyStacks(eligible, damageOnly)[bbKey] === 1, 'hydrate damage hits')
 
-const retreatWire = buildCasualtyAction({ kind: 'Combat', step: 'AttackerDecision' }, {}, retreatOrder(12))
+const retreatWire = buildCasualtyAction({ kind: 'Combat', step: { kind: 'AttackerDecision' } }, {}, retreatOrder(12))
 assert(retreatWire !== null, 'retreat decision action')
 assert(
   retreatWire !== null &&
@@ -143,7 +143,7 @@ assert(
     decisionFromAction(retreatWire)?.retreatTerritory === 12,
   'hydrate retreat decision',
 )
-const bombardWire = buildCasualtyAction({ kind: 'Combat', step: 'BombardCasualties' }, destroyFirst)
+const bombardWire = buildCasualtyAction({ kind: 'Combat', step: { kind: 'BombardCasualties' } }, destroyFirst)
 assert(
   bombardWire !== null && casualtyStacksFromAction(bombardWire) === destroyFirst,
   'casualtyStacksFromAction bombard',

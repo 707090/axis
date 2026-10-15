@@ -26,7 +26,7 @@ const defenderSubmerge = { kind: 'Combat', step: { kind: 'Submerge', battleside:
 
 assert(isSubmergePhase(attackerSubmerge), 'attacker submerge is a submerge phase')
 assert(isSubmergePhase(defenderSubmerge), 'defender submerge is a submerge phase')
-assert(!isSubmergePhase('CombatSelectBattle'), 'select-battle is not submerge')
+assert(!isSubmergePhase({ kind: 'CombatSelectBattle' }), 'select-battle is not submerge')
 
 assert(
   stackOnSubmergeSide({ power: 1 }, attackerSubmerge, 1, () => 0),

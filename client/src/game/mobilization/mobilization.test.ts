@@ -43,7 +43,7 @@ function assert(cond: unknown, msg: string): asserts cond {
 const gameConfig = loadTestGameConfig()
 
 function territoryId(kind: 'Land' | 'Sea', minIpc: number, maxIpc = Number.POSITIVE_INFINITY): number {
-  const id = catalogEntryIds(gameConfig.catalogs.territories).find((index) => {
+  const id = catalogEntryIds(gameConfig.rules.board.territories ?? {}).find((index) => {
     const info = gameConfig.describeTerritory(index)
     return info.kind === kind && info.ipc >= minIpc && info.ipc <= maxIpc
   })
@@ -52,7 +52,7 @@ function territoryId(kind: 'Land' | 'Sea', minIpc: number, maxIpc = Number.POSIT
 }
 
 function coastalLandWithSea(): { land: number; sea: number } {
-  for (const id of catalogEntryIds(gameConfig.catalogs.territories)) {
+  for (const id of catalogEntryIds(gameConfig.rules.board.territories ?? {})) {
     if (gameConfig.describeTerritory(id).kind !== 'Land') continue
     const sea = gameConfig.adjacentTerritories(id).find((adj) => gameConfig.describeTerritory(adj).kind === 'Sea')
     if (sea !== undefined) return { land: id, sea }

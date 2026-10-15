@@ -1,15 +1,28 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::action::movement::BombardSelection;
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{DiceMode, UnitAbilityTag};
-use crate::domain::catalog::PowerDef;
+use crate::domain::catalog::Resolve;
+use crate::domain::catalog::{Power, PowerId, TechId};
 use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
+use crate::domain::rules::Rules;
 use crate::domain::stack::{UnitStack, UnitStackSlice};
-use crate::random::{CombatRng, roll_hits};
+use crate::domain::tech::{aaa_threshold, owned_techs, sbr_damage_roll_policy};
+use crate::random::{GameRng, roll_damage_die, roll_hits};
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
-pub fn roll_aaa(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], attacker: PowerDef<'_>, rng: &mut dyn CombatRng, mode: &DiceMode) -> bool {
+pub fn roll_aaa(
+    rules: &Rules,
+    battle: &mut ActiveBattle,
+    battle_stacks: &[UnitStack],
+    attacker: Power,
+    rng: &mut dyn GameRng,
+    mode: &DiceMode,
+    techs: &BTreeMap<PowerId, BTreeSet<TechId>>,
+) -> bool {
     let seed = rng.begin_batch();
-    let hits = combat_roll_aaa(battle_stacks, rng, attacker, mode);
+    let hits = combat_roll_aaa(rules, battle_stacks, rng, attacker, mode, techs);
     let has_hits = !hits.is_empty();
     battle.roll_seed = Some(seed);
     battle.defender_hits = hits;
@@ -18,9 +31,11 @@ pub fn roll_aaa(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], 
 
 /// Roll shore-bombardment opening fire for the attacker's `SelectBombardment` assignment.
 /// Returns `true` when the defender must select casualties.
-pub fn roll_bombard(battle: &mut ActiveBattle<'_>, selections: &[BombardSelection<'_>], rng: &mut dyn CombatRng, mode: &DiceMode) -> bool {
-    let ships: Vec<(UnitStack<'_>, u16)> =
-        selections.iter().filter_map(|selection| selection.stack.unit.bombard_attack().map(|attack| (selection.stack.clone(), attack))).collect();
+pub fn roll_bombard(rules: &Rules, battle: &mut ActiveBattle, selections: &[BombardSelection], rng: &mut dyn GameRng, mode: &DiceMode) -> bool {
+    let ships: Vec<(UnitStack, u16)> = selections
+        .iter()
+        .filter_map(|selection| selection.stack.unit.resolve(&rules).bombard_attack().map(|attack| (selection.stack.clone(), attack)))
+        .collect();
     if ships.is_empty() {
         return false;
     }
@@ -39,37 +54,57 @@ pub fn roll_bombard(battle: &mut ActiveBattle<'_>, selections: &[BombardSelectio
 /// Both sides fire inside one batch: the defender's return fire is simultaneous, so it must not be
 /// separately predictable from the attacker's.
 pub fn roll_and_store_hits(
-    battle: &mut ActiveBattle<'_>,
-    battle_stacks: &[UnitStack<'_>],
-    current_power: PowerDef<'_>,
-    rng: &mut dyn CombatRng,
+    rules: &Rules,
+    battle: &mut ActiveBattle,
+    battle_stacks: &[UnitStack],
+    current_power: PowerId,
+    rng: &mut dyn GameRng,
     mode: &DiceMode,
+    techs: &BTreeMap<PowerId, BTreeSet<TechId>>,
 ) {
     let seed = rng.begin_batch();
-    let attacker_hits = roll_side(battle_stacks, rng, current_power, BattleSide::Attacker, mode);
-    let defender_hits = roll_side(battle_stacks, rng, current_power, BattleSide::Defender, mode);
+    let attacker_hits = roll_side(rules, battle_stacks, rng, current_power, BattleSide::Attacker, mode, techs);
+    let defender_hits = roll_side(rules, battle_stacks, rng, current_power, BattleSide::Defender, mode, techs);
     battle.roll_seed = Some(seed);
     battle.attacker_hits = attacker_hits;
     battle.defender_hits = defender_hits;
 }
 
-fn raiding_bomber_count(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> u16 {
-    stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber).count_units()
+fn raiding_bomber_count(rules: &Rules, stacks: &[UnitStack], attacker: PowerId) -> u16 {
+    stacks.filter_units(rules, attacker & UnitAbilityTag::StrategicBomber).count_units()
 }
 
 /// Industrial-complex AA during a strategic bombing raid: one die per raiding strategic bomber.
-/// Ground-stack AAA does not participate.
-pub(crate) fn roll_facility_aaa(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>, mode: &DiceMode) -> u16 {
-    let bombers = raiding_bomber_count(stacks, attacker);
-    roll_hits(rng, bombers, 1, mode)
+/// Ground-stack AAA does not participate. Threshold uses the defending power's Radar (not the raider).
+pub(crate) fn roll_facility_aaa(
+    rules: &Rules,
+    stacks: &[UnitStack],
+    rng: &mut dyn GameRng,
+    attacker: PowerId,
+    defender: PowerId,
+    mode: &DiceMode,
+    techs: &BTreeMap<PowerId, BTreeSet<TechId>>,
+) -> u16 {
+    let bombers = raiding_bomber_count(rules, stacks, attacker);
+    let threshold = aaa_threshold(owned_techs(techs, defender));
+    roll_hits(rng, bombers, threshold, mode)
 }
 
 /// One d6 of industrial damage per surviving raiding strategic bomber.
-pub(crate) fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>) -> u16 {
+///
+/// With Heavy Bombers, each bomber keeps the higher of two faces.
+pub(crate) fn roll_bombing_damage(
+    rules: &Rules,
+    stacks: &[UnitStack],
+    rng: &mut dyn GameRng,
+    attacker: PowerId,
+    techs: &BTreeMap<PowerId, BTreeSet<TechId>>,
+) -> u16 {
+    let policy = sbr_damage_roll_policy(owned_techs(techs, attacker));
     let mut hits = 0u16;
-    for stack in stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber) {
+    for stack in stacks.filter_units(rules, attacker & UnitAbilityTag::StrategicBomber) {
         for _ in 0..stack.count {
-            hits = hits.saturating_add(rng.roll_d6() as u16);
+            hits = hits.saturating_add(roll_damage_die(rng, policy));
         }
     }
     hits
@@ -77,18 +112,18 @@ pub(crate) fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn Combat
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::rules::test::GameConfigBuilder;
 
     use super::*;
     use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::UnitId;
     use crate::domain::catalog::test::{HIT, MISS, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
-    use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
-    use crate::domain::stack::{AbilityState, UnitStack};
+    use crate::domain::stack::UnitStack;
     use crate::domain::structure::test::industrial_complex;
-    use crate::random::test::TestCombatRng;
+    use crate::random::test::TestGameRng;
 
     const RED: u16 = 0;
     const BLUE: u16 = 1;
@@ -96,14 +131,13 @@ mod tests {
     const HOME_A: u16 = 0;
     const HOME_B: u16 = 1;
 
-    fn bomber_stack(game_config: &GameConfig, count: u16) -> UnitStack<'_> {
-        UnitStack {
-            power: PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(RED))),
-            unit: UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(BOMBER))),
+    fn bomber_stack(game_config: &GameConfig, count: u16) -> UnitStack {
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        UnitStack::new(
+            *crate::domain::catalog::PowerId::new(RED).resolve(&rules),
+            UnitId::new(BOMBER).resolve(&rules).clone(),
             count,
-            moved: false,
-            abilities: AbilityState::default(),
-        }
+        )
     }
 
     fn sbr_config() -> GameConfig {
@@ -122,28 +156,96 @@ mod tests {
     #[test]
     fn facility_aaa_rolls_one_die_per_bomber() {
         let game_config = sbr_config();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = vec![bomber_stack(&game_config, 5)];
-        let attacker = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(RED)));
-        let mut rng = TestCombatRng::new();
+        let attacker = crate::domain::catalog::PowerId::new(RED);
+        let defender = crate::domain::catalog::PowerId::new(BLUE);
+        let mut rng = TestGameRng::new();
         rng.begin_batch();
 
         rng.constant(HIT);
-        assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker, &DiceMode::Normal), 5);
+        assert_eq!(
+            roll_facility_aaa(&rules, &stacks, &mut rng, attacker, defender, &DiceMode::Normal, &BTreeMap::new()),
+            5
+        );
         rng.constant(MISS);
-        assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker, &DiceMode::Normal), 0);
+        assert_eq!(
+            roll_facility_aaa(&rules, &stacks, &mut rng, attacker, defender, &DiceMode::Normal, &BTreeMap::new()),
+            0
+        );
+    }
+
+    #[test]
+    fn radar_raises_facility_aaa_threshold_for_defender() {
+        use crate::domain::tech::ids;
+        use std::collections::BTreeSet;
+
+        let game_config = sbr_config();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let stacks = vec![bomber_stack(&game_config, 1)];
+        let attacker = crate::domain::catalog::PowerId::new(RED);
+        let defender = crate::domain::catalog::PowerId::new(BLUE);
+        let defender_radar = BTreeMap::from([(defender, BTreeSet::from([ids::RADAR]))]);
+        let attacker_radar = BTreeMap::from([(attacker, BTreeSet::from([ids::RADAR]))]);
+        let mut rng = TestGameRng::new();
+        rng.begin_batch();
+
+        // Face 2: Radar on the facility defender hits; without Radar (or only on the raider) it misses.
+        rng.constant(2);
+        assert_eq!(
+            roll_facility_aaa(&rules, &stacks, &mut rng, attacker, defender, &DiceMode::Normal, &defender_radar),
+            1
+        );
+        rng.constant(2);
+        assert_eq!(
+            roll_facility_aaa(&rules, &stacks, &mut rng, attacker, defender, &DiceMode::Normal, &BTreeMap::new()),
+            0
+        );
+        rng.constant(2);
+        assert_eq!(
+            roll_facility_aaa(&rules, &stacks, &mut rng, attacker, defender, &DiceMode::Normal, &attacker_radar),
+            0
+        );
+        // Face 1 still hits without Radar.
+        rng.constant(HIT);
+        assert_eq!(
+            roll_facility_aaa(&rules, &stacks, &mut rng, attacker, defender, &DiceMode::Normal, &BTreeMap::new()),
+            1
+        );
     }
 
     #[test]
     fn bombing_damage_sums_one_die_per_bomber() {
         let game_config = sbr_config();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = vec![bomber_stack(&game_config, 3)];
-        let attacker = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(RED)));
-        let mut rng = TestCombatRng::new();
+        let attacker = crate::domain::catalog::PowerId::new(RED);
+        let mut rng = TestGameRng::new();
         rng.begin_batch();
 
         rng.constant(MISS);
-        assert_eq!(roll_bombing_damage(&stacks, &mut rng, attacker), 18);
+        assert_eq!(roll_bombing_damage(&rules, &stacks, &mut rng, attacker, &BTreeMap::new()), 18);
         rng.constant(HIT);
-        assert_eq!(roll_bombing_damage(&stacks, &mut rng, attacker), 3);
+        assert_eq!(roll_bombing_damage(&rules, &stacks, &mut rng, attacker, &BTreeMap::new()), 3);
+    }
+
+    #[test]
+    fn heavy_bombers_sbr_damage_keeps_higher_face() {
+        use crate::domain::tech::ids;
+        use std::collections::BTreeSet;
+
+        let game_config = sbr_config();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let stacks = vec![bomber_stack(&game_config, 1)];
+        let attacker = crate::domain::catalog::PowerId::new(RED);
+        let techs = BTreeMap::from([(attacker, BTreeSet::from([ids::HEAVY_BOMBERS]))]);
+        let mut rng = TestGameRng::new();
+        rng.begin_batch();
+
+        // Faces 1 then 6 → Heavy Bombers keep max (6); without tech only the first face is used.
+        rng.force_rolls_cycling([HIT, MISS]);
+        assert_eq!(roll_bombing_damage(&rules, &stacks, &mut rng, attacker, &techs), u16::from(MISS));
+        rng.force_rolls_cycling([HIT, MISS]);
+        assert_eq!(roll_bombing_damage(&rules, &stacks, &mut rng, attacker, &BTreeMap::new()), u16::from(HIT));
     }
 }

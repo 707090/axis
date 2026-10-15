@@ -1,8 +1,20 @@
 oneOf:
-  - $ref: './CombatStepLive.yaml'
+  - $ref: './CombatStepSelectBombardment.yaml'
+  - $ref: './CombatStepBombardCasualties.yaml'
+  - $ref: './CombatStepAaaCasualties.yaml'
   - $ref: './CombatStepSubmerge.yaml'
   - $ref: './CombatStepCasualties.yaml'
+  - $ref: './CombatStepAttackerDecision.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    SelectBombardment: './CombatStepSelectBombardment.yaml'
+    BombardCasualties: './CombatStepBombardCasualties.yaml'
+    AaaCasualties: './CombatStepAaaCasualties.yaml'
+    Submerge: './CombatStepSubmerge.yaml'
+    Casualties: './CombatStepCasualties.yaml'
+    AttackerDecision: './CombatStepAttackerDecision.yaml'
 description: >
-  Step within an active Combat nest. Context-free steps are JSON strings
-  (e.g. "SelectBombardment"). Submerge and Casualties carry context as
-  internally tagged objects.
+  Step within an active Combat nest. Every variant is a kind-tagged object,
+  e.g. {"kind":"SelectBombardment"} or
+  {"kind":"Submerge","battleside":"Attacker"}.

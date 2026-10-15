@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{WireMobilizationPlacements, battle_kind_to_openapi, wire_stack_count};
+use super::{WireMobilizationPlacements, wire_stack_count};
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
 use crate::domain::combat::BattleKind;
@@ -171,7 +171,7 @@ pub fn phase_action_resolve_combat(territory: TerritoryId, kind: BattleKind) -> 
     openapi_gen::PhaseAction::PhaseActionResolveCombat(openapi_gen::PhaseActionResolveCombat {
         resolve_combat: openapi_gen::ResolveCombatTarget {
             territory: territory.get(),
-            kind: battle_kind_to_openapi(kind),
+            kind: kind.into(),
         },
     })
 }

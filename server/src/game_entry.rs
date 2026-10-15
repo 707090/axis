@@ -1,4 +1,4 @@
-//! In-memory playing instance: owned config plus a [`Game`] that borrows its catalogs.
+//! In-memory playing instance: owned config plus a [`Game`] that borrows its rules.
 
 use std::sync::Arc;
 
@@ -9,24 +9,48 @@ use axis_engine::domain::api::openapi_gen::{GameConfigDerivation, PhaseAction};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use ed25519_dalek::VerifyingKey;
-use self_cell::self_cell;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-use crate::store::PersistedGame;
+use axis_store::{PersistedDraft, PersistedGame};
 
 /// How many recent WS frames to retain for late subscribers / slow clients.
 pub(crate) const GAME_BROADCAST_CAPACITY: usize = 128;
 
-self_cell!(
-    /// In-memory playing instance: owned [`Arc<GameConfig>`] plus a [`Game`] that borrows its catalogs.
-    pub(crate) struct LiveGame {
-        owner: Arc<GameConfig>,
+/// In-memory playing instance: owned [`Arc<GameConfig>`] plus the [`Game`] built from it.
+///
+/// `Game` no longer borrows its rules from `GameConfig` (both are owned), so this is a plain
+/// pair rather than a self-referential cell -- `owner` is kept only because some callers (debug
+/// dumps, `#[cfg(test)]` assertions) still want the original config document.
+pub(crate) struct LiveGame {
+    owner: Arc<GameConfig>,
+    dependent: Game,
+}
 
-        #[covariant]
-        dependent: Game,
+impl LiveGame {
+    pub(crate) fn new(owner: Arc<GameConfig>, builder: impl FnOnce(&GameConfig) -> Game) -> Self {
+        let dependent = builder(&owner);
+        Self { owner, dependent }
     }
-);
+
+    pub(crate) fn try_new<E>(owner: Arc<GameConfig>, builder: impl FnOnce(&GameConfig) -> Result<Game, E>) -> Result<Self, E> {
+        let dependent = builder(&owner)?;
+        Ok(Self { owner, dependent })
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn borrow_owner(&self) -> &Arc<GameConfig> {
+        &self.owner
+    }
+
+    pub(crate) fn borrow_dependent(&self) -> &Game {
+        &self.dependent
+    }
+
+    pub(crate) fn with_dependent_mut<R>(&mut self, f: impl FnOnce(&Arc<GameConfig>, &mut Game) -> R) -> R {
+        f(&self.owner, &mut self.dependent)
+    }
+}
 
 pub(crate) struct GameEntry {
     live_game: LiveGame,
@@ -38,7 +62,7 @@ pub(crate) struct GameEntry {
     pub(crate) seat_keys: Vec<VerifyingKey>,
     /// Fan-out of serialized `GameWsMessage` JSON (`Snapshot` after commits, `Draft` as edited).
     pub(crate) updates: broadcast::Sender<String>,
-    /// Latest live draft for this history length; not persisted. `(history_len, slug, action)`.
+    /// Latest live draft for this history length (persisted on the event-log blob).
     pub(crate) latest_draft: Option<(u64, String, Option<PhaseAction>)>,
 }
 
@@ -54,11 +78,11 @@ impl GameEntry {
         }
     }
 
-    pub(crate) fn game(&self) -> &Game<'_> {
+    pub(crate) fn game(&self) -> &Game {
         self.live_game.borrow_dependent()
     }
 
-    pub(crate) fn with_game_mut<R>(&mut self, f: impl FnOnce(&mut Game<'_>) -> R) -> R {
+    pub(crate) fn with_game_mut<R>(&mut self, f: impl FnOnce(&mut Game) -> R) -> R {
         self.live_game.with_dependent_mut(|_owner, game| f(game))
     }
 
@@ -81,32 +105,39 @@ impl GameEntry {
         for wire in &record.seat_keys {
             seat_keys.push(decode_verifying_key(wire)?);
         }
-        if seat_keys.len() != effective.catalogs.powers.additional_properties.len() {
+        if seat_keys.len() != effective.rules.powers.additional_properties.len() {
             return Err(format!(
                 "persisted seat_keys length {} does not match catalog powers {}",
                 seat_keys.len(),
-                effective.catalogs.powers.additional_properties.len()
+                effective.rules.powers.additional_properties.len()
             ));
         }
         let history = record.history;
         let derivation = record.derivation;
+        let latest_draft = record.latest_draft.map(|draft| (draft.history_len, draft.slug, draft.action));
         let live_game = LiveGame::try_new(effective, |game_config| Game::resume_secure(game_config, master, history, roll_log))
             .map_err(|err| format!("resume failed: {err:?}"))?;
-        Ok((id, GameEntry::new(live_game, derivation, master, seat_keys)))
+        let mut entry = GameEntry::new(live_game, derivation, master, seat_keys);
+        entry.latest_draft = latest_draft;
+        Ok((id, entry))
     }
-}
 
-impl From<(Uuid, &GameEntry)> for PersistedGame {
-    fn from((id, entry): (Uuid, &GameEntry)) -> Self {
-        let game = entry.game();
-        PersistedGame::new(
+    pub(crate) fn to_persisted(&self, id: Uuid) -> PersistedGame {
+        let game = self.game();
+        let mut record = PersistedGame::new(
             id,
-            entry.master,
-            entry.seat_keys.iter().map(|key| STANDARD_NO_PAD.encode(key.as_bytes())).collect(),
+            self.master,
+            self.seat_keys.iter().map(|key| STANDARD_NO_PAD.encode(key.as_bytes())).collect(),
             game.history.clone(),
             &game.roll_log,
-            entry.derivation.clone(),
-        )
+            self.derivation.clone(),
+        );
+        record.latest_draft = self.latest_draft.as_ref().map(|(history_len, slug, action)| PersistedDraft {
+            history_len: *history_len,
+            slug: slug.clone(),
+            action: action.clone(),
+        });
+        record
     }
 }
 

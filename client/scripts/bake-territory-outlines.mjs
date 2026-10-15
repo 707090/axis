@@ -23,7 +23,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dataDir = join(root, 'src/data')
@@ -93,7 +93,7 @@ const NORMALIZED_HEIGHT = 100
  */
 const STUB_HEX_RADIUS = 8.94
 
-const TOKEN_RE = /[MLC]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?/g
+const TOKEN_RE = /[MLCZ]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?/gi
 
 function fmt(n) {
   return (Math.round(n * 100) / 100).toFixed(2)
@@ -105,8 +105,10 @@ function parsePathCommands(d) {
   const cmds = []
   let i = 0
   while (i < tokens.length) {
-    const cmd = tokens[i++]
-    if (cmd === 'M' || cmd === 'L') {
+    const cmd = tokens[i++].toUpperCase()
+    if (cmd === 'Z') {
+      cmds.push({ cmd: 'Z', pts: [] })
+    } else if (cmd === 'M' || cmd === 'L') {
       const x = Number(tokens[i++])
       const y = Number(tokens[i++])
       cmds.push({ cmd, pts: [[x, y]] })
@@ -123,8 +125,48 @@ function parsePathCommands(d) {
   return cmds
 }
 
-function reversePathD(d) {
+/** Split a compound `d` into closed/open subpath strings (each may end with Z). */
+function splitSubpaths(d) {
   const cmds = parsePathCommands(d)
+  if (cmds.length === 0) return []
+  const subpaths = []
+  let current = []
+  for (const c of cmds) {
+    if (c.cmd === 'M' && current.length > 0) {
+      subpaths.push(current)
+      current = [c]
+    } else {
+      current.push(c)
+    }
+  }
+  if (current.length > 0) subpaths.push(current)
+  return subpaths.map((sub) => {
+    const parts = []
+    let closed = false
+    for (const c of sub) {
+      if (c.cmd === 'Z') {
+        closed = true
+        continue
+      }
+      if (c.cmd === 'M' || c.cmd === 'L') {
+        const [x, y] = c.pts[0]
+        parts.push(`${c.cmd} ${fmt(x)} ${fmt(y)}`)
+      } else {
+        const [cp1, cp2, end] = c.pts
+        parts.push(
+          `C ${fmt(cp1[0])} ${fmt(cp1[1])},` +
+            ` ${fmt(cp2[0])} ${fmt(cp2[1])},` +
+            ` ${fmt(end[0])} ${fmt(end[1])}`,
+        )
+      }
+    }
+    const joined = parts.join(' ')
+    return closed ? `${joined} Z` : joined
+  })
+}
+
+function reversePathD(d) {
+  const cmds = parsePathCommands(d).filter((c) => c.cmd !== 'Z')
   if (cmds.length === 0 || cmds[0].cmd !== 'M') {
     throw new Error(`path must start with M: ${d}`)
   }
@@ -168,12 +210,16 @@ function findSection(sections, a, b) {
   return null
 }
 
-function buildTerritoryOutlineD(territoryId, payload) {
-  const order = payload.territoryDots[String(territoryId)]
-  if (!order || order.length < 3) return null
+/** Rings for a territory: wrap legacy flat `string[]` as a single ring. */
+function territoryRings(territoryDots, territoryId) {
+  const raw = territoryDots[String(territoryId)]
+  if (!Array.isArray(raw) || raw.length === 0) return []
+  if (typeof raw[0] === 'string') return [raw]
+  return raw.filter((ring) => Array.isArray(ring) && ring.length >= 3)
+}
 
-  const sections = Object.values(payload.borderSections)
-  const dots = new Map(payload.dots.map((d) => [d.id, d]))
+function buildRingOutlineD(order, sections, dots) {
+  if (!order || order.length < 3) return null
   const parts = []
 
   for (let i = 0; i < order.length; i++) {
@@ -197,11 +243,18 @@ function buildTerritoryOutlineD(territoryId, payload) {
 
 function buildTerritoryOutlines(payload) {
   const out = []
+  const sections = Object.values(payload.borderSections ?? {})
+  const dots = new Map((payload.dots ?? []).map((d) => [d.id, d]))
   for (const key of Object.keys(payload.territoryDots ?? {})) {
     const id = Number(key)
     if (!Number.isFinite(id)) continue
-    const d = buildTerritoryOutlineD(id, payload)
-    if (d) out.push({ id, d })
+    const rings = territoryRings(payload.territoryDots, id)
+    const parts = []
+    for (const order of rings) {
+      const d = buildRingOutlineD(order, sections, dots)
+      if (d) parts.push(d)
+    }
+    if (parts.length > 0) out.push({ id, d: parts.join(' ') })
   }
   return out
 }
@@ -299,10 +352,10 @@ function normalizeTransform(bounds) {
   }
 }
 
-function normalizePathD(d, offsetX, offsetY, scale) {
+function normalizeSubpathD(d, offsetX, offsetY, scale) {
   const closed = /\s*Z\s*$/i.test(d)
   const body = d.replace(/\s*Z\s*$/i, '').trim()
-  const cmds = parsePathCommands(body)
+  const cmds = parsePathCommands(body).filter((c) => c.cmd !== 'Z')
   const out = []
   for (const c of cmds) {
     const pts = c.pts.map(([x, y]) => [(x - offsetX) * scale, (y - offsetY) * scale])
@@ -322,6 +375,37 @@ function normalizePathD(d, offsetX, offsetY, scale) {
   return closed ? `${joined} Z` : joined
 }
 
+/** Normalize a possibly compound path (multiple `M…Z` subpaths). */
+function normalizePathD(d, offsetX, offsetY, scale) {
+  return splitSubpaths(d)
+    .map((sub) => normalizeSubpathD(sub, offsetX, offsetY, scale))
+    .join(' ')
+}
+
+/**
+ * Exact axis-aligned bounds of an SVG path from vertices and cubic controls.
+ * Returns `[minX, minY, maxX, maxY]` using the same rounding as path coords.
+ */
+function pathBBox(d) {
+  const cmds = parsePathCommands(d).filter((c) => c.cmd !== 'Z')
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const c of cmds) {
+    for (const [x, y] of c.pts) {
+      if (x < minX) minX = x
+      if (y < minY) minY = y
+      if (x > maxX) maxX = x
+      if (y > maxY) maxY = y
+    }
+  }
+  if (!Number.isFinite(minX) || !(maxX > minX) || !(maxY > minY)) {
+    throw new Error(`path has no positive span for bbox: ${d}`)
+  }
+  return [Number(fmt(minX)), Number(fmt(minY)), Number(fmt(maxX)), Number(fmt(maxY))]
+}
+
 function normalizeTerritoryPaths(paths, transform) {
   const { offsetX, offsetY, scale } = transform
   return paths.map((p) => ({
@@ -330,7 +414,7 @@ function normalizeTerritoryPaths(paths, transform) {
   }))
 }
 
-function territoryCatalog(paths, labels) {
+function territoryCatalog(paths, labels, hitzonesById = new Map()) {
   const ids = new Set()
   for (const p of paths) ids.add(p.id)
   for (let i = 0; i < labels.length; i++) {
@@ -343,7 +427,12 @@ function territoryCatalog(paths, labels) {
     const label = labels[id]
     if (Array.isArray(label)) entry.label = label
     const path = pathById.get(id)
-    if (typeof path === 'string') entry.path = path
+    if (typeof path === 'string') {
+      entry.path = path
+      entry.bbox = pathBBox(path)
+    }
+    const hitzone = hitzonesById.get(id)
+    if (typeof hitzone === 'string' && hitzone.length > 0) entry.hitzone = hitzone
     if (entry.label || entry.path) territories[String(id)] = entry
   }
   return territories
@@ -408,6 +497,20 @@ function normalizeLabels(labels, transform) {
   })
 }
 
+function normalizeHitzones(raw, transform) {
+  const { offsetX, offsetY, scale } = transform
+  const byId = new Map()
+  if (raw === null || typeof raw !== 'object') return byId
+  for (const [key, value] of Object.entries(raw)) {
+    const id = Number(key)
+    if (!Number.isFinite(id) || typeof value !== 'string' || value.length === 0) continue
+    let d = value.trim()
+    if (!/\s*Z\s*$/i.test(d)) d = `${d} Z`
+    byId.set(id, normalizePathD(d, offsetX, offsetY, scale))
+  }
+  return byId
+}
+
 function bake() {
   const payload = JSON.parse(readFileSync(unbakedPath, 'utf8'))
   const bounds = dotsBounds(payload.dots)
@@ -416,6 +519,7 @@ function bake() {
   const merged = territoryPathsWithStubs(overlays, payload.labels ?? [])
   const paths = normalizeTerritoryPaths(merged, transform)
   const labels = normalizeLabels(payload.labels, transform)
+  const hitzonesById = normalizeHitzones(payload.hitzones, transform)
   const placedLabels = labels.filter((pos) => pos != null).length
   // Tokens / structures / name labels all key off this array by territory id.
   // An empty bake used to succeed silently and hide every unit on the board.
@@ -436,14 +540,14 @@ function bake() {
   const stubs = paths.length - authored
 
   const base = JSON.parse(readFileSync(baseComponentPath, 'utf8'))
-  const catalogs = base.catalogs ?? {}
+  const rules = base.rules ?? {}
   const geometry = {
     width: transform.width,
     height: transform.height,
-    powers: powerColors(catalogs.powers),
-    units: symbolsFor(catalogs.units, UNIT_SYMBOLS, dataDir, 'unit'),
-    territories: territoryCatalog(paths, labels),
-    structures: symbolsFor(catalogs.structures, STRUCTURE_SYMBOLS, dataDir, 'structure'),
+    powers: powerColors(rules.powers),
+    units: symbolsFor(rules.units, UNIT_SYMBOLS, dataDir, 'unit'),
+    territories: territoryCatalog(paths, labels, hitzonesById),
+    structures: symbolsFor(rules.structures, STRUCTURE_SYMBOLS, dataDir, 'structure'),
   }
   const output = { geometry }
   mkdirSync(dirname(geometryComponentPath), { recursive: true })
@@ -457,4 +561,14 @@ function bake() {
   )
 }
 
-bake()
+export {
+  fmt,
+  normalizePathD,
+  parsePathCommands,
+  pathBBox,
+  splitSubpaths,
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  bake()
+}

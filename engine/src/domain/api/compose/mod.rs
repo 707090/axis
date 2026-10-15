@@ -1,14 +1,14 @@
 //! Compose a [`GameConfigDerivation`] into a full [`openapi_gen::GameConfig`] document.
 //!
-//! Locale display strings and optional-rule flags merge into the document like other layer fields.
-//! [`compose_derivation`] trims string packs to catalogs, validates the document (including
+//! Locale display strings and behavioral options merge into the document like other layer fields.
+//! [`compose_derivation`] trims string packs to rules, validates the document (including
 //! required locale strings), and returns the play document used to build a
 //! [`Game`](crate::domain::game::Game).
 
 mod component_library;
 mod profile;
 
-pub use component_library::{ComponentLibrary, load_library};
+pub use component_library::ComponentLibrary;
 pub use profile::expand_profile;
 
 use std::collections::BTreeMap;
@@ -16,14 +16,13 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
-use crate::domain::api::openapi_gen::{self, GameConfig, GameConfigDerivation, GameConfigStrings};
-use crate::domain::ruleset::ValidateError;
+use crate::domain::api::openapi_gen::{self, GameConfig, GameConfigDerivation, GameConfigDerivationLayer, GameConfigStrings};
+use crate::domain::rules::ValidateError;
 
 use self::component_library::validate_component_id;
 
 #[derive(Debug)]
 pub enum ComposeError {
-    Io(std::io::Error),
     Json(serde_json::Error),
     Invalid(String),
     Validate(Vec<ValidateError>),
@@ -32,7 +31,6 @@ pub enum ComposeError {
 impl fmt::Display for ComposeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ComposeError::Io(err) => write!(f, "failed to read game config: {err}"),
             ComposeError::Json(err) => write!(f, "failed to parse game config JSON: {err}"),
             ComposeError::Invalid(msg) => write!(f, "{msg}"),
             ComposeError::Validate(errors) => {
@@ -49,16 +47,9 @@ impl fmt::Display for ComposeError {
 impl std::error::Error for ComposeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            ComposeError::Io(err) => Some(err),
             ComposeError::Json(err) => Some(err),
             ComposeError::Invalid(_) | ComposeError::Validate(_) => None,
         }
-    }
-}
-
-impl From<std::io::Error> for ComposeError {
-    fn from(err: std::io::Error) -> Self {
-        Self::Io(err)
     }
 }
 
@@ -72,15 +63,21 @@ impl From<serde_json::Error> for ComposeError {
 pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<openapi_gen::GameConfig, ComposeError> {
     let mut doc = Value::Object(Map::new());
     for layer in &derivation.layers {
-        validate_component_id(&layer.component)?;
-        let component = library.components.get(&layer.component).ok_or_else(|| ComposeError::Invalid(format!("unknown component `{}`", layer.component)))?;
-        merge_component_json(&mut doc, component).map_err(ComposeError::Validate)?;
+        let component = match layer {
+            GameConfigDerivationLayer::GameConfigLayerReference(step) => {
+                validate_component_id(&step.component)?;
+                library.components.get(&step.component).ok_or_else(|| ComposeError::Invalid(format!("unknown component `{}`", step.component)))?
+            }
+            GameConfigDerivationLayer::GameConfigLayer(step) => step,
+        };
+        let component_json = serde_json::to_value(component)?;
+        merge_component_json(&mut doc, &component_json).map_err(ComposeError::Validate)?;
     }
     let mut file: GameConfig = serde_json::from_value(doc)?;
     if let Some(mut packs) = file.strings.take() {
-        let catalogs = file.try_catalogs().map_err(ComposeError::Validate)?;
+        let rules = file.try_rules().map_err(ComposeError::Validate)?;
         for pack in packs.additional_properties.values_mut() {
-            pack.retain_for_catalogs(&catalogs);
+            pack.retain_for_catalogs(&rules);
         }
         file.strings = Some(packs);
     }
@@ -102,15 +99,15 @@ pub fn project_strings_locale(mut file: openapi_gen::GameConfig, locale: &str) -
 
 /// Merge one component document into a composed GameConfig root.
 ///
-/// Allowed top-level keys: `catalogs`, `ruleset`, `geometry`, `optional_rules`, `strings`.
+/// Allowed top-level keys: `name`, `rules`, `setup`, `geometry`, `strings`.
 pub fn merge_component_json(doc: &mut Value, component: &Value) -> Result<(), Vec<ValidateError>> {
     let Some(component_obj) = component.as_object() else {
         return Err(vec![ValidateError::InvalidOptionalRulesJson("component must be an object".into())]);
     };
     for key in component_obj.keys() {
-        if key != "catalogs" && key != "ruleset" && key != "geometry" && key != "optional_rules" && key != "strings" {
+        if key != "name" && key != "rules" && key != "setup" && key != "geometry" && key != "strings" {
             return Err(vec![ValidateError::InvalidOptionalRulesJson(format!(
-                "component has unsupported top-level key `{key}` (expected catalogs, ruleset, geometry, optional_rules, and/or strings)"
+                "component has unsupported top-level key `{key}` (expected name, rules, setup, geometry, and/or strings)"
             ))]);
         }
     }
@@ -123,29 +120,18 @@ pub fn merge_component_json(doc: &mut Value, component: &Value) -> Result<(), Ve
         }
     };
 
-    if let Some(catalogs) = component_obj.get("catalogs") {
-        let target = root.entry("catalogs".to_string()).or_insert_with(|| Value::Object(Map::new()));
-        deep_merge_objects(target, &catalogs)?;
+    if let Some(name) = component_obj.get("name") {
+        root.insert("name".to_string(), name.clone());
     }
 
-    if let Some(ruleset_patch) = component_obj.get("ruleset") {
-        if !ruleset_patch.is_object() {
-            return Err(vec![ValidateError::InvalidOptionalRulesJson("component.ruleset must be an object".into())]);
-        }
-        let mut catalogs = root.remove("catalogs");
-        if !root.contains_key("ruleset") {
-            root.insert("ruleset".to_string(), Value::Object(Map::new()));
-        }
-        let result = {
-            let Some(ruleset_obj) = root.get_mut("ruleset").and_then(Value::as_object_mut) else {
-                return Err(vec![ValidateError::InvalidOptionalRulesJson("composed ruleset must be an object".into())]);
-            };
-            merge_ruleset_json(ruleset_obj, ruleset_patch, &mut catalogs)
-        };
-        if let Some(catalogs) = catalogs {
-            root.insert("catalogs".to_string(), catalogs);
-        }
-        result?;
+    if let Some(rules) = component_obj.get("rules") {
+        let target = root.entry("rules".to_string()).or_insert_with(|| Value::Object(Map::new()));
+        merge_rules_json(target, rules)?;
+    }
+
+    if let Some(setup) = component_obj.get("setup") {
+        let target = root.entry("setup".to_string()).or_insert_with(|| Value::Object(Map::new()));
+        merge_setup_json(target, setup)?;
     }
 
     if let Some(geometry) = component_obj.get("geometry") {
@@ -153,16 +139,82 @@ pub fn merge_component_json(doc: &mut Value, component: &Value) -> Result<(), Ve
         merge_geometry_json(target, geometry)?;
     }
 
-    if let Some(optional_rules) = component_obj.get("optional_rules") {
-        let target = root.entry("optional_rules".to_string()).or_insert_with(|| Value::Object(Map::new()));
-        deep_merge_objects(target, optional_rules)?;
-    }
-
     if let Some(strings) = component_obj.get("strings") {
         let target = root.entry("strings".to_string()).or_insert_with(|| Value::Object(Map::new()));
         merge_strings_json(target, strings)?;
     }
 
+    Ok(())
+}
+
+/// Deep-merge one component `rules` patch into the composed `rules` object.
+fn merge_rules_json(rules: &mut Value, patch: &Value) -> Result<(), Vec<ValidateError>> {
+    let Some(patch_obj) = patch.as_object() else {
+        return Err(vec![ValidateError::InvalidOptionalRulesJson("rules patch must be an object".into())]);
+    };
+    let rules_obj = match rules {
+        Value::Object(map) => map,
+        _ => {
+            *rules = Value::Object(Map::new());
+            rules.as_object_mut().expect("object")
+        }
+    };
+
+    for (key, value) in patch_obj {
+        match key.as_str() {
+            "alliances" | "powers" | "units" | "structures" | "techs" | "victory_cities_to_win" => {
+                let target = rules_obj.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
+                deep_merge_objects(target, value)?;
+            }
+            "board" => {
+                let board = rules_obj.entry("board".to_string()).or_insert_with(|| Value::Object(Map::new()));
+                merge_board_json(board, value)?;
+            }
+            "options" => {
+                let target = rules_obj.entry("options".to_string()).or_insert_with(|| Value::Object(Map::new()));
+                merge_options_json(target, value)?;
+            }
+            _ => {
+                if value.is_object() {
+                    let entry = rules_obj.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
+                    deep_merge_objects(entry, value)?;
+                } else {
+                    rules_obj.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Deep-merge `setup.units` / `setup.structures` by territory id.
+fn merge_setup_json(setup: &mut Value, patch: &Value) -> Result<(), Vec<ValidateError>> {
+    let Some(patch_obj) = patch.as_object() else {
+        return Err(vec![ValidateError::InvalidOptionalRulesJson("setup patch must be an object".into())]);
+    };
+    let setup_obj = match setup {
+        Value::Object(map) => map,
+        _ => {
+            *setup = Value::Object(Map::new());
+            setup.as_object_mut().expect("object")
+        }
+    };
+    for (key, value) in patch_obj {
+        match key.as_str() {
+            "units" | "structures" => {
+                let target = setup_obj.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
+                deep_merge_setup(target, value)?;
+            }
+            _ => {
+                if value.is_object() {
+                    let entry = setup_obj.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
+                    deep_merge_objects(entry, value)?;
+                } else {
+                    setup_obj.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
     Ok(())
 }
 
@@ -186,43 +238,6 @@ fn merge_strings_json(strings: &mut Value, patch: &Value) -> Result<(), Vec<Vali
         }
         let target = strings_obj.entry(locale.clone()).or_insert_with(|| Value::Object(Map::new()));
         deep_merge_objects(target, value)?;
-    }
-    Ok(())
-}
-
-/// Deep-merge one component `ruleset` patch into the composed `ruleset` object.
-fn merge_ruleset_json(ruleset: &mut Map<String, Value>, patch: &Value, catalogs: &mut Option<Value>) -> Result<(), Vec<ValidateError>> {
-    let Some(patch_obj) = patch.as_object() else {
-        return Err(vec![ValidateError::InvalidOptionalRulesJson("ruleset patch must be an object".into())]);
-    };
-
-    for (key, value) in patch_obj {
-        match key.as_str() {
-            "catalogs" => {
-                let target = catalogs.get_or_insert_with(|| Value::Object(Map::new()));
-                deep_merge_objects(target, value)?;
-            }
-            "victory_cities_to_win" => {
-                let target = ruleset.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
-                deep_merge_objects(target, value)?;
-            }
-            "board" => {
-                let board = ruleset.entry("board".to_string()).or_insert_with(|| Value::Object(Map::new()));
-                merge_board_json(board, value)?;
-            }
-            "unit_setup" | "structure_setup" => {
-                let target = ruleset.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
-                deep_merge_setup(target, value)?;
-            }
-            _ => {
-                if value.is_object() {
-                    let entry = ruleset.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
-                    deep_merge_objects(entry, value)?;
-                } else {
-                    ruleset.insert(key.clone(), value.clone());
-                }
-            }
-        }
     }
     Ok(())
 }
@@ -276,9 +291,9 @@ fn merge_board_json(board: &mut Value, patch_board: &Value) -> Result<(), Vec<Va
             "edges" => {
                 board_obj.insert(key.clone(), value.clone());
             }
-            "canals" => {
-                let canals = board_obj.entry("canals".to_string()).or_insert_with(|| Value::Object(Map::new()));
-                deep_merge_objects(canals, value)?;
+            "canals" | "territories" => {
+                let target = board_obj.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
+                deep_merge_objects(target, value)?;
             }
             _ => {
                 if value.is_object() {
@@ -337,35 +352,59 @@ fn deep_merge_objects(target: &mut Value, patch: &Value) -> Result<(), Vec<Valid
     Ok(())
 }
 
+/// Merge `rules.options`: scalars replace by key; `research` is replaced wholesale.
+fn merge_options_json(target: &mut Value, patch: &Value) -> Result<(), Vec<ValidateError>> {
+    let Some(patch_obj) = patch.as_object() else {
+        return Err(vec![ValidateError::InvalidOptionalRulesJson("options must be an object".into())]);
+    };
+    let target_obj = match target {
+        Value::Object(map) => map,
+        _ => {
+            *target = Value::Object(Map::new());
+            target.as_object_mut().expect("object")
+        }
+    };
+    for (key, value) in patch_obj {
+        match key.as_str() {
+            "research" => {
+                target_obj.insert(key.clone(), value.clone());
+            }
+            _ => {
+                if value.is_object() {
+                    let entry = target_obj.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
+                    deep_merge_objects(entry, value)?;
+                } else {
+                    target_obj.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     use serde_json::json;
 
-    use crate::domain::api::openapi_gen::{DiceMode, GameConfigLayer};
-    use crate::domain::ruleset::test::edition_fixture_library;
+    use crate::domain::api::openapi_gen::{DiceMode, GameConfigDerivationLayer, GameConfigLayer, GameConfigLayerReference, Options};
+    use crate::domain::rules::test::edition_fixture_library;
+
+    fn ref_layer(component: &str) -> GameConfigDerivationLayer {
+        GameConfigDerivationLayer::GameConfigLayerReference(GameConfigLayerReference { component: component.into() })
+    }
 
     #[test]
     fn compose_merges_component_layers_and_flags() {
         let library = edition_fixture_library();
         let derivation = GameConfigDerivation {
-            layers: vec![
-                GameConfigLayer {
-                    component: "edition/base".into(),
-                },
-                GameConfigLayer {
-                    component: "edition/low_luck".into(),
-                },
-                GameConfigLayer {
-                    component: "edition/sbr_escorts_on".into(),
-                },
-            ],
+            layers: vec![ref_layer("edition/base"), ref_layer("edition/low_luck"), ref_layer("edition/sbr_escorts_on")],
         };
         let file = compose_derivation(&library, &derivation).expect("compose");
-        assert_eq!(file.ruleset.name, "Edition Fixture");
-        assert_eq!(file.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
-        assert_eq!(file.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors), Some(true));
+        assert_eq!(file.name, "Edition Fixture");
+        assert_eq!(file.rules.options.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
+        assert!(file.rules.options.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
         assert_eq!(
             file.strings.as_ref().expect("strings").additional_properties.get("en").expect("en").power_name(crate::domain::catalog::PowerId::new(0)),
             "Red Empire"
@@ -376,24 +415,44 @@ mod tests {
     fn compose_rejects_missing_required_locale() {
         let mut library = edition_fixture_library();
         let mut base = library.components.get("edition/base").expect("base").clone();
-        base.as_object_mut().expect("object").remove("strings");
+        base.strings = None;
         library.components.insert("edition/base".into(), base);
         let derivation = GameConfigDerivation {
-            layers: vec![GameConfigLayer {
-                component: "edition/base".into(),
-            }],
+            layers: vec![ref_layer("edition/base")],
         };
         let err = compose_derivation(&library, &derivation).expect_err("missing en");
         assert!(err.to_string().contains("missing strings locale `en`"), "{err}");
     }
 
     #[test]
+    fn compose_inline_layer_without_library_lookup() {
+        let library = edition_fixture_library();
+        let base = library.components.get("edition/base").expect("base").clone();
+        let derivation = GameConfigDerivation {
+            layers: vec![
+                GameConfigDerivationLayer::GameConfigLayer(base),
+                GameConfigDerivationLayer::GameConfigLayer(GameConfigLayer {
+                    rules: Some(crate::domain::api::openapi_gen::RulesOverlay {
+                        options: Some(Options {
+                            dice_mode: Some(DiceMode::LowLuck),
+                            sbr_escorts_interceptors: false,
+                            research: None,
+                        }),
+                        ..Default::default()
+                    }),
+                    ..GameConfigLayer::default()
+                }),
+            ],
+        };
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        assert_eq!(file.rules.options.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
+    }
+
+    #[test]
     fn project_strings_locale_keeps_only_requested_key() {
         let library = edition_fixture_library();
         let derivation = GameConfigDerivation {
-            layers: vec![GameConfigLayer {
-                component: "edition/base".into(),
-            }],
+            layers: vec![ref_layer("edition/base")],
         };
         let file = compose_derivation(&library, &derivation).expect("compose");
         let projected = project_strings_locale(file, "en").expect("project");
@@ -405,23 +464,25 @@ mod tests {
     #[test]
     fn merges_canal_and_unit_setup() {
         let mut doc = json!({
-            "catalogs": { "alliances": { "0": { "name": "Axis" } } },
-            "ruleset": {
-                "name": "Base",
+            "name": "Base",
+            "rules": {
+                "alliances": { "0": {} },
                 "board": {
                     "edges": [[0, 1]],
                     "canals": { "panama": { "name": "Panama Canal", "endpoints": [17, 18], "controllers": [82] } }
                 },
-                "unit_setup": { "4": [{ "power": 0, "unit": 1, "count": 1, "abilities": {} }] },
-                "structure_setup": {},
                 "victory_cities_to_win": { "0": 9 }
+            },
+            "setup": {
+                "units": { "4": [{ "power": 0, "unit": 1, "count": 1, "abilities": {} }] },
+                "structures": {}
             }
         });
 
         merge_component_json(
             &mut doc,
             &json!({
-                "ruleset": {
+                "rules": {
                     "board": {
                         "canals": {
                             "turkish_straits": {
@@ -430,8 +491,10 @@ mod tests {
                                 "controllers": [147]
                             }
                         }
-                    },
-                    "unit_setup": {
+                    }
+                },
+                "setup": {
+                    "units": {
                         "4": [{ "power": 0, "unit": 1, "count": 2, "abilities": {} }],
                         "13": []
                     }
@@ -440,35 +503,33 @@ mod tests {
         )
         .expect("merge");
 
-        let ruleset = doc.get("ruleset").unwrap().as_object().unwrap();
-        let canals = ruleset["board"]["canals"].as_object().unwrap();
+        let canals = doc["rules"]["board"]["canals"].as_object().unwrap();
         assert!(canals.contains_key("panama"));
         assert!(canals.contains_key("turkish_straits"));
-        assert_eq!(ruleset["unit_setup"]["4"][0]["count"], 2);
-        assert!(ruleset["unit_setup"].get("13").is_none());
+        assert_eq!(doc["setup"]["units"]["4"][0]["count"], 2);
+        assert!(doc["setup"]["units"].get("13").is_none());
     }
 
     #[test]
     fn victory_cities_to_win_merges_by_alliance_id() {
         let mut doc = json!({
-            "catalogs": {},
-            "ruleset": {
+            "rules": {
                 "victory_cities_to_win": { "0": 9, "1": 9 }
             }
         });
         merge_component_json(
             &mut doc,
             &json!({
-                "ruleset": { "victory_cities_to_win": { "0": 13 } }
+                "rules": { "victory_cities_to_win": { "0": 13 } }
             }),
         )
         .expect("merge");
-        assert_eq!(doc["ruleset"]["victory_cities_to_win"]["0"], 13);
-        assert_eq!(doc["ruleset"]["victory_cities_to_win"]["1"], 9);
+        assert_eq!(doc["rules"]["victory_cities_to_win"]["0"], 13);
+        assert_eq!(doc["rules"]["victory_cities_to_win"]["1"], 9);
     }
 
     #[test]
-    fn merges_geometry_and_optional_rules() {
+    fn merges_geometry_and_options() {
         let mut doc = json!({});
         merge_component_json(
             &mut doc,
@@ -481,7 +542,7 @@ mod tests {
                     "territories": { "0": { "label": [1.0, 2.0] } },
                     "structures": {}
                 },
-                "optional_rules": { "dice_mode": "Normal" }
+                "rules": { "options": { "dice_mode": "Normal" } }
             }),
         )
         .expect("merge");
@@ -493,7 +554,7 @@ mod tests {
                     "powers": { "1": { "base": "#000" } },
                     "territories": { "1": { "label": [3.0, 4.0] } }
                 },
-                "optional_rules": { "dice_mode": "LowLuck", "sbr_escorts_interceptors": true }
+                "rules": { "options": { "dice_mode": "LowLuck", "sbr_escorts_interceptors": true } }
             }),
         )
         .expect("merge");
@@ -504,8 +565,43 @@ mod tests {
         assert!(doc["geometry"]["powers"].get("1").is_some());
         assert!(doc["geometry"]["territories"].get("0").is_some());
         assert!(doc["geometry"]["territories"].get("1").is_some());
-        assert_eq!(doc["optional_rules"]["dice_mode"], "LowLuck");
-        assert_eq!(doc["optional_rules"]["sbr_escorts_interceptors"], true);
+        assert_eq!(doc["rules"]["options"]["dice_mode"], "LowLuck");
+        assert_eq!(doc["rules"]["options"]["sbr_escorts_interceptors"], true);
+    }
+
+    #[test]
+    fn options_research_replaces_wholesale() {
+        let mut doc = json!({
+            "rules": {
+                "options": {
+                    "research": {
+                        "dice_cost": 5,
+                        "success_threshold": 1,
+                        "charts": [[0, 1, 2]]
+                    }
+                }
+            }
+        });
+        merge_component_json(
+            &mut doc,
+            &json!({
+                "rules": {
+                    "options": {
+                        "dice_mode": "LowLuck",
+                        "research": {
+                            "dice_cost": 4,
+                            "success_threshold": 1,
+                            "charts": [[5, 4]]
+                        }
+                    }
+                }
+            }),
+        )
+        .expect("merge");
+        assert_eq!(doc["rules"]["options"]["dice_mode"], "LowLuck");
+        assert_eq!(doc["rules"]["options"]["research"]["dice_cost"], 4);
+        assert_eq!(doc["rules"]["options"]["research"]["success_threshold"], 1);
+        assert_eq!(doc["rules"]["options"]["research"]["charts"], json!([[5, 4]]));
     }
 
     #[test]
@@ -536,7 +632,15 @@ mod tests {
         assert_eq!(doc["strings"]["fr"]["catalogs"]["units"]["0"]["name"], "Infanterie");
         assert_eq!(doc["strings"]["de"]["catalogs"]["units"]["0"]["name"], "Infanterie");
     }
-}
 
-#[cfg(any(test, feature = "test-support"))]
-pub mod test;
+    #[test]
+    fn rejects_legacy_top_level_keys() {
+        let mut doc = json!({});
+        let err = merge_component_json(&mut doc, &json!({ "catalogs": {} })).expect_err("legacy");
+        assert!(err[0].to_string().contains("unsupported top-level key `catalogs`"), "{err:?}");
+        let err = merge_component_json(&mut doc, &json!({ "ruleset": {} })).expect_err("legacy");
+        assert!(err[0].to_string().contains("unsupported top-level key `ruleset`"), "{err:?}");
+        let err = merge_component_json(&mut doc, &json!({ "optional_rules": {} })).expect_err("legacy");
+        assert!(err[0].to_string().contains("unsupported top-level key `optional_rules`"), "{err:?}");
+    }
+}

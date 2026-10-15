@@ -3,7 +3,7 @@ import type { GameState, PhaseAction, TerritoryId, UnitMove, UnitStack } from '.
 import { actingPower, pendingBattles } from '../engine'
 import { useGame } from '../GameContext'
 import { formatTurnPhase } from '../turnPhase'
-import { DockBreakout } from '../ui/DockBreakout'
+import { ChipStepper } from '../ui/ChipStepper'
 import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import './CommitInterceptorsSubview.css'
@@ -15,7 +15,7 @@ export type CommitInterceptorsSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onAction: (action: PhaseAction) => void | Promise<void>
+  onAction: (action: PhaseAction) => Promise<boolean>
 }
 
 type EligibleRow = {
@@ -153,7 +153,7 @@ export function CommitInterceptorsSubview({
   return (
     <>
       {compact ? (
-        <DockHeader title={title} meta={phaseLabel} onDone={() => onExpandedChange(false)} />
+        <DockHeader title={title} meta={phaseLabel} onCollapse={() => onExpandedChange(false)} />
       ) : (
         <div className="dock-toolbar">
           <strong className="dock-title">{title}</strong>
@@ -193,7 +193,7 @@ export function CommitInterceptorsSubview({
             ))}
           </div>
           {compact ? (
-            <DockBreakout
+            <ChipStepper
               item={focusChip?.item ?? null}
               title={focusChip?.item.name}
               qty={focusChip?.qty ?? 0}

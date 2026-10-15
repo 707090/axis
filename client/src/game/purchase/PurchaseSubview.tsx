@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
+import clsx from 'clsx'
 import type { GameState, Purchases } from '../api/types'
 import { catalogEntryIds } from '../board/gameConfig'
 import { mobilizationSites } from '../engine'
 import { useGame } from '../GameContext'
-import { DockBreakout } from '../ui/DockBreakout'
+import { ChipStepper } from '../ui/ChipStepper'
 import {
   Chip,
   chipFromStructure,
@@ -37,7 +38,7 @@ export type PurchaseSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onPurchase: (orders: Purchases) => void
+  onPurchase: (orders: Purchases) => Promise<boolean>
   /** Local editor emit only (does not run on inbound setDraft). */
   updateDraft?: (orders: Purchases | null) => void
   /** Opponent purchase draft while observing (read-only). */
@@ -69,8 +70,8 @@ export function PurchaseSubview({
   setDraft = null,
 }: PurchaseSubviewProps) {
   const { config: gameConfig, queries } = useGame()
-  const unitIds = useMemo(() => catalogEntryIds(gameConfig.catalogs.units), [gameConfig])
-  const structureIds = useMemo(() => catalogEntryIds(gameConfig.catalogs.structures), [gameConfig])
+  const unitIds = useMemo(() => catalogEntryIds(gameConfig.rules.units ?? {}), [gameConfig])
+  const structureIds = useMemo(() => catalogEntryIds(gameConfig.rules.structures ?? {}), [gameConfig])
   const unitSlotCount = slotCount(unitIds)
   const structureSlotCount = slotCount(structureIds)
 
@@ -82,9 +83,9 @@ export function PurchaseSubview({
   )
   const [repairs, setRepairs] = useState<Record<string, number>>({})
 
-  const inPurchase = state.phase === 'Purchase'
+  const inPurchase = state.phase.kind === 'Purchase'
   const currentPower = state.current_power
-  const bank = state.ipc[currentPower] ?? 0
+  const bank = state.ipc[String(currentPower)] ?? 0
   const repairTargets = damagedOwnedStructures(gameConfig, state)
   const deployCaps = deployCapsFromSites(mobilizationSites(queries, state), repairs)
   const unitsOrdered = unitCountTotal(unitCounts)
@@ -193,11 +194,11 @@ export function PurchaseSubview({
     }
   }
 
-  function onConfirm() {
+  async function onConfirm() {
     if (!canAct || totalCost > bank) return
     if (unitsOrdered > deployCaps.total) return
     if (seaOrdered > deployCaps.sea) return
-    onPurchase(draft)
+    if (!(await onPurchase(draft))) return
     setUnitCounts(Array(unitSlotCount).fill(0))
     setStructureCounts(Array(structureSlotCount).fill(0))
     setRepairs({})
@@ -339,7 +340,7 @@ export function PurchaseSubview({
           <DockHeader
             title="Production"
             meta={`${bank - observedCost} IPC left`}
-            onDone={() => onExpandedChange(false)}
+            onCollapse={() => onExpandedChange(false)}
           />
         ) : null}
         <p className="muted purchase-dock-hint">Observing purchase draft.</p>
@@ -387,7 +388,7 @@ export function PurchaseSubview({
       disabled={confirmDisabled}
       onClick={(e) => {
         e.stopPropagation()
-        onConfirm()
+        void onConfirm()
       }}
     >
       Confirm purchase
@@ -419,7 +420,7 @@ export function PurchaseSubview({
         <DockHeader
           title="Production"
           meta={`${remainingIpc} IPC left`}
-          onDone={() => onExpandedChange(false)}
+          onCollapse={() => onExpandedChange(false)}
         />
       ) : null}
       <DockProgressBar
@@ -438,7 +439,7 @@ export function PurchaseSubview({
           <button
             key={c.id}
             type="button"
-            className={category === c.id ? 'purchase-dock-pill is-active' : 'purchase-dock-pill'}
+            className={clsx('purchase-dock-pill', { 'is-active': category === c.id })}
             disabled={busy}
             onClick={() => {
               setCategory(c.id)
@@ -469,7 +470,7 @@ export function PurchaseSubview({
         ))}
       </div>
       {compact ? (
-        <DockBreakout
+        <ChipStepper
           item={focusChip?.item ?? null}
           qty={focusChip?.qty ?? 0}
           canAdd={focusChip?.canAdd ?? false}

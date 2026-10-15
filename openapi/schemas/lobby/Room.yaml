@@ -1,21 +1,21 @@
 type: object
-required: [id, host_name, status, game_id, settings, seats]
+required: [id, host_id, host_name, settings, seats]
 properties:
   id:
     type: string
     format: uuid
+    description: >
+      Room id. On host start the Game API session is created with this same
+      uuid and the room blob is deleted.
+  host_id:
+    type: string
+    format: uuid
+    description: Player id of the room host. Identity for host-only actions.
   host_name:
     type: string
     minLength: 1
     maxLength: 32
-  status:
-    $ref: './RoomStatus.yaml'
-  game_id:
-    anyOf:
-      - type: string
-        format: uuid
-      - type: 'null'
-    description: Engine game id after host start; null while the room is open.
+    description: Display name resolved from host_id for UI only. Not used for authorization.
   settings:
     $ref: './RoomSettings.yaml'
   seats:

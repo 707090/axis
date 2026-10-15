@@ -7,9 +7,12 @@ import { combatHighlights } from '../combat/combatHighlights'
 import {
   boardTerritoryHighlights,
   CHOOSABLE_HIGHLIGHT,
+  COMPANION_HIGHLIGHT,
+  CONTINUATION_HIGHLIGHT,
   mergeBoardHighlights,
   MOVE_HIGHLIGHT,
   SBR_MOVE_HIGHLIGHT,
+  paintsForGradedDestinations,
   paintsForIds,
   QUEUED_HIGHLIGHT,
   RETREAT_HIGHLIGHT,
@@ -31,33 +34,33 @@ const combat = new Map<TerritoryId, Highlight>([
 const movePaints = paintsForIds([9, 10], MOVE_HIGHLIGHT)
 
 assert(
-  mergeBoardHighlights('Mobilization', true, mobPaints, combat, movePaints) === mobPaints,
+  mergeBoardHighlights({ kind: 'Mobilization' }, true, mobPaints, combat, movePaints) === mobPaints,
   'acting mobilization chrome wins over combat chrome',
 )
 
 assert(
-  mergeBoardHighlights('Mobilization', false, mobPaints, combat, movePaints) === combat,
+  mergeBoardHighlights({ kind: 'Mobilization' }, false, mobPaints, combat, movePaints) === combat,
   'observer skips mobilization chrome and uses combat chrome',
 )
 
 assert(
-  mergeBoardHighlights('CombatSelectBattle', true, null, combat, movePaints) === combat,
+  mergeBoardHighlights({ kind: 'CombatSelectBattle' }, true, null, combat, movePaints) === combat,
   'combat family chrome is used during Conduct Combat',
 )
 
 assert(
-  mergeBoardHighlights('CombatMove', true, null, null, movePaints) === movePaints,
+  mergeBoardHighlights({ kind: 'CombatMove' }, true, null, null, movePaints) === movePaints,
   'combat-move dests are a merge input, not a null fallthrough',
 )
 
 assert(
-  mergeBoardHighlights('CombatMove', true, null, combat, movePaints) === combat,
+  mergeBoardHighlights({ kind: 'CombatMove' }, true, null, combat, movePaints) === combat,
   'explicit combat chrome still wins if provided',
 )
 
 const emptyMob = new Map<TerritoryId, Highlight>()
 assert(
-  mergeBoardHighlights('Mobilization', true, emptyMob, combat, movePaints) === emptyMob,
+  mergeBoardHighlights({ kind: 'Mobilization' }, true, emptyMob, combat, movePaints) === emptyMob,
   'empty acting mobilization chrome still wins (no dests)',
 )
 
@@ -71,10 +74,10 @@ function sources(overrides: Partial<BoardHighlightSources> = {}): BoardHighlight
   }
 }
 
-const moveState = { phase: 'CombatMove' } as GameState
-const selectState = { phase: 'CombatSelectBattle' } as GameState
-const mobState = { phase: 'Mobilization' } as GameState
-const decisionState = { phase: { kind: 'Combat', step: 'AttackerDecision' } } as GameState
+const moveState = { phase: { kind: 'CombatMove' } } as GameState
+const selectState = { phase: { kind: 'CombatSelectBattle' } } as GameState
+const mobState = { phase: { kind: 'Mobilization' } } as GameState
+const decisionState = { phase: { kind: 'Combat', step: { kind: 'AttackerDecision' } } } as GameState
 
 const moveMapped = boardTerritoryHighlights(moveState, sources())
 assert(moveMapped.size === 2 && moveMapped.get(9) === MOVE_HIGHLIGHT, 'combat-move dests paint as move')
@@ -136,7 +139,7 @@ assert(
 
 // Fixture chrome as PlayerGameView builds from combatHighlights (no WASM).
 const selectChrome = combatHighlights({
-  phase: 'CombatSelectBattle',
+  phase: { kind: 'CombatSelectBattle' },
   pending: [
     { territory: 1, kind: 'StrategicBombing', trivial: false },
     { territory: 2, kind: 'Amphibious', trivial: false },
@@ -160,7 +163,7 @@ assert(selectWired.get(3) === QUEUED_HIGHLIGHT, 'wired select: later regular que
 assert(!selectWired.has(9), 'wired combat chrome wins over combat-move dests')
 
 const decisionChrome = combatHighlights({
-  phase: { kind: 'Combat', step: 'AttackerDecision' },
+  phase: { kind: 'Combat', step: { kind: 'AttackerDecision' } },
   pending: [],
   resolvable: [],
   selectedTerritoryId: null,
@@ -195,7 +198,13 @@ assert(
   'acting mobilization chrome still wins when combat chrome is also present',
 )
 
-assert(MOVE_HIGHLIGHT.fill === 0xc62828 && !MOVE_HIGHLIGHT.hatch, 'combat-move overlay stays red')
+assert(MOVE_HIGHLIGHT.fill === 0x2e7d32 && !MOVE_HIGHLIGHT.hatch, 'legal move overlay is green')
+const gradedPaints = paintsForGradedDestinations([1], [2], [3], MOVE_HIGHLIGHT)
+assert(gradedPaints.get(1) === MOVE_HIGHLIGHT, 'graded legal paint')
+assert(gradedPaints.get(2) === CONTINUATION_HIGHLIGHT, 'graded continuation paint')
+assert(gradedPaints.get(3) === COMPANION_HIGHLIGHT, 'graded companion paint')
+const gradedPriority = paintsForGradedDestinations([1], [1], [1], MOVE_HIGHLIGHT)
+assert(gradedPriority.get(1) === MOVE_HIGHLIGHT, 'legal paint wins over continuation/companion')
 assert(QUEUED_HIGHLIGHT.hatch, 'queued paint uses hatch')
 assert(CHOOSABLE_HIGHLIGHT.fill === 0xf3e2d0, 'choosable peach')
 assert(SELECTED_HIGHLIGHT.stroke === 0x243447, 'selected ink stroke')

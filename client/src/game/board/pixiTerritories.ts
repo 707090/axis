@@ -7,7 +7,6 @@ import {
   Matrix,
   Rectangle,
   Texture,
-  type Filter,
   type FederatedPointerEvent,
 } from 'pixi.js'
 import type { GameState, TerritoryId } from '../api/types'
@@ -44,9 +43,7 @@ type TerritoryShape = {
  * - `fills`: every territory fill + base border. Rebuilt only when control changes.
  * - `highlights`: territory overlay paints.
  * - `selection`: the selected territory's heavier border.
- * - `hover`: the hovered territory redrawn on top with the glow filter bound.
- *   Redrawing only that shape keeps the halo inside its own filter texture, so
- *   it cannot bleed across borders.
+ * - `hover`: the hovered territory redrawn on top with a thicker border.
  */
 export type TerritoryLayer = {
   container: Container
@@ -54,7 +51,6 @@ export type TerritoryLayer = {
   highlights: Graphics
   selection: Graphics
   hover: Graphics
-  glowFilter: Filter | null
   shapes: TerritoryShape[]
   geometry: Geometry
   gameConfig: GameConfig
@@ -158,7 +154,6 @@ export function territoryAt(
  */
 export function buildTerritoryLayer(
   gameConfig: GameConfig,
-  glowFilter: Filter | null,
   onSelect: (id: TerritoryId | null, event: FederatedPointerEvent) => void,
   onHover: (id: TerritoryId | null) => void,
   onRightClick?: (id: TerritoryId) => void,
@@ -175,10 +170,12 @@ export function buildTerritoryLayer(
   hover.visible = false
   container.addChild(fills, highlights, selection, hover)
 
-  const shapes: TerritoryShape[] = geometry.territoryPaths().map(({ id, d }) => {
-    const path = new GraphicsPath(d)
+  const shapes: TerritoryShape[] = geometry.territoryPaths().map(({ id, path: d, hitzone }) => {
+    // `signed=true` turns contained subpaths into holes (SZ carve-outs for islands).
+    const path = new GraphicsPath(d, true)
+    const hitPath = hitzone ? new GraphicsPath(hitzone, true) : path
     const hit = new GraphicsContext()
-    hit.path(path).fill(0)
+    hit.path(hitPath).fill(0)
     return { id, path, hit }
   })
 
@@ -188,7 +185,6 @@ export function buildTerritoryLayer(
     highlights,
     selection,
     hover,
-    glowFilter,
     geometry,
     gameConfig,
     shapes,
@@ -220,6 +216,9 @@ export function buildTerritoryLayer(
     onHover(null)
   })
   fills.on('pointertap', (event) => {
+    // Pixi emits pointertap after rightclick; ignore so queue-to-destination
+    // does not get immediately cleared by onSelect → clear stack.
+    if (event.button === 2) return
     const id = resolve(event)
     onSelect(id, event)
   })
@@ -233,7 +232,7 @@ export function buildTerritoryLayer(
       if (event.pointerType === 'mouse') return
       const id = resolve(event)
       if (id === null) return
-      beginLongPress(event.global.x, event.global.y, () => onRightClick(id))
+      beginLongPress(event.clientX, event.clientY, () => onRightClick(id))
     })
   }
 
@@ -294,14 +293,10 @@ export function syncTerritoryFills(
   // Hover redraws when the target, its owner, selected styling, or destination wash may have changed.
   if (layer.paintedHovered !== hoveredId || stateChanged || selectionChanged || highlightChanged) {
     layer.paintedHovered = hoveredId
-    // Detach the filter before Graphics.clear() — filtered contexts leave null
-    // entries in Pixi's render group and crash validateRenderables.
-    layer.hover.filters = null
     layer.hover.clear()
     const shape = layer.shapes.find((entry) => entry.id === hoveredId)
     layer.hover.visible = shape !== undefined
     if (shape) {
-      layer.hover.filters = layer.glowFilter ? [layer.glowFilter] : null
       const info = layer.gameConfig.describeTerritory(shape.id)
       const owner = state?.control[shape.id] ?? null
       const selected = hoveredId === selectedId

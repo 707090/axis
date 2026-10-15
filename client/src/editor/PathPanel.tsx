@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import clsx from 'clsx'
 import type { GameConfig } from '../game/board/gameConfig'
 import {
   sortOptionsByName,
@@ -276,11 +277,7 @@ export function PathPanel({
             return (
               <li
                 key={section.id}
-                className={
-                  selected
-                    ? 'path-list-item path-list-item--selected'
-                    : 'path-list-item'
-                }
+                className={clsx('path-list-item', { 'path-list-item--selected': selected })}
               >
                 <button
                   type="button"

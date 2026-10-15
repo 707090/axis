@@ -12,11 +12,11 @@ use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::game::ReplayError;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
-use axis_engine::domain::ruleset::test::red_blue;
+use axis_engine::domain::rules::test::red_blue;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::RollSeed;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 
 const MASTER: [u8; 32] = [0x5c; 32];
 
@@ -29,19 +29,13 @@ fn pitched_battle_config() -> GameConfig {
         .expect_build("pitched battle ruleset")
 }
 
-fn infantry_left(state: &GameState<'_>, power: u16) -> u16 {
-    state
-        .board
-        .stacks_in(TerritoryId::new(HOME_A))
-        .iter()
-        .filter(|s| s.power.id == PowerId::new(power) && s.unit.id == UnitId::new(INFANTRY))
-        .map(|s| s.count)
-        .sum()
+fn infantry_left(state: &GameState, power: u16) -> u16 {
+    state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power == PowerId::new(power) && s.unit == UnitId::new(INFANTRY)).map(|s| s.count).sum()
 }
 
 /// Fight HOME_A to a finish, each side giving up as many infantry as it has left, and return the
 /// wire actions that were played. Every roll comes from `game`'s own secret master seed.
-fn fight_out_home_a(game: &mut Game<'_>) -> Vec<openapi_gen::PhaseAction> {
+fn fight_out_home_a(game: &mut Game) -> Vec<openapi_gen::PhaseAction> {
     let mut played = vec![purchase_stack(RED, INFANTRY, 0), empty_combat_move(), resolve_combat(TerritoryId::new(HOME_A))];
     for action in &played {
         game.play_wire(action.clone()).unwrap();
@@ -106,7 +100,7 @@ fn a_fought_battle_replays_from_its_public_record_alone() {
 #[test]
 fn a_press_prompt_publishes_no_seed_for_the_round_it_is_deciding() {
     let game_config = pitched_battle_config();
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     rng.constant(MISS);
     let mut game = Game::with_rng(&game_config, rng.into());
     for action in [purchase_stack(RED, INFANTRY, 0), empty_combat_move(), resolve_combat(TerritoryId::new(HOME_A))] {

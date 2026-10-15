@@ -4,23 +4,23 @@ use std::collections::BTreeMap;
 
 use super::ComposeError;
 use super::component_library::{ComponentLibrary, validate_component_id};
-use crate::domain::api::openapi_gen::{GameConfigDerivation, GameConfigProfileLayer};
+use crate::domain::api::openapi_gen::{GameConfigDerivation, GameConfigDerivationLayer, GameConfigProfileLayer, GameConfigProfileOptionChoice};
 
 /// Expand a profile plus choice map into a [`GameConfigDerivation`].
 ///
 /// Missing selections use each option's `default`. A null choice appends nothing.
 pub fn expand_profile(library: &ComponentLibrary, profile_id: &str, selections: &BTreeMap<String, String>) -> Result<GameConfigDerivation, ComposeError> {
-    let profile = library
-        .profiles
-        .get(profile_id)
-        .ok_or_else(|| ComposeError::Invalid(format!("unknown profile `{profile_id}` (config dir {})", library.config_dir.display())))?;
+    let profile = library.profiles.get(profile_id).ok_or_else(|| ComposeError::Invalid(format!("unknown profile `{profile_id}`")))?;
 
     let mut layers = Vec::new();
     for layer in &profile.layers {
         match layer {
-            GameConfigProfileLayer::GameConfigLayer(step) => {
+            GameConfigProfileLayer::GameConfigLayerReference(step) => {
                 validate_component_id(&step.component)?;
-                layers.push(step.clone());
+                layers.push(GameConfigDerivationLayer::GameConfigLayerReference(step.clone()));
+            }
+            GameConfigProfileLayer::GameConfigLayer(step) => {
+                layers.push(GameConfigDerivationLayer::GameConfigLayer(step.clone()));
             }
             GameConfigProfileLayer::GameConfigProfileLayerSlot(step) => {
                 let option = profile
@@ -36,8 +36,15 @@ pub fn expand_profile(library: &ComponentLibrary, profile_id: &str, selections: 
                     )));
                 };
                 if let Some(choice) = choice {
-                    validate_component_id(&choice.component)?;
-                    layers.push(choice.clone());
+                    match choice {
+                        GameConfigProfileOptionChoice::GameConfigLayerReference(step) => {
+                            validate_component_id(&step.component)?;
+                            layers.push(GameConfigDerivationLayer::GameConfigLayerReference(step.clone()));
+                        }
+                        GameConfigProfileOptionChoice::GameConfigLayer(step) => {
+                            layers.push(GameConfigDerivationLayer::GameConfigLayer(step.clone()));
+                        }
+                    }
                 }
             }
         }
@@ -54,27 +61,34 @@ mod tests {
     use super::super::compose_derivation;
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::catalog::{AllianceId, TerritoryId};
-    use crate::domain::ruleset::test::edition_fixture_library;
+    use crate::domain::rules::test::{edition_fixture_library, tiny_profile_library};
+
+    fn layer_component(layer: &GameConfigDerivationLayer) -> Option<&str> {
+        match layer {
+            GameConfigDerivationLayer::GameConfigLayerReference(step) => Some(step.component.as_str()),
+            GameConfigDerivationLayer::GameConfigLayer(_) => None,
+        }
+    }
 
     #[test]
     fn default_edition_profile_includes_base_and_geometry() {
         let library = edition_fixture_library();
         let derivation = expand_profile(&library, "edition", &BTreeMap::new()).expect("expand");
         assert_eq!(derivation.layers.len(), 2);
-        assert_eq!(derivation.layers[0].component, "edition/base");
-        assert_eq!(derivation.layers[1].component, "edition/geometry");
+        assert_eq!(layer_component(&derivation.layers[0]), Some("edition/base"));
+        assert_eq!(layer_component(&derivation.layers[1]), Some("edition/geometry"));
 
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert!(file.geometry.is_some());
-        assert!(file.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()).is_none_or(|m| m == DiceMode::Normal));
-        assert!(!file.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors).unwrap_or(false));
+        assert!(file.rules.options.as_ref().and_then(|r| r.dice_mode.clone()).is_none_or(|m| m == DiceMode::Normal));
+        assert!(!file.rules.options.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
 
-        assert_eq!(file.ruleset.name, "Edition Fixture");
-        let ruleset = file.ruleset();
-        assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
-        assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(10));
-        assert!(file.ruleset.board.canals.as_ref().map(|c| c.additional_properties.is_empty()).unwrap_or(true));
-        assert!(file.ruleset.unit_setup.additional_properties.contains_key("0"));
+        assert_eq!(file.name, "Edition Fixture");
+        let rules = file.try_rules().expect("validated");
+        assert_eq!(rules.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
+        assert_eq!(rules.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(10));
+        assert!(file.rules.board.canals.as_ref().map(|c| c.additional_properties.is_empty()).unwrap_or(true));
+        assert!(file.setup.units.additional_properties.contains_key("0"));
     }
 
     #[test]
@@ -83,9 +97,9 @@ mod tests {
         let selections = BTreeMap::from([("victory".to_string(), "total".to_string())]);
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
         let file = compose_derivation(&library, &derivation).expect("compose");
-        let ruleset = file.ruleset();
-        assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(13));
-        assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(13));
+        let rules = file.try_rules().expect("validated");
+        assert_eq!(rules.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(13));
+        assert_eq!(rules.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(13));
     }
 
     #[test]
@@ -94,18 +108,15 @@ mod tests {
         let selections = BTreeMap::from([("straits".to_string(), "on".to_string())]);
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
         let file = compose_derivation(&library, &derivation).expect("compose");
-        assert_eq!(file.ruleset.name, "Edition Fixture (Straits)");
-        let canals = file.ruleset().board.canals().to_vec();
+        assert_eq!(file.name, "Edition Fixture (Straits)");
+        let canals = file.try_rules().expect("validated").board.canals().to_vec();
         assert_eq!(canals.len(), 1);
         assert_eq!(canals[0].id, "fixture_straits");
         assert_eq!(canals[0].name, "Fixture Straits");
         let (a, b) = canals[0].endpoints();
-        assert_eq!(a.id, TerritoryId::new(2));
-        assert_eq!(b.id, TerritoryId::new(3));
-        assert_eq!(
-            canals[0].controllers.iter().map(|territory| territory.id).collect::<Vec<_>>(),
-            vec![TerritoryId::new(0)]
-        );
+        assert_eq!(a, TerritoryId::new(2));
+        assert_eq!(b, TerritoryId::new(3));
+        assert_eq!(canals[0].controllers, vec![TerritoryId::new(0)]);
     }
 
     #[test]
@@ -119,11 +130,11 @@ mod tests {
         assert_eq!(derivation.layers.len(), 4);
 
         let file = compose_derivation(&library, &derivation).expect("compose");
-        assert_eq!(file.ruleset.name, "Edition Fixture (Straits)");
-        let canals = file.ruleset.board.canals.as_ref().expect("canals");
+        assert_eq!(file.name, "Edition Fixture (Straits)");
+        let canals = file.rules.board.canals.as_ref().expect("canals");
         assert!(canals.additional_properties.contains_key("fixture_straits"));
-        assert!(!file.ruleset.unit_setup.additional_properties.contains_key("0"));
-        let stacks = file.ruleset.unit_setup.additional_properties.get("2").expect("narrow sea setup");
+        assert!(!file.setup.units.additional_properties.contains_key("0"));
+        let stacks = file.setup.units.additional_properties.get("2").expect("narrow sea setup");
         assert!(!stacks.is_empty());
     }
 
@@ -133,9 +144,12 @@ mod tests {
         let selections = BTreeMap::from([("dice_mode".to_string(), "LowLuck".to_string()), ("sbr_escorts".to_string(), "on".to_string())]);
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
         let file = compose_derivation(&library, &derivation).expect("compose");
-        assert_eq!(file.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
-        assert_eq!(file.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors), Some(true));
-        assert_eq!(file.ruleset().victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
+        assert_eq!(file.rules.options.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
+        assert!(file.rules.options.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
+        assert_eq!(
+            file.try_rules().expect("validated").victory_cities_to_win.get(&AllianceId::from_index(0)).copied(),
+            Some(9)
+        );
     }
 
     #[test]
@@ -146,5 +160,41 @@ mod tests {
 
         let err = expand_profile(&library, "edition", &BTreeMap::from([("initial_setup".to_string(), "nope".to_string())])).expect_err("unknown choice");
         assert!(err.to_string().contains("unknown choice"));
+    }
+
+    #[test]
+    fn tiny_research_off_by_default() {
+        let library = tiny_profile_library();
+        let derivation = expand_profile(&library, "tiny", &BTreeMap::new()).expect("expand");
+        assert_eq!(derivation.layers.len(), 1);
+        assert_eq!(layer_component(&derivation.layers[0]), Some("tiny/base"));
+
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        assert!(file.rules.options.as_ref().and_then(|r| r.research.as_ref()).is_none());
+        assert_eq!(file.rules.techs.additional_properties.len(), 5);
+        assert!(file.rules.units.additional_properties.contains_key("4"));
+        assert!(file.rules.units.additional_properties.contains_key("5"));
+        let rules = file.try_rules().expect("validated catalogs");
+        assert!(rules.expect_unit(crate::domain::catalog::UnitId::new(1)).has_ability(crate::domain::api::openapi_gen::UnitAbilityTag::JetUpgradable));
+    }
+
+    #[test]
+    fn tiny_research_on_composes_rules_and_charts() {
+        let library = tiny_profile_library();
+        let selections = BTreeMap::from([("research".to_string(), "on".to_string())]);
+        let derivation = expand_profile(&library, "tiny", &selections).expect("expand");
+        assert_eq!(derivation.layers.len(), 2);
+        assert_eq!(layer_component(&derivation.layers[1]), Some("tiny/research_and_development"));
+
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        let research = file.rules.options.as_ref().and_then(|r| r.research.as_ref()).expect("research on");
+        assert_eq!(research.dice_cost, 5);
+        assert_eq!(research.success_threshold, 1);
+        assert_eq!(research.charts, vec![vec![0, 1, 2, 3, 4]]);
+        let discounts = research.shipyard_discounts.as_ref().expect("shipyard_discounts");
+        assert_eq!(discounts.additional_properties.get("2"), Some(&1));
+        assert_eq!(discounts.additional_properties.get("3"), Some(&2));
+        assert_eq!(discounts.additional_properties.get("5"), Some(&1));
+        file.validate().expect("tiny+research validates");
     }
 }

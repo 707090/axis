@@ -1,0 +1,8 @@
+type: string
+enum:
+  - BuyDice
+  - SelectChart
+description: >
+  Step within an active Research nest. BuyDice — purchase research dice (or skip
+  with dice_count 0). SelectChart — choose a breakthrough chart after a
+  successful research roll (only when multiple charts are configured).

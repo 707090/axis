@@ -27,8 +27,8 @@ function battle(
   return { territory, kind, trivial }
 }
 
-assert(isCombatFamilyPhase('CombatSelectBattle'), 'select battle is combat family')
-assert(isCombatFamilyPhase({ kind: 'Combat', step: 'AttackerDecision' }), 'decision is combat family')
+assert(isCombatFamilyPhase({ kind: 'CombatSelectBattle' }), 'select battle is combat family')
+assert(isCombatFamilyPhase({ kind: 'Combat', step: { kind: 'AttackerDecision' } }), 'decision is combat family')
 assert(
   isCombatFamilyPhase({ kind: 'Combat', step: { kind: 'Submerge', battleside: 'Attacker' } }),
   'submerge is combat family',
@@ -49,8 +49,8 @@ assert(
   isCombatFamilyPhase({ kind: 'StrategicBombing', step: 'DefenderCasualties' }),
   'SBR defender casualties is combat family',
 )
-assert(!isCombatFamilyPhase('CombatMove'), 'combat move is not combat family')
-assert(!isCombatFamilyPhase('Purchase'), 'purchase is not combat family')
+assert(!isCombatFamilyPhase({ kind: 'CombatMove' }), 'combat move is not combat family')
+assert(!isCombatFamilyPhase({ kind: 'Purchase' }), 'purchase is not combat family')
 assert(!isCombatFamilyPhase({ kind: 'GameOver', victor: 0 }), 'game over is not combat family')
 
 function unloadMove(origin: number, land: number, viaTravel?: number) {
@@ -81,7 +81,7 @@ const pending = [
 const sbrOnly = [pending[0]!]
 
 const selectSbr = combatHighlights({
-  phase: 'CombatSelectBattle',
+  phase: { kind: 'CombatSelectBattle' },
   pending,
   resolvable: sbrOnly,
   selectedTerritoryId: 1,
@@ -96,7 +96,7 @@ assert(!selectSbr.has(50) && !selectSbr.has(51), 'related seas only attach to a 
 
 const amphibResolvable = [pending[1]!]
 const selectAmphib = combatHighlights({
-  phase: 'CombatSelectBattle',
+  phase: { kind: 'CombatSelectBattle' },
   pending,
   resolvable: amphibResolvable,
   selectedTerritoryId: 2,
@@ -111,7 +111,7 @@ assert(selectAmphib.get(1) === QUEUED_HIGHLIGHT, 'earlier leftover SBR is queued
 assert(selectAmphib.get(3) === QUEUED_HIGHLIGHT, 'later regular stays queued')
 
 const allResolvable = combatHighlights({
-  phase: 'CombatSelectBattle',
+  phase: { kind: 'CombatSelectBattle' },
   pending,
   resolvable: pending,
   selectedTerritoryId: null,
@@ -124,7 +124,7 @@ assert(allResolvable.get(2) === CHOOSABLE_HIGHLIGHT, 'resolvable amphib is choos
 assert(allResolvable.get(3) === CHOOSABLE_HIGHLIGHT, 'resolvable regular is choosable')
 
 const queuedSelected = combatHighlights({
-  phase: 'CombatSelectBattle',
+  phase: { kind: 'CombatSelectBattle' },
   pending,
   resolvable: sbrOnly,
   selectedTerritoryId: 3,
@@ -138,7 +138,7 @@ assert(
 )
 
 const trivial = combatHighlights({
-  phase: 'CombatSelectBattle',
+  phase: { kind: 'CombatSelectBattle' },
   pending: [battle(8, 'Regular', true)],
   resolvable: [battle(8, 'Regular', true)],
   selectedTerritoryId: 8,
@@ -162,7 +162,7 @@ assert(inBattle.get(50) === SELECTED_HIGHLIGHT, 'active amphib seas stay highlig
 assert(!inBattle.has(10), 'retreat dests are not highlighted outside the decision phase')
 
 const decision = combatHighlights({
-  phase: { kind: 'Combat', step: 'AttackerDecision' },
+  phase: { kind: 'Combat', step: { kind: 'AttackerDecision' } },
   pending: [],
   resolvable: [],
   selectedTerritoryId: null,
@@ -175,7 +175,7 @@ assert(decision.get(10) === RETREAT_HIGHLIGHT, 'retreat dest is highlighted')
 
 assert(
   combatHighlights({
-    phase: 'CombatMove',
+    phase: { kind: 'CombatMove' },
     pending,
     resolvable: sbrOnly,
     selectedTerritoryId: 1,
@@ -188,7 +188,7 @@ assert(
 
 assert(
   combatHighlights({
-    phase: 'Purchase',
+    phase: { kind: 'Purchase' },
     pending: [],
     resolvable: [],
     selectedTerritoryId: null,

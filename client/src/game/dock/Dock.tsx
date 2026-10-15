@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import clsx from 'clsx'
 import type { GameState, MobilizationAction, PhaseAction, Purchases, TerritoryId } from '../api/types'
 import { CombatBombardSubview } from '../combat/CombatBombardSubview'
 import { CombatCasualtiesSubview } from '../combat/CombatCasualtiesSubview'
@@ -11,7 +12,7 @@ import {
   type DockMovementProps,
 } from '../movement/MovementSubview'
 import { PurchaseSubview } from '../purchase/PurchaseSubview'
-import { useCompactLayout } from '../ui/useMediaQuery'
+import { useMobileControls as useMobileView } from '../ui/useMediaQuery'
 import { useDockExpand } from '../ui/useDockExpand'
 import { subviewForPhase } from './subviewForPhase'
 import './Dock.css'
@@ -21,7 +22,7 @@ export type DockProps = {
   selectedTerritoryId: TerritoryId | null
   busy: boolean
   canAct: boolean
-  onAction: (action: PhaseAction) => void | Promise<void>
+  onAction: (action: PhaseAction) => Promise<boolean>
   onPurchaseDraftChange?: (orders: Purchases | null) => void
   /** Opponent purchase draft while observing (read-only dock). */
   observerPurchaseDraft?: Purchases | null
@@ -34,7 +35,6 @@ export type DockProps = {
   onCombatDraftChange?: (action: PhaseAction | null) => void
   /** Multi-client combat hydrate when this seat can act (setDraft; no emit). */
   syncedCombatDraft?: { action: PhaseAction | null } | null
-  onExpandedChange?: (expanded: boolean) => void
   /** Select-battle default focus / board selection updates. */
   onSelectTerritory: (id: TerritoryId) => void
   /** Remounts the mobilize subview's internal draft state on entering a new mobilization instance. */
@@ -66,7 +66,6 @@ export function Dock({
   syncedMobilizationDraft = null,
   onCombatDraftChange,
   syncedCombatDraft = null,
-  onExpandedChange,
   onSelectTerritory,
   mobilizeInstanceKey,
   onBoardChromeChange,
@@ -74,17 +73,17 @@ export function Dock({
   onBoardClickHandled,
   movement,
 }: DockProps) {
-  const compact = useCompactLayout()
-  const { expanded, setExpanded } = useDockExpand({ compact, onExpandedChange })
+  const isMobile = useMobileView()
+  const { expanded, setExpanded } = useDockExpand(isMobile)
   const subview = subviewForPhase(state.phase)
-  const collapsed = compact && !expanded
+  const collapsed = isMobile && !expanded
 
-  function onPurchase(orders: Purchases) {
-    void onAction({ kind: 'Purchase', orders })
+  function onPurchase(orders: Purchases): Promise<boolean> {
+    return onAction({ kind: 'Purchase', orders })
   }
 
-  function onMobilize(action: MobilizationAction) {
-    void onAction({ kind: 'Mobilization', ...action })
+  function onMobilize(action: MobilizationAction): Promise<boolean> {
+    return onAction({ kind: 'Mobilization', ...action })
   }
 
   let content: ReactNode = null
@@ -95,7 +94,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onPurchase={onPurchase}
@@ -112,7 +111,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onMobilize={onMobilize}
@@ -130,7 +129,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onMove={onAction}
@@ -145,7 +144,7 @@ export function Dock({
           selectedTerritoryId={selectedTerritoryId}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onSelectTerritory={onSelectTerritory}
@@ -159,7 +158,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onAction={onAction}
@@ -174,7 +173,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onAction={onAction}
@@ -191,7 +190,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onAction={onAction}
@@ -204,7 +203,7 @@ export function Dock({
           state={state}
           busy={busy}
           canAct={canAct}
-          compact={compact}
+          compact={isMobile}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onAction={onAction}
@@ -222,7 +221,7 @@ export function Dock({
 
   return (
     <div
-      className={collapsed ? 'dock dock-collapsed' : 'dock'}
+      className={clsx('dock', { 'dock-collapsed': collapsed })}
       data-dock-subview={subview}
       role={collapsed ? 'button' : undefined}
       tabIndex={collapsed ? 0 : undefined}

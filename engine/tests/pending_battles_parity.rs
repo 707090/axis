@@ -7,51 +7,45 @@ use axis_engine::domain::PendingBattle;
 use axis_engine::domain::api::convert::test::{combat_move, combat_move_with_sbr, empty_combat_move};
 use axis_engine::domain::api::convert::test::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
-use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::Territory;
+use axis_engine::domain::catalog::TerritoryId;
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{Catalogs, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::TurnPhase;
-use axis_engine::domain::ruleset::Ruleset;
-use axis_engine::domain::ruleset::test::GameConfigBuilder;
-use axis_engine::domain::ruleset::test::{contested_land_config, sbr_config, split_bomber_config};
+use axis_engine::domain::rules::Rules;
+use axis_engine::domain::rules::test::GameConfigBuilder;
+use axis_engine::domain::rules::test::{contested_land_config, sbr_config, split_bomber_config};
 use axis_engine::domain::state::GameState;
-use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::test::TestGameRng;
 
-fn assert_pending_battles_parity(catalogs: &Catalogs<'_>, ruleset: &Ruleset<'_>, state: &GameState<'_>) {
-    let live = state.pending_battles(&ruleset.board);
-    let wire = game_state_to_openapi(&catalogs, state).expect("encode");
-    let restored = game_state_from_openapi(&catalogs, &wire).expect("decode");
+fn assert_pending_battles_parity(rules: &Rules, state: &GameState) {
+    let live = state.pending_battles();
+    let wire = game_state_to_openapi(&rules, state).expect("encode");
+    let restored = game_state_from_openapi(&rules, &wire).expect("decode");
+    assert_eq!(restored.pending_battles(), live, "reconstructed state must recompute the same pending_battles");
     assert_eq!(
-        restored.pending_battles(&ruleset.board),
-        live,
-        "reconstructed state must recompute the same pending_battles"
-    );
-    assert_eq!(
-        restored.resolvable_battles(&ruleset.board),
-        state.resolvable_battles(&ruleset.board),
+        restored.resolvable_battles(),
+        state.resolvable_battles(),
         "reconstructed state must recompute the same resolvable_battles"
     );
 }
 
 #[test]
 fn regular_contested_pending_survives_wire_round_trip() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = contested_land_config();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
 
-    assert_eq!(state.pending_battles(&ruleset.board), vec![PendingBattle::new(HOME_A, BattleKind::Regular)]);
-    assert_pending_battles_parity(&catalogs, &ruleset, &state);
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(HOME_A, BattleKind::Regular)]);
+    assert_pending_battles_parity(&rules, &state);
 }
 
 #[test]
 fn amphibious_pending_survives_wire_round_trip() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("amphibious-parity")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -65,15 +59,12 @@ fn amphibious_pending_survives_wire_round_trip() {
             (2u16, wire_stack_new(BLUE, 0u16, 1)),
         ])
         .expect_build("amphibious ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![wire_move_with_actions(
                 3u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_travel(1u16), wire_unload(2u16)],
@@ -83,7 +74,7 @@ fn amphibious_pending_survives_wire_round_trip() {
         )
         .unwrap();
 
-    let pending = state.pending_battles(&ruleset.board);
+    let pending = state.pending_battles();
     assert!(
         pending.iter().any(|b| b.territory == TerritoryId::new(2) && b.kind == BattleKind::Amphibious),
         "amphibious assault is keyed by the land territory being invaded, not the sea zone"
@@ -92,55 +83,49 @@ fn amphibious_pending_survives_wire_round_trip() {
         !pending.iter().any(|b| b.territory == TerritoryId::new(1)),
         "the invading sea zone is subsumed into the land's pending battle, not listed separately"
     );
-    assert_pending_battles_parity(&catalogs, &ruleset, &state);
+    assert_pending_battles_parity(&rules, &state);
 }
 
 #[test]
 fn sbr_pending_survives_wire_round_trip() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = sbr_config();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
             &mut rng,
         )
         .unwrap();
 
     assert_eq!(
-        state.pending_battles(&ruleset.board),
+        state.pending_battles(),
         vec![PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)]
     );
-    assert_pending_battles_parity(&catalogs, &ruleset, &state);
+    assert_pending_battles_parity(&rules, &state);
 }
 
 #[test]
 fn split_sbr_and_regular_pending_survives_wire_round_trip() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     let game_config = split_bomber_config();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
     let path = [HOME_A, HOME_B];
     let stack = wire_stack_new(RED, BOMBER, 1);
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move_with_sbr(vec![wire_move_new(path, stack.clone())], vec![wire_move_new(path, stack)]),
             &mut rng,
         )
         .unwrap();
 
-    let pending = state.pending_battles(&ruleset.board);
+    let pending = state.pending_battles();
     assert_eq!(
         pending,
         vec![
@@ -148,7 +133,7 @@ fn split_sbr_and_regular_pending_survives_wire_round_trip() {
             PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::Regular),
         ]
     );
-    assert_pending_battles_parity(&catalogs, &ruleset, &state);
+    assert_pending_battles_parity(&rules, &state);
 }
 
 /// A land battle unrelated to an amphibious assault must not be deferred just because it shares a
@@ -161,7 +146,7 @@ fn split_sbr_and_regular_pending_survives_wire_round_trip() {
 /// it merely neighbors Channel, which is separately, genuinely amphibious against Green Isle.
 #[test]
 fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const RED_SHORE: u16 = 0;
     const CHANNEL: u16 = 1;
     const GREEN_ISLE: u16 = 2;
@@ -198,15 +183,12 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
             (BLUE_BEACH, wire_stack_new(BLUE, INFANTRY, 1)),
         ])
         .expect_build("cross-contamination ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![
                 // Genuine amphibious assault: Channel -> Green Isle, contested by the Blue destroyer.
                 wire_move_with_actions(
@@ -225,7 +207,7 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
         )
         .unwrap();
 
-    let pending = state.pending_battles(&ruleset.board);
+    let pending = state.pending_battles();
     assert!(
         pending.iter().any(|b| b.territory == TerritoryId::new(GREEN_ISLE) && b.kind == BattleKind::Amphibious),
         "Green Isle must be the genuinely amphibious battle, keyed by the invaded land"
@@ -238,12 +220,12 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
         !pending.iter().any(|b| b.territory == TerritoryId::new(CHANNEL)),
         "Channel is subsumed into Green Isle's pending battle, not listed separately"
     );
-    assert_pending_battles_parity(&catalogs, &ruleset, &state);
+    assert_pending_battles_parity(&rules, &state);
 }
 
 #[test]
 fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip() {
-    let mut rng = TestCombatRng::new();
+    let mut rng = TestGameRng::new();
     const RED_SHORE: u16 = 0;
     const BLUE_BEACH: u16 = 1;
     const CHANNEL: u16 = 2;
@@ -262,22 +244,19 @@ fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip
             (CHANNEL, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
         ])
         .expect_build("ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![wire_move_new([RED_SHORE, BLUE_BEACH], wire_stack_new(RED, INFANTRY, 2))]),
             &mut rng,
         )
         .unwrap();
 
-    let pending = state.pending_battles(&ruleset.board);
+    let pending = state.pending_battles();
     assert!(pending.iter().any(|b| b.territory == TerritoryId::new(BLUE_BEACH) && b.kind == BattleKind::Regular));
     assert!(!pending.iter().any(|b| b.kind == BattleKind::Amphibious));
-    assert_pending_battles_parity(&catalogs, &ruleset, &state);
+    assert_pending_battles_parity(&rules, &state);
 }

@@ -1,21 +1,20 @@
-type: object
-required:
-  - catalogs
-  - ruleset
-properties:
-  catalogs:
-    $ref: './catalogs/Catalogs.yaml'
-  ruleset:
-    $ref: './catalogs/Ruleset.yaml'
-  geometry:
-    $ref: './geometry/BoardGeometry.yaml'
-  optional_rules:
-    $ref: './GameConfigOptionalRules.yaml'
-  strings:
-    $ref: './strings/GameConfigStrings.yaml'
+allOf:
+  - $ref: './GameConfigLayer.yaml'
+  - type: object
+    required:
+      - name
+      - rules
+      - setup
+    properties:
+      # Narrow Partial rules / setup → full Rules / Setup.
+      rules:
+        $ref: './rules/Rules.yaml'
+      setup:
+        $ref: './setup/Setup.yaml'
 description: >
-  Composed game-config document (and on-disk component shape): static catalogs,
-  scenario rules, optional flattened board geometry, optional behavioral flags,
-  and locale-keyed display strings under `strings` (merged from component
-  layers). Compose keeps every locale contributed by layers; HTTP may project
-  `strings` to a single locale.
+  Composed game-config document: display `name`, scenario `rules` (catalogs,
+  board, victory thresholds, optional behavioral flags), starting `setup`,
+  optional flattened board geometry, and locale-keyed display strings under
+  `strings` (merged from component layers). Compose keeps every locale
+  contributed by layers; HTTP may project `strings` to a single locale.
+  On-disk components are [`GameConfigLayer`](./GameConfigLayer.yaml).

@@ -4,7 +4,7 @@ import type { GameConfig } from '../board/gameConfig'
 import { abilityIsActive, enemyHasAbility, submergeSelection } from '../engine'
 import { useGame } from '../GameContext'
 import { stacksAt } from '../movement/moveQueue'
-import { DockBreakout } from '../ui/DockBreakout'
+import { ChipStepper } from '../ui/ChipStepper'
 import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { BattleReadoutView } from './BattleReadoutView'
@@ -31,11 +31,11 @@ export type CombatSubmergeSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
-  onAction: (action: PhaseAction) => void | Promise<void>
+  onAction: (action: PhaseAction) => Promise<boolean>
 }
 
 function powerAlliance(gameConfig: GameConfig, power: number) {
-  return gameConfig.catalogs.powers[power]?.alliance
+  return gameConfig.rules.powers?.[power]?.alliance
 }
 
 function toWireStack(row: SubmergeChipRow): UnitStack {
@@ -193,7 +193,7 @@ export function CombatSubmergeSubview({
   return (
     <>
       {compact ? (
-        <DockHeader title={title} meta={phaseLabel} onDone={() => onExpandedChange(false)} />
+        <DockHeader title={title} meta={phaseLabel} onCollapse={() => onExpandedChange(false)} />
       ) : (
         <div className="dock-toolbar">
           <strong className="dock-title">{title}</strong>
@@ -237,7 +237,7 @@ export function CombatSubmergeSubview({
             ))}
           </div>
           {compact ? (
-            <DockBreakout
+            <ChipStepper
               item={focusChip && !focusChip.blocked ? focusChip.item : null}
               title={
                 focusChip && !focusChip.blocked

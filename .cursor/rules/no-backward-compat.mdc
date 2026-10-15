@@ -1,0 +1,15 @@
+---
+description: No backward compatibility until 1.0
+alwaysApply: true
+---
+
+# No Backward Compatibility Until 1.0
+
+Until a **1.0** release, this repository has **no** backward-compatibility requirement.
+
+When replacing an API, type, wire field, or query:
+
+- **Migrate** all call sites and **delete** the old surface
+- Do **not** leave compatibility wrappers, shims, dual paths, or deprecated aliases “for callers”
+
+Pre-1.0 churn is expected; wrappers are clutter, not a benefit.

@@ -50,4 +50,5 @@ description: >
   as `geometry`. Produced by the client bake step from the authored unbaked
   geometry file and icon SVGs into the `1942/geometry` component. Frontend-only;
   the engine ignores this document. Catalog maps are keyed by the same
-  decimal-string ids as [`Catalogs`](../catalogs/Catalogs.yaml).
+  decimal-string ids as [`Rules`](../rules/Rules.yaml) catalog maps and
+  `rules.board.territories`.

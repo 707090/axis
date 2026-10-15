@@ -11,21 +11,54 @@ export type Highlight = {
   readonly hatch: boolean
 }
 
+/** Legal (Ok) move destination — green. */
 export const MOVE_HIGHLIGHT: Highlight = {
-  fill: 0xc62828,
+  fill: 0x2e7d32,
   fillAlpha: 0.42,
-  stroke: 0x8b0000,
+  stroke: 0x1b5e20,
   strokeWidth: 0.14,
   hatch: false,
 }
 
-/** Strategic bombing destination tint (lavender; assault keeps {@link MOVE_HIGHLIGHT}). */
+/** NeedsContinuation destination — amber. */
+export const CONTINUATION_HIGHLIGHT: Highlight = {
+  fill: 0xf9a825,
+  fillAlpha: 0.5,
+  stroke: 0xf57f17,
+  strokeWidth: 0.14,
+  hatch: false,
+}
+
+/** NeedsCompanion destination — blue. */
+export const COMPANION_HIGHLIGHT: Highlight = {
+  fill: 0x1565c0,
+  fillAlpha: 0.45,
+  stroke: 0x0d47a1,
+  strokeWidth: 0.14,
+  hatch: false,
+}
+
+/** Strategic bombing legal destination tint (lavender; assault keeps {@link MOVE_HIGHLIGHT}). */
 export const SBR_MOVE_HIGHLIGHT: Highlight = {
   fill: 0xe8d5e8,
   fillAlpha: 0.88,
   stroke: 0x8a5a8a,
   strokeWidth: 0.14,
   hatch: false,
+}
+
+/** Merge graded destination paints (legal / continuation / companion). */
+export function paintsForGradedDestinations(
+  legal: readonly TerritoryId[],
+  needsContinuation: readonly TerritoryId[],
+  needsCompanion: readonly TerritoryId[],
+  legalPaint: Highlight = MOVE_HIGHLIGHT,
+): Map<TerritoryId, Highlight> {
+  const out = new Map<TerritoryId, Highlight>()
+  for (const id of needsCompanion) out.set(id, COMPANION_HIGHLIGHT)
+  for (const id of needsContinuation) out.set(id, CONTINUATION_HIGHLIGHT)
+  for (const id of legal) out.set(id, legalPaint)
+  return out
 }
 
 export const QUEUED_HIGHLIGHT: Highlight = {
@@ -96,7 +129,7 @@ export function mergeBoardHighlights(
   combat: ReadonlyMap<TerritoryId, Highlight> | null | undefined,
   combatMove: ReadonlyMap<TerritoryId, Highlight> | null | undefined,
 ): ReadonlyMap<TerritoryId, Highlight> {
-  if (canAct && phase === 'Mobilization' && mobilization != null) return mobilization
+  if (canAct && phase.kind === 'Mobilization' && mobilization != null) return mobilization
   if (combat != null) return combat
   return combatMove ?? EMPTY_HIGHLIGHTS
 }
@@ -108,7 +141,7 @@ export function boardTerritoryHighlights(
   return mergeBoardHighlights(
     state.phase,
     sources.canAct,
-    sources.canAct && state.phase === 'Mobilization' && sources.mobilizationChrome
+    sources.canAct && state.phase.kind === 'Mobilization' && sources.mobilizationChrome
       ? sources.mobilizationChrome.highlights
       : null,
     sources.combatChrome?.highlights ?? null,

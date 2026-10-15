@@ -12,7 +12,7 @@ import { Board } from './board/Board'
 import {
   MOVE_HIGHLIGHT,
   SBR_MOVE_HIGHLIGHT,
-  paintsForIds,
+  paintsForGradedDestinations,
   useBoardHighlights,
   type CombatBoardChrome,
 } from './board/boardHighlights'
@@ -27,6 +27,7 @@ import {
   legalRetreatDestinations,
   pendingBattles,
   resolvableBattles,
+  territoryFromGradedPath,
 } from './engine'
 import { useGame } from './GameContext'
 import { BoardGameHeader } from './header/BoardGameHeader'
@@ -37,7 +38,7 @@ import {
   movesFromPhaseAction,
 } from './movement/draftOverlay'
 import { listFilterActive, NO_LIST_FILTER, type ListFilter } from './movement/listFilter'
-import { isMovePhase, moveTargetIds, useMoveDraft, type StackDraftKey } from './movement/moveQueue'
+import { isMovePhase, moveTargetGraded, useMoveDraft, type StackDraftKey } from './movement/moveQueue'
 import type { DockMovementProps } from './movement/MovementSubview'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
 import { isCombatDraftAction } from './combat/casualties'
@@ -62,7 +63,8 @@ export type PlayerGameViewProps = {
   ownDraftSync?: DraftAction | null
   /** Local editor emit → SeatApp mint+send. */
   onDraftChange?: (action: PhaseAction | null) => void
-  onAction: (action: PhaseAction) => void | Promise<void>
+  /** Resolves true when the action was accepted; callers clear local drafts only then. */
+  onAction: (action: PhaseAction) => Promise<boolean>
 }
 
 /**
@@ -83,8 +85,6 @@ export function PlayerGameView({
 }: PlayerGameViewProps) {
   const { config: gameConfig, queries } = useGame()
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
-  /** Mobile dock expanded — board taps dismiss it. */
-  const [dockExpanded, setDockExpanded] = useState(false)
   /** Mobilization board overlay (updated by local updateDraft and inbound setDraft). */
   const [mobilizationDraft, setMobilizationDraft] = useState<MobilizationAction | null>(null)
   const [mobilizationChrome, setMobilizationChrome] = useState<MobilizationBoardChrome | null>(
@@ -103,7 +103,7 @@ export function PlayerGameView({
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
   canActRef.current = canAct
-  const inMobilization = phase === 'Mobilization'
+  const inMobilization = phase.kind === 'Mobilization'
   const inAttackerDecision = isCombatAttackerDecisionPhase(phase)
 
   const moveDraft = useMoveDraft(queries, gameConfig, game.state, (action) => {
@@ -114,6 +114,29 @@ export function PlayerGameView({
   useEffect(() => {
     setListFilter(NO_LIST_FILTER)
   }, [phase])
+
+  // Escape clears board selection the same way an empty-board click does.
+  // Overlay Escape handlers (capture + preventDefault) win when open.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      setSelectedTerritoryId(null)
+      moveDraft.selectStack(null)
+      setListFilter(NO_LIST_FILTER)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [moveDraft.selectStack])
 
   const remoteMoves = useMemo(
     () => (canAct ? [] : movesFromPhaseAction(remoteDraft)),
@@ -196,37 +219,45 @@ export function PlayerGameView({
     onDraftChange?.(action)
   }
 
-  const combatMoveHighlights = useMemo(
-    () =>
-      paintsForIds(
-        canAct
-          ? moveTargetIds(
-              queries,
-              gameConfig,
-              game.state,
-              moveDraft.selectedStack,
-              moveDraft.selectedDraftMove,
-              moveDraft.destinationLayer,
-              moveDraft.siblingMovesForSelected,
-            )
-          : [],
-        moveDraft.destinationLayer === 'structure_airspace' ? SBR_MOVE_HIGHLIGHT : MOVE_HIGHLIGHT,
-      ),
-    [
-      canAct,
+  const combatMoveHighlights = useMemo(() => {
+    if (!canAct) return new Map()
+    const graded = moveTargetGraded(
       queries,
       gameConfig,
       game.state,
       moveDraft.selectedStack,
-      moveDraft.selectedDraftMove,
+      moveDraft.gradedBatchForSelected.moves,
+      moveDraft.gradedBatchForSelected.selectedIndex,
       moveDraft.destinationLayer,
-      moveDraft.siblingMovesForSelected,
-    ],
-  )
+      moveDraft.draftDisengaged,
+    )
+    const legalPaint =
+      moveDraft.destinationLayer === 'structure_airspace' ? SBR_MOVE_HIGHLIGHT : MOVE_HIGHLIGHT
+    const legal: TerritoryId[] = []
+    const continuation: TerritoryId[] = []
+    const companion: TerritoryId[] = []
+    for (const entry of graded) {
+      const id = territoryFromGradedPath(entry.path, entry.error ?? undefined)
+      if (id === null) continue
+      if (entry.error === null) legal.push(id)
+      else if (entry.error.kind === 'NeedsCompanion') companion.push(id)
+      else continuation.push(id)
+    }
+    return paintsForGradedDestinations(legal, continuation, companion, legalPaint)
+  }, [
+    canAct,
+    queries,
+    gameConfig,
+    game.state,
+    moveDraft.selectedStack,
+    moveDraft.gradedBatchForSelected,
+    moveDraft.destinationLayer,
+    moveDraft.draftDisengaged,
+  ])
   // Observers keep combat chrome (informational); do not gate on canAct.
   const combatChrome = useMemo((): CombatBoardChrome | null => {
     if (!isCombatFamilyPhase(phase)) return null
-    const inSelect = phase === 'CombatSelectBattle'
+    const inSelect = phase.kind === 'CombatSelectBattle'
     const active = game.state.active_battle
     const activeTerritoryId = active?.territory ?? null
     const landForSeas =
@@ -270,6 +301,7 @@ export function PlayerGameView({
     selectedTerritoryId,
     selectedStack: canAct ? moveDraft.selectedStack : null,
     selectedDraftMove: canAct ? moveDraft.selectedDraftMove : undefined,
+    gradedBatchForSelected: canAct ? moveDraft.gradedBatchForSelected : undefined,
     cargoPick: canAct ? moveDraft.cargoPick : null,
     draft: canAct ? moveDraft.draft : observerMoveDraft,
     draftEntries: canAct ? moveDraft.draftEntries : remoteDraftEntries,
@@ -284,6 +316,10 @@ export function PlayerGameView({
       if (!canAct) return
       moveDraft.adjustSelectedCount(territoryId, layer, stackIndex, delta)
     },
+    onAdjustDraftMoveCount: (key, delta) => {
+      if (!canAct) return
+      moveDraft.adjustDraftMoveCount(key, delta)
+    },
     onSetDestinationLayer: (layer) => {
       if (!canAct) return
       moveDraft.setDestinationLayer(layer)
@@ -297,6 +333,8 @@ export function PlayerGameView({
     onClearDraft: moveDraft.clearDraft,
     listFilter,
     onClearListFilter: () => setListFilter(NO_LIST_FILTER),
+    draftMoveGrades: canAct ? moveDraft.draftMoveGrades : [],
+    allDraftMovesOk: canAct ? moveDraft.allDraftMovesOk : true,
   }
 
   return (
@@ -305,20 +343,13 @@ export function PlayerGameView({
         <BoardGameHeader
           gameId={game.id}
           state={game.state}
+          historyLength={game.history.length}
           perspectivePower={perspectivePower}
           ownedPowers={ownedPowers}
           busy={busy}
         />
         <div className="perspective-board">
           <div className="perspective-board-stage">
-            {dockExpanded ? (
-              <div
-                className="dock-board-dismiss"
-                role="presentation"
-                title="Tap board to dismiss panel"
-                onClick={() => setDockExpanded(false)}
-              />
-            ) : null}
             <Board
               state={game.state}
               selectedId={boardSelectedId}
@@ -331,7 +362,6 @@ export function PlayerGameView({
                 inMobilization && canAct ? mobilizationDraft : null
               }
               onSelectTerritory={(id) => {
-                if (dockExpanded) setDockExpanded(false)
                 if (id === null) {
                   setSelectedTerritoryId(null)
                   if (listFilterActive(listFilter)) setListFilter(NO_LIST_FILTER)
@@ -351,7 +381,6 @@ export function PlayerGameView({
               }}
               onSelectStack={(stack) => {
                 if (!canAct) return
-                if (dockExpanded) setDockExpanded(false)
                 if (stack === null) {
                   moveDraft.selectStack(null)
                   return
@@ -384,12 +413,11 @@ export function PlayerGameView({
                 moveDraft.adjustSelectedCount(territoryId, layer, stackIndex, delta)
               }}
               onQueueMoveTo={(destination) => {
-                if (!canAct) return
-                moveDraft.queueToDestination(destination)
+                if (!canAct) return false
+                return moveDraft.queueToDestination(destination)
               }}
               onSelectMoveEdge={(from, to) => {
                 if (!isMovePhase(phase)) return
-                if (dockExpanded) setDockExpanded(false)
                 setListFilter((prev) =>
                   prev.kind === 'edge' && prev.from === from && prev.to === to
                     ? NO_LIST_FILTER
@@ -411,7 +439,6 @@ export function PlayerGameView({
             syncedMobilizationDraft={syncedMobilizationDraft}
             onCombatDraftChange={updateCombatDraft}
             syncedCombatDraft={syncedCombatDraft}
-            onExpandedChange={setDockExpanded}
             onSelectTerritory={setSelectedTerritoryId}
             mobilizeInstanceKey={`${game.id}:${game.history.length}:mobilize`}
             onBoardChromeChange={setMobilizationChrome}

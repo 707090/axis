@@ -1,0 +1,11 @@
+type: object
+required: [kind]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [BombardCasualties]
+description: >
+  Defender assigns land casualties from attacker shore-bombardment opening
+  fire (before AAA and before round 1 combat). Reached after a successful
+  SelectBombardment that scored hits.

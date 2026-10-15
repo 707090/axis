@@ -1,0 +1,9 @@
+type: object
+required: [kind]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [Purchase]
+description: >
+  Purchase units/structures. Wire: {"kind":"Purchase"}.

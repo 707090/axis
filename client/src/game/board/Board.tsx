@@ -5,7 +5,8 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { Application, Container, type Filter } from 'pixi.js'
+import { Application, Container } from 'pixi.js'
+import clsx from 'clsx'
 import type {
   BoardLayer,
   GameState,
@@ -50,15 +51,9 @@ import {
   cancelLongPress,
   clearLongPressFired,
   longPressJustFired,
+  touchTapQueuesMove,
   trackLongPressMove,
 } from './touchGestures'
-import {
-  clearGlowPointer,
-  createTerritoryGlowFilter,
-  glowRadiusForView,
-  setGlowPointer,
-  setGlowRadius,
-} from './territoryGlowFilter'
 import './Board.css'
 
 /**
@@ -176,7 +171,7 @@ type BoardProps = {
     stackIndex: number,
     delta: number,
   ) => void
-  onQueueMoveTo: (destination: TerritoryId) => void
+  onQueueMoveTo: (destination: TerritoryId) => boolean
   /** Click a drafted travel trail segment to filter the move list. */
   onSelectMoveEdge?: (from: TerritoryId, to: TerritoryId) => void
 }
@@ -188,7 +183,6 @@ type BoardRuntime = {
   labelLayer: TerritoryLabelLayer | null
   tokenLayer: TokenLayer | null
   movePathLayer: MovePathLayer | null
-  glowFilter: Filter | null
   hoveredId: TerritoryId | null
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
@@ -293,7 +287,7 @@ export function Board({
     setInfoTerritoryIdRef.current((prev) => (prev === id ? null : id))
   }
 
-  /** A pan or pinch swallows the tap Pixi emits on release. */
+  /** A pan, pinch, or long-press swallows the tap Pixi emits on release. */
   function tapSuppressed(): boolean {
     return suppressTapRef.current || longPressJustFired()
   }
@@ -353,8 +347,17 @@ export function Board({
     function onWheel(event: WheelEvent) {
       event.preventDefault()
 
+      // Peel count only when the hovered chip is already the selected stack;
+      // otherwise the wheel always zooms the board (no select-via-scroll).
       const hovered = hoveredStackRef.current
-      if (hovered) {
+      const selected = selectedStackRef.current
+      if (
+        hovered &&
+        selected &&
+        selected.territoryId === hovered.territoryId &&
+        selected.layer === hovered.layer &&
+        selected.stackIndex === hovered.stackIndex
+      ) {
         const countDelta = event.deltaY < 0 ? 1 : event.deltaY > 0 ? -1 : 0
         if (countDelta !== 0) {
           onAdjustSelectedCountRef.current(
@@ -659,7 +662,6 @@ export function Board({
       labelLayer: null,
       tokenLayer: null,
       movePathLayer: null,
-      glowFilter: null,
       hoveredId: null,
       selectedId: selectedRef.current,
       selectedStack: selectedStackRef.current,
@@ -682,13 +684,6 @@ export function Board({
         }
         if (this.movePathLayer) {
           setMovePathTextResolution(this.movePathLayer, view.zoom)
-        }
-        if (this.glowFilter) {
-          // Halo size tracks board units on screen so it stays usable when zoomed.
-          setGlowRadius(
-            this.glowFilter,
-            glowRadiusForView(geometry.width * view.zoom, geometry.height * view.zoom),
-          )
         }
         this.app.render()
       },
@@ -765,8 +760,8 @@ export function Board({
                 inspectTerritory(territoryId)
               },
               onQueueMoveTo: (id) => {
-                if (suppressQueueRef.current) return
-                onQueueMoveToRef.current(id)
+                if (suppressQueueRef.current) return false
+                return onQueueMoveToRef.current(id)
               },
               onHover: (id) => {
                 const current = runtimeRef.current
@@ -790,6 +785,7 @@ export function Board({
         }
         suppressHoverStackClearRef.current = false
         syncMovePathLayer(this.movePathLayer, this.draftMoves, (from, to) => {
+          if (tapSuppressed()) return
           onSelectMoveEdgeRef.current?.(from, to)
         })
         this.app.render()
@@ -834,16 +830,8 @@ export function Board({
       const world = new Container()
       runtime.world = world
 
-      let glowFilter: Filter | null = null
-      try {
-        glowFilter = createTerritoryGlowFilter()
-      } catch (err) {
-        console.error('Territory glow filter failed', err)
-      }
-      runtime.glowFilter = glowFilter
       const territoryLayer = buildTerritoryLayer(
         gameConfig,
-        glowFilter,
         (id, event) => {
           if (tapSuppressed()) return
           if (id === null) {
@@ -853,6 +841,14 @@ export function Board({
           }
           if (event.ctrlKey || event.metaKey) {
             inspectTerritory(id)
+            return
+          }
+          // Touch tap on a destination queues like RMB; illegal dests fall through to LMB.
+          if (
+            touchTapQueuesMove(event.pointerType, selectedStackRef.current !== null) &&
+            !suppressQueueRef.current &&
+            onQueueMoveToRef.current(id)
+          ) {
             return
           }
           onSelectTerritoryRef.current(id)
@@ -905,32 +901,15 @@ export function Board({
       function onContextMenu(event: Event) {
         event.preventDefault()
       }
-      function onPointerMove(event: PointerEvent) {
-        if (!runtime.ready || !runtime.glowFilter) return
-        const bounds = runtime.app.canvas.getBoundingClientRect()
-        if (bounds.width <= 0 || bounds.height <= 0) return
-        // Filter frames are in renderer buffer space (device pixels with autoDensity).
-        const x =
-          ((event.clientX - bounds.left) / bounds.width) *
-          runtime.app.renderer.width
-        const y =
-          ((event.clientY - bounds.top) / bounds.height) *
-          runtime.app.renderer.height
-        setGlowPointer(runtime.glowFilter, x, y)
-        if (runtime.hoveredId !== null) runtime.app.render()
-      }
       function onPointerLeave() {
-        if (!runtime.ready || !runtime.glowFilter) return
-        clearGlowPointer(runtime.glowFilter)
+        if (!runtime.ready) return
         hoveredStackRef.current = null
         runtime.app.render()
       }
       runtime.app.canvas.addEventListener('contextmenu', onContextMenu)
-      runtime.app.canvas.addEventListener('pointermove', onPointerMove)
       runtime.app.canvas.addEventListener('pointerleave', onPointerLeave)
       removeCanvasListeners = () => {
         runtime.app.canvas.removeEventListener('contextmenu', onContextMenu)
-        runtime.app.canvas.removeEventListener('pointermove', onPointerMove)
         runtime.app.canvas.removeEventListener('pointerleave', onPointerLeave)
       }
 
@@ -1003,9 +982,7 @@ export function Board({
   return (
     <div className="board">
       <div
-        className={
-          isPanning ? 'board-map-wrap board-map-wrap--panning' : 'board-map-wrap'
-        }
+        className={clsx('board-map-wrap', { 'board-map-wrap--panning': isPanning })}
         ref={viewportRef}
         onContextMenu={(event) => event.preventDefault()}
         onPointerDown={handlePointerDown}

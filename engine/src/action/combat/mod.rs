@@ -10,7 +10,8 @@ pub use casualties::{ValidatedCasualties, eligible_casualties};
 pub use decision::{AttackOrder, legal_retreat_destinations};
 pub use trivial::{drain_resolvable_trivial_battles, resolve_trivial_battle};
 
-use crate::domain::catalog::{PowerDef, TerritoryId};
+use crate::domain::catalog::{Power, TerritoryId};
+use crate::domain::rules::Rules;
 use crate::domain::stack::{BoardLayer, BoardPlacements};
 
 /// Mark current-power land/sea stacks in this battle as spent-movement so they cannot Noncombat Move.
@@ -19,29 +20,29 @@ use crate::domain::stack::{BoardLayer, BoardPlacements};
 /// and submerges still participated. Aircraft spend fuel instead of
 /// [`crate::domain::stack::UnitStack::moved`] and are left unchanged. Defenders are not marked —
 /// `moved` persists until that power's own turn ends.
-pub(crate) fn mark_participating_stacks_moved(board: &mut BoardPlacements<'_>, power: PowerDef<'_>, territory: TerritoryId) {
+pub(crate) fn mark_participating_stacks_moved(rules: &Rules, board: &mut BoardPlacements, power: Power, territory: TerritoryId) {
     for layer in BoardLayer::ALL {
         let Some(stacks) = board.layer_mut(layer).get_mut(&territory) else {
             continue;
         };
         for stack in stacks.iter_mut() {
-            if stack.power.id == power.id && !stack.spends_fuel() {
+            if stack.power == power.id && !stack.fuel(rules).is_some() {
                 stack.moved = true;
             }
         }
-        stacks.consolidate();
+        stacks.consolidate(rules);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::rules::test::GameConfigBuilder;
 
     use super::mark_participating_stacks_moved;
     use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+    use crate::domain::catalog::{PowerId, Resolve, TerritoryId, UnitId};
     use crate::domain::stack::{BoardLayer, UnitStack};
     use crate::domain::state::GameState;
 
@@ -54,16 +55,15 @@ mod tests {
             .catalog_territories(vec![Territory::sea()])
             .stacks([(0u16, wire_stack_new(BLUE, 0u16, 1))])
             .expect_build("mark-submerged ruleset");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let sea = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(0u16));
-        let red = PowerDef::expect_from_wire(&catalogs, &PowerId::new(RED));
-        let sub = UnitDef::expect_from_wire(&catalogs, &UnitId::new(0u16));
-        state.board.add_stack_to_layer(BoardLayer::Retreated, sea, UnitStack::new(red, sub, 1)).unwrap();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let sea = TerritoryId::new(0u16).resolve(&rules).clone();
+        let red = *PowerId::new(RED).resolve(&rules);
+        let sub = UnitId::new(0u16).resolve(&rules).clone();
+        state.board.add_stack_to_layer(&rules, BoardLayer::Retreated, sea, UnitStack::new(red, sub, 1)).unwrap();
 
         let power = state.current_power();
-        mark_participating_stacks_moved(&mut state.board, power, TerritoryId::new(0u16));
+        mark_participating_stacks_moved(&rules, &mut state.board, power, TerritoryId::new(0u16));
 
         let retreated = state.board.stacks_in_layer(BoardLayer::Retreated, TerritoryId::new(0u16));
         assert_eq!(retreated.len(), 1);

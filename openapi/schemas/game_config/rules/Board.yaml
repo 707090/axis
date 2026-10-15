@@ -1,0 +1,10 @@
+allOf:
+  - $ref: './BoardOverlay.yaml'
+  - type: object
+    required:
+      - territories
+      - edges
+description: >
+  Board under `rules.board`: territory definitions, undirected adjacency, and
+  optional control-gated sea passages. Adjacency is rebuilt from `edges` on
+  load; `canals` overlay specific edges without duplicating them.

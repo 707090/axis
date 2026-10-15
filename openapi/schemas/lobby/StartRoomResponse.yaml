@@ -4,4 +4,5 @@ properties:
   game_id:
     type: string
     format: uuid
-    description: Game API session created by host start.
+    description: >
+      Game API session id. Equals the room id; the room blob is deleted on start.

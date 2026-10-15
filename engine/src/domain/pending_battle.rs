@@ -1,7 +1,7 @@
-use super::board::BoardTopology;
-use super::catalog::{TerritoryDef, TerritoryId};
+use super::catalog::{Territory, TerritoryId};
 use super::state::GameState;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
+use crate::domain::catalog::Resolve;
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::stack::{BattleSide, BoardLayer, UnitStackSlice};
@@ -46,7 +46,7 @@ impl PendingBattle {
     }
 }
 
-impl<'a> GameState<'a> {
+impl GameState {
     /// Pending battles for the current power, ordered by [`BattleKind`] resolve priority
     /// (then territory id).
     ///
@@ -58,45 +58,59 @@ impl<'a> GameState<'a> {
     ///
     /// Includes trivial takeovers/sinks (empty or AAA-only land, transport-only seas)
     /// so Conduct Combat still captures/sinks even when no dice are rolled.
-    pub fn pending_battles(&self, board: &BoardTopology<'a>) -> Vec<PendingBattle> {
+    pub fn pending_battles(&self) -> Vec<PendingBattle> {
         let mut battles = Vec::new();
         for (territory, stacks) in self.board.layer(BoardLayer::StructureAirspace).iter() {
-            if stacks.filter_units(BattleSide::attacking(self.current_power)).has_any() {
+            if stacks.filter_units(&self.rules, BattleSide::attacking(self.current_power)).has_any() {
                 battles.push(PendingBattle::new(territory.id, BattleKind::StrategicBombing));
             }
         }
         let mut seen_land_or_sea = std::collections::BTreeSet::new();
         for layer in [BoardLayer::Default, BoardLayer::Beaches] {
             for (territory, _) in self.board.layer(layer).iter() {
-                seen_land_or_sea.insert(territory.id);
+                if !seen_land_or_sea.insert(territory.id) {
+                    continue;
+                }
+                // Skip sea zones that are part of an amphibious assault (they'll be resolved as part of the land battle).
+                if territory.kind == TerritoryKind::Sea && self.is_amphibious_assault_sea_zone(&territory) {
+                    continue;
+                }
+                if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(territory.id) {
+                    if self.next_amphibious_step(*territory).is_some() {
+                        let trivial = self.is_trivial_amphibious(territory.id);
+                        battles.push(if trivial {
+                            PendingBattle::trivial(territory.id, BattleKind::Amphibious)
+                        } else {
+                            PendingBattle::new(territory.id, BattleKind::Amphibious)
+                        });
+                    }
+                } else if self.is_battle_contested(territory.id) {
+                    let trivial = self.is_trivial_regular(*territory);
+                    battles.push(if trivial {
+                        PendingBattle::trivial(territory.id, BattleKind::Regular)
+                    } else {
+                        PendingBattle::new(territory.id, BattleKind::Regular)
+                    });
+                } else if self.is_trivial_land_takeover(*territory) {
+                    battles.push(PendingBattle::trivial(territory.id, BattleKind::Regular));
+                }
             }
         }
         // Announced unload lands may be empty on the board until beaches materialize.
-        seen_land_or_sea.extend(self.turn_history.combat_unload_lands());
-        for territory_id in seen_land_or_sea {
-            let territory = board.territory(territory_id);
-            // Skip sea zones that are part of an amphibious assault (they'll be resolved as part of the land battle).
-            if territory.kind == TerritoryKind::Sea && self.is_amphibious_assault_sea_zone(&territory) {
+        for territory_id in self.turn_history.combat_unload_lands() {
+            if !seen_land_or_sea.insert(territory_id) {
                 continue;
             }
-            if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(&territory, board) {
-                if self.next_amphibious_step(territory, board).is_some() {
-                    let trivial = self.is_trivial_amphibious(territory, board);
+            let territory = *self.rules.board.expect_territory(territory_id);
+            if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(territory.id) {
+                if self.next_amphibious_step(territory).is_some() {
+                    let trivial = self.is_trivial_amphibious(territory.id);
                     battles.push(if trivial {
                         PendingBattle::trivial(territory.id, BattleKind::Amphibious)
                     } else {
                         PendingBattle::new(territory.id, BattleKind::Amphibious)
                     });
                 }
-            } else if self.is_battle_contested(territory.id) {
-                let trivial = self.is_trivial_regular(territory);
-                battles.push(if trivial {
-                    PendingBattle::trivial(territory.id, BattleKind::Regular)
-                } else {
-                    PendingBattle::new(territory.id, BattleKind::Regular)
-                });
-            } else if self.is_trivial_land_takeover(territory) {
-                battles.push(PendingBattle::trivial(territory.id, BattleKind::Regular));
             }
         }
         battles.sort();
@@ -104,8 +118,8 @@ impl<'a> GameState<'a> {
     }
 
     /// Pending battles that may be resolved now (same membership set action validation uses).
-    pub fn resolvable_battles(&self, board: &BoardTopology<'a>) -> Vec<PendingBattle> {
-        let pending = self.pending_battles(board);
+    pub fn resolvable_battles(&self) -> Vec<PendingBattle> {
+        let pending = self.pending_battles();
         let Some(current_kind) = pending.iter().min().map(|battle| battle.kind) else {
             return Vec::new();
         };
@@ -113,12 +127,12 @@ impl<'a> GameState<'a> {
     }
 
     /// Hostile land with attacking land units and no real fight (empty or AAA-only, no air).
-    pub(crate) fn is_trivial_land_takeover(&self, territory: TerritoryDef<'a>) -> bool {
-        territory.kind == TerritoryKind::Land && self.is_territory_hostile(territory, self.current_power) && self.land_step_is_trivial(territory.id)
+    pub(crate) fn is_trivial_land_takeover(&self, territory: Territory) -> bool {
+        territory.kind == TerritoryKind::Land && self.is_territory_hostile(territory, self.current_power()) && self.land_step_is_trivial(territory.id)
     }
 
     /// Regular pending battle with no dice: trivial land takeover, or transport-only sea sink.
-    pub(crate) fn is_trivial_regular(&self, territory: TerritoryDef<'a>) -> bool {
+    pub(crate) fn is_trivial_regular(&self, territory: Territory) -> bool {
         match territory.kind {
             TerritoryKind::Land => self.is_trivial_land_takeover(territory),
             TerritoryKind::Sea => self.is_trivial_transport_only_sea(territory.id),
@@ -127,15 +141,15 @@ impl<'a> GameState<'a> {
 
     /// Amphibious is trivial only when no sea combat remains and the land step is trivial
     /// (including when attacking land is still deferred cargo that would beach into empty/AAA-only).
-    pub(crate) fn is_trivial_amphibious(&self, land: TerritoryDef<'a>, board: &BoardTopology<'a>) -> bool {
-        self.next_contested_invading_sea(&land, board).is_none() && (self.land_step_is_trivial(land.id) || self.deferred_land_step_would_be_trivial(land.id))
+    pub(crate) fn is_trivial_amphibious(&self, land: TerritoryId) -> bool {
+        self.next_contested_invading_sea(land).is_none() && (self.land_step_is_trivial(land) || self.deferred_land_step_would_be_trivial(land))
     }
 
     /// Attacking land present, and defenders empty or AAA-only that cannot fire.
     fn land_step_is_trivial(&self, territory: TerritoryId) -> bool {
         let stacks = self.board.fighting_stacks_at(territory);
         let attacker = self.current_power;
-        if !stacks.filter_units(BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
+        if !stacks.filter_units(&self.rules, BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
             return false;
         }
         self.defenders_are_trivial_for_land_step(&stacks)
@@ -150,39 +164,39 @@ impl<'a> GameState<'a> {
         self.defenders_are_trivial_for_land_step(&stacks)
     }
 
-    fn defenders_are_trivial_for_land_step(&self, stacks: &[crate::domain::stack::UnitStack<'a>]) -> bool {
+    fn defenders_are_trivial_for_land_step(&self, stacks: &[crate::domain::stack::UnitStack]) -> bool {
         let attacker = self.current_power;
-        let defenders: Vec<_> = stacks.filter_units(BattleSide::defending(attacker)).cloned().collect();
+        let defenders: Vec<_> = stacks.filter_units(&self.rules, BattleSide::defending(attacker)).cloned().collect();
         if defenders.is_empty() {
             return true;
         }
         // Identifying AAA-only defenders via UnitAbilityTag::AntiAircraft (and "cannot fire" as
         // no attacking air) is 1942 rules overfitting — prefer an edition-generic model later.
-        let all_aaa = defenders.iter().all(|s| s.unit.has_ability(UnitAbilityTag::AntiAircraft));
-        all_aaa && !stacks.filter_units(attacker & UnitDomain::Air).has_any()
+        let all_aaa = defenders.iter().all(|s| s.unit.resolve(&self.rules).has_ability(UnitAbilityTag::AntiAircraft));
+        all_aaa && !stacks.filter_units(&self.rules, attacker & UnitDomain::Air).has_any()
     }
 
     /// Warships present against defenders that are all transports (Passive + cargo).
     fn is_trivial_transport_only_sea(&self, territory: TerritoryId) -> bool {
         let stacks = self.board.stacks_in(territory);
         let attacker = self.current_power;
-        if !stacks.filter_units(BattleSide::attacking(attacker)).has_any() {
+        if !stacks.filter_units(&self.rules, BattleSide::attacking(attacker)).has_any() {
             return false;
         }
-        let defenders: Vec<_> = stacks.filter_units(BattleSide::defending(attacker)).cloned().collect();
+        let defenders: Vec<_> = stacks.filter_units(&self.rules, BattleSide::defending(attacker)).cloned().collect();
         if defenders.is_empty() {
             return false;
         }
-        let all_transports = defenders.iter().all(|s| s.unit.is_1942_transport());
+        let all_transports = defenders.iter().all(|s| s.unit.resolve(&self.rules).is_1942_transport());
         if !all_transports {
             return false;
         }
         // Transport-only vs transport-only coexist; only warships (non-transports) sink them.
-        stacks.filter_units(BattleSide::attacking(attacker)).any(|s| !s.unit.is_1942_transport())
+        stacks.filter_units(&self.rules, BattleSide::attacking(attacker)).any(|s| !s.unit.resolve(&self.rules).is_1942_transport())
     }
 }
 
-pub fn check_battle_order(pending: &[PendingBattle], chosen: &PendingBattle) -> Result<(), CombatError> {
+pub fn validate_battle_order(pending: &[PendingBattle], chosen: &PendingBattle) -> Result<(), CombatError> {
     let Some(required) = pending.iter().min().map(|battle| battle.kind) else {
         return Ok(());
     };
@@ -231,9 +245,9 @@ mod tests {
             PendingBattle::new(1u16, BattleKind::Amphibious),
             PendingBattle::new(0u16, BattleKind::StrategicBombing),
         ];
-        assert!(check_battle_order(&pending, &pending[2]).is_ok());
+        assert!(validate_battle_order(&pending, &pending[2]).is_ok());
         assert_eq!(
-            check_battle_order(&pending, &pending[1]).unwrap_err(),
+            validate_battle_order(&pending, &pending[1]).unwrap_err(),
             CombatError::MustResolveFirst {
                 territory: TerritoryId::new(1),
                 kind: BattleKind::Amphibious,
@@ -241,7 +255,7 @@ mod tests {
             }
         );
         assert_eq!(
-            check_battle_order(&pending, &pending[0]).unwrap_err(),
+            validate_battle_order(&pending, &pending[0]).unwrap_err(),
             CombatError::MustResolveFirst {
                 territory: TerritoryId::new(2),
                 kind: BattleKind::Regular,
@@ -253,9 +267,9 @@ mod tests {
     #[test]
     fn amphibious_must_resolve_before_regular_when_no_sbr_pending() {
         let pending = vec![PendingBattle::new(1u16, BattleKind::Amphibious), PendingBattle::new(2u16, BattleKind::Regular)];
-        assert!(check_battle_order(&pending, &pending[0]).is_ok());
+        assert!(validate_battle_order(&pending, &pending[0]).is_ok());
         assert_eq!(
-            check_battle_order(&pending, &pending[1]).unwrap_err(),
+            validate_battle_order(&pending, &pending[1]).unwrap_err(),
             CombatError::MustResolveFirst {
                 territory: TerritoryId::new(2),
                 kind: BattleKind::Regular,
@@ -267,7 +281,7 @@ mod tests {
     #[test]
     fn regular_allowed_when_no_sbr_or_amphibious_pending() {
         let pending = vec![PendingBattle::new(1u16, BattleKind::Regular)];
-        assert!(check_battle_order(&pending, &pending[0]).is_ok());
+        assert!(validate_battle_order(&pending, &pending[0]).is_ok());
     }
 
     #[test]

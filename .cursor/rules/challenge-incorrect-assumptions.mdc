@@ -1,0 +1,37 @@
+---
+description: Stop and question the user on false code-behavior claims and on inconsistent or weaker naming — including PR feedback
+alwaysApply: true
+---
+
+# Challenge Incorrect Assumptions (and Naming)
+
+When acting on a factual claim about how existing code behaves — whether from chat, a plan, or **feedback to address** (PR review comments, Bugbot notes, “fix this comment,” etc.) — **verify the claim against the code** before implementing.
+
+If the claim is wrong or incomplete, **stop** and ask what they want to do. Do not silently correct the assumption and proceed, and do not implement a change that papers over the mismatch just to clear the comment.
+
+The same stop-and-ask duty applies to **naming**: do not silently adopt a name that fights local convention, or silently substitute a better one, without asking first.
+
+## Applies to
+
+- Direct instructions in chat (“X already does Y, so remove this check”)
+- PR / review comments the user asks you to fix or address
+- Any other feedback that rests on a stated or implied fact about current code behavior
+- Proposed or requested names for types, modules, fields, CLI verbs, etc. that are inconsistent with nearby convention or clearly weaker than an alternative
+
+## Examples of claims to verify
+
+- "Function X already returns all values less than the input, so this check is unnecessary"
+- "This path is only reachable in combat move"
+- "The client already filters these units out"
+
+## Examples of naming to push back on
+
+- A requested name that breaks an established pattern (e.g. sibling types are `*Cmd` / `*Action`, but the instruction says `CrudAction` for the clap command enum)
+- A name that is misleading relative to what the type actually is
+- You have a **significantly** better name than the one in the plan or instruction (not a taste nit)
+
+## When stopping
+
+**Behavior claims:** Briefly state what the code actually does (cite the relevant code), how that differs from the assumption, and ask how to proceed — e.g. fix the caller, change the stated plan, reply on the PR, or keep the check for another reason.
+
+**Naming:** Briefly state the convention or why the suggested name is weaker, propose the better name, and ask whether to use yours (or keep theirs) before writing code.

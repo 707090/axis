@@ -1,83 +1,58 @@
 use crate::domain::api::openapi_gen::UnitDomain;
+use crate::domain::catalog::Resolve;
 use crate::domain::catalog::test::RED;
-use crate::domain::catalog::{PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef};
+use crate::domain::catalog::{Power, PowerId, TerritoryId, Unit};
 use crate::domain::state::GameState;
 
-use super::{AbilityState, MoveAction, UnitMove, UnitStack, UnitStacks};
+use super::{MoveAction, UnitMove, UnitStack, UnitStacks};
+use crate::domain::rules::Rules;
 
 /// Combat-unload history entry: carrier at `sea` announces Unload into `land` with `cargo` aboard.
-pub fn combat_unload_announce<'a>(
-    sea: TerritoryDef<'a>,
-    land: TerritoryDef<'a>,
-    carrier_power: PowerDef<'a>,
-    carrier_unit: UnitDef<'a>,
-    cargo: UnitStack<'a>,
-) -> UnitMove<'a> {
-    let carrier = UnitStack::with_cargo(carrier_power, carrier_unit, 1, UnitStacks::from(vec![cargo]));
-    UnitMove::new(sea, vec![MoveAction::Unload(land)], carrier, Default::default()).expect("combat unload announce move")
+pub fn combat_unload_announce(rules: &Rules, sea: TerritoryId, land: TerritoryId, carrier_power: Power, carrier_unit: Unit, cargo: UnitStack) -> UnitMove {
+    let carrier = UnitStack::with_cargo(rules, carrier_power, carrier_unit, 1, UnitStacks::from(vec![cargo]));
+    UnitMove::new(sea, vec![MoveAction::Unload(land)], carrier, Default::default(), rules).expect("combat unload announce move")
 }
 
-pub fn red_fighter_fuel(state: &GameState<'_>, territory: u16) -> Option<u16> {
+pub fn red_fighter_fuel(state: &GameState, territory: u16) -> Option<u16> {
     state
         .board
         .stacks_in(TerritoryId::new(territory))
         .iter()
-        .find(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air)
-        .and_then(|s| s.abilities.fuel)
+        .find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&state.rules).domain == UnitDomain::Air)
+        .and_then(|s| s.fuel(&state.rules))
 }
 
-pub fn air_fuel_in_carrier_cargo(state: &GameState<'_>, territory: u16) -> Option<u16> {
+pub fn air_fuel_in_carrier_cargo(state: &GameState, territory: u16) -> Option<u16> {
     state.board.stacks_in(TerritoryId::new(territory)).iter().find_map(|stack| {
-        stack.abilities.cargo.as_ref().and_then(|cargo| cargo.iter().find(|unit| unit.unit.domain == UnitDomain::Air).and_then(|unit| unit.abilities.fuel))
+        stack
+            .cargo(&state.rules)
+            .and_then(|cargo| cargo.iter().find(|unit| unit.unit.resolve(&state.rules).domain == UnitDomain::Air).and_then(|unit| unit.fuel(&state.rules)))
     })
 }
 
-pub fn air_fuel_on_map(state: &GameState<'_>, territory: u16) -> Option<u16> {
-    state.board.stacks_in(TerritoryId::new(territory)).iter().find(|stack| stack.unit.domain == UnitDomain::Air).and_then(|stack| stack.abilities.fuel)
+pub fn air_fuel_on_map(state: &GameState, territory: u16) -> Option<u16> {
+    state
+        .board
+        .stacks_in(TerritoryId::new(territory))
+        .iter()
+        .find(|stack| stack.unit.resolve(&state.rules).domain == UnitDomain::Air)
+        .and_then(|s| s.fuel(&state.rules))
 }
 
-impl<'a> UnitStack<'a> {
-    pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16) -> Self {
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities: AbilityState::for_unit(unit),
-        }
+impl UnitStack {
+    pub fn new(power: Power, unit: Unit, count: u16) -> Self {
+        Self::seeded(power, unit, count)
     }
 
-    pub fn with_abilities(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, abilities: AbilityState<'a>) -> Self {
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities,
-        }
+    pub fn with_cargo(rules: &Rules, power: Power, unit: Unit, count: u16, cargo: super::UnitStacks) -> Self {
+        let mut stack = Self::seeded(power, unit, count);
+        *stack.cargo_mut(rules).expect("cargo-capable unit") = cargo;
+        stack
     }
 
-    pub fn with_cargo(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, cargo: UnitStacks<'a>) -> Self {
-        let mut abilities = AbilityState::for_unit(unit);
-        abilities.cargo = Some(cargo);
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities,
-        }
-    }
-
-    pub fn with_fuel(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, fuel: u16) -> Self {
-        let mut abilities = AbilityState::for_unit(unit);
-        abilities.fuel = Some(fuel);
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities,
-        }
+    pub fn with_fuel(rules: &Rules, power: Power, unit: Unit, count: u16, fuel: u16) -> Self {
+        let mut stack = Self::seeded(power, unit, count);
+        *stack.fuel_mut(rules).expect("fuel-capable unit") = fuel;
+        stack
     }
 }

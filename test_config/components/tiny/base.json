@@ -1,5 +1,6 @@
 {
-  "catalogs": {
+  "name": "tiny",
+  "rules": {
     "alliances": {
       "0": {},
       "1": {}
@@ -35,7 +36,13 @@
           "cost": 10
         },
         "hit_constraint": "Any",
-        "abilities": []
+        "abilities": [
+          {
+            "ability": {
+              "ability": "JetUpgradable"
+            }
+          }
+        ]
       },
       "2": {
         "domain": "Sea",
@@ -103,30 +110,58 @@
         },
         "hit_constraint": "Any",
         "abilities": []
-      }
-    },
-    "territories": {
-      "0": {
-        "Land": {
-          "ipc_value": 3,
-          "original_owner": 0,
-          "traits": [
-            "VictoryCity",
-            "Capital"
-          ]
-        }
       },
-      "1": {
-        "Land": {
-          "ipc_value": 2,
-          "original_owner": 1,
-          "traits": [
-            "Capital"
-          ]
-        }
+      "4": {
+        "domain": "Air",
+        "stats": {
+          "attack": 4,
+          "defense": 1,
+          "movement": 6,
+          "cost": 12
+        },
+        "hit_constraint": "Any",
+        "abilities": [
+          {
+            "ability": {
+              "ability": "StrategicBomber"
+            }
+          }
+        ]
       },
-      "2": {
-        "Sea": {}
+      "5": {
+        "domain": "Sea",
+        "stats": {
+          "attack": 2,
+          "defense": 1,
+          "movement": 2,
+          "cost": 6
+        },
+        "hit_constraint": "Sea",
+        "abilities": [
+          {
+            "ability": {
+              "ability": "Submersible"
+            },
+            "suppressed_by": "AntiSubmarine"
+          },
+          {
+            "ability": {
+              "ability": "FirstStrike"
+            },
+            "suppressed_by": "AntiSubmarine"
+          },
+          {
+            "ability": {
+              "ability": "Passive"
+            }
+          },
+          {
+            "ability": {
+              "ability": "SubnauticalMovement"
+            },
+            "suppressed_by": "AntiSubmarine"
+          }
+        ]
       }
     },
     "structures": {
@@ -143,11 +178,39 @@
           }
         ]
       }
-    }
-  },
-  "ruleset": {
-    "name": "tiny",
+    },
+    "techs": {
+      "0": {},
+      "1": {},
+      "2": {},
+      "3": {},
+      "4": {}
+    },
     "board": {
+      "territories": {
+        "0": {
+          "Land": {
+            "ipc_value": 3,
+            "original_owner": 0,
+            "traits": [
+              "VictoryCity",
+              "Capital"
+            ]
+          }
+        },
+        "1": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 1,
+            "traits": [
+              "Capital"
+            ]
+          }
+        },
+        "2": {
+          "Sea": {}
+        }
+      },
       "edges": [
         [
           0,
@@ -159,7 +222,13 @@
         ]
       ]
     },
-    "unit_setup": {
+    "victory_cities_to_win": {
+      "0": 65535,
+      "1": 65535
+    }
+  },
+  "setup": {
+    "units": {
       "0": [
         {
           "power": 0,
@@ -195,15 +264,11 @@
         }
       ]
     },
-    "structure_setup": {
+    "structures": {
       "0": {
         "structure": 0,
         "damage": 0
       }
-    },
-    "victory_cities_to_win": {
-      "0": 65535,
-      "1": 65535
     }
   },
   "strings": {
@@ -241,6 +306,14 @@
           "3": {
             "name": "Destroyer",
             "abbrev": "DD"
+          },
+          "4": {
+            "name": "Bomber",
+            "abbrev": "Bmr"
+          },
+          "5": {
+            "name": "Submarine",
+            "abbrev": "Sub"
           }
         },
         "territories": {
@@ -258,6 +331,23 @@
           "0": {
             "name": "Industrial Complex",
             "abbrev": "IC"
+          }
+        },
+        "techs": {
+          "0": {
+            "name": "Jet Fighters"
+          },
+          "1": {
+            "name": "Super Submarines"
+          },
+          "2": {
+            "name": "Long-Range Aircraft"
+          },
+          "3": {
+            "name": "Improved Shipyards"
+          },
+          "4": {
+            "name": "Heavy Bombers"
           }
         }
       }

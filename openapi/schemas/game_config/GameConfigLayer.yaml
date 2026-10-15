@@ -1,13 +1,19 @@
 type: object
-required: [component]
 additionalProperties: false
 properties:
-  component:
+  name:
     type: string
-    minLength: 1
-    description: >
-      Component id: relative path under `components/` with no `.json` suffix
-      and no `..` segments (e.g. `1942/larry_harris`).
+  rules:
+    $ref: './rules/RulesOverlay.yaml'
+  setup:
+    $ref: './setup/SetupOverlay.yaml'
+  geometry:
+    $ref: './geometry/BoardGeometry.yaml'
+  strings:
+    $ref: './strings/GameConfigStrings.yaml'
 description: >
-  One ordered derivation step: deep-merge a component document
-  (`catalogs` / `ruleset` / `geometry` / `optional_rules` / `strings`).
+  Partial GameConfig (`Partial<GameConfig>`): every GameConfig field, all
+  optional. On-disk component documents and inline derivation layers use this
+  shape. Property definitions live here; [`GameConfig`](./GameConfig.yaml) is
+  this schema plus required `name` / `rules` / `setup` (with full Rules and
+  Setup). Merge rules are defined by the engine.

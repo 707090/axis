@@ -19,11 +19,11 @@ export function useMediaQuery(query: string, ssrDefault = false): boolean {
 }
 
 /** Narrow / short viewport — purchase & mobilization docks collapse. */
-export function useCompactLayout(): boolean {
+export function useMobileControls(): boolean {
   return useMediaQuery(COMPACT_MQ, false)
 }
 
-/** Portrait orientation — mobilization tray stacking. */
+/** Portrait orientation — UnitTransfer tray stacking when compact. */
 export function usePortraitLayout(): boolean {
   return useMediaQuery(PORTRAIT_MQ, true)
 }

@@ -16,6 +16,7 @@ REF_BATTLE_KIND = "../BattleKind.yaml"
 REF_TURN_PHASE = "../TurnPhase.yaml"
 REF_STRUCTURE_REPAIR = "./StructureRepairReason.yaml"
 REF_TERRITORY_KEY_CTX = "./TerritoryKeyContext.yaml"
+REF_BOARD_LAYER = "../BoardLayer.yaml"
 
 
 def ref(path: str) -> str:
@@ -43,7 +44,7 @@ def nullable_id_field(name: str, ref_path: str) -> list[str]:
 
 
 def write_variant(enum_name: str, variant: str, fields: list[tuple[str, str]]) -> None:
-    """fields: list of (field_name, type) where type is territory|unit|structure|power|alliance|u16|string|battle_kind|structure_repair|territory_key_ctx|nullable_territory"""
+    """fields: list of (field_name, type) where type is territory|unit|structure|power|alliance|u16|string|battle_kind|structure_repair|territory_key_ctx|nullable_territory|board_layer"""
     path = ROOT / f"{enum_name}{variant}.yaml"
     prop_names = [f[0] for f in fields if f[1] != "nullable_territory"]
     required = ["kind", *prop_names]
@@ -83,6 +84,8 @@ def write_variant(enum_name: str, variant: str, fields: list[tuple[str, str]]) -
             lines.extend(id_field(fname, REF_STRUCTURE_REPAIR))
         elif ftype == "territory_key_ctx":
             lines.extend(id_field(fname, REF_TERRITORY_KEY_CTX))
+        elif ftype == "board_layer":
+            lines.extend(id_field(fname, REF_BOARD_LAYER))
         else:
             raise ValueError(ftype)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -156,6 +159,24 @@ enum:
         encoding="utf-8",
     )
 
+    needs_continuation = [
+        ("Incomplete", [("territory", "territory")]),
+        ("AircraftLanding", [("unit", "unit"), ("destination", "territory"), ("remaining", "u16")]),
+        ("HostileUnload", []),
+    ]
+    for name, fields in needs_continuation:
+        write_variant("NeedsContinuation", name, fields)
+    write_union("NeedsContinuation", [n for n, _ in needs_continuation])
+
+    needs_companion = [
+        ("TransportUnloadForBombard", [("sea", "territory"), ("arriving", "u16"), ("cap", "u16")]),
+        ("LoneTransportDisengagingSub", [("sea", "territory")]),
+        ("EscortWithoutBomber", [("destination", "territory")]),
+    ]
+    for name, fields in needs_companion:
+        write_variant("NeedsCompanion", name, fields)
+    write_union("NeedsCompanion", [n for n, _ in needs_companion])
+
     movement = [
         ("DomainMismatch", [("unit", "unit"), ("territory", "territory")]),
         ("InvalidPath", []),
@@ -163,6 +184,7 @@ enum:
         ("CanalClosed", [("canal", "string"), ("from", "territory"), ("to", "territory"), ("blocker", "territory")]),
         ("PassedHostileTerritory", [("territory", "territory")]),
         ("InvalidMovementDestination", [("territory", "territory")]),
+        ("InvalidDestinationLayer", [("layer", "board_layer")]),
         ("ExceedsMovement", [("unit", "unit"), ("hops", "u16"), ("movement_limit", "u16")]),
         ("InsufficientFuel", [("unit", "unit"), ("need", "u16"), ("have", "u16")]),
         ("MissingFuelAbility", [("unit", "unit")]),
@@ -171,14 +193,13 @@ enum:
         ("StackOvercommitted", [("origin", "territory"), ("unit", "unit"), ("need", "u16"), ("have", "u16")]),
         ("NotBombingTarget", [("territory", "territory")]),
         ("IneligibleForStructureAirspace", [("unit", "unit")]),
-        ("NoLandingReachable", [("unit", "unit"), ("destination", "territory"), ("remaining", "u16")]),
+        ("NoAircraftLandingReachable", [("unit", "unit"), ("destination", "territory"), ("remaining", "u16")]),
         ("InvalidAirLandingDestination", [("territory", "territory")]),
         ("AirNotLanded", [("unit", "unit"), ("territory", "territory")]),
         ("NotStrandedOwner", [("unit", "unit")]),
         ("NoStrandedAircraft", []),
         ("NoMoveLoading", [("unit", "unit")]),
         ("NonCarrierUnit", [("unit", "unit")]),
-        ("HostileUnloadRequired", []),
         ("LoadInNonFriendlySea", [("territory", "territory")]),
         ("UnloadToNonHostileInCombat", [("territory", "territory")]),
         ("UnloadToNonFriendlyInNoncombat", [("territory", "territory")]),
@@ -196,17 +217,36 @@ enum:
         ("InvalidLoadPhase", []),
         ("InsufficientUnits", [("territory", "territory"), ("unit", "unit"), ("need", "u16"), ("have", "u16")]),
         ("MultipleUnloadSteps", []),
-        ("AntiAircraftCombatMove", [("unit", "unit")]),
+        ("UnloadNotLast", []),
+        ("NoCombatMovement", [("unit", "unit")]),
         ("ImpassableTerritory", [("territory", "territory")]),
-        ("BombardArrivalOverCap", [("sea", "territory"), ("arriving", "u16"), ("cap", "u16")]),
         ("DisengageNoEnemies", [("territory", "territory")]),
         ("DisengageNotEligible", [("territory", "territory")]),
         ("DisengageNoAttackers", [("territory", "territory")]),
-        ("AmphibiousIgnoredSubsNeedWarship", [("sea", "territory")]),
     ]
     for name, fields in movement:
         write_variant("MovementError", name, fields)
-    write_union("MovementError", [n for n, _ in movement])
+    write_wrap("MovementError", "NeedsContinuation", "NeedsContinuation")
+    write_wrap("MovementError", "NeedsCompanion", "NeedsCompanion")
+    # Insert wraps after AirNotLanded / ImpassableTerritory to keep a stable reading order.
+    movement_variants = [n for n, _ in movement]
+    air_idx = movement_variants.index("AirNotLanded") + 1
+    movement_variants.insert(air_idx, "NeedsContinuation")
+    impassable_idx = movement_variants.index("ImpassableTerritory") + 1
+    movement_variants.insert(impassable_idx, "NeedsCompanion")
+    write_union("MovementError", movement_variants)
+
+    # Remove superseded flat obligation schemas from earlier generators.
+    for stale in [
+        "MovementErrorNeedsContinuationAircraftLanding.yaml",
+        "MovementErrorNeedsHostileUnload.yaml",
+        "MovementErrorNeedsCompanionTransportUnloadForBombard.yaml",
+        "MovementErrorNeedsCompanionLoneTransportDisengagingSub.yaml",
+        "MovementErrorNeedsCompanionEscortWithoutBomber.yaml",
+    ]:
+        stale_path = ROOT / stale
+        if stale_path.exists():
+            stale_path.unlink()
 
     combat = [
         ("BadCasualties", []),

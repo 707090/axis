@@ -10,9 +10,9 @@ use axis_engine::domain::api::openapi_gen::TerritoryTrait;
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{AllianceId, PowerId};
 use axis_engine::domain::phase::TurnPhase;
-use axis_engine::domain::ruleset::test::GameConfigBuilder;
+use axis_engine::domain::rules::test::GameConfigBuilder;
 
-fn skip_turn(game: &mut Game<'_>) {
+fn skip_turn(game: &mut Game) {
     game.play_wire(empty_purchase()).unwrap();
     game.play_wire(empty_combat_move()).unwrap();
     game.play_wire(empty_noncombat_move()).unwrap();
@@ -79,7 +79,7 @@ fn asymmetric_1942(axis_vcs: u16, allies_vcs: u16) -> GameConfig {
     builder.expect_build("asymmetric-1942")
 }
 
-fn play_full_round(game: &mut Game<'_>) {
+fn play_full_round(game: &mut Game) {
     skip_turn(game);
     skip_turn(game);
 }
@@ -196,7 +196,7 @@ fn concluded_game_state_round_trips_without_sibling_victor() {
     let mut game = Game::from_game_config(&game_config);
     play_full_round(&mut game);
 
-    let wire = game_state_to_openapi(&game.catalogs, &game.state).unwrap();
+    let wire = game_state_to_openapi(&game.rules, &game.state).unwrap();
     let json = serde_json::to_value(&wire).unwrap();
     assert!(json.get("victor").is_none(), "victor lives on phase, not GameState");
     assert_eq!(
@@ -207,7 +207,7 @@ fn concluded_game_state_round_trips_without_sibling_victor() {
         })
     );
 
-    let restored = game_state_from_openapi(&game.catalogs, &wire).unwrap();
+    let restored = game_state_from_openapi(&game.rules, &wire).unwrap();
     assert_eq!(restored.phase, game.state.phase);
     assert_eq!(restored, game.state);
 }

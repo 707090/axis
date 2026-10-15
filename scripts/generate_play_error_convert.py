@@ -19,6 +19,18 @@ def norm_fields(fields):
             out.append(f)
     return out
 
+NEEDS_CONTINUATION = [
+    ("Incomplete", [("territory", "territory")]),
+    ("AircraftLanding", [("unit", "unit"), ("destination", "territory"), ("remaining", "u16")]),
+    ("HostileUnload", []),
+]
+
+NEEDS_COMPANION = [
+    ("TransportUnloadForBombard", [("sea", "territory"), ("arriving", "u16"), ("cap", "u16")]),
+    ("LoneTransportDisengagingSub", [("sea", "territory")]),
+    ("EscortWithoutBomber", [("destination", "territory")]),
+]
+
 MOVEMENT = [
     ("DomainMismatch", [("unit", "unit"), ("territory", "territory")]),
     ("InvalidPath", []),
@@ -26,6 +38,7 @@ MOVEMENT = [
     ("CanalClosed", [("canal", "string"), ("from", "territory"), ("to", "territory"), ("blocker", "territory")]),
     ("PassedHostileTerritory", [("territory", "territory")]),
     ("InvalidMovementDestination", [("territory", "territory")]),
+    ("InvalidDestinationLayer", [("layer", "board_layer")]),
     ("ExceedsMovement", [("unit", "unit"), ("hops", "u16"), ("movement_limit", "u16")]),
     ("InsufficientFuel", [("unit", "unit"), ("need", "u16"), ("have", "u16")]),
     ("MissingFuelAbility", [("unit", "unit")]),
@@ -34,14 +47,13 @@ MOVEMENT = [
     ("StackOvercommitted", [("origin", "territory"), ("unit", "unit"), ("need", "u16"), ("have", "u16")]),
     ("NotBombingTarget", [("territory", "territory")]),
     ("IneligibleForStructureAirspace", [("unit", "unit")]),
-    ("NoLandingReachable", [("unit", "unit"), ("destination", "territory"), ("remaining", "u16")]),
+    ("NoAircraftLandingReachable", [("unit", "unit"), ("destination", "territory"), ("remaining", "u16")]),
     ("InvalidAirLandingDestination", [("territory", "territory")]),
     ("AirNotLanded", [("unit", "unit"), ("territory", "territory")]),
     ("NotStrandedOwner", [("unit", "unit")]),
     ("NoStrandedAircraft", []),
     ("NoMoveLoading", [("unit", "unit")]),
     ("NonCarrierUnit", [("unit", "unit")]),
-    ("HostileUnloadRequired", []),
     ("LoadInNonFriendlySea", [("territory", "territory")]),
     ("UnloadToNonHostileInCombat", [("territory", "territory")]),
     ("UnloadToNonFriendlyInNoncombat", [("territory", "territory")]),
@@ -59,15 +71,20 @@ MOVEMENT = [
     ("InvalidLoadPhase", []),
     ("InsufficientUnits", [("territory", "territory"), ("unit", "unit"), ("need", "u16"), ("have", "u16")]),
     ("MultipleUnloadSteps", []),
-    ("AntiAircraftCombatMove", [("unit", "unit")]),
+    ("UnloadNotLast", []),
+    ("NoCombatMovement", [("unit", "unit")]),
     ("ImpassableTerritory", [("territory", "territory")]),
-    ("BombardArrivalOverCap", [("sea", "territory"), ("arriving", "u16"), ("cap", "u16")]),
     ("DisengageNoEnemies", [("territory", "territory")]),
     ("DisengageNotEligible", [("territory", "territory")]),
     ("DisengageNoAttackers", [("territory", "territory")]),
-    ("AmphibiousIgnoredSubsNeedWarship", [("sea", "territory")]),
 ]
 
+MOVEMENT_WRAPS = [
+    ("NeedsContinuation", "NeedsContinuation"),
+    ("NeedsCompanion", "NeedsCompanion"),
+]
+
+# Wire still splits NoUnitsToRetreat into InPlace/To; domain is Option — special-cased below.
 COMBAT = [
     ("BadCasualties", []),
     ("InvalidUnitMovement", []),
@@ -78,8 +95,6 @@ COMBAT = [
     ("InvalidSubmerge", []),
     ("InvalidRetreat", [("territory", "territory")]),
     ("LandSeaUnitsRequireRetreatDestination", []),
-        ("NoUnitsToRetreatInPlace", []),
-        ("NoUnitsToRetreatTo", [("territory", "territory")]),
     ("NotContested", [("territory", "territory")]),
     ("MustResolveFirst", [("territory", "territory"), ("battle_kind", "battle_kind"), ("required", "battle_kind")]),
     ("InvalidBombingTarget", [("territory", "territory")]),
@@ -138,15 +153,16 @@ def domain_pattern(enum: str, variant: str, fields: list[tuple[str, str]]) -> st
             "PassedHostileTerritory",
             "InvalidMovementDestination",
             "NotBombingTarget",
-            "InvalidAirLandingDestination",
-            "ImpassableTerritory",
-            "InvalidRetreat",
-            "NotContested",
-            "InvalidBombingTarget",
-            "NoMobilizeStructure",
-            "UnownedPlacement",
-            "NotControlledSinceTurnStart",
-        ):
+        "InvalidAirLandingDestination",
+        "Incomplete",
+        "ImpassableTerritory",
+        "InvalidRetreat",
+        "NotContested",
+        "InvalidBombingTarget",
+        "NoMobilizeStructure",
+        "UnownedPlacement",
+        "NotControlledSinceTurnStart",
+    ):
             pass
     # tuple single territory variants
     single_territory = {
@@ -154,6 +170,7 @@ def domain_pattern(enum: str, variant: str, fields: list[tuple[str, str]]) -> st
         "InvalidMovementDestination",
         "NotBombingTarget",
         "InvalidAirLandingDestination",
+        "Incomplete",
         "ImpassableTerritory",
         "InvalidRetreat",
         "NotContested",
@@ -202,6 +219,8 @@ def to_wire_expr(fname: str, ftype: str, prefix: str = "") -> str:
         return f"structure_repair_reason_to_openapi({v})"
     if ftype == "territory_key_ctx":
         return f"territory_key_context_to_openapi({v})"
+    if ftype == "board_layer":
+        return f"board_layer_to_openapi({v})"
     if ftype == "nullable_territory":
         return f"{v}.map(|id| id.get())"
     return v
@@ -224,6 +243,8 @@ def from_wire_expr(fname: str, ftype: str, prefix: str = "inner.") -> str:
         return f"structure_repair_reason_from_openapi({v})"
     if ftype == "territory_key_ctx":
         return f"territory_key_context_from_openapi({v})"
+    if ftype == "board_layer":
+        return f"board_layer_from_openapi(&{v})"
     if ftype == "nullable_territory":
         return f"{v}.map(TerritoryId::from)"
     return v
@@ -238,7 +259,7 @@ def to_snake(name: str) -> str:
     return "".join(out)
 
 
-def gen_enum_to_openapi(domain_enum: str, wire_enum: str, variants: list) -> str:
+def gen_enum_to_openapi(domain_enum: str, wire_enum: str, variants: list, wraps: list | None = None) -> str:
     lines = [f"fn {to_snake(domain_enum)}_to_openapi(err: {domain_enum}) -> openapi_gen::{wire_enum} {{"]
     lines.append("    match err {")
     for variant, fields in variants:
@@ -260,6 +281,17 @@ def gen_enum_to_openapi(domain_enum: str, wire_enum: str, variants: list) -> str
             continue
         struct_fields = ", ".join(f"{n}: {to_wire_expr(n, t, '')}" for n, t in fields)
         lines.append(f"        {pat} => {wire}(openapi_gen::{wire_enum}{variant} {{ {struct_fields} }}),")
+    if domain_enum == "CombatError":
+        lines.append(
+            "        CombatError::NoUnitsToRetreat(None) => openapi_gen::CombatError::CombatErrorNoUnitsToRetreatInPlace(openapi_gen::CombatErrorNoUnitsToRetreatInPlace {}),"
+        )
+        lines.append(
+            "        CombatError::NoUnitsToRetreat(Some(territory)) => openapi_gen::CombatError::CombatErrorNoUnitsToRetreatTo(openapi_gen::CombatErrorNoUnitsToRetreatTo { territory: territory.get() }),"
+        )
+    for wrap_variant, inner_enum in wraps or []:
+        lines.append(
+            f"        {domain_enum}::{wrap_variant}(err) => openapi_gen::{wire_enum}::{wire_enum}{wrap_variant}(openapi_gen::{wire_enum}{wrap_variant} {{ error: {to_snake(inner_enum)}_to_openapi(err) }}),"
+        )
     lines.append("    }")
     lines.append("}")
     return "\n".join(lines)
@@ -271,6 +303,7 @@ def is_single_tuple(domain_enum: str, variant: str, fields: list) -> bool:
         "InvalidMovementDestination",
         "NotBombingTarget",
         "InvalidAirLandingDestination",
+        "Incomplete",
         "ImpassableTerritory",
         "InvalidRetreat",
         "NotContested",
@@ -313,15 +346,17 @@ def domain_arm_pattern(domain_enum: str, variant: str, fields: list) -> str:
     return f"{domain_enum}::{variant} {{ {inner} }}"
 
 
-def gen_enum_from_openapi(domain_enum: str, wire_enum: str, variants: list) -> str:
+def gen_enum_from_openapi(domain_enum: str, wire_enum: str, variants: list, wraps: list | None = None) -> str:
     fn = f"{to_snake(domain_enum)}_from_openapi"
     lines = [f"fn {fn}(err: openapi_gen::{wire_enum}) -> {domain_enum} {{"]
     lines.append("    match err {")
     for variant, fields in variants:
-        wire = f"openapi_gen::{wire_enum}::{wire_enum}{variant}(inner)"
         if not fields:
-            lines.append(f"        {wire} => {domain_enum}::{variant},")
+            lines.append(
+                f"        openapi_gen::{wire_enum}::{wire_enum}{variant}(_) => {domain_enum}::{variant},"
+            )
             continue
+        wire = f"openapi_gen::{wire_enum}::{wire_enum}{variant}(inner)"
         if is_single_tuple(domain_enum, variant, fields):
             fname, ftype = fields[0]
             lines.append(f"        {wire} => {domain_enum}::{variant}({from_wire_expr(fname, ftype)}),")
@@ -331,16 +366,28 @@ def gen_enum_from_openapi(domain_enum: str, wire_enum: str, variants: list) -> s
                 "        openapi_gen::CombatError::CombatErrorMustResolveFirst(inner) => CombatError::MustResolveFirst { territory: TerritoryId::from(inner.territory), kind: battle_kind_from_openapi(inner.battle_kind), required: battle_kind_from_openapi(inner.required) },"
             )
             continue
-        if variant == "NoUnitsToRetreat":
-            lines.append(f"        {wire} => {domain_enum}::NoUnitsToRetreat(inner.territory.map(TerritoryId::from)),")
-            continue
         if domain_enum == "ConvertError" and variant.startswith("Unknown"):
             fname, ftype = fields[0]
             idt = {"power": "PowerId", "unit": "UnitId", "territory": "TerritoryId", "structure": "StructureId"}[fname]
             lines.append(f"        {wire} => {domain_enum}::{variant}({idt}::from(inner.{fname})),")
             continue
+        if domain_enum == "ConvertError" and variant in ("InvalidStructureRepairKey", "InvalidWire"):
+            fname = fields[0][0]
+            lines.append(f"        {wire} => {domain_enum}::{variant}(inner.{fname}),")
+            continue
         inner_assign = ", ".join(f"{n}: {from_wire_expr(n, t)}" for n, t in fields)
         lines.append(f"        {wire} => {domain_enum}::{variant} {{ {inner_assign} }},")
+    if domain_enum == "CombatError":
+        lines.append(
+            "        openapi_gen::CombatError::CombatErrorNoUnitsToRetreatInPlace(_) => CombatError::NoUnitsToRetreat(None),"
+        )
+        lines.append(
+            "        openapi_gen::CombatError::CombatErrorNoUnitsToRetreatTo(inner) => CombatError::NoUnitsToRetreat(Some(TerritoryId::from(inner.territory))),"
+        )
+    for wrap_variant, inner_enum in wraps or []:
+        lines.append(
+            f"        openapi_gen::{wire_enum}::{wire_enum}{wrap_variant}(inner) => {domain_enum}::{wrap_variant}({to_snake(inner_enum)}_from_openapi(inner.error)),"
+        )
     lines.append("    }")
     lines.append("}")
     return "\n".join(lines)
@@ -351,17 +398,17 @@ def main() -> None:
 
 use crate::action::error::NextPhaseError;
 use crate::action::mobilization::MobilizationError;
-use crate::action::movement::MovementError;
+use crate::action::movement::{MovementError, NeedsCompanion, NeedsContinuation};
 use crate::action::purchase::PurchaseError;
 use crate::domain::api::convert::error::{ConvertError, TerritoryKeyContext};
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
-use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
-use crate::domain::phase::TurnPhase;
 use crate::domain::structure::StructureRepairReason;
 
-use super::{battle_kind_from_openapi, battle_kind_to_openapi, turn_phase_from_openapi, turn_phase_to_openapi};
+use super::{
+    battle_kind_from_openapi, battle_kind_to_openapi, board_layer_from_openapi, board_layer_to_openapi, turn_phase_from_openapi, turn_phase_to_openapi,
+};
 
 fn structure_repair_reason_to_openapi(reason: StructureRepairReason) -> openapi_gen::StructureRepairReason {
     match reason {
@@ -422,16 +469,18 @@ fn territory_key_context_from_openapi(ctx: openapi_gen::TerritoryKeyContext) -> 
 
 """
     parts = [header]
-    for domain, wire, table in [
-        ("MovementError", "MovementError", MOVEMENT),
-        ("CombatError", "CombatError", COMBAT),
-        ("PurchaseError", "PurchaseError", PURCHASE),
-        ("MobilizationError", "MobilizationError", MOBILIZATION),
-        ("ConvertError", "ConvertError", CONVERT),
+    for domain, wire, table, wraps in [
+        ("NeedsContinuation", "NeedsContinuation", NEEDS_CONTINUATION, None),
+        ("NeedsCompanion", "NeedsCompanion", NEEDS_COMPANION, None),
+        ("MovementError", "MovementError", MOVEMENT, MOVEMENT_WRAPS),
+        ("CombatError", "CombatError", COMBAT, None),
+        ("PurchaseError", "PurchaseError", PURCHASE, None),
+        ("MobilizationError", "MobilizationError", MOBILIZATION, None),
+        ("ConvertError", "ConvertError", CONVERT, None),
     ]:
-        parts.append(gen_enum_to_openapi(domain, wire, table))
+        parts.append(gen_enum_to_openapi(domain, wire, table, wraps))
         parts.append("")
-        parts.append(gen_enum_from_openapi(domain, wire, table))
+        parts.append(gen_enum_from_openapi(domain, wire, table, wraps))
         parts.append("")
 
     parts.append(

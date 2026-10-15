@@ -20,6 +20,7 @@ import {
   createEngineQueries,
   type EngineQueries,
 } from './engine'
+import { ErrorModal } from './ErrorModal'
 import { GameProvider } from './GameContext'
 import { PlayerGameView } from './PlayerGameView'
 import { ApiError as LobbyApiError, listMyGames } from '../lobby/api/lobby'
@@ -293,12 +294,12 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
     }
   }, [game, ownedPowers, playConfig])
 
-  async function onAction(action: PhaseAction) {
-    if (!game || !playConfig) return
-    if (isGameOverPhase(game.state.phase)) return
+  async function onAction(action: PhaseAction): Promise<boolean> {
+    if (!game || !playConfig) return false
+    if (isGameOverPhase(game.state.phase)) return false
     const acting = actingSeatPower(playConfig.queries, game.state)
     const privateKey = seatKeys[acting]
-    if (!privateKey) return
+    if (!privateKey) return false
     setBusy(true)
     setError(null)
     try {
@@ -316,6 +317,7 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
         signature,
       })
       applyGame(next)
+      return true
     } catch (err) {
       if (err instanceof ApiError && err.playError && playConfig) {
         try {
@@ -330,6 +332,7 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
         )
       }
       await refresh().catch(() => {})
+      return false
     } finally {
       setBusy(false)
     }
@@ -353,11 +356,6 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
 
   return (
     <div className="seat-app">
-      {error ? (
-        <div className="error" role="alert">
-          {error}
-        </div>
-      ) : null}
       {game && playConfig ? (
         <GameProvider
           value={{ config: playConfig.gameConfig, queries: playConfig.queries }}
@@ -376,6 +374,7 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
       ) : error ? null : (
         <p className="muted seat-app-status">Loading game…</p>
       )}
+      <ErrorModal message={error} onClose={() => setError(null)} />
     </div>
   )
 }

@@ -1,0 +1,21 @@
+type: object
+additionalProperties: false
+properties:
+  dice_mode:
+    $ref: '../../domain/DiceMode.yaml'
+  sbr_escorts_interceptors:
+    type: boolean
+    default: false
+    description: When true, fighter escorts and interceptors participate in SBR.
+  research:
+    $ref: '../ResearchRules.yaml'
+    description: >
+      When present, Research & Development is enabled and the turn begins with a
+      Research phase before Purchase (capital held). Omit to leave research off.
+description: >
+  Behavioral flags and optional rule packs under `rules.options` on a GameConfig
+  document (or a component that contributes them). Any property may be omitted;
+  omitted flags keep the engine defaults (dice Normal, sbr_escorts_interceptors
+  false, research off) unless a later component sets them. Merged by key across
+  layers; later values win. The `research` object is replaced wholesale when a
+  later layer sets it.

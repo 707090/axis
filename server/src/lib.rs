@@ -1,19 +1,15 @@
-//! Library crate for the Axis HTTP server and shared server modules.
+//! Library crate for the Axis HTTP server.
 //!
 //! The `axis-server` binary calls [`run`]. Seat clients can subscribe to live board updates via
 //! `GET /games/{id}/ws`. Frames are a `kind`-tagged `GameWsMessage` envelope: `Snapshot` (full
 //! `GameResponse` on hello and after each successful signed `POST /games/{id}/actions` commit) and
-//! `Draft` (ephemeral in-progress `PhaseAction`, inbound from clients and fanned out to subscribers).
+//! `Draft` (in-progress `PhaseAction`, inbound from clients, persisted on the game blob, and fanned out to subscribers).
 
+mod cache;
 mod game_entry;
 mod lobby;
-mod store;
 
-/// Lobby hydrate helpers used by `axis-scenario` when upserting the Scott player.
-pub use lobby::persist::{load_lobby, persist_player};
-pub use lobby::types::{PersistedPlayer, PlayerGame};
-/// Durable game / lobby blob store (filesystem, S3, or memory).
-pub use store::{FsGameStore, GameStore, PersistedGame, open_from_env};
+use axis_store::{GameStore, load_library, open_from_env, resolve_config_dir};
 
 use std::collections::HashMap;
 use std::env;
@@ -26,8 +22,8 @@ use async_trait::async_trait;
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::Game;
 use axis_engine::domain::api::action_signing::action_signing_message;
-use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, load_library, project_strings_locale};
-use axis_engine::domain::api::convert::{self, ConvertError, next_phase_error_to_openapi};
+use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, project_strings_locale};
+use axis_engine::domain::api::convert::{self, ConvertError};
 use axis_engine::domain::api::game_config::GameConfig;
 use axis_engine::domain::api::openapi_gen::server::{
     CreateGameResponse, DebugApi, DeleteGameResponse, DumpGameStateResponse, GamesApi, GetGameConfigResponse, GetGameDebugDumpResponse, GetGameResponse,
@@ -61,24 +57,32 @@ use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
 use webauthn_rs::prelude::Webauthn;
 
+use cache::{GameBackend, PlayerBackend, ReadThroughCache, RoomBackend, SessionBackend};
 use game_entry::{GameEntry, LiveGame, decode_verifying_key};
-use lobby::{Ceremony, LobbyData, webauthn_from_env};
-// GameStore / PersistedGame / open_from_env re-exported at crate root above.
+use lobby::{Ceremony, webauthn_from_env};
 
 /// Interval for WebSocket ping frames (keeps proxies from closing idle seats).
 const WS_PING_INTERVAL: Duration = Duration::from_secs(30);
 const GAME_NOT_FOUND: &str = "game not found";
 const INVALID_GAME_ID: &str = "invalid game id";
+const DEFAULT_CACHE_TTI_SECS: u64 = 3 * 60 * 60;
+const DEFAULT_CACHE_MAX_CAPACITY: u64 = 5000;
+#[cfg(test)]
+pub(crate) const TEST_CACHE_MAX_CAPACITY: u64 = 100_000;
 
 pub(crate) struct AppState {
-    /// Component / profile / strings library loaded from `AXIS_CONFIG_DIR`.
-    library: ComponentLibrary,
-    /// Standard composition for lobby seat lists until PR3 (profile `1942` or test `tiny/base`).
-    #[cfg_attr(not(test), allow(dead_code))]
-    base: Arc<GameConfig>,
-    game_cache: RwLock<HashMap<Uuid, GameEntry>>,
-    store: Arc<dyn GameStore>,
-    lobby: RwLock<LobbyData>,
+    /// Preloaded component / profile library (from disk via [`load_library`] or built in-memory).
+    library: Arc<ComponentLibrary>,
+    /// Read-through hot cache for games (API → cache → [`GameStore`]).
+    pub(crate) games: ReadThroughCache<GameBackend>,
+    /// Read-through hot cache for lobby players.
+    pub(crate) players: ReadThroughCache<PlayerBackend>,
+    /// Read-through hot cache for lobby sessions.
+    pub(crate) sessions: ReadThroughCache<SessionBackend>,
+    /// Read-through hot cache for lobby rooms.
+    pub(crate) rooms: ReadThroughCache<RoomBackend>,
+    /// Durable store for startup session expiry sweep (entity caches hold their own store arcs).
+    pub(crate) store: Arc<dyn GameStore>,
     /// Live room snapshot fans for `GET /lobby/rooms/{id}/ws` (not persisted).
     pub(crate) room_updates: RwLock<HashMap<Uuid, broadcast::Sender<String>>>,
     webauthn: Webauthn,
@@ -94,15 +98,21 @@ pub(crate) struct ApiState {
 }
 
 impl ApiState {
-    fn from_parts(library: ComponentLibrary, base: Arc<GameConfig>, store: Arc<dyn GameStore>, dev_auth: bool) -> Self {
+    pub(crate) fn new(library: ComponentLibrary, store: Arc<dyn GameStore>, dev_auth: bool, max_capacity: u64, time_to_idle: Option<Duration>) -> Self {
+        let library = Arc::new(library);
+        let games = ReadThroughCache::new(Arc::new(GameBackend::new(Arc::clone(&store), Arc::clone(&library))), max_capacity, time_to_idle);
+        let players = ReadThroughCache::new(Arc::new(PlayerBackend::new(Arc::clone(&store))), max_capacity, time_to_idle);
+        let sessions = ReadThroughCache::new(Arc::new(SessionBackend::new(Arc::clone(&store))), max_capacity, time_to_idle);
+        let rooms = ReadThroughCache::new(Arc::new(RoomBackend::new(Arc::clone(&store))), max_capacity, time_to_idle);
         let (webauthn, cookie_secure) = webauthn_from_env();
         Self {
             inner: Arc::new(AppState {
                 library,
-                base,
-                game_cache: RwLock::new(HashMap::new()),
+                games,
+                players,
+                sessions,
+                rooms,
                 store,
-                lobby: RwLock::new(LobbyData::default()),
                 room_updates: RwLock::new(HashMap::new()),
                 webauthn,
                 ceremonies: RwLock::new(HashMap::new()),
@@ -112,26 +122,54 @@ impl ApiState {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn new_for_tests(store: Arc<dyn GameStore>) -> Self {
-        let (library, base) = tiny_test_library();
-        Self::from_parts(library, base, store, true)
-    }
+    /// Create a game at a fixed id (lobby start reuses the room uuid). Fails if the id is taken.
+    pub(crate) async fn create_game_at(&self, id: Uuid, body: CreateGameRequest) -> CreateGameResponse {
+        match self.inner.games.get(id).await {
+            Ok(Some(_)) => {
+                return CreateGameResponse::BadRequest(ErrorBody {
+                    error: "game already exists".into(),
+                });
+            }
+            Ok(None) => {}
+            Err(err) => {
+                tracing::error!(error = %err, %id, "failed to probe game id before create");
+                return CreateGameResponse::InternalServerError(ErrorBody {
+                    error: format!("failed to create game: {err}"),
+                });
+            }
+        }
 
-    #[cfg(test)]
-    pub(crate) fn new_for_tests_without_dev_auth(store: Arc<dyn GameStore>) -> Self {
-        let (library, base) = tiny_test_library();
-        Self::from_parts(library, base, store, false)
-    }
+        let game_config = match compose_derivation(&self.inner.library, &body.derivation) {
+            Ok(projected) => projected,
+            Err(err) => return CreateGameResponse::BadRequest(ErrorBody { error: err.to_string() }),
+        };
+        let game_config = Arc::new(game_config);
+        let seat_keys = match parse_seat_keys(game_config.as_ref(), &body) {
+            Ok(keys) => keys,
+            Err(err) => return CreateGameResponse::BadRequest(err),
+        };
 
-    #[cfg(test)]
-    pub(crate) fn new_for_tests_with_library(library: ComponentLibrary, base: Arc<GameConfig>, store: Arc<dyn GameStore>) -> Self {
-        Self::from_parts(library, base, store, true)
+        // Secret master seed: the source of every sub-seed this game will publish.
+        let mut master = [0u8; 32];
+        OsRng.fill_bytes(&mut master);
+        let live_game = LiveGame::new(game_config, |loaded| Game::secure(loaded, master));
+        let entry = GameEntry::new(live_game, body.derivation, master, seat_keys);
+        let body = match game_response(id, &entry) {
+            Ok(body) => body,
+            Err(err) => panic!("failed to encode created game: {err}"),
+        };
+        if let Err(err) = self.inner.games.insert(id, entry).await {
+            tracing::error!(error = %err, %id, "failed to persist created game");
+            return CreateGameResponse::InternalServerError(ErrorBody {
+                error: format!("failed to persist game: {err}"),
+            });
+        }
+        CreateGameResponse::Ok(body)
     }
 }
 
 #[cfg(test)]
-fn tiny_test_library() -> (ComponentLibrary, Arc<GameConfig>) {
+pub(crate) fn tiny_test_library() -> (ComponentLibrary, Arc<GameConfig>) {
     let mut library = ComponentLibrary::default();
     let document: serde_json::Value = serde_json::from_str(include_str!("../../test_config/components/tiny/base.json")).expect("tiny/base");
     library.insert_component("tiny/base", document).expect("insert tiny/base");
@@ -142,9 +180,11 @@ fn tiny_test_library() -> (ComponentLibrary, Arc<GameConfig>) {
 
 #[cfg(test)]
 fn tiny_derivation() -> axis_engine::domain::api::openapi_gen::GameConfigDerivation {
-    use axis_engine::domain::api::openapi_gen::GameConfigLayer;
+    use axis_engine::domain::api::openapi_gen::{GameConfigDerivationLayer, GameConfigLayerReference};
     axis_engine::domain::api::openapi_gen::GameConfigDerivation {
-        layers: vec![GameConfigLayer { component: "tiny/base".into() }],
+        layers: vec![GameConfigDerivationLayer::GameConfigLayerReference(GameConfigLayerReference {
+            component: "tiny/base".into(),
+        })],
     }
 }
 
@@ -152,7 +192,7 @@ fn game_response(id: Uuid, entry: &GameEntry) -> Result<GameResponse, ConvertErr
     let game = entry.game();
     Ok(GameResponse {
         id: id.to_string(),
-        state: convert::game_state_to_openapi(&game.catalogs, &game.state)?,
+        state: convert::game_state_to_openapi(&game.rules, &game.state)?,
         history: game.history.clone(),
         roll_log: game.roll_log.iter().map(RollSeed::to_hex).collect(),
     })
@@ -191,60 +231,40 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
     if draft.slug.is_empty() {
         return;
     }
-    let mut game_cache = state.inner.game_cache.write().await;
-    let Some(entry) = game_cache.get_mut(&id) else {
+    let Ok(Some(shared)) = state.inner.games.get(id).await else {
         return;
     };
-    let history_len = entry.game().history.len() as u64;
-    if draft.history_len != history_len {
-        return;
-    }
-    if let Some((stored_len, stored_slug, _)) = &entry.latest_draft {
-        if *stored_len == draft.history_len && stored_slug == &draft.slug {
+    {
+        let mut entry = shared.write().await;
+        let history_len = entry.game().history.len() as u64;
+        if draft.history_len != history_len {
             return;
         }
-    }
-    if let Some(action) = draft.action.as_ref() {
-        let game = entry.game();
-        let Ok(engine_action) = convert::phase_action_from_openapi(&game.catalogs, &game.ruleset, action) else {
-            return;
-        };
-        if !engine_action.valid_for(game.state.phase) {
-            return;
-        }
-    }
-    entry.latest_draft = Some((draft.history_len, draft.slug.clone(), draft.action.clone()));
-    publish_ws_message(entry, &GameWsMessage::GameWsDraft(draft));
-}
-
-impl ApiState {
-    async fn persist(&self, id: Uuid, entry: &GameEntry) -> Result<(), String> {
-        self.inner.store.put(&PersistedGame::from((id, entry))).await
-    }
-
-    /// Load from the durable store into the hot cache if missing. Returns false if not found.
-    async fn ensure_cached(&self, id: Uuid) -> Result<bool, String> {
-        {
-            let game_cache = self.inner.game_cache.read().await;
-            if game_cache.contains_key(&id) {
-                return Ok(true);
+        if let Some((stored_len, stored_slug, _)) = &entry.latest_draft {
+            if *stored_len == draft.history_len && stored_slug == &draft.slug {
+                return;
             }
         }
-        let Some(record) = self.inner.store.get(id).await? else {
-            return Ok(false);
-        };
-        let (loaded_id, entry) = GameEntry::try_from_persisted(&self.inner.library, record)?;
-        if loaded_id != id {
-            return Err(format!("persisted id {loaded_id} does not match requested {id}"));
+        if let Some(action) = draft.action.as_ref() {
+            let game = entry.game();
+            let Ok(engine_action) = convert::phase_action_from_openapi(&game.rules, action) else {
+                return;
+            };
+            if !engine_action.valid_for(game.state.phase) {
+                return;
+            }
         }
-        let mut game_cache = self.inner.game_cache.write().await;
-        game_cache.entry(id).or_insert(entry);
-        Ok(true)
+        entry.latest_draft = Some((draft.history_len, draft.slug.clone(), draft.action.clone()));
+        publish_ws_message(&entry, &GameWsMessage::GameWsDraft(draft));
+    }
+    let entry = shared.read().await;
+    if let Err(err) = state.inner.games.save(&id, &entry).await {
+        tracing::error!(error = %err, %id, "failed to persist game draft");
     }
 }
 
 fn parse_seat_keys(game_config: &GameConfig, request: &CreateGameRequest) -> Result<Vec<VerifyingKey>, ErrorBody> {
-    let expected = game_config.catalogs.powers.additional_properties.len();
+    let expected = game_config.rules.powers.additional_properties.len();
     if request.seat_keys.len() != expected {
         return Err(ErrorBody {
             error: format!("expected {expected} seat_keys (one per power), got {}", request.seat_keys.len()),
@@ -279,7 +299,7 @@ fn verify_play_signature(game_id: Uuid, entry: &GameEntry, body: SignedPhaseActi
         });
     }
 
-    let acting = game.state.acting_power(game.optional_rules.sbr_escorts_interceptors.unwrap_or(false));
+    let acting = game.state.acting_power();
     let verifying_key = entry.seat_keys.get(acting.id.as_usize()).ok_or_else(|| ErrorBody {
         error: "acting power has no seat key".into(),
     })?;
@@ -320,21 +340,18 @@ impl DebugApi for ApiState {
             Ok(id) => id,
             Err(_) => return GetGameDebugDumpResponse::NotFound(ErrorBody { error: INVALID_GAME_ID.into() }),
         };
-        match self.ensure_cached(id).await {
-            Ok(true) => {}
-            Ok(false) => return GetGameDebugDumpResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() }),
+        let shared = match self.inner.games.get(id).await {
+            Ok(Some(shared)) => shared,
+            Ok(None) => return GetGameDebugDumpResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() }),
             Err(err) => {
                 tracing::error!(error = %err, %id, "failed to load game from store for debug dump");
                 return GetGameDebugDumpResponse::InternalServerError(ErrorBody {
                     error: format!("failed to load game: {err}"),
                 });
             }
-        }
-        let game_cache = self.inner.game_cache.read().await;
-        let Some(entry) = game_cache.get(&id) else {
-            return GetGameDebugDumpResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() });
         };
-        match game_response(id, entry) {
+        let entry = shared.read().await;
+        match game_response(id, &entry) {
             Ok(body) => GetGameDebugDumpResponse::Ok(body),
             Err(err) => {
                 tracing::error!(error = %err, %id, "failed to encode game debug dump");
@@ -389,12 +406,11 @@ impl DebugApi for ApiState {
 #[async_trait]
 impl GamesApi for ApiState {
     async fn list_games(&self) -> ListGamesServerResponse {
-        match self.inner.store.list_ids().await {
+        match self.inner.games.list_keys().await {
             Ok(mut ids) => {
-                let game_cache = self.inner.game_cache.read().await;
-                for id in game_cache.keys() {
-                    if !ids.contains(id) {
-                        ids.push(*id);
+                for id in self.inner.games.resident_keys() {
+                    if !ids.contains(&id) {
+                        ids.push(id);
                     }
                 }
                 ids.sort_unstable();
@@ -403,41 +419,13 @@ impl GamesApi for ApiState {
             }
             Err(err) => {
                 tracing::error!(error = %err, "failed to list persisted games; falling back to memory");
-                let game_cache = self.inner.game_cache.read().await;
-                ListGamesServerResponse::Ok(game_cache.keys().copied().map(|id| GameSummary { id: id.to_string() }).collect())
+                ListGamesServerResponse::Ok(self.inner.games.resident_keys().into_iter().map(|id| GameSummary { id: id.to_string() }).collect())
             }
         }
     }
 
     async fn create_game(&self, body: CreateGameRequest) -> CreateGameResponse {
-        let game_config = match compose_derivation(&self.inner.library, &body.derivation) {
-            Ok(projected) => projected,
-            Err(err) => return CreateGameResponse::BadRequest(ErrorBody { error: err.to_string() }),
-        };
-        let game_config = Arc::new(game_config);
-        let seat_keys = match parse_seat_keys(game_config.as_ref(), &body) {
-            Ok(keys) => keys,
-            Err(err) => return CreateGameResponse::BadRequest(err),
-        };
-
-        let id = Uuid::new_v4();
-        // Secret master seed: the source of every sub-seed this game will publish.
-        let mut master = [0u8; 32];
-        OsRng.fill_bytes(&mut master);
-        let live_game = LiveGame::new(game_config, |loaded| Game::secure(loaded, master));
-        let entry = GameEntry::new(live_game, body.derivation, master, seat_keys);
-        let body = match game_response(id, &entry) {
-            Ok(body) => body,
-            Err(err) => panic!("failed to encode created game: {err}"),
-        };
-        if let Err(err) = self.persist(id, &entry).await {
-            tracing::error!(error = %err, %id, "failed to persist created game");
-            return CreateGameResponse::InternalServerError(ErrorBody {
-                error: format!("failed to persist game: {err}"),
-            });
-        }
-        self.inner.game_cache.write().await.insert(id, entry);
-        CreateGameResponse::Ok(body)
+        self.create_game_at(Uuid::new_v4(), body).await
     }
 
     async fn get_game_config(&self, id: String, locale: Option<String>) -> GetGameConfigResponse {
@@ -447,20 +435,17 @@ impl GamesApi for ApiState {
         };
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         let locale = locale.unwrap_or_else(|| "en".to_string());
-        match self.ensure_cached(id).await {
-            Ok(true) => {}
-            Ok(false) => return GetGameConfigResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() }),
+        let shared = match self.inner.games.get(id).await {
+            Ok(Some(shared)) => shared,
+            Ok(None) => return GetGameConfigResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() }),
             Err(err) => {
                 tracing::error!(error = %err, %id, "failed to load game from store");
                 return GetGameConfigResponse::NotFound(ErrorBody {
                     error: format!("failed to load game: {err}"),
                 });
             }
-        }
-        let game_cache = self.inner.game_cache.read().await;
-        let Some(entry) = game_cache.get(&id) else {
-            return GetGameConfigResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() });
         };
+        let entry = shared.read().await;
         match compose_derivation(&self.inner.library, &entry.derivation) {
             Ok(file) => match project_strings_locale(file, &locale) {
                 Ok(file) => GetGameConfigResponse::Ok(file),
@@ -475,21 +460,18 @@ impl GamesApi for ApiState {
             Ok(id) => id,
             Err(_) => return GetGameResponse::NotFound(ErrorBody { error: INVALID_GAME_ID.into() }),
         };
-        match self.ensure_cached(id).await {
-            Ok(true) => {}
-            Ok(false) => return GetGameResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() }),
+        let shared = match self.inner.games.get(id).await {
+            Ok(Some(shared)) => shared,
+            Ok(None) => return GetGameResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() }),
             Err(err) => {
                 tracing::error!(error = %err, %id, "failed to load game from store");
                 return GetGameResponse::NotFound(ErrorBody {
                     error: format!("failed to load game: {err}"),
                 });
             }
-        }
-        let game_cache = self.inner.game_cache.read().await;
-        let Some(entry) = game_cache.get(&id) else {
-            return GetGameResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() });
         };
-        match game_response(id, entry) {
+        let entry = shared.read().await;
+        match game_response(id, &entry) {
             Ok(body) => GetGameResponse::Ok(body),
             Err(err) => {
                 tracing::error!(error = %err, %id, "failed to encode game");
@@ -505,19 +487,15 @@ impl GamesApi for ApiState {
             Ok(id) => id,
             Err(_) => return DeleteGameResponse::NotFound(ErrorBody { error: INVALID_GAME_ID.into() }),
         };
-        let had_mem = self.inner.game_cache.write().await.remove(&id).is_some();
-        let had_store = match self.inner.store.get(id).await {
-            Ok(record) => record.is_some(),
+        match self.inner.games.remove(&id).await {
+            Ok(true) => {}
+            Ok(false) => return DeleteGameResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() }),
             Err(err) => {
-                tracing::error!(error = %err, %id, "failed to probe store before delete");
-                had_mem
+                tracing::error!(error = %err, %id, "failed to delete game");
+                return DeleteGameResponse::NotFound(ErrorBody {
+                    error: format!("failed to delete game: {err}"),
+                });
             }
-        };
-        if !had_mem && !had_store {
-            return DeleteGameResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() });
-        }
-        if let Err(err) = self.inner.store.delete(id).await {
-            tracing::error!(error = %err, %id, "failed to delete persisted game");
         }
         lobby::forget_game(self, &id.to_string()).await;
         DeleteGameResponse::NoContent
@@ -529,61 +507,55 @@ impl GamesApi for ApiState {
             Err(_) => return PlayActionResponse::NotFound(ErrorBody { error: INVALID_GAME_ID.into() }),
         };
 
-        match self.ensure_cached(id).await {
-            Ok(true) => {}
-            Ok(false) => return PlayActionResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() }),
+        let shared = match self.inner.games.get(id).await {
+            Ok(Some(shared)) => shared,
+            Ok(None) => return PlayActionResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() }),
             Err(err) => {
                 tracing::error!(error = %err, %id, "failed to load game from store");
                 return PlayActionResponse::InternalServerError(ErrorBody {
                     error: format!("failed to load game: {err}"),
                 });
             }
-        }
-
-        let mut game_cache = self.inner.game_cache.write().await;
-        let record = {
-            let Some(entry) = game_cache.get_mut(&id) else {
-                return PlayActionResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() });
-            };
+        };
+        {
+            let mut entry = shared.write().await;
 
             if let TurnPhase::GameOver { victor } = entry.game().state.phase {
                 return PlayActionResponse::BadRequest(PlayActionErrorBody {
-                    error: next_phase_error_to_openapi(NextPhaseError::GameOver { victor }),
+                    error: NextPhaseError::GameOver { victor }.into(),
                 });
             }
 
-            let action = match verify_play_signature(id, entry, body) {
+            let action = match verify_play_signature(id, &entry, body) {
                 Ok(action) => action,
                 Err(err) => return PlayActionResponse::Unauthorized(err),
             };
             let play_result = entry.with_game_mut(|game| game.play_wire(action));
             if let Err(err) = play_result {
-                return PlayActionResponse::BadRequest(PlayActionErrorBody {
-                    error: next_phase_error_to_openapi(err),
-                });
+                return PlayActionResponse::BadRequest(PlayActionErrorBody { error: err.into() });
             }
             entry.latest_draft = None;
-            PersistedGame::from((id, &*entry))
-        };
-
-        if let Err(err) = self.inner.store.put(&record).await {
-            tracing::error!(error = %err, %id, "failed to persist game after action; evicting cache");
-            game_cache.remove(&id);
-            return PlayActionResponse::InternalServerError(ErrorBody {
-                error: format!("failed to persist game: {err}"),
-            });
         }
 
-        let Some(entry) = game_cache.get(&id) else {
-            return PlayActionResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() });
-        };
-        match game_response(id, entry) {
+        {
+            let entry = shared.read().await;
+            if let Err(err) = self.inner.games.save(&id, &entry).await {
+                tracing::error!(error = %err, %id, "failed to persist game after action; evicting cache");
+                self.inner.games.invalidate_local(&id).await;
+                return PlayActionResponse::InternalServerError(ErrorBody {
+                    error: format!("failed to persist game: {err}"),
+                });
+            }
+        }
+
+        let entry = shared.read().await;
+        match game_response(id, &entry) {
             Ok(body) => {
-                publish_ws_message(entry, &ws_snapshot_message(body.clone()));
+                publish_ws_message(&entry, &ws_snapshot_message(body.clone()));
                 PlayActionResponse::Ok(body)
             }
             Err(err) => PlayActionResponse::BadRequest(PlayActionErrorBody {
-                error: next_phase_error_to_openapi(NextPhaseError::Convert(err)),
+                error: NextPhaseError::Convert(err).into(),
             }),
         }
     }
@@ -596,21 +568,18 @@ async fn game_ws_handler(ws: WebSocketUpgrade, Path(id): Path<String>, State(sta
         Err(_) => return StatusCode::NOT_FOUND.into_response(),
     };
 
-    match state.ensure_cached(id).await {
-        Ok(true) => {}
-        Ok(false) => return StatusCode::NOT_FOUND.into_response(),
+    let shared = match state.inner.games.get(id).await {
+        Ok(Some(shared)) => shared,
+        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(err) => {
             tracing::error!(error = %err, %id, "failed to load game for websocket");
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
-    }
+    };
 
     let (hello, rx) = {
-        let game_cache = state.inner.game_cache.read().await;
-        let Some(entry) = game_cache.get(&id) else {
-            return StatusCode::NOT_FOUND.into_response();
-        };
-        let body = match game_response(id, entry) {
+        let entry = shared.read().await;
+        let body = match game_response(id, &entry) {
             Ok(body) => body,
             Err(err) => {
                 tracing::error!(error = %err, %id, "failed to encode game for websocket hello");
@@ -648,6 +617,9 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
         }
     }
 
+    // Refresh TTI while this websocket is live.
+    state.inner.games.touch(&game_id).await;
+
     let mut ping = tokio::time::interval(WS_PING_INTERVAL);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     // Skip the immediate first tick so we don't ping right after hello.
@@ -683,6 +655,8 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
                 }
             }
             _ = ping.tick() => {
+                // Cheap Fly: server ping also refreshes TTI so idle seats stay hot.
+                state.inner.games.touch(&game_id).await;
                 if socket.send(Message::Ping(Vec::new().into())).await.is_err() {
                     break;
                 }
@@ -692,7 +666,7 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
 }
 
 fn load_config_library() -> (ComponentLibrary, Arc<GameConfig>) {
-    let config_dir = env::var_os("AXIS_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config"));
+    let config_dir = resolve_config_dir();
     let library = load_library(&config_dir).unwrap_or_else(|err| panic!("failed to load config library from {}: {err}", config_dir.display()));
     let profile_id = "1942".to_string();
     let derivation = expand_profile(&library, &profile_id, &std::collections::BTreeMap::new())
@@ -742,7 +716,7 @@ async fn list_editor_configs(State(state): State<ApiState>) -> Json<Vec<EditorCo
     Json(profiles)
 }
 
-/// Default-option composition of one profile: catalogs, ruleset (board edges), and display strings.
+/// Default-option composition of one profile: rules, ruleset (board edges), and display strings.
 async fn get_editor_config(State(state): State<ApiState>, Path(id): Path<String>) -> Response {
     let library = &state.inner.library;
     let derivation = match expand_profile(library, &id, &std::collections::BTreeMap::new()) {
@@ -799,19 +773,21 @@ pub async fn run() {
 
     let (library, base) = load_config_library();
     tracing::info!(
-        name = %base.ruleset.name,
-        territories = base.catalogs.territories.additional_properties.len(),
-        powers = base.catalogs.powers.additional_properties.len(),
+        name = %base.name,
+        territories = base.rules.board.territories.additional_properties.len(),
+        powers = base.rules.powers.additional_properties.len(),
         "game_config default composed ruleset"
     );
 
-    let store = store::open_from_env().await.unwrap_or_else(|err| panic!("failed to open game store: {err}"));
+    let store = open_from_env().await.unwrap_or_else(|err| panic!("failed to open game store: {err}"));
 
     let dev_auth = env::var("AXIS_DEV_AUTH").as_deref() == Ok("1");
     if dev_auth {
         tracing::warn!("AXIS_DEV_AUTH enabled: POST /lobby/dev/session accepts name-only login (do not use in production)");
     }
-    let app_state = ApiState::from_parts(library, base, store, dev_auth);
+    let max_capacity = env_u64("AXIS_GAME_CACHE_MAX_CAPACITY", DEFAULT_CACHE_MAX_CAPACITY);
+    let tti_secs = env_u64("AXIS_GAME_CACHE_TTI_SECS", DEFAULT_CACHE_TTI_SECS);
+    let app_state = ApiState::new(library, store, dev_auth, max_capacity, Some(Duration::from_secs(tti_secs)));
     lobby::hydrate(&app_state).await;
 
     let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors_layer());
@@ -821,6 +797,16 @@ pub async fn run() {
     tracing::info!(%addr, "listening");
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap_or_else(|err| panic!("failed to bind {addr}: {err}"));
     axum::serve(listener, app).await.unwrap_or_else(|err| panic!("server error: {err}"));
+}
+
+fn env_u64(name: &str, default: u64) -> u64 {
+    match env::var(name) {
+        Ok(raw) => raw.parse().unwrap_or_else(|_| {
+            tracing::warn!(%name, %raw, %default, "invalid u64 env; using default");
+            default
+        }),
+        Err(_) => default,
+    }
 }
 
 /// Opt static assets out of Fly proxy zstd so browsers cannot hang on wasm/json/js decode.
@@ -844,7 +830,7 @@ async fn skip_fly_compression_for_static(request: Request, next: Next) -> Respon
 mod tests {
     use super::*;
     use axis_engine::domain::api::convert::test::{phase_action_combat_move, phase_action_purchase, purchases_from_units, unit_stacks_from_wire};
-    use axis_engine::domain::api::openapi_gen::{DiceMode, GameConfigDerivation, GameConfigLayer};
+    use axis_engine::domain::api::openapi_gen::{DiceMode, GameConfigDerivation, GameConfigDerivationLayer, GameConfigLayerReference};
     use ed25519_dalek::{Signer, SigningKey};
 
     fn sample_keys(n: usize) -> (Vec<SigningKey>, CreateGameRequest) {
@@ -880,9 +866,9 @@ mod tests {
     #[test]
     fn parse_seat_keys_accepts_valid_ed25519() {
         let (_library, game_config) = tiny_test_library();
-        let (_signing, request) = sample_keys(game_config.catalogs.powers.additional_properties.len());
+        let (_signing, request) = sample_keys(game_config.rules.powers.additional_properties.len());
         let keys = parse_seat_keys(&game_config, &request).unwrap();
-        assert_eq!(keys.len(), game_config.catalogs.powers.additional_properties.len());
+        assert_eq!(keys.len(), game_config.rules.powers.additional_properties.len());
     }
 
     #[test]
@@ -902,7 +888,7 @@ mod tests {
     #[test]
     fn verify_accepts_acting_seat_and_rejects_stale_history_len() {
         let (library, game_config) = tiny_test_library();
-        let (signing, request) = sample_keys(game_config.catalogs.powers.additional_properties.len());
+        let (signing, request) = sample_keys(game_config.rules.powers.additional_properties.len());
         let entry = entry_with_keys(&library, &request);
         let id = Uuid::new_v4();
         let history_len = 0u64;
@@ -927,8 +913,9 @@ mod tests {
         use axum::http::Request;
         use tower::ServiceExt;
 
-        let app_state = ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()));
-        let (_signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
+        let (library, base) = tiny_test_library();
+        let app_state = ApiState::new(library, Arc::new(axis_store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
+        let (_signing, request) = sample_keys(base.rules.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -956,8 +943,9 @@ mod tests {
     async fn play_action_rejects_game_over_before_signature() {
         use axis_engine::domain::AllianceId;
 
-        let app_state = ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()));
-        let (_signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
+        let (library, base) = tiny_test_library();
+        let app_state = ApiState::new(library, Arc::new(axis_store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
+        let (_signing, request) = sample_keys(base.rules.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -965,8 +953,8 @@ mod tests {
         let uuid = Uuid::parse_str(&game_id).unwrap();
 
         {
-            let mut game_cache = app_state.inner.game_cache.write().await;
-            let entry = game_cache.get_mut(&uuid).expect("created game");
+            let shared = app_state.inner.games.get(uuid).await.expect("get").expect("created game");
+            let mut entry = shared.write().await;
             entry.with_game_mut(|game| {
                 game.state.phase = TurnPhase::GameOver { victor: AllianceId::new(0) };
             });
@@ -990,7 +978,7 @@ mod tests {
     #[test]
     fn verify_rejects_wrong_seat_key() {
         let (library, game_config) = tiny_test_library();
-        let (signing, request) = sample_keys(game_config.catalogs.powers.additional_properties.len());
+        let (signing, request) = sample_keys(game_config.rules.powers.additional_properties.len());
         let entry = entry_with_keys(&library, &request);
         let id = Uuid::new_v4();
         let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
@@ -1010,7 +998,8 @@ mod tests {
         use futures_util::StreamExt;
         use tokio_tungstenite::tungstenite::Message as WsMessage;
 
-        let app_state = ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()));
+        let (library, base) = tiny_test_library();
+        let app_state = ApiState::new(library, Arc::new(axis_store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1019,7 +1008,7 @@ mod tests {
             axum::serve(listener, app).await.unwrap();
         });
 
-        let (signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
+        let (signing, request) = sample_keys(base.rules.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1070,7 +1059,8 @@ mod tests {
         use futures_util::{SinkExt, StreamExt};
         use tokio_tungstenite::tungstenite::Message as WsMessage;
 
-        let app_state = ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()));
+        let (library, base) = tiny_test_library();
+        let app_state = ApiState::new(library, Arc::new(axis_store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1079,7 +1069,7 @@ mod tests {
             axum::serve(listener, app).await.unwrap();
         });
 
-        let (signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
+        let (signing, request) = sample_keys(base.rules.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1164,10 +1154,11 @@ mod tests {
     #[tokio::test]
     async fn filesystem_store_survives_memory_cache_eviction() {
         let dir = std::env::temp_dir().join(format!("axis-game-store-{}", Uuid::new_v4()));
-        let store = Arc::new(store::FsGameStore::new(&dir));
-        let app_state = ApiState::new_for_tests(store);
+        let store = Arc::new(axis_store::FsGameStore::new(&dir));
+        let (library, base) = tiny_test_library();
+        let app_state = ApiState::new(library, store, true, TEST_CACHE_MAX_CAPACITY, None);
 
-        let (signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
+        let (signing, request) = sample_keys(base.rules.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1188,7 +1179,7 @@ mod tests {
         assert_eq!(played.roll_log, created.roll_log); // purchase alone mints no batches
 
         // Simulate process restart: drop the hot cache, keep the filesystem store.
-        app_state.inner.game_cache.write().await.clear();
+        app_state.inner.games.clear().await;
 
         let GetGameResponse::Ok(reloaded) = app_state.get_game(game_id.clone()).await else {
             panic!("get_game after eviction failed");
@@ -1212,17 +1203,70 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[tokio::test]
+    async fn persisted_draft_survives_memory_cache_eviction() {
+        let dir = std::env::temp_dir().join(format!("axis-game-store-draft-{}", Uuid::new_v4()));
+        let (library, base) = tiny_test_library();
+        let app_state = ApiState::new(library, Arc::new(axis_store::FsGameStore::new(&dir)), true, TEST_CACHE_MAX_CAPACITY, None);
+
+        let (_signing, request) = sample_keys(base.rules.powers.additional_properties.len());
+        let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
+            panic!("create_game failed");
+        };
+        let game_id = Uuid::parse_str(&created.id).unwrap();
+        let purchase = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
+
+        {
+            let shared = app_state.inner.games.get(game_id).await.expect("get").expect("cached");
+            let mut entry = shared.write().await;
+            entry.latest_draft = Some((0, "purchase-1".into(), Some(purchase.clone())));
+            let record = entry.to_persisted(game_id);
+            assert_eq!(record.v, axis_store::PersistedGame::VERSION);
+            assert_eq!(record.latest_draft.as_ref().map(|d| d.slug.as_str()), Some("purchase-1"));
+            app_state.inner.games.save(&game_id, &entry).await.expect("persist draft");
+        }
+
+        app_state.inner.games.clear().await;
+        assert!(app_state.inner.games.get(game_id).await.expect("ensure").is_some());
+
+        {
+            let shared = app_state.inner.games.get(game_id).await.expect("get").expect("rehydrated");
+            let entry = shared.read().await;
+            let (history_len, slug, action) = entry.latest_draft.as_ref().expect("draft restored");
+            assert_eq!(*history_len, 0);
+            assert_eq!(slug, "purchase-1");
+            assert_eq!(serde_json::to_value(action).unwrap(), serde_json::to_value(&Some(purchase)).unwrap());
+        }
+
+        {
+            let shared = app_state.inner.games.get(game_id).await.expect("get").expect("cached");
+            let mut entry = shared.write().await;
+            entry.latest_draft = None;
+            drop(entry);
+            let entry = shared.read().await;
+            app_state.inner.games.save(&game_id, &entry).await.expect("persist cleared draft");
+        }
+        app_state.inner.games.clear().await;
+        assert!(app_state.inner.games.get(game_id).await.expect("ensure after clear").is_some());
+        {
+            let shared = app_state.inner.games.get(game_id).await.expect("get").expect("rehydrated");
+            let entry = shared.read().await;
+            assert!(entry.latest_draft.is_none());
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     fn edition_fixture_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<GameConfig>) {
-        let library = axis_engine::domain::ruleset::test::edition_fixture_library();
+        let library = axis_engine::domain::rules::test::edition_fixture_library();
         let derivation = expand_profile(&library, "edition", &std::collections::BTreeMap::new()).expect("expand");
-        let game_config = compose_derivation(&library, &derivation).expect("compose");
-        let base = Arc::new(game_config);
-        let state = ApiState::new_for_tests_with_library(library, Arc::clone(&base), store);
+        let base = Arc::new(compose_derivation(&library, &derivation).expect("compose"));
+        let state = ApiState::new(library, store, true, TEST_CACHE_MAX_CAPACITY, None);
         (state, base)
     }
 
     fn request_with_profile_selections(n: usize, selections: &[(&str, &str)]) -> CreateGameRequest {
-        let library = axis_engine::domain::ruleset::test::edition_fixture_library();
+        let library = axis_engine::domain::rules::test::edition_fixture_library();
         let map = selections.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         let derivation = expand_profile(&library, "edition", &map).expect("expand");
         sample_keys_with_derivation(n, derivation).1
@@ -1231,49 +1275,63 @@ mod tests {
     #[tokio::test]
     async fn derivation_create_and_resume_applies_larry_harris() {
         let dir = std::env::temp_dir().join(format!("axis-game-store-opts-{}", Uuid::new_v4()));
-        let store = Arc::new(store::FsGameStore::new(&dir));
+        let store = Arc::new(axis_store::FsGameStore::new(&dir));
         let (app_state, base) = edition_fixture_test_state(store);
 
-        let request = request_with_profile_selections(base.catalogs.powers.additional_properties.len(), &[("initial_setup", "larry_harris")]);
+        let request = request_with_profile_selections(base.rules.powers.additional_properties.len(), &[("initial_setup", "larry_harris")]);
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game with larry_harris failed");
         };
         let game_id = Uuid::parse_str(&created.id).unwrap();
 
         {
-            let game_cache = app_state.inner.game_cache.read().await;
-            let entry = game_cache.get(&game_id).expect("cached");
-            assert!(entry.derivation.layers.iter().any(|layer| layer.component == "edition/larry_harris"));
+            let shared = app_state.inner.games.get(game_id).await.expect("get").expect("cached");
+            let entry = shared.read().await;
+            assert!(entry.derivation.layers.iter().any(|layer| {
+                matches!(
+                    layer,
+                    GameConfigDerivationLayer::GameConfigLayerReference(GameConfigLayerReference {
+                        component
+                    }) if component == "edition/larry_harris"
+                )
+            }));
             assert_ne!(
-                serde_json::to_value(&entry.game_config_arc().ruleset.unit_setup).unwrap(),
-                serde_json::to_value(&base.ruleset.unit_setup).unwrap()
+                serde_json::to_value(&entry.game_config_arc().setup.units).unwrap(),
+                serde_json::to_value(&base.setup.units).unwrap()
             );
             assert!(!Arc::ptr_eq(entry.game_config_arc(), &base));
         }
 
-        app_state.inner.game_cache.write().await.clear();
+        app_state.inner.games.clear().await;
         let GetGameResponse::Ok(_) = app_state.get_game(created.id.clone()).await else {
             panic!("resume after eviction failed");
         };
         {
-            let game_cache = app_state.inner.game_cache.read().await;
-            let entry = game_cache.get(&game_id).expect("rehydrated");
-            assert!(entry.derivation.layers.iter().any(|layer| layer.component == "edition/larry_harris"));
+            let shared = app_state.inner.games.get(game_id).await.expect("get").expect("rehydrated");
+            let entry = shared.read().await;
+            assert!(entry.derivation.layers.iter().any(|layer| {
+                matches!(
+                    layer,
+                    GameConfigDerivationLayer::GameConfigLayerReference(GameConfigLayerReference {
+                        component
+                    }) if component == "edition/larry_harris"
+                )
+            }));
             assert_ne!(
-                serde_json::to_value(&entry.game_config_arc().ruleset.unit_setup).unwrap(),
-                serde_json::to_value(&base.ruleset.unit_setup).unwrap()
+                serde_json::to_value(&entry.game_config_arc().setup.units).unwrap(),
+                serde_json::to_value(&base.setup.units).unwrap()
             );
         }
 
         let GetGameConfigResponse::Ok(config) = app_state.get_game_config(created.id.clone(), None).await else {
             panic!("get_game_config failed");
         };
-        assert!(!config.ruleset.unit_setup.additional_properties.contains_key("0"));
+        assert!(!config.setup.units.additional_properties.contains_key("0"));
         assert_eq!(
-            config.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()).unwrap_or(DiceMode::Normal),
+            config.rules.options.as_ref().and_then(|r| r.dice_mode.clone()).unwrap_or(DiceMode::Normal),
             DiceMode::Normal
         );
-        assert!(!config.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors).unwrap_or(false));
+        assert!(!config.rules.options.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
         assert!(config.geometry.is_some());
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -1281,9 +1339,9 @@ mod tests {
 
     #[tokio::test]
     async fn get_game_config_returns_behavioral_flags() {
-        let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
+        let (app_state, base) = edition_fixture_test_state(Arc::new(axis_store::MemoryGameStore::new()));
         let request = request_with_profile_selections(
-            base.catalogs.powers.additional_properties.len(),
+            base.rules.powers.additional_properties.len(),
             &[("dice_mode", "LowLuck"), ("sbr_escorts", "on")],
         );
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
@@ -1293,10 +1351,10 @@ mod tests {
         let GetGameConfigResponse::Ok(config) = app_state.get_game_config(created.id, None).await else {
             panic!("get_game_config failed");
         };
-        assert_eq!(config.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
-        assert_eq!(config.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors), Some(true));
-        assert!(!config.catalogs.powers.additional_properties.is_empty());
-        assert!(!config.ruleset.name.is_empty());
+        assert_eq!(config.rules.options.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
+        assert!(config.rules.options.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
+        assert!(!config.rules.powers.additional_properties.is_empty());
+        assert!(!config.name.is_empty());
         assert!(config.geometry.is_some());
     }
 
@@ -1309,9 +1367,9 @@ mod tests {
         let err = compose_derivation(
             &library,
             &GameConfigDerivation {
-                layers: vec![GameConfigLayer {
+                layers: vec![GameConfigDerivationLayer::GameConfigLayerReference(GameConfigLayerReference {
                     component: "tiny/nostings".into(),
-                }],
+                })],
             },
         )
         .expect_err("missing en");
@@ -1320,8 +1378,8 @@ mod tests {
 
     #[tokio::test]
     async fn get_game_config_rejects_missing_locale() {
-        let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
-        let request = request_with_profile_selections(base.catalogs.powers.additional_properties.len(), &[]);
+        let (app_state, base) = edition_fixture_test_state(Arc::new(axis_store::MemoryGameStore::new()));
+        let request = request_with_profile_selections(base.rules.powers.additional_properties.len(), &[]);
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1333,8 +1391,8 @@ mod tests {
 
     #[tokio::test]
     async fn distinct_derivations_own_distinct_arcs() {
-        let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
-        let n = base.catalogs.powers.additional_properties.len();
+        let (app_state, base) = edition_fixture_test_state(Arc::new(axis_store::MemoryGameStore::new()));
+        let n = base.rules.powers.additional_properties.len();
 
         let CreateGameResponse::Ok(larry) = app_state.create_game(request_with_profile_selections(n, &[("initial_setup", "larry_harris")])).await else {
             panic!("larry create failed");
@@ -1346,24 +1404,26 @@ mod tests {
             panic!("plain create failed");
         };
 
-        let game_cache = app_state.inner.game_cache.read().await;
-        let larry_arc = game_cache.get(&Uuid::parse_str(&larry.id).unwrap()).unwrap().game_config_arc().clone();
-        let straits_arc = game_cache.get(&Uuid::parse_str(&straits.id).unwrap()).unwrap().game_config_arc().clone();
-        let plain_arc = game_cache.get(&Uuid::parse_str(&plain.id).unwrap()).unwrap().game_config_arc().clone();
+        let larry_arc =
+            app_state.inner.games.get(Uuid::parse_str(&larry.id).unwrap()).await.expect("get").expect("larry").read().await.game_config_arc().clone();
+        let straits_arc =
+            app_state.inner.games.get(Uuid::parse_str(&straits.id).unwrap()).await.expect("get").expect("straits").read().await.game_config_arc().clone();
+        let plain_arc =
+            app_state.inner.games.get(Uuid::parse_str(&plain.id).unwrap()).await.expect("get").expect("plain").read().await.game_config_arc().clone();
         assert!(!Arc::ptr_eq(&larry_arc, &straits_arc));
         assert!(!Arc::ptr_eq(&larry_arc, &base));
         assert!(!Arc::ptr_eq(&straits_arc, &base));
         assert_eq!(
-            serde_json::to_value(&plain_arc.ruleset.unit_setup).unwrap(),
-            serde_json::to_value(&base.ruleset.unit_setup).unwrap()
+            serde_json::to_value(&plain_arc.setup.units).unwrap(),
+            serde_json::to_value(&base.setup.units).unwrap()
         );
         assert!(!Arc::ptr_eq(&plain_arc, &base));
     }
 
     #[tokio::test]
     async fn create_game_rejects_seat_key_count_mismatch_after_compose() {
-        let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
-        let mut request = request_with_profile_selections(base.catalogs.powers.additional_properties.len(), &[("initial_setup", "larry_harris")]);
+        let (app_state, base) = edition_fixture_test_state(Arc::new(axis_store::MemoryGameStore::new()));
+        let mut request = request_with_profile_selections(base.rules.powers.additional_properties.len(), &[("initial_setup", "larry_harris")]);
         request.seat_keys.pop();
         let CreateGameResponse::BadRequest(err) = app_state.create_game(request).await else {
             panic!("expected BadRequest for seat_keys mismatch");
@@ -1377,7 +1437,15 @@ mod tests {
         use axum::http::Request;
         use tower::ServiceExt;
 
-        let app = api_router(ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()))).layer(cors_layer());
+        let (library, _) = tiny_test_library();
+        let app = api_router(ApiState::new(
+            library,
+            Arc::new(axis_store::MemoryGameStore::new()),
+            true,
+            TEST_CACHE_MAX_CAPACITY,
+            None,
+        ))
+        .layer(cors_layer());
         let response = app
             .oneshot(
                 Request::builder()
@@ -1408,8 +1476,15 @@ mod tests {
         std::fs::create_dir_all(&static_dir).unwrap();
         std::fs::write(static_dir.join("index.html"), "<html>spa-root</html>").unwrap();
 
+        let (library, _) = tiny_test_library();
         let app = with_static_fallback(
-            api_router(ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()))),
+            api_router(ApiState::new(
+                library,
+                Arc::new(axis_store::MemoryGameStore::new()),
+                true,
+                TEST_CACHE_MAX_CAPACITY,
+                None,
+            )),
             Some(static_dir.clone()),
         );
 
@@ -1439,12 +1514,12 @@ mod tests {
 
         let config_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
         let library = load_library(&config_dir).expect("load config library");
-        let derivation = expand_profile(&library, "1942", &std::collections::BTreeMap::new()).expect("expand 1942");
-        let game_config = compose_derivation(&library, &derivation).expect("compose 1942");
-        let app = api_router(ApiState::new_for_tests_with_library(
+        let app = api_router(ApiState::new(
             library,
-            Arc::new(game_config),
-            Arc::new(store::MemoryGameStore::new()),
+            Arc::new(axis_store::MemoryGameStore::new()),
+            true,
+            TEST_CACHE_MAX_CAPACITY,
+            None,
         ));
 
         async fn get_json(app: Router, uri: &str) -> (StatusCode, serde_json::Value) {
@@ -1462,8 +1537,8 @@ mod tests {
 
         let (status, body) = get_json(app.clone(), "/configs/1942").await;
         assert_eq!(status, StatusCode::OK);
-        assert!(body["config"]["catalogs"]["territories"].as_object().unwrap().len() > 0);
-        assert!(body["config"]["ruleset"]["board"]["edges"].as_array().unwrap().len() > 0);
+        assert!(body["config"]["rules"]["board"]["territories"].as_object().unwrap().len() > 0);
+        assert!(body["config"]["rules"]["board"]["edges"].as_array().unwrap().len() > 0);
         let territory_names = body["config"]["strings"]["en"]["catalogs"]["territories"].as_object().unwrap();
         assert!(territory_names.len() > 0);
         assert!(territory_names["0"]["name"].as_str().unwrap().len() > 0);

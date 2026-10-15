@@ -1,0 +1,10 @@
+oneOf:
+  - $ref: './NeedsCompanionTransportUnloadForBombard.yaml'
+  - $ref: './NeedsCompanionLoneTransportDisengagingSub.yaml'
+  - $ref: './NeedsCompanionEscortWithoutBomber.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    TransportUnloadForBombard: './NeedsCompanionTransportUnloadForBombard.yaml'
+    LoneTransportDisengagingSub: './NeedsCompanionLoneTransportDisengagingSub.yaml'
+    EscortWithoutBomber: './NeedsCompanionEscortWithoutBomber.yaml'

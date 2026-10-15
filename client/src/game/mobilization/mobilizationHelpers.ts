@@ -45,9 +45,9 @@ export function compareMobilizationSites(
   )
 }
 
-/** Pending purchase unit stacks, sorted for stable UI order. */
-export function pendingPurchaseUnits(state: GameState): readonly UnitStack[] {
-  return state.pending_purchases.units
+/** Mobilization-zone unit stacks, sorted for stable UI order. */
+export function mobilizationZoneUnits(state: GameState): readonly UnitStack[] {
+  return state.mobilization_zone.units
     .slice()
     .sort((left, right) => left.unit - right.unit)
 }
@@ -83,7 +83,7 @@ export function eligibleStructureTerritories(
   gameConfig: GameConfig,
   state: Pick<GameState, 'control' | 'structures' | 'turn_history' | 'current_power'>,
 ): TerritoryId[] {
-  return catalogEntryIds(gameConfig.catalogs.territories)
+  return catalogEntryIds(gameConfig.rules.board.territories ?? {})
     .map((id) => id as TerritoryId)
     .filter((id) => isEligibleStructureTerritory(gameConfig, id, state))
     .sort((left, right) =>

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cloud Agent Build install: npm ci + warm cargo caches.
+# Cloud Agent Build install: npm ci + warm native and wasm cargo caches.
 #
 # Cursor resets Dockerfile ENV PATH for Build `install` and agent shells to
 # something like /home/ubuntu/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -12,6 +12,9 @@ if [[ -x /usr/local/cargo/bin/cargo ]]; then
   export CARGO_HOME="${CARGO_HOME:-/usr/local/cargo}"
   export RUSTUP_HOME="${RUSTUP_HOME:-/usr/local/rustup}"
 fi
+# Prefer image-cooked deps from the multi-stage Dockerfile (cargo-chef).
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-/usr/local/cargo-target}"
+mkdir -p "${CARGO_TARGET_DIR}"
 
 if ! command -v cargo >/dev/null 2>&1; then
   if ! command -v cc >/dev/null 2>&1; then
@@ -51,6 +54,7 @@ if [[ ! -f "${bashrc}" ]] || ! grep -qF "${marker}" "${bashrc}"; then
     if [[ -n "${RUSTUP_HOME:-}" ]]; then
       echo "export RUSTUP_HOME=\"${RUSTUP_HOME}\""
     fi
+    echo "export CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-/usr/local/cargo-target}\""
   } >> "${bashrc}"
 fi
 
@@ -67,3 +71,5 @@ cargo fetch
 cargo build -p axis-engine
 cargo build -p axis-server
 cargo test -p axis-engine --no-run
+# wasm32 graph is separate from the host target/ warm above; needed before npm run dev (predev).
+(cd client && npm run build:wasm)
