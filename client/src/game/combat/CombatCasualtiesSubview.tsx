@@ -23,10 +23,13 @@ import {
   decisionFromAction,
   decisionOrderReady,
   eligibleCasualtyStacks,
+  lastCasualtyBlockedTooltip,
   maxCountsForEligible,
+  nonLastCasualtyFullyAssigned,
   pressOrder,
   requiredAssignableCasualties,
   RETREAT_IN_PLACE,
+  sanitizeLastCasualtyCounts,
   type DecisionOrderKind,
   type EligibleCasualtyStack,
   type RetreatDestination,
@@ -101,6 +104,8 @@ export function CombatCasualtiesSubview({
     () => (required ? eligibleCasualtyStacks(selection.eligible) : []),
     [required, selection.eligible],
   )
+  const isLastCasualty = (unit: EligibleCasualtyStack['unit']) =>
+    gameConfig.unitHasAbility(unit, 'LastCasualty')
   const eligibleKeys = eligible.map((stack) => stack.key).join('|')
   const hitTotal = required?.total ?? 0
   const assignTotal = requiredAssignableCasualties(hitTotal, eligible)
@@ -121,6 +126,7 @@ export function CombatCasualtiesSubview({
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const [orderKind, setOrderKind] = useState<DecisionOrderKind>('Press')
   const [retreatTerritory, setRetreatTerritory] = useState<RetreatDestination | null>(null)
+  const lastCasualtyUnlocked = nonLastCasualtyFullyAssigned(eligible, counts, isLastCasualty)
 
   useEffect(() => {
     if (mustTakeAll) {
@@ -165,7 +171,13 @@ export function CombatCasualtiesSubview({
     }
     const stacks = casualtyStacksFromAction(setDraft.action)
     if (!stacks) return
-    setCounts(countsFromCasualtyStacks(eligible, stacks))
+    setCounts(
+      sanitizeLastCasualtyCounts(
+        eligible,
+        countsFromCasualtyStacks(eligible, stacks),
+        (unit) => gameConfig.unitHasAbility(unit, 'LastCasualty'),
+      ),
+    )
   }, [
     canAct,
     setDraft,
@@ -173,6 +185,7 @@ export function CombatCasualtiesSubview({
     mustTakeAll,
     assignTotal,
     eligible,
+    gameConfig,
   ])
 
   useEffect(() => {
@@ -277,17 +290,23 @@ export function CombatCasualtiesSubview({
 
   const chips = eligible.map((stack) => {
     const qty = counts[stack.key] ?? 0
+    const lastCasualty = isLastCasualty(stack.unit)
+    const lastCasualtyBlocked = lastCasualty && !lastCasualtyUnlocked && !mustTakeAll
     const maxAllowed = maxForStack(stack, qty, remaining, mustTakeAll)
     const item = chipFromUnit(gameConfig, stack.unit, {
       id: stack.key,
       costLabel: chipCostLabel(gameConfig, stack),
     })
+    const availableTitle = `${gameConfig.powerName(stack.power)} · ${stack.shipCount} available`
     return {
       item,
       qty,
-      canAdd: qty < maxAllowed,
+      canAdd: !lastCasualtyBlocked && qty < maxAllowed,
       canRemove: qty > 0 && !mustTakeAll,
-      title: `${gameConfig.powerName(stack.power)} · ${stack.shipCount} available`,
+      enabled: canAct && !mustTakeAll && !lastCasualtyBlocked,
+      title: lastCasualtyBlocked
+        ? lastCasualtyBlockedTooltip(gameConfig.unitName(stack.unit))
+        : availableTitle,
     }
   })
 
@@ -297,13 +316,24 @@ export function CombatCasualtiesSubview({
     if (!canAct || busy || mustTakeAll) return
     const stack = eligible.find((row) => row.key === key)
     if (!stack) return
+    if (
+      delta > 0 &&
+      isLastCasualty(stack.unit) &&
+      !nonLastCasualtyFullyAssigned(eligible, counts, isLastCasualty)
+    ) {
+      return
+    }
     const current = counts[key] ?? 0
     const assigned = Object.values(counts).reduce((sum, count) => sum + count, 0)
     const rem = assignTotal - assigned
     const maxAllowed = maxForStack(stack, current, rem, mustTakeAll)
     const nextCount = Math.max(0, Math.min(maxAllowed, current + delta))
     if (nextCount === current) return
-    const next = { ...counts, [key]: nextCount }
+    const next = sanitizeLastCasualtyCounts(
+      eligible,
+      { ...counts, [key]: nextCount },
+      isLastCasualty,
+    )
     setCounts(next)
     emitCasualtyDraft(next, orderKind, retreatTerritory)
   }
@@ -500,17 +530,18 @@ export function CombatCasualtiesSubview({
       ) : !isDecision && chips.length > 0 ? (
         <>
           <div className="casualty-dock-chips">
-            {chips.map(({ item, qty, canAdd, canRemove }) => (
+            {chips.map(({ item, qty, canAdd, canRemove, enabled, title }) => (
               <Chip
                 key={item.id}
                 item={item}
                 qty={qty}
                 canAdd={canAdd}
                 canRemove={canRemove}
-                enabled={canAct && !mustTakeAll}
+                enabled={enabled}
                 busy={controlsLocked}
                 mode={chipMode}
                 focused={focusedId === item.id}
+                title={title}
                 onAdjust={chipMode === 'desktop' ? (delta) => adjust(item.id, delta) : undefined}
                 onFocus={
                   chipMode === 'mobile'
@@ -525,7 +556,9 @@ export function CombatCasualtiesSubview({
               item={focusChip?.item ?? null}
               title={
                 focusChip
-                  ? `${focusChip.item.name} · ${focusChip.title}`
+                  ? focusChip.enabled
+                    ? `${focusChip.item.name} · ${focusChip.title}`
+                    : focusChip.title
                   : undefined
               }
               qty={focusChip?.qty ?? 0}
