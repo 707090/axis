@@ -301,7 +301,7 @@ export function CombatCasualtiesSubview({
     return {
       item,
       qty,
-      canAdd: !lastCasualtyBlocked && qty < maxAllowed,
+      canAdd: qty < maxAllowed,
       canRemove: qty > 0 && !mustTakeAll,
       enabled: canAct && !mustTakeAll && !lastCasualtyBlocked,
       title: lastCasualtyBlocked
