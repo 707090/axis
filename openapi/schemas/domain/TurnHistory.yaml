@@ -64,8 +64,9 @@ properties:
       $ref: '../game_config/catalogs/TerritoryId.yaml'
     description: >
       Territories where Conduct Combat has been fought this turn (including
-      amphibious sea battles and trivial transport sinks). Shore bombardment
-      is ineligible from seas in this set even after the zone is cleared.
+      amphibious sea battles, trivial transport sinks, and trivial amphibious
+      land captures). Shore bombardment is ineligible from seas in this set
+      even after the zone is cleared.
   disengaged_territories:
     type: array
     uniqueItems: true

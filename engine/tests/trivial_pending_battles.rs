@@ -47,6 +47,7 @@ fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert!(state.pending_battles().is_empty());
     assert_eq!(state.owner(TerritoryId::new(HOME_B)).map(|p| p.id.get()), Some(RED));
+    assert!(state.turn_history.has_combat_concluded(TerritoryId::new(HOME_B)));
 }
 
 #[test]
@@ -78,6 +79,7 @@ fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
         state.board.stacks_in(TerritoryId::new(HOME_B)).iter().all(|s| s.unit != UnitId::new(AAA)),
         "1942 2e: AAA guns are destroyed on capture, not transferred"
     );
+    assert!(state.turn_history.has_combat_concluded(TerritoryId::new(HOME_B)));
 }
 
 #[test]
@@ -112,6 +114,7 @@ fn transport_only_sea_auto_sinks_transports_and_cargo() {
     assert_eq!(sea_b.len(), 1);
     assert_eq!(sea_b[0].unit, UnitId::new(DESTROYER));
     assert_eq!(sea_b[0].power, PowerId::new(RED));
+    assert!(state.turn_history.has_combat_concluded(TerritoryId::new(1)));
 }
 
 #[test]
@@ -139,6 +142,7 @@ fn staying_warships_that_sink_transports_are_marked_moved() {
     assert_eq!(sea_a.len(), 1);
     assert_eq!(sea_a[0].unit, UnitId::new(DESTROYER));
     assert!(sea_a[0].moved);
+    assert!(state.turn_history.has_combat_concluded(TerritoryId::new(0)));
 }
 
 #[test]
@@ -170,6 +174,50 @@ fn amphibious_empty_beach_with_clear_seas_auto_captures() {
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(RED));
+    assert!(state.turn_history.has_combat_concluded(TerritoryId::new(2)));
+    assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
+}
+
+#[test]
+fn amphibious_transport_only_sea_auto_sinks_and_marks_concluded() {
+    let mut rng = TestGameRng::new();
+    let game_config = GameConfigBuilder::new("trivial-amphib-transport-sea")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_DESTROYER])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)])
+        .edges([(0u16, 1u16), (1u16, 2u16)])
+        .stacks([
+            (0u16, wire_stack_new(RED, INFANTRY, 1)),
+            (1u16, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+            (1u16, wire_stack_new(RED, DESTROYER, 1)),
+            (1u16, wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),
+        ])
+        .expect_build("ruleset");
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            &rules,
+            &combat_move(vec![wire_move_with_actions(
+                1u16,
+                [wire_load(0u16, wire_stack_new(RED, INFANTRY, 1)), wire_unload(2u16)],
+                wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+            )]),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(state.phase, TurnPhase::NoncombatMove);
+    assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(RED));
+    assert!(
+        !state.board.stacks_in(TerritoryId::new(1)).iter().any(|s| s.power == PowerId::new(BLUE)),
+        "enemy transport was trivially sunk"
+    );
+    assert!(state.turn_history.has_combat_concluded(TerritoryId::new(1)));
+    assert!(state.turn_history.has_combat_concluded(TerritoryId::new(2)));
 }
 
 #[test]
@@ -229,6 +277,8 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
     // Sea cleared; empty beach is trivial and auto-captures via amphibious chain short-circuit.
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(RED));
+    assert!(state.turn_history.has_combat_concluded(TerritoryId::new(1)));
+    assert!(state.turn_history.has_combat_concluded(TerritoryId::new(2)));
 }
 
 #[test]
@@ -299,6 +349,8 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
     assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(RED));
     assert_eq!(state.owner(TerritoryId::new(3)).map(|p| p.id.get()), Some(RED));
     assert!(state.pending_battles().is_empty());
+    assert!(state.turn_history.has_combat_concluded(TerritoryId::new(2)));
+    assert!(state.turn_history.has_combat_concluded(TerritoryId::new(3)));
 }
 
 #[test]
