@@ -1,4 +1,5 @@
 use crate::action::combat::ValidatedCasualties;
+use crate::action::combat::trivial::destroy_defenseless_units;
 use crate::action::movement::{CombatMoveOrders, MovementError, air_carrier, air_landing};
 use crate::action::{AttackOrder, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, combat, mobilization, movement, purchase, research};
 use crate::domain::active_battle::ActiveBattle;
@@ -544,7 +545,11 @@ impl GameState {
 
     /// Press/retreat only while both sides remain; otherwise the battle ends automatically.
     fn enter_attacker_order_or_end(&mut self, dice_mode: &DiceMode, escorts_allowed: bool, rng: &mut dyn GameRng) -> Result<TurnPhase, NextPhaseError> {
-        if !self.side_has_units_in_active_battle(BattleSide::Attacker) || !self.side_has_units_in_active_battle(BattleSide::Defender) {
+        let battle_territory = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
+        if destroy_defenseless_units(self, battle_territory)
+            || !self.side_has_units_in_active_battle(BattleSide::Attacker)
+            || !self.side_has_units_in_active_battle(BattleSide::Defender)
+        {
             self.end_battle(dice_mode, escorts_allowed, rng)
         } else {
             self.after_combat_step(Some(CombatStep::AttackerDecision), dice_mode, escorts_allowed, rng)
@@ -608,7 +613,11 @@ impl GameState {
     }
 
     fn begin_combat_round(&mut self, dice_mode: &DiceMode, escorts_allowed: bool, rng: &mut dyn GameRng) -> Result<TurnPhase, NextPhaseError> {
-        if !self.side_has_units_in_active_battle(BattleSide::Attacker) || !self.side_has_units_in_active_battle(BattleSide::Defender) {
+        let battle_territory = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
+        if destroy_defenseless_units(self, battle_territory)
+            || !self.side_has_units_in_active_battle(BattleSide::Attacker)
+            || !self.side_has_units_in_active_battle(BattleSide::Defender)
+        {
             return self.end_battle(dice_mode, escorts_allowed, rng);
         }
         self.determine_attacker_submersibles(dice_mode, escorts_allowed, rng)
@@ -637,7 +646,11 @@ impl GameState {
     }
 
     fn execute_general_combat(&mut self, dice_mode: &DiceMode, escorts_allowed: bool, rng: &mut dyn GameRng) -> Result<TurnPhase, NextPhaseError> {
-        if !self.side_has_units_in_active_battle(BattleSide::Attacker) || !self.side_has_units_in_active_battle(BattleSide::Defender) {
+        let battle_territory = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
+        if destroy_defenseless_units(self, battle_territory)
+            || !self.side_has_units_in_active_battle(BattleSide::Attacker)
+            || !self.side_has_units_in_active_battle(BattleSide::Defender)
+        {
             return self.end_battle(dice_mode, escorts_allowed, rng);
         }
         let battle_stacks = self.active_battle_stacks_owned()?;
