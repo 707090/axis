@@ -146,6 +146,61 @@ fn staying_warships_that_sink_transports_are_marked_moved() {
 }
 
 #[test]
+fn amphibious_trivial_invading_sea_still_marks_its_warship_moved() {
+    // The invading sea (Channel) is trivial -- Blue's lone transport is defenseless against Red's
+    // destroyer -- and the beach is undefended, so the whole assault resolves in one action with
+    // no intermediate ResolveCombat/casualty steps. The destroyer still fought (and auto-won) a
+    // battle there, so it must come out marked moved just like a standalone trivial sea sink does.
+    let mut rng = TestGameRng::new();
+    let game_config = GameConfigBuilder::new("trivial-amphib-sea-moved")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_DESTROYER])
+        .catalog_territories(vec![Territory::sea(), Territory::land(1, BLUE)])
+        .edges([(0u16, 1u16)])
+        .stacks([
+            (0u16, wire_stack_new(RED, DESTROYER, 1)),
+            (0u16, wire_stack_carrier(RED, TRANSPORT, vec![Box::new(wire_stack_new(RED, INFANTRY, 2))])),
+            (0u16, wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),
+        ])
+        .expect_build("ruleset");
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            &rules,
+            &combat_move(vec![wire_move_with_actions(
+                0u16,
+                [wire_unload(1u16)],
+                wire_stack_carrier(RED, TRANSPORT, vec![Box::new(wire_stack_new(RED, INFANTRY, 2))]),
+            )]),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(
+        state.phase,
+        TurnPhase::NoncombatMove,
+        "fully trivial amphibious assault (trivial sea + undefended beach) resolves in one action"
+    );
+    let channel = state.board.stacks_in(TerritoryId::new(0));
+    let destroyer = channel.iter().find(|s| s.unit == UnitId::new(DESTROYER)).expect("destroyer remains in the channel");
+    assert_eq!(destroyer.power, PowerId::new(RED));
+    assert!(
+        destroyer.moved,
+        "the warship that fought (and auto-won) the trivial sea battle must be marked moved"
+    );
+    assert!(!channel.iter().any(|s| s.power.get() == BLUE), "Blue's defenseless transport was destroyed");
+    assert_eq!(
+        state.owner(TerritoryId::new(1)).map(|p| p.id.get()),
+        Some(RED),
+        "Red captures the now-undefended beach"
+    );
+}
+
+#[test]
 fn amphibious_empty_beach_with_clear_seas_auto_captures() {
     let mut rng = TestGameRng::new();
     let game_config = GameConfigBuilder::new("trivial-amphib-empty")

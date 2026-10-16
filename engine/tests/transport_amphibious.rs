@@ -356,6 +356,56 @@ fn combat_amphibious_unload_classifies_contested_sea_battle() {
 }
 
 #[test]
+fn beach_cargo_stays_aboard_until_the_invading_sea_battle_resolves() {
+    // Target behavior, not yet implemented (rulebook-audit-1942's "premature beaching" finding:
+    // cargo can never be lost to a failed sea battle, because the engine already placed it on the
+    // beach at Combat Move time, before Conduct Combat's sea battle is ever fought). Do NOT weaken
+    // this assertion to match current behavior if it fails -- it pins the behavior that finding's
+    // fix needs to produce. Same setup as `combat_amphibious_unload_classifies_contested_sea_battle`:
+    // the transport travels through the contested Channel (Blue destroyer defends) before unloading
+    // onto Blue's beach, so the sea battle is still unresolved right after this Combat Move.
+    let mut rng = TestGameRng::new();
+    let game_config = GameConfigBuilder::new("amphibious-premature-beaching")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_DESTROYER])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()])
+        .edges([(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16)])
+        .stacks([
+            (0u16, wire_stack_new(RED, 0u16, 2)),
+            (3u16, wire_stack_carrier(RED, 1u16, Vec::new())),
+            (1u16, wire_stack_new(BLUE, 2u16, 1)),
+            (2u16, wire_stack_new(BLUE, 0u16, 1)),
+        ])
+        .expect_build("amphibious ruleset");
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            &rules,
+            &combat_move(vec![wire_move_with_actions(
+                3u16,
+                [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_travel(1u16), wire_unload(2u16)],
+                wire_stack_carrier(RED, 1u16, Vec::new()),
+            )]),
+            &mut rng,
+        )
+        .unwrap();
+
+    let land = TerritoryId::new(2);
+    assert!(
+        state.pending_battles().iter().any(|battle| battle.territory == land && battle.kind == BattleKind::Amphibious && !battle.trivial),
+        "Channel (Blue destroyer) is still a real, unresolved sea battle"
+    );
+    assert!(
+        state.board.stacks_in_beaches(land).is_empty(),
+        "cargo must stay aboard the transport until the invading sea battle at Channel actually resolves"
+    );
+}
+
+#[test]
 fn rejects_combat_transport_without_hostile_unload() {
     let mut rng = TestGameRng::new();
     let game_config = transport_config();

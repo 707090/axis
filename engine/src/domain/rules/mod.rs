@@ -29,7 +29,20 @@ pub struct Rules {
     pub techs: BTreeMap<TechId, Tech>,
     pub board: Board,
     pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
-    pub options: Option<openapi_gen::Options>,
+    pub options: Options,
+}
+
+/// Domain projection of `GameConfig.rules.options`. Unlike the wire type, this is never itself
+/// optional — an absent `rules.options` block produces [`Options::default`], flattening/defaulting
+/// every flag once here instead of at each call site (`dice_mode` defaults to `Normal`;
+/// `sbr_escorts_interceptors` and `research` already default correctly via their own types).
+#[derive(Clone, Debug, Default, serde::Serialize, o2o::o2o)]
+#[from_owned(openapi_gen::Options)]
+pub struct Options {
+    #[from(~.unwrap_or_default())]
+    pub dice_mode: openapi_gen::DiceMode,
+    pub sbr_escorts_interceptors: bool,
+    pub research: Option<openapi_gen::ResearchRules>,
 }
 
 impl Rules {
@@ -48,7 +61,7 @@ impl Rules {
             techs: parsed.techs,
             board,
             victory_cities_to_win: parse_victory_cities_to_win(&wire.victory_cities_to_win),
-            options: wire.options.clone(),
+            options: wire.options.clone().map(Options::from).unwrap_or_default(),
         };
         crate::domain::api::impls::catalogs::validate_catalogs(&rules)?;
         wire.validate(&rules)?;
@@ -79,7 +92,7 @@ impl Rules {
             techs: parsed.techs,
             board,
             victory_cities_to_win: victory_cities_to_win.clone(),
-            options,
+            options: options.map(Options::from).unwrap_or_default(),
         };
         crate::domain::api::impls::catalogs::validate_catalogs(&rules)?;
         Ok(rules)

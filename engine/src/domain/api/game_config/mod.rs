@@ -69,7 +69,7 @@ impl GameConfig {
             return Err(errors);
         }
         let mut errors = Vec::new();
-        if let Some(research) = rules.options.as_ref().and_then(|r| r.research.as_ref()) {
+        if let Some(research) = rules.options.research.as_ref() {
             if let Err(err) = ResearchRules::from_wire(&rules, research) {
                 errors.push(err);
             }
