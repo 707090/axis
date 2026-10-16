@@ -107,7 +107,9 @@ impl ActiveBattle {
             // Todo: move this outside of the resolve logic, and to the actual battle procedures.
             let attacker = state.current_power;
             air_carrier::launch_defender_aircraft_from_carriers(&state.rules, &mut state.board, attacker, territory.id);
-            let defender_actor = choose_defender_actor_from_stacks(&state.rules, state.board.stacks_in(territory.id), attacker)?;
+            let defender_from_stacks = choose_defender_actor_from_stacks(&state.rules, state.board.stacks_in(territory.id), attacker);
+            let defender_from_territory_control = state.control.get(&territory.id).copied().ok_or(CombatError::NoDefenderActor);
+            let defender_actor = defender_from_stacks.or(defender_from_territory_control)?;
             Ok(Self::new(territory.id, kind, defender_actor, None))
         }
     }

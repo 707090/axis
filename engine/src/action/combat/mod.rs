@@ -8,7 +8,6 @@ pub mod trivial;
 
 pub use casualties::{ValidatedCasualties, eligible_casualties};
 pub use decision::{AttackOrder, legal_retreat_destinations};
-pub use trivial::{drain_resolvable_trivial_battles, resolve_trivial_battle};
 
 use crate::domain::catalog::{Power, TerritoryId};
 use crate::domain::rules::Rules;
