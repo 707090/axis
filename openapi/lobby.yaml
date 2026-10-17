@@ -18,6 +18,14 @@ info:
     `RoomWsMessage` frames (`Snapshot` today). Mutations remain HTTP
     (seats / settings / start); the socket fans out the new room state.
 
+    Account presence: `GET /lobby/presence/ws` (session cookie required) marks the
+    caller online while connected and fans out `PresenceWsMessage` frames
+    (`Snapshot.statuses` on hello, `Update.status` when an account's status
+    flips). Auth sessions (`axis_session`) are durable login cookies, not the
+    presence signal. Started games expose a durable seat roster at
+    `GET /lobby/games/{id}/seats` so clients can project account presence onto
+    board seats.
+
     Dev-only: when AXIS_DEV_AUTH=1, POST /lobby/dev/session mints a real
     axis_session from a display name (no passkey). Never enable on Fly.
 servers:
@@ -31,6 +39,8 @@ tags:
     description: Hostable game profiles and their option menus
   - name: Rooms
     description: Open rooms, seat claims, and host start
+  - name: Games
+    description: Lobby views of started games (seat roster, not rules state)
   - name: Me
     description: Games the current player belongs to, including seat keys
 paths:
@@ -350,8 +360,9 @@ paths:
       description: >
         Host only. Every seat must be claimed (v1 has no empty seats or AI).
         Mints an Ed25519 keypair per claimed seat, creates the Game API session
-        with public keys only, and stores private keys on each player for
-        GET /lobby/me/games.
+        with public keys only, stores private keys on each player for
+        GET /lobby/me/games, and writes a durable GameSeatRoster for
+        GET /lobby/games/{id}/seats.
       responses:
         '200':
           description: Created game id
@@ -361,6 +372,30 @@ paths:
                 $ref: './schemas/lobby/StartRoomResponse.yaml'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /lobby/games/{id}/seats:
+    parameters:
+      - $ref: '#/components/parameters/GameId'
+    get:
+      tags: [Games]
+      operationId: getGameSeatRoster
+      summary: Seat roster for a started game
+      description: >
+        Durable power→player map written when the room starts. Caller must hold
+        a seat in this game (`PlayerGame` on their account). No presence fields —
+        clients project account presence onto these seats for board-header dots.
+      responses:
+        '200':
+          description: Seat roster
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/GameSeatRoster.yaml'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -402,6 +437,13 @@ components:
       schema:
         type: string
         format: uuid
+    GameId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     PowerId:
       name: power_id
       in: path
@@ -414,6 +456,17 @@ components:
     # Room WebSocket envelope (GET /lobby/rooms/{id}/ws is hand-mounted, not an HTTP op).
     RoomWsMessage:
       $ref: './schemas/lobby/RoomWsMessage.yaml'
+    # Presence WebSocket envelope (GET /lobby/presence/ws is hand-mounted, not an HTTP op).
+    PresenceWsMessage:
+      $ref: './schemas/lobby/PresenceWsMessage.yaml'
+    PresenceStatus:
+      $ref: './schemas/lobby/PresenceStatus.yaml'
+    PlayerPresence:
+      $ref: './schemas/lobby/PlayerPresence.yaml'
+    GameSeatRoster:
+      $ref: './schemas/lobby/GameSeatRoster.yaml'
+    GameSeat:
+      $ref: './schemas/lobby/GameSeat.yaml'
 
   responses:
     NotFound:

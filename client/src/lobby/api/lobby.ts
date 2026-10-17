@@ -5,6 +5,7 @@ import {
   createRoom as createRoomSdk,
   deleteSession as deleteSessionSdk,
   getDevAuthStatus as getDevAuthStatusSdk,
+  getGameSeatRoster as getGameSeatRosterSdk,
   getRoom as getRoomSdk,
   getSession as getSessionSdk,
   leaveSeat as leaveSeatSdk,
@@ -18,7 +19,7 @@ import {
   startRoom as startRoomSdk,
   updateRoomSettings as updateRoomSettingsSdk,
 } from './generated/sdk.gen'
-import type { ApiErrorBody, Player, PlayerGame, ProfileSummary, Room } from './types'
+import type { ApiErrorBody, GameSeatRoster, Player, PlayerGame, ProfileSummary, Room } from './types'
 import type { DevAuthStatus, WebAuthnJson } from './generated/types.gen'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
@@ -28,9 +29,7 @@ client.setConfig({
   credentials: 'include',
 })
 
-/** WebSocket URL for live `RoomWsMessage` frames (`GET /lobby/rooms/{id}/ws`). */
-export function roomWebSocketUrl(id: string): string {
-  const path = `/lobby/rooms/${encodeURIComponent(id)}/ws`
+function lobbyWebSocketUrl(path: string): string {
   if (API_BASE) {
     const base = new URL(API_BASE, window.location.href)
     base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -42,6 +41,16 @@ export function roomWebSocketUrl(id: string): string {
   const { protocol, host } = window.location
   const wsProtocol = protocol === 'https:' ? 'wss:' : 'ws:'
   return `${wsProtocol}//${host}${path}`
+}
+
+/** WebSocket URL for live `RoomWsMessage` frames (`GET /lobby/rooms/{id}/ws`). */
+export function roomWebSocketUrl(id: string): string {
+  return lobbyWebSocketUrl(`/lobby/rooms/${encodeURIComponent(id)}/ws`)
+}
+
+/** WebSocket URL for live `PresenceWsMessage` frames (`GET /lobby/presence/ws`). */
+export function presenceWebSocketUrl(): string {
+  return lobbyWebSocketUrl('/lobby/presence/ws')
 }
 
 export class ApiError extends Error {
@@ -143,4 +152,8 @@ export async function startRoom(id: string): Promise<{ game_id: string }> {
 
 export async function listMyGames(): Promise<PlayerGame[]> {
   return unwrap(await listMyGamesSdk())
+}
+
+export async function getGameSeatRoster(gameId: string): Promise<GameSeatRoster> {
+  return unwrap(await getGameSeatRosterSdk({ path: { id: gameId } }))
 }

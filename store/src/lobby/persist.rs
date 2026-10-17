@@ -2,12 +2,13 @@
 
 use uuid::Uuid;
 
-use super::types::{PersistedPlayer, PersistedSession};
+use super::types::{GameSeatRoster, PersistedPlayer, PersistedSession};
 use crate::GameStore;
 
 pub const PLAYER_PREFIX: &str = "lobby/players/";
 pub const ROOM_PREFIX: &str = "lobby/rooms/";
 pub const SESSION_PREFIX: &str = "lobby/sessions/";
+pub const GAME_SEAT_ROSTER_PREFIX: &str = "lobby/game_seats/";
 
 pub fn player_blob_key(id: Uuid) -> String {
     format!("{PLAYER_PREFIX}{id}.json")
@@ -19,6 +20,10 @@ pub fn room_blob_key(id: Uuid) -> String {
 
 pub fn session_blob_key(id: Uuid) -> String {
     format!("{SESSION_PREFIX}{id}.json")
+}
+
+pub fn game_seat_roster_blob_key(id: Uuid) -> String {
+    format!("{GAME_SEAT_ROSTER_PREFIX}{id}.json")
 }
 
 pub fn uuid_from_prefixed_json_key(key: &str, prefix: &str) -> Option<Uuid> {
@@ -62,6 +67,30 @@ pub async fn load_player_by_name(store: &dyn GameStore, name: &str) -> Result<Op
         }
     }
     Ok(None)
+}
+
+/// Write a started-game seat roster blob.
+pub async fn persist_game_seat_roster(store: &dyn GameStore, roster: &GameSeatRoster) -> Result<(), String> {
+    let id = Uuid::parse_str(&roster.game_id).map_err(|err| format!("invalid game_id in roster: {err}"))?;
+    let json = serde_json::to_vec_pretty(roster).map_err(|err| format!("failed to serialize game seat roster: {err}"))?;
+    store.put_bytes(&game_seat_roster_blob_key(id), &json).await
+}
+
+/// Load a started-game seat roster by game id.
+pub async fn load_game_seat_roster(store: &dyn GameStore, id: Uuid) -> Result<Option<GameSeatRoster>, String> {
+    let Some(bytes) = store.get_bytes(&game_seat_roster_blob_key(id)).await? else {
+        return Ok(None);
+    };
+    let roster: GameSeatRoster = serde_json::from_slice(&bytes).map_err(|err| format!("failed to parse game seat roster {id}: {err}"))?;
+    if roster.game_id != id.to_string() {
+        return Err(format!("persisted game seat roster id {} does not match requested {id}", roster.game_id));
+    }
+    Ok(Some(roster))
+}
+
+/// Delete a started-game seat roster blob (idempotent).
+pub async fn delete_game_seat_roster(store: &dyn GameStore, id: Uuid) -> Result<(), String> {
+    store.delete_bytes(&game_seat_roster_blob_key(id)).await
 }
 
 /// Drop expired session blobs so restarts do not leave stale cookies durable.

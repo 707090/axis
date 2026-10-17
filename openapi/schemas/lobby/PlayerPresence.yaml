@@ -1,0 +1,11 @@
+type: object
+required: [player_id, status]
+properties:
+  player_id:
+    type: string
+    format: uuid
+  status:
+    $ref: './PresenceStatus.yaml'
+description: >
+  Per-account presence. Connection status only — not seat occupancy and not
+  game rules state.

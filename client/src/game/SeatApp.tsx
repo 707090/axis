@@ -24,6 +24,7 @@ import { ErrorModal } from './ErrorModal'
 import { GameProvider } from './GameContext'
 import { PlayerGameView } from './PlayerGameView'
 import { ApiError as LobbyApiError, listMyGames } from '../lobby/api/lobby'
+import { PresenceProvider } from '../lobby/presence/PresenceContext'
 import { denseSeatKeys, appPath } from '../routes'
 import './SeatApp.css'
 
@@ -355,26 +356,28 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
   }
 
   return (
-    <div className="seat-app">
-      {game && playConfig ? (
-        <GameProvider
-          value={{ config: playConfig.gameConfig, queries: playConfig.queries }}
-        >
-          <PlayerGameView
-            game={game}
-            perspectivePower={perspectivePower}
-            ownedPowers={ownedPowers}
-            busy={busy}
-            remoteDraft={remoteDraft}
-            ownDraftSync={ownDraftSync}
-            onDraftChange={publishDraft}
-            onAction={onAction}
-          />
-        </GameProvider>
-      ) : error ? null : (
-        <p className="muted seat-app-status">Loading game…</p>
-      )}
-      <ErrorModal message={error} onClose={() => setError(null)} />
-    </div>
+    <PresenceProvider>
+      <div className="seat-app">
+        {game && playConfig ? (
+          <GameProvider
+            value={{ config: playConfig.gameConfig, queries: playConfig.queries }}
+          >
+            <PlayerGameView
+              game={game}
+              perspectivePower={perspectivePower}
+              ownedPowers={ownedPowers}
+              busy={busy}
+              remoteDraft={remoteDraft}
+              ownDraftSync={ownDraftSync}
+              onDraftChange={publishDraft}
+              onAction={onAction}
+            />
+          </GameProvider>
+        ) : error ? null : (
+          <p className="muted seat-app-status">Loading game…</p>
+        )}
+        <ErrorModal message={error} onClose={() => setError(null)} />
+      </div>
+    </PresenceProvider>
   )
 }

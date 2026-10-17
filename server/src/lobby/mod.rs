@@ -1,13 +1,19 @@
 //! Lobby HTTP API: passkey players, rooms, seat claims, and host start.
 
 mod auth;
+mod presence;
 pub mod types;
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use axis_engine::domain::api::openapi_gen::CreateGameRequest;
 use axis_engine::domain::api::openapi_gen::server::CreateGameResponse;
-use axis_store::{PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomSettings, sweep_expired_sessions};
+
+use axis_store::{
+    GameSeat, GameSeatRoster, PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomSettings, delete_game_seat_roster, load_game_seat_roster,
+    persist_game_seat_roster, sweep_expired_sessions,
+};
 use axum::Json;
 use axum::Router;
 use axum::body::Bytes;
@@ -155,6 +161,8 @@ pub fn router(state: ApiState) -> Router {
         .route("/lobby/rooms/{id}/seats", post(claim_seat))
         .route("/lobby/rooms/{id}/seats/{power_id}", delete(leave_seat))
         .route("/lobby/rooms/{id}/start", post(start_room))
+        .route("/lobby/games/{id}/seats", get(get_game_seat_roster))
+        .route("/lobby/presence/ws", get(presence::presence_ws_handler))
         .route("/lobby/me/games", get(list_my_games))
         .with_state(state)
 }
@@ -448,12 +456,12 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
         }
     }
 
-    for (player_id, game) in issued {
-        match state.inner.players.get(player_id).await {
+    for (player_id, game) in &issued {
+        match state.inner.players.get(*player_id).await {
             Ok(Some(player_shared)) => {
                 let mut occupant = player_shared.write().await;
-                occupant.games.push(game);
-                if let Err(err) = state.inner.players.save(&player_id, &occupant).await {
+                occupant.games.push(game.clone());
+                if let Err(err) = state.inner.players.save(player_id, &occupant).await {
                     tracing::error!(error = %err, %player_id, "failed to persist player keys");
                 }
             }
@@ -462,12 +470,53 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
         }
     }
 
+    let mut roster_seats = BTreeMap::new();
+    for seat in &seats {
+        let player_id = seat.player_id.expect("seats were checked filled");
+        let player_name = match state.inner.players.get(player_id).await {
+            Ok(Some(shared)) => shared.read().await.name.clone(),
+            Ok(None) => seat.player_name.clone().unwrap_or_else(|| player_id.to_string()),
+            Err(_) => seat.player_name.clone().unwrap_or_else(|| player_id.to_string()),
+        };
+        roster_seats.insert(seat.power_id, GameSeat { player_id, player_name });
+    }
+    let roster = GameSeatRoster {
+        game_id: game_id.clone(),
+        seats: roster_seats,
+    };
+    if let Err(err) = persist_game_seat_roster(state.inner.store.as_ref(), &roster).await {
+        tracing::error!(error = %err, %game_id, "failed to persist game seat roster");
+    }
+
     if let Err(err) = state.inner.rooms.remove(&id).await {
         tracing::error!(error = %err, %id, "failed to delete room after start");
     }
     drop_room_updates(&state, id).await;
 
     Ok(Json(StartRoomResponse { game_id }))
+}
+
+async fn get_game_seat_roster(State(state): State<ApiState>, Path(id): Path<String>, player: auth::KnownPlayer) -> Result<Json<GameSeatRoster>, LobbyError> {
+    let game_id = Uuid::parse_str(&id).map_err(|_| not_found("game seat roster not found"))?;
+    let holds_seat = match state.inner.players.get(player.id).await {
+        Ok(Some(shared)) => shared.read().await.games.iter().any(|game| game.game_id == id),
+        Ok(None) => false,
+        Err(err) => {
+            tracing::error!(error = %err, player_id = %player.id, "failed to load player for seat roster auth");
+            return Err((StatusCode::INTERNAL_SERVER_ERROR, Json(ErrorBody::new("failed to authorize seat roster"))));
+        }
+    };
+    if !holds_seat {
+        return Err(forbidden("only seated players can read this game seat roster"));
+    }
+    match load_game_seat_roster(state.inner.store.as_ref(), game_id).await {
+        Ok(Some(roster)) => Ok(Json(roster)),
+        Ok(None) => Err(not_found("game seat roster not found")),
+        Err(err) => {
+            tracing::error!(error = %err, %game_id, "failed to load game seat roster");
+            Err((StatusCode::INTERNAL_SERVER_ERROR, Json(ErrorBody::new("failed to load game seat roster"))))
+        }
+    }
 }
 
 /// `GET /lobby/rooms/{id}/ws` — subscribe to `RoomWsMessage` Snapshot frames.
@@ -572,6 +621,9 @@ pub async fn forget_game(state: &ApiState, game_id: &str) {
             Ok(true) => drop_room_updates(state, room_id).await,
             Ok(false) => {}
             Err(err) => tracing::error!(error = %err, %room_id, %game_id, "failed to delete leftover room after game delete"),
+        }
+        if let Err(err) = delete_game_seat_roster(state.inner.store.as_ref(), room_id).await {
+            tracing::error!(error = %err, %room_id, %game_id, "failed to delete game seat roster after game delete");
         }
     }
 }
@@ -868,6 +920,19 @@ mod tests {
         assert_eq!(guest_games[0]["power_id"], 1);
         assert_eq!(guest_games[0]["game_id"], room_id);
 
+        let (status, roster) = call(&app, json_req(Method::GET, &format!("/lobby/games/{game_id}/seats"), Some(&host), None)).await;
+        assert_eq!(status, StatusCode::OK, "{roster}");
+        assert_eq!(roster["game_id"], game_id);
+        assert_eq!(roster["seats"]["0"]["player_id"], host_id);
+        assert_eq!(roster["seats"]["0"]["player_name"], "Host");
+        assert_eq!(roster["seats"]["1"]["player_name"], "Guest");
+        assert!(roster["seats"].as_object().unwrap().get("0").is_some());
+        assert!(roster["seats"].as_object().unwrap().get("1").is_some());
+
+        let outsider = login(&state, "Outsider").await;
+        let (status, _) = call(&app, json_req(Method::GET, &format!("/lobby/games/{game_id}/seats"), Some(&outsider), None)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
         let (status, game) = call(&app, json_req(Method::GET, &format!("/games/{game_id}"), None, None)).await;
         assert_eq!(status, StatusCode::OK, "{game}");
         assert_eq!(game["id"], game_id);
@@ -883,6 +948,11 @@ mod tests {
         let (status, guest_games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some(&guest), None)).await;
         assert_eq!(status, StatusCode::OK, "{guest_games}");
         assert!(guest_games.as_array().unwrap().is_empty());
+
+        let (status, _) = call(&app, json_req(Method::GET, &format!("/lobby/games/{game_id}/seats"), Some(&host), None)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let forgotten_id = Uuid::parse_str(game_id).unwrap();
+        assert!(load_game_seat_roster(state.inner.store.as_ref(), forgotten_id).await.unwrap().is_none());
 
         let (status, _) = call(&app, json_req(Method::GET, &format!("/lobby/rooms/{room_id}"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
@@ -1160,6 +1230,100 @@ mod tests {
             assert_eq!(pushed_json["kind"], "Snapshot");
             assert_eq!(pushed_json["room"]["settings"]["selections"]["force"], "dual");
         }
+    }
+
+    #[tokio::test]
+    async fn presence_ws_hello_refcount_and_offline() {
+        use futures_util::StreamExt;
+        use tokio_tungstenite::tungstenite::Message as WsMessage;
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+        use tokio_tungstenite::tungstenite::http::header::COOKIE;
+
+        let (state, app) = test_app();
+        let alice = login(&state, "Alice").await;
+        let bob = login(&state, "Bob").await;
+        let alice_id = {
+            let (status, session) = call(&app, json_req(Method::GET, "/lobby/session", Some(&alice), None)).await;
+            assert_eq!(status, StatusCode::OK);
+            session["id"].as_str().unwrap().to_string()
+        };
+        let bob_id = {
+            let (status, session) = call(&app, json_req(Method::GET, "/lobby/session", Some(&bob), None)).await;
+            assert_eq!(status, StatusCode::OK);
+            session["id"].as_str().unwrap().to_string()
+        };
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let live = crate::api_router(state.clone());
+        tokio::spawn(async move {
+            axum::serve(listener, live).await.unwrap();
+        });
+
+        async fn connect_presence_ws(
+            addr: std::net::SocketAddr,
+            cookie: &str,
+        ) -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>> {
+            let mut req = format!("ws://{addr}/lobby/presence/ws").into_client_request().unwrap();
+            req.headers_mut().insert(COOKIE, cookie.parse().unwrap());
+            let (ws, _) = tokio_tungstenite::connect_async(req).await.expect("presence websocket connect");
+            ws
+        }
+
+        let mut alice_a = connect_presence_ws(addr, &alice).await;
+        let hello_a = match alice_a.next().await {
+            Some(Ok(WsMessage::Text(text))) => text,
+            other => panic!("expected Alice hello, got {other:?}"),
+        };
+        let hello_a_json: Value = serde_json::from_str(&hello_a).unwrap();
+        assert_eq!(hello_a_json["kind"], "Snapshot");
+        assert_eq!(hello_a_json["statuses"][&alice_id], "online");
+
+        let mut bob_ws = connect_presence_ws(addr, &bob).await;
+        let hello_b = match bob_ws.next().await {
+            Some(Ok(WsMessage::Text(text))) => text,
+            other => panic!("expected Bob hello, got {other:?}"),
+        };
+        let hello_b_json: Value = serde_json::from_str(&hello_b).unwrap();
+        assert_eq!(hello_b_json["kind"], "Snapshot");
+        let statuses = hello_b_json["statuses"].as_object().unwrap();
+        assert_eq!(statuses.len(), 2);
+        assert_eq!(statuses[&alice_id], "online");
+        assert_eq!(statuses[&bob_id], "online");
+
+        let bob_online = match alice_a.next().await {
+            Some(Ok(WsMessage::Text(text))) => text,
+            other => panic!("expected Bob online update on Alice, got {other:?}"),
+        };
+        let bob_online_json: Value = serde_json::from_str(&bob_online).unwrap();
+        assert_eq!(bob_online_json["kind"], "Update");
+        assert_eq!(bob_online_json["player_id"], bob_id);
+        assert_eq!(bob_online_json["status"], "online");
+
+        let mut alice_b = connect_presence_ws(addr, &alice).await;
+        let hello_ab = match alice_b.next().await {
+            Some(Ok(WsMessage::Text(text))) => text,
+            other => panic!("expected Alice second-tab hello, got {other:?}"),
+        };
+        let hello_ab_json: Value = serde_json::from_str(&hello_ab).unwrap();
+        assert_eq!(hello_ab_json["kind"], "Snapshot");
+        assert_eq!(hello_ab_json["statuses"].as_object().unwrap().len(), 2);
+
+        // Closing the first Alice tab must not mark Alice offline while the second tab remains.
+        alice_a.close(None).await.expect("close Alice tab A");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(state.inner.presence_conns.read().await.contains_key(&Uuid::parse_str(&alice_id).unwrap()));
+
+        alice_b.close(None).await.expect("close Alice tab B");
+        let alice_offline = match bob_ws.next().await {
+            Some(Ok(WsMessage::Text(text))) => text,
+            other => panic!("expected Alice offline update on Bob, got {other:?}"),
+        };
+        let alice_offline_json: Value = serde_json::from_str(&alice_offline).unwrap();
+        assert_eq!(alice_offline_json["kind"], "Update");
+        assert_eq!(alice_offline_json["player_id"], alice_id);
+        assert_eq!(alice_offline_json["status"], "offline");
+        assert!(!state.inner.presence_conns.read().await.contains_key(&Uuid::parse_str(&alice_id).unwrap()));
     }
 
     #[tokio::test]
