@@ -81,3 +81,11 @@ pub struct StartRoomResponse {
 pub enum RoomWsMessage {
     Snapshot { room: Room },
 }
+
+/// Server→client frame for `GET /lobby/presence/ws`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum PresenceWsMessage {
+    Snapshot { online: Vec<String> },
+    Update { player_id: String, online: bool },
+}

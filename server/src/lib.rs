@@ -11,7 +11,7 @@ mod lobby;
 
 use axis_store::{GameStore, load_library, open_from_env, resolve_config_dir};
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::net::SocketAddr;
 use std::path::{Path as FsPath, PathBuf};
@@ -85,6 +85,10 @@ pub(crate) struct AppState {
     pub(crate) store: Arc<dyn GameStore>,
     /// Live room snapshot fans for `GET /lobby/rooms/{id}/ws` (not persisted).
     pub(crate) room_updates: RwLock<HashMap<Uuid, broadcast::Sender<String>>>,
+    /// Live account presence: player_id → connection ids for `GET /lobby/presence/ws` (not persisted).
+    pub(crate) presence_conns: RwLock<HashMap<Uuid, HashSet<Uuid>>>,
+    /// Fan-out of serialized `PresenceWsMessage` JSON to presence subscribers.
+    pub(crate) presence_updates: broadcast::Sender<String>,
     webauthn: Webauthn,
     ceremonies: RwLock<HashMap<Uuid, Ceremony>>,
     cookie_secure: bool,
@@ -105,6 +109,7 @@ impl ApiState {
         let sessions = ReadThroughCache::new(Arc::new(SessionBackend::new(Arc::clone(&store))), max_capacity, time_to_idle);
         let rooms = ReadThroughCache::new(Arc::new(RoomBackend::new(Arc::clone(&store))), max_capacity, time_to_idle);
         let (webauthn, cookie_secure) = webauthn_from_env();
+        let (presence_updates, _) = broadcast::channel(256);
         Self {
             inner: Arc::new(AppState {
                 library,
@@ -114,6 +119,8 @@ impl ApiState {
                 rooms,
                 store,
                 room_updates: RwLock::new(HashMap::new()),
+                presence_conns: RwLock::new(HashMap::new()),
+                presence_updates,
                 webauthn,
                 ceremonies: RwLock::new(HashMap::new()),
                 cookie_secure,
