@@ -28,22 +28,19 @@ properties:
       a sea retreat destination must appear here in addition to being an
       attack source.
   combat_unloads:
-    type: array
-    items:
-      type: array
-      minItems: 3
-      maxItems: 3
-      items:
-        # All three slots are uint16 on the wire; the third is a unit count, not a territory
-        # id — reusing TerritoryId.yaml here is only for its uint16 representation (see
-        # `engine/build/openapi_uint16_patch.rs`, which maps this alias to `u16` but does not
-        # yet handle a bare `type: integer, format: uint16` in an inline array schema).
-        $ref: '../game_config/catalogs/TerritoryId.yaml'
+    allOf:
+      - $ref: './UnitMoves.yaml'
     description: >
-      Sea zone → hostile land unload events during combat move, with unit
-      count. Each item is `[sea, land, count]`. Used for amphibious assault
-      classification (edge presence) and shore-bombardment ship caps (edge
-      count, summed across entries sharing the same sea/land pair).
+      Hostile-land unload events recorded during this turn's combat move, as
+      abbreviated "tail" moves truncated to just the unload: `origin` is the
+      carrier's resting sea zone as combat begins, and the single path step
+      is the unload itself (`stack` snapshots the carrier, with its cargo
+      hold, at that point — the exact identity needed to materialize the
+      right cargo once the land's invading sea(s) clear, rather than guessing
+      from whatever matching cargo happens to be in the sea). Used for
+      amphibious assault classification (edge presence) and
+      shore-bombardment ship caps (summed cargo count across entries sharing
+      the same sea/land pair).
   combat_attack_sources:
     type: object
     additionalProperties:

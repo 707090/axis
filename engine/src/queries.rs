@@ -771,19 +771,20 @@ mod bombard_selection_query_tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
     use crate::domain::catalog::Resolve;
-    use crate::domain::catalog::test::{BLUE, RED, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
+    use crate::domain::catalog::test::{BLUE, RED, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::combat::BattleKind;
     use crate::domain::phase::CombatStep;
     use crate::domain::phase::TurnPhase;
     use crate::domain::rules::test::GameConfigBuilder;
-    use crate::domain::stack::BoardLayer;
+    use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves};
     use crate::domain::state::GameState;
 
     const CHANNEL: u16 = 0;
     const BEACH: u16 = 1;
     const BATTLESHIP: u16 = 1;
     const CRUISER: u16 = 2;
+    const TRANSPORT: u16 = 3;
 
     fn bombard_query_config() -> GameConfig {
         GameConfigBuilder::new("bombard-query")
@@ -793,6 +794,7 @@ mod bombard_selection_query_tests {
                 UNIT_INFANTRY.clone(),
                 Unit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
                 Unit::new(UnitDomain::Sea, CombatStats::new(3, 3, 2, 12), HitConstraint::Any, [UnitAbility::bombard(3)]),
+                UNIT_TRANSPORT.clone(),
             ])
             .catalog_territories(vec![Territory::sea(), Territory::land(1, BLUE)])
             .edges([(CHANNEL, BEACH)])
@@ -825,7 +827,17 @@ mod bombard_selection_query_tests {
         state.board.layer_mut(BoardLayer::Default).merge(&rules, beach, UnitStack::new(blue, infantry.clone(), 1).with_moved(&rules, false)).unwrap();
         state.board.layer_mut(BoardLayer::Default).merge(&rules, channel, UnitStack::new(red, bb.clone(), 1).with_moved(&rules, true)).unwrap();
         state.board.layer_mut(BoardLayer::Default).merge(&rules, channel, UnitStack::new(red, ca.clone(), 1).with_moved(&rules, false)).unwrap();
-        state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 2)];
+        let mut carrier = UnitStack::new(red, UnitId::new(TRANSPORT).resolve(&rules).clone(), 1);
+        carrier.cargo_mut(&rules).unwrap().merge(UnitStack::new(red, infantry.clone(), 2));
+        let tail = UnitMove::new(
+            TerritoryId::new(CHANNEL),
+            vec![MoveAction::Unload(TerritoryId::new(BEACH))],
+            carrier,
+            BoardLayer::Default,
+            &rules,
+        )
+        .expect("tail move");
+        state.turn_history.combat_unloads = UnitMoves::new(vec![tail]);
         state.phase = TurnPhase::Combat {
             step: CombatStep::SelectBombardment,
         };

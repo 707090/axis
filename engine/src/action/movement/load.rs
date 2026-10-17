@@ -83,31 +83,140 @@ pub fn apply_load_step(
     Ok(())
 }
 
+/// Strip `current`'s cargo out of `carrier`'s hold and place it into `into_layer` at `land_to`.
+///
+/// Combat Move never calls this at commit time (see `commit_unit_move`): cargo stays aboard its
+/// carrier there, and only comes ashore once the land's invading sea battles resolve
+/// (`materialize_amphibious_unloads_for_land`, which calls this with `BoardLayer::Beaches`) — so a
+/// transport sunk in one of those sea battles takes its cargo down with it, matching "cargo is
+/// destroyed if the transport is destroyed" (1942 2e p.13). Noncombat Move unloads immediately,
+/// calling this straight from commit with `BoardLayer::Default`: it never participates in a sea
+/// battle, so there's nothing to defer.
 pub fn apply_unload_step(
     rules: &Rules,
     board: &mut BoardPlacements,
     current: PowerId,
     carrier: &mut UnitStack,
     land_to: Territory,
-    phase: TurnPhase,
+    into_layer: BoardLayer,
 ) -> Result<(), MovementError> {
     let hold = carrier.cargo_mut(rules).ok_or(MovementError::EmptyCargo)?;
     if hold.is_empty() {
         return Err(MovementError::EmptyCargo);
     }
     let unload_stacks = hold.filter_units(rules, current).collect_stacks();
-    let ally_stacks = hold.filter_units(rules, !current).collect_stacks();
     if unload_stacks.is_empty() {
         return Err(MovementError::ForeignCargo);
     }
+    let ally_stacks = hold.filter_units(rules, !current).collect_stacks();
     *hold = ally_stacks;
-    let layer = match phase {
-        TurnPhase::CombatMove => BoardLayer::Beaches,
-        TurnPhase::NoncombatMove => BoardLayer::Default,
-        _ => return Err(MovementError::InvalidLoadPhase),
-    };
     for stack in unload_stacks.iter() {
-        board.add_stack_to_layer(rules, layer, land_to, stack.clone().with_moved(rules, true))?;
+        board.add_stack_to_layer(rules, into_layer, land_to, stack.clone().with_moved(rules, true))?;
+    }
+    Ok(())
+}
+
+/// Whether `candidate` is the carrier `tail_stack` names (same power/unit — *not* cargo: board
+/// consolidation may have merged this carrier's hold with a sibling tail move's, growing it past
+/// what any single recorded snapshot shows; and *not* `moved`, since opening a battle at the
+/// carrier's sea zone flips that flag on every participating stack there well after this snapshot
+/// was recorded) and still carries at least the cargo `tail_stack` recorded. The cargo check is
+/// what disambiguates two same-type carriers at the same sea bound for different lands with
+/// different cargo (an inf+arty transport vs. a 2-inf transport, say) — only the one actually
+/// holding the recorded composition can be the real match.
+fn carrier_still_holds_recorded_cargo(rules: &Rules, candidate: &UnitStack, tail_stack: &UnitStack) -> bool {
+    if candidate.power != tail_stack.power || candidate.unit != tail_stack.unit {
+        return false;
+    }
+    let Some(recorded) = tail_stack.cargo(rules) else { return true };
+    let Some(aboard) = candidate.cargo(rules) else { return recorded.is_empty() };
+    recorded
+        .iter()
+        .all(|item| aboard.iter().any(|stack| stack.power == item.power && stack.unit == item.unit && stack.moved == item.moved && stack.count >= item.count))
+}
+
+/// Move cargo announced as unloading into `land` this turn (see `TurnHistory::combat_unloads`)
+/// from its carrier's hold onto the Beaches layer. Called once `land`'s amphibious assault has no
+/// more contested invading sea zones left, so this runs exactly when the land step is about to
+/// open — whether that's immediately (no sea combat was ever needed) or after the last invading
+/// sea battle concludes.
+///
+/// Each recorded tail move names the exact carrier identity and cargo it unloaded, so the carrier
+/// to take cargo from is found by that identity (see [`carrier_still_holds_recorded_cargo`]) —
+/// never "whatever matching cargo happens to still be in the sea" — and only the *recorded* cargo
+/// is pulled from its hold, never the whole thing: the carrier found may have absorbed a sibling
+/// tail move's cargo too (board consolidation merges carriers with identical holds, e.g. two
+/// transports each carrying the same composition for two different lands), so taking everything in
+/// its hold would steal units meant for that other land. A carrier sunk in one of the invading sea
+/// battles simply won't be found any more, so its cargo never materializes — it was destroyed with
+/// the transport.
+///
+/// Idempotent by construction: a redundant call finds nothing left to take (the tail moves for a
+/// land already materialized no longer match anything on the board).
+pub fn materialize_amphibious_unloads_for_land(state: &mut GameState, land: Territory) -> Result<(), MovementError> {
+    let rules = state.rules.clone();
+    let current = state.current_power;
+    let tails: Vec<UnitMove> = state
+        .turn_history
+        .combat_unloads
+        .moves
+        .iter()
+        .filter(|mv| matches!(mv.path().first(), Some(MoveAction::Unload(unload_land)) if *unload_land == land.id))
+        .cloned()
+        .collect();
+    for tail in tails {
+        let Some(mut carrier) = state.board.stacks_in(tail.origin).iter().find(|s| carrier_still_holds_recorded_cargo(&rules, s, &tail.stack)).cloned() else {
+            continue; // the carrier was sunk fighting one of the invading sea battles -- its cargo goes down with it
+        };
+        state.board.take_stack(&rules, tail.origin, &carrier)?;
+
+        let mut to_unload = UnitStacks::new();
+        if let Some(recorded) = tail.stack.cargo(&rules) {
+            if let Some(hold) = carrier.cargo_mut(&rules) {
+                for item in recorded.filter_units(&rules, current) {
+                    if let Ok(taken) = hold.take(item) {
+                        to_unload.merge(taken);
+                    }
+                }
+            }
+        }
+        if !to_unload.is_empty() {
+            let mut unloading = carrier.clone();
+            if let Some(hold) = unloading.cargo_mut(&rules) {
+                *hold = to_unload;
+            }
+            apply_unload_step(&rules, &mut state.board, current, &mut unloading, land, BoardLayer::Beaches)?;
+        }
+        let sea_territory = *tail.origin.resolve(&rules);
+        state.board.add_stack(&rules, sea_territory, carrier)?;
+    }
+    state.board.consolidate_stacks(&rules);
+    Ok(())
+}
+
+/// Materialize every land whose amphibious assault has no contested invading sea left right now
+/// — called once right after Combat Move commits, so a land invaded only by seas that were never
+/// contested (or already clear) becomes visible as a pending battle immediately, rather than
+/// waiting on a sea battle that was never going to happen. `attempt_resolve_combat`'s own
+/// materialize call (same condition) covers every later transition, as each contested sea
+/// resolves; this is purely for the zero-contested-seas-at-all case that call can never reach,
+/// since nothing would ever open a battle to trigger it.
+pub fn materialize_ready_amphibious_assaults(state: &mut GameState) -> Result<(), MovementError> {
+    let lands: std::collections::BTreeSet<TerritoryId> = state
+        .turn_history
+        .combat_unloads
+        .moves
+        .iter()
+        .filter_map(|mv| match mv.path().first() {
+            Some(MoveAction::Unload(land)) => Some(*land),
+            _ => None,
+        })
+        .collect();
+    for land in lands {
+        if state.next_contested_invading_sea(land).is_none() {
+            let land_territory = *land.resolve(&state.rules);
+            materialize_amphibious_unloads_for_land(state, land_territory)?;
+        }
     }
     Ok(())
 }

@@ -1,4 +1,4 @@
-import type { PendingBattle, TerritoryId, TurnPhase } from '../api/types'
+import type { PendingBattle, TerritoryId, TurnPhase, UnitMoves } from '../api/types'
 import {
   isCombatAttackerDecisionPhase,
   isCombatPhase,
@@ -43,20 +43,21 @@ export function isCombatFamilyPhase(phase: TurnPhase): boolean {
 }
 
 /**
- * Unload seas for an amphibious land from `turn_history.combat_unloads` (`[sea, land, count]`).
+ * Unload seas for an amphibious land from `turn_history.combat_unloads` — each entry is an
+ * abbreviated "tail" move (`origin` is the carrier's resting sea zone, its single path step is
+ * the `Unload` into the land).
  */
 export function relatedSeaIdsForLand(
-  combatUnloads: ReadonlyArray<readonly number[]>,
+  combatUnloads: UnitMoves,
   land: TerritoryId,
 ): TerritoryId[] {
   const ids: TerritoryId[] = []
   const seen = new Set<number>()
-  for (const entry of combatUnloads) {
-    const sea = entry[0]
-    const dest = entry[1]
-    if (sea === undefined || dest !== land || seen.has(sea)) continue
-    seen.add(sea)
-    ids.push(sea)
+  for (const move of combatUnloads.moves) {
+    const unload = move.path[0]
+    if (unload?.kind !== 'Unload' || unload.territory !== land || seen.has(move.origin)) continue
+    seen.add(move.origin)
+    ids.push(move.origin)
   }
   return ids
 }

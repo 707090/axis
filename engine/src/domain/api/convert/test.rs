@@ -6,7 +6,8 @@ use super::{WireMobilizationPlacements, wire_stack_count};
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
 use crate::domain::combat::BattleKind;
-use crate::domain::stack::BoardLayer;
+use crate::domain::rules::Rules;
+use crate::domain::stack::{BoardLayer, UnitMove};
 
 pub use wire_stack_new as wire_stack;
 
@@ -105,6 +106,14 @@ pub fn wire_move_with_actions(
         stack: Box::new(stack),
         destination_layer: None,
     }
+}
+
+/// Build a domain [`UnitMove`] for test fixtures that need to seed `TurnHistory::combat_unloads`
+/// directly (bypassing a real Combat Move commit): an abbreviated single-step `Unload` tail move
+/// resting at `sea` with `carrier` (its cargo hold already loaded) unloading into `land`.
+pub fn unload_tail_move(rules: &Rules, sea: impl Into<TerritoryId>, land: impl Into<TerritoryId>, carrier: openapi_gen::UnitStack) -> UnitMove {
+    let wire = wire_move_with_actions(sea, [wire_unload(land)], carrier);
+    super::unit_move_from_openapi(rules, &wire).expect("valid tail unload move")
 }
 
 pub fn wire_move_sbr(territories: impl IntoIterator<Item = impl Into<TerritoryId>>, stack: openapi_gen::UnitStack) -> openapi_gen::UnitMove {

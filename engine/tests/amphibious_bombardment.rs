@@ -11,16 +11,17 @@ use axis_engine::domain::api::convert::test::{
     bombard_selection, press, resolve_combat_kind, select_aaa_casualty, select_attacker_casualties_on, select_bombard_casualty, select_bombardment,
     select_defender_casualties,
 };
-use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
+use axis_engine::domain::api::convert::test::{unit_stacks_single, unload_tail_move, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit as ApiUnit, UnitAbility, UnitDomain};
-use axis_engine::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
+use axis_engine::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue};
 use axis_engine::domain::catalog::{CatalogResolved, Power, PowerId, Territory, TerritoryId, Unit, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::rules::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::stack::BoardLayer;
+use axis_engine::domain::stack::UnitMoves;
 use axis_engine::domain::stack::UnitStack;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestGameRng;
@@ -33,6 +34,7 @@ const INFANTRY: u16 = 0;
 const BATTLESHIP: u16 = 1;
 const FIGHTER: u16 = 2;
 const AAA: u16 = 3;
+const TRANSPORT: u16 = 4;
 
 /// Sea zone + land territory with the full bombard-relevant unit catalog; no setup stacks —
 /// each test places units directly on the layers it needs.
@@ -45,6 +47,7 @@ fn bombard_config() -> GameConfig {
             ApiUnit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
             UNIT_FIGHTER.clone(),
             UNIT_AAA.clone(),
+            UNIT_TRANSPORT.clone(),
         ])
         .catalog_territories(vec![ApiTerritory::sea(), ApiTerritory::land(1, BLUE), ApiTerritory::sea()])
         .edges([(CHANNEL, BLUE_BEACH), (RED_SEA, BLUE_BEACH)])
@@ -68,9 +71,22 @@ fn place(state: &mut GameState, layer: BoardLayer, territory: Territory, power: 
     state.board.layer_mut(layer).merge(&rules, territory, UnitStack::new(power, unit.clone(), count)).unwrap();
 }
 
-/// Inject a Channel -> Blue Beach combat-unload edge recording `unload_count` land units.
-fn set_amphibious_turn_history(state: &mut GameState, unload_count: u16) {
-    state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BLUE_BEACH), unload_count)];
+/// Inject a Channel -> Blue Beach combat-unload edge: a transport carrying `unload_count`
+/// infantry, resting at Channel, unloading into Blue Beach.
+fn set_amphibious_turn_history(game_config: &GameConfig, state: &mut GameState, unload_count: u16) {
+    state.turn_history.combat_unloads = UnitMoves::new(vec![unload_move(game_config, CHANNEL, BLUE_BEACH, unload_count)]);
+}
+
+/// Build a tail unload move: a transport carrying `count` infantry, resting at `sea`, unloading
+/// at `land`.
+fn unload_move(game_config: &GameConfig, sea: u16, land: u16, count: u16) -> axis_engine::domain::stack::UnitMove {
+    let rules = game_config.try_rules().expect("validated");
+    let carrier = wire_stack_carrier(
+        power(game_config, RED).id,
+        UnitId::new(TRANSPORT),
+        unit_stacks_single(wire_stack_new(RED, INFANTRY, count)),
+    );
+    unload_tail_move(&rules, TerritoryId::new(sea), TerritoryId::new(land), carrier)
 }
 
 fn battleship_selection(
@@ -115,7 +131,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     place(&mut state, BoardLayer::Default, channel, red, unit(&game_config, BATTLESHIP), 1);
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&game_config, INFANTRY), 1);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&game_config, INFANTRY), 1);
-    set_amphibious_turn_history(&mut state, 1);
+    set_amphibious_turn_history(&game_config, &mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious), &mut rng).unwrap();
@@ -192,7 +208,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     // combat-move-resolve time and gives the battle something to actually fight over in round 1.
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&game_config, INFANTRY), 2);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&game_config, AAA), 1);
-    set_amphibious_turn_history(&mut state, 1);
+    set_amphibious_turn_history(&game_config, &mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious), &mut rng).unwrap();
@@ -318,7 +334,7 @@ fn bombard_then_aaa_still_fires() {
     // real attacker (fighter) to remove and the battle continues past both opening-fire steps.
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&game_config, INFANTRY), 2);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&game_config, AAA), 1);
-    set_amphibious_turn_history(&mut state, 1);
+    set_amphibious_turn_history(&game_config, &mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious), &mut rng).unwrap();
@@ -360,7 +376,7 @@ fn no_bombard_capable_ship_skips_bombard_phase() {
     // No ship at all in Channel — nothing eligible to bombard.
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&game_config, INFANTRY), 1);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&game_config, INFANTRY), 1);
-    set_amphibious_turn_history(&mut state, 1);
+    set_amphibious_turn_history(&game_config, &mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious), &mut rng).unwrap();
@@ -398,7 +414,7 @@ fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
     place(&mut state, BoardLayer::Default, channel, red, unit(&game_config, BATTLESHIP), 3);
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&game_config, INFANTRY), 1);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&game_config, INFANTRY), 5);
-    set_amphibious_turn_history(&mut state, 1);
+    set_amphibious_turn_history(&game_config, &mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious), &mut rng).unwrap();
@@ -440,10 +456,10 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
     place(&mut state, BoardLayer::Default, red_sea, red, unit(&game_config, BATTLESHIP), 2);
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&game_config, INFANTRY), 5);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&game_config, INFANTRY), 5);
-    state.turn_history.combat_unloads = vec![
-        (TerritoryId::new(CHANNEL), TerritoryId::new(BLUE_BEACH), 1),
-        (TerritoryId::new(RED_SEA), TerritoryId::new(BLUE_BEACH), 1),
-    ];
+    state.turn_history.combat_unloads = UnitMoves::new(vec![
+        unload_move(&game_config, CHANNEL, BLUE_BEACH, 1),
+        unload_move(&game_config, RED_SEA, BLUE_BEACH, 1),
+    ]);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious), &mut rng).unwrap();

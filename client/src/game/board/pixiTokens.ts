@@ -30,6 +30,13 @@ const CHIP_GAP = 0.16
 const CHIP_RADIUS = 0.32
 const BADGE_W = 0.57
 const FONT_SIZE = 1.3
+/**
+ * Canvas `measureFont` quantizes ascent/descent at sub‑10px sizes (board space is
+ * 0–100), so a raw `fontSize: FONT_SIZE` texture can exceed CHIP_H on Linux/Firefox.
+ * Render at a stable CSS px size and scale into board space instead.
+ */
+const LABEL_FONT_PX = 26
+const LABEL_SCALE = FONT_SIZE / LABEL_FONT_PX
 const CHIP_MIN_WIDTH = 2.6
 const ICON_PAD = 0.24
 const ICON_TEXT_GAP = 0.24
@@ -137,13 +144,92 @@ function makeChipLabel(label: string, ink: number): Text {
     resolution: tokenTextResolution,
     style: {
       fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-      fontSize: FONT_SIZE,
+      fontSize: LABEL_FONT_PX,
+      lineHeight: LABEL_FONT_PX,
       fontWeight: '700',
       fill: ink,
       align: 'center',
     },
   })
   text.anchor.set(0.5)
+  text.scale.set(LABEL_SCALE)
+  // #region agent log
+  {
+    const w = window as Window & { __axisChipLabelLogs?: number }
+    w.__axisChipLabelLogs = (w.__axisChipLabelLogs ?? 0) + 1
+    if (w.__axisChipLabelLogs <= 4) {
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d')
+      let metrics: Record<string, number | string | Record<string, number>> | null = null
+      if (ctx) {
+        // Pixi measureFont uses |ÉqÅ + M actualBoundingBox ascent/descent as texture height.
+        const METRICS_STRING = '|\u00C9q\u00C5'
+        const BASELINE_SYMBOL = 'M'
+        const atStyle = (px: number) => {
+          ctx.font = `700 ${px}px ui-sans-serif, system-ui, sans-serif`
+          const fontM = ctx.measureText(METRICS_STRING + BASELINE_SYMBOL)
+          const ascent = fontM.actualBoundingBoxAscent ?? NaN
+          const descent = fontM.actualBoundingBoxDescent ?? NaN
+          const dig = ctx.measureText(label)
+          const digAscent = dig.actualBoundingBoxAscent ?? NaN
+          const digDescent = dig.actualBoundingBoxDescent ?? NaN
+          const texH = ascent + descent
+          const glyphTop = ascent - digAscent
+          const glyphBot = ascent + digDescent
+          const visualCenter = (glyphTop + glyphBot) / 2
+          const texCenter = texH / 2
+          return {
+            px,
+            ascent,
+            descent,
+            texH,
+            digAscent,
+            digDescent,
+            glyphTop,
+            glyphBot,
+            shiftDown: visualCenter - texCenter,
+            texHvsChip: texH / CHIP_H,
+            overhangEachSide: (texH - CHIP_H) / 2,
+          }
+        }
+        metrics = {
+          resolvedFont: ctx.font,
+          atFontSize: atStyle(FONT_SIZE),
+          atLabelFontPx: atStyle(LABEL_FONT_PX),
+          at130: atStyle(130),
+        }
+      }
+      fetch('http://127.0.0.1:7610/ingest/eb0805a2-0e65-4c38-a391-44461ee36c8d', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': '02571e' },
+        body: JSON.stringify({
+          sessionId: '02571e',
+          runId: 'post-fix',
+          hypothesisId: 'A-B',
+          location: 'pixiTokens.ts:makeChipLabel',
+          message: 'chip label font metrics',
+          data: {
+            label,
+            FONT_SIZE,
+            LABEL_FONT_PX,
+            LABEL_SCALE,
+            CHIP_H,
+            textW: text.width,
+            textH: text.height,
+            textScale: text.scale.y,
+            textResolution: text.resolution,
+            tokenTextResolution,
+            dpr: window.devicePixelRatio || 1,
+            ua: navigator.userAgent,
+            platform: navigator.platform,
+            metrics,
+          },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {})
+    }
+  }
+  // #endregion
   return text
 }
 
@@ -265,13 +351,58 @@ function drawChip(g: Graphics, spec: ChipSpec, cx: number, cy: number): Rectangl
     g.path(placed)
     g.fill({ color: spec.ink })
     if (spec.text) {
-      spec.text.scale.set(scale)
+      spec.text.scale.set(LABEL_SCALE * scale)
       spec.text.position.set(iconX + iconW + ICON_TEXT_GAP * scale + spec.text.width / 2, cy)
     }
   } else if (spec.text) {
+    spec.text.scale.set(LABEL_SCALE * scale)
     spec.text.position.set(cx + badgeOffset / 2, cy)
-    spec.text.scale.set(scale)
   }
+  // #region agent log
+  if (spec.text) {
+    const wlog = window as Window & { __axisChipDrawLogs?: number }
+    wlog.__axisChipDrawLogs = (wlog.__axisChipDrawLogs ?? 0) + 1
+    if (wlog.__axisChipDrawLogs <= 4) {
+      const t = spec.text
+      const textTop = t.y - t.height * t.anchor.y
+      const textBottom = textTop + t.height
+      const chipTop = y
+      const chipBottom = y + h
+      fetch('http://127.0.0.1:7610/ingest/eb0805a2-0e65-4c38-a391-44461ee36c8d', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': '02571e' },
+        body: JSON.stringify({
+          sessionId: '02571e',
+          runId: 'post-fix',
+          hypothesisId: 'C-D-E',
+          location: 'pixiTokens.ts:drawChip',
+          message: 'chip vs text vertical bounds',
+          data: {
+            label: t.text,
+            cy,
+            textY: t.y,
+            textH: t.height,
+            textScaleY: t.scale.y,
+            anchorY: t.anchor.y,
+            chipTop,
+            chipBottom,
+            chipH: h,
+            textTop,
+            textBottom,
+            overhangTop: chipTop - textTop,
+            overhangBottom: textBottom - chipBottom,
+            textCenterVsChipCenter: t.y - cy,
+            dpr: window.devicePixelRatio || 1,
+            outerWidth: window.outerWidth,
+            innerWidth: window.innerWidth,
+            visualViewportScale: window.visualViewport?.scale ?? null,
+          },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {})
+    }
+  }
+  // #endregion
   return new Rectangle(x, y, w, h)
 }
 

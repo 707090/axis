@@ -166,6 +166,7 @@ impl GameState {
         let mut scratch = self.clone();
         let escorts_allowed = scratch.rules.options.sbr_escorts_interceptors;
         movement::apply_combat_move_orders(&mut scratch, &orders, escorts_allowed)?;
+        movement::load::materialize_ready_amphibious_assaults(&mut scratch)?;
         let next = if escorts_allowed && scratch.pending_battles().iter().any(|battle| battle.kind == BattleKind::StrategicBombing) {
             scratch.enter_commit_interceptors_or_after(None, rng)?
         } else {
@@ -249,6 +250,15 @@ impl GameState {
         //     combat::resolve_trivial_battle(self, pending)?;
         //     return self.after_pending_resolved(rng);
         // }
+
+        // Entering the land step of an amphibious assault (no more contested invading seas left,
+        // whether that's immediately or after the last one just resolved): materialize any
+        // announced cargo onto the beach *before* `ActiveBattle::create` re-derives pending
+        // battles — `pending_battles`/`next_amphibious_step` only see the land as contested once
+        // its attacking cargo is physically there.
+        if kind == BattleKind::Amphibious && territory.kind == TerritoryKind::Land && self.next_contested_invading_sea(territory.id).is_none() {
+            movement::load::materialize_amphibious_unloads_for_land(self, territory)?;
+        }
 
         let opened = ActiveBattle::create(self, territory, kind)?;
         let land_step = opened.kind == BattleKind::Amphibious && opened.amphibious_target.is_none();
@@ -605,6 +615,9 @@ impl GameState {
         // If the active battle has an amphibious target, it means the battle is part of an amphibious assault and we need to resolve the next step of that assault.
         if let Some(land) = battle.amphibious_target {
             let land = *land.resolve(&self.rules);
+            // A shared sea zone can ready more than one land's assault at once; sweep all of
+            // them, not just the one this battle's `amphibious_target` names.
+            movement::load::materialize_ready_amphibious_assaults(self)?;
             return self.attempt_resolve_combat(land, BattleKind::Amphibious, rng);
         }
 

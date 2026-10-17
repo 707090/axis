@@ -78,7 +78,13 @@ fn commit_unit_move(state: &mut GameState, unit_move: &UnitMove) -> Result<(), M
                     phase,
                     &state.rules,
                 )?;
-                load::apply_unload_step(&state.rules, &mut state.board, state.current_power, &mut moving, land_to, phase)?;
+                // Combat Move unload is announce-only here: `record_combat_unit_move` (above) already
+                // logged the (sea, land) edge, so leave the cargo aboard `moving` -- it's placed back
+                // onto the board unchanged below -- and let `materialize_amphibious_unloads_for_land`
+                // apply the real unload once the land's invading sea battles resolve.
+                if phase == TurnPhase::NoncombatMove {
+                    load::apply_unload_step(&state.rules, &mut state.board, state.current_power, &mut moving, land_to, BoardLayer::Default)?;
+                }
             }
         }
     }
