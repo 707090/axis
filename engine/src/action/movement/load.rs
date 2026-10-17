@@ -291,6 +291,10 @@ pub fn validate_load_step(
     if carrier.unit.resolve(&rules).cargo_profile().is_none() {
         return Err(MovementError::NonCarrierUnit { unit: carrier.unit });
     }
+    // A hold belongs to one hull: a merged group can't say which carrier gets the cargo.
+    if carrier.count != 1 {
+        return Err(MovementError::CarrierGroupCannotLoad { unit: carrier.unit });
+    }
     if land_from.kind != TerritoryKind::Land {
         return Err(MovementError::NotLandTerritory { territory: land_from.id });
     }
@@ -342,6 +346,10 @@ pub fn validate_unload_step(
     }
     if carrier.unit.resolve(&rules).cargo_profile().is_none() {
         return Err(MovementError::NonCarrierUnit { unit: carrier.unit });
+    }
+    // A hold belongs to one hull: a merged group can't say which carrier gets the cargo.
+    if carrier.count != 1 {
+        return Err(MovementError::CarrierGroupCannotLoad { unit: carrier.unit });
     }
     if land_to.kind != TerritoryKind::Land {
         return Err(MovementError::NotLandTerritory { territory: land_to.id });
@@ -504,6 +512,70 @@ mod tests {
             .edges([(SHORE, SEA), (SEA, BEACH)])
             .stacks(stacks)
             .expect_build("aaa-cargo-amph")
+    }
+
+    /// Without a size-1 guard, loading a merged `count=2` carrier group and not unloading the
+    /// same turn would place a board stack with `count: 2` and non-empty cargo back on the
+    /// board -- the exact invariant `UnitStack::add` exists to prevent, reached by direct cargo
+    /// mutation (`apply_load_step`) instead of a stack merge.
+    #[test]
+    fn rejects_load_onto_a_merged_multi_hull_carrier_group() {
+        let mut rng = TestGameRng::new();
+        let mut two_transports = wire_stack_carrier(RED, TRANSPORT, Vec::new());
+        two_transports.count = 2;
+        let game_config = amph_config([
+            (SHORE, wire_stack_new(RED, INF, 2)),
+            (SEA, two_transports.clone()),
+            (BEACH, wire_stack_new(BLUE, INF, 1)),
+        ]);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::NoncombatMove;
+        let before = state.clone();
+
+        let err = state
+            .play_wire(
+                &rules,
+                &noncombat_move(vec![wire_move_with_actions(
+                    SEA,
+                    [wire_load(SHORE, wire_stack_new(RED, INF, 1))],
+                    two_transports,
+                )]),
+                &mut rng,
+            )
+            .unwrap_err();
+
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::CarrierGroupCannotLoad { unit: UnitId::new(TRANSPORT) })
+        );
+        assert_eq!(state.board, before.board, "rejected load must not touch the board");
+    }
+
+    /// Mirrors the load-side guard: a merged carrier group can't unload either (though in
+    /// practice it can never carry cargo to unload once loading is blocked).
+    #[test]
+    fn rejects_unload_from_a_merged_multi_hull_carrier_group() {
+        let mut rng = TestGameRng::new();
+        let mut two_transports = wire_stack_carrier(RED, TRANSPORT, Vec::new());
+        two_transports.count = 2;
+        let game_config = amph_config([(SEA, two_transports.clone()), (BEACH, wire_stack_new(BLUE, INF, 1))]);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                &rules,
+                &combat_move(vec![wire_move_with_actions(SEA, [wire_unload(BEACH)], two_transports)]),
+                &mut rng,
+            )
+            .unwrap_err();
+
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::CarrierGroupCannotLoad { unit: UnitId::new(TRANSPORT) })
+        );
     }
 
     #[test]

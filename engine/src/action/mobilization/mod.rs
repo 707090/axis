@@ -66,7 +66,6 @@ fn validate_sea_air_landing(rules: &Rules, board: &BoardPlacements, territory: T
     for stack in rest {
         scratch.merge(stack);
     }
-    air_carrier::split_stacked_cargo_units(rules, &mut scratch);
     for aircraft in air {
         if let Some(leftover) = air_carrier::stow_aircraft_stack(rules, &mut scratch, aircraft, air_carrier::CarrierStowPolicy::OwnPower) {
             return Err(MobilizationError::NoSeaLanding {
@@ -191,7 +190,6 @@ pub fn apply(state: &mut GameState, action: MobilizationAction) -> Result<(), Mo
             continue;
         }
         let dest = state.board.stacks_mut().or_default_stacks(territory);
-        air_carrier::split_stacked_cargo_units(&state.rules, dest);
         for aircraft in air {
             if air_carrier::stow_aircraft_stack(&state.rules, dest, aircraft, air_carrier::CarrierStowPolicy::OwnPower).is_some() {
                 panic!("sea-zone air landing was validated during planning");
@@ -487,7 +485,7 @@ mod tests {
             .board
             .stacks_in(TerritoryId::new(1))
             .iter()
-            .filter_map(|stack| stack.cargo(&rules))
+            .filter_map(|stack| stack.cargo(&rules).ok())
             .flat_map(|cargo| cargo.iter())
             .map(|stack| stack.count)
             .sum();

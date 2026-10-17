@@ -149,7 +149,7 @@ fn try_stow_on_carrier(rules: &Rules, stacks: &mut UnitStacks, aircraft: &UnitSt
 /// hull's instead of N hulls'. Cargo on these stacks is always empty going in -- a cargo-bearing
 /// stack can't merge to `count>1` while carrying anything (see `UnitStack::add`) -- so splitting
 /// is just fan-out, nothing to redistribute.
-pub(crate) fn split_stacked_cargo_units(rules: &Rules, stacks: &mut UnitStacks) {
+fn split_stacked_cargo_units(rules: &Rules, stacks: &mut UnitStacks) {
     let old = std::mem::take(stacks);
     let mut expanded = UnitStacks::new();
     for stack in old {
@@ -177,6 +177,9 @@ pub(crate) fn stow_aircraft_stack(rules: &Rules, stacks: &mut UnitStacks, mut ai
     if aircraft.count == 0 {
         return None;
     }
+    // Every caller needs this: split first so capacity is read per hull, not pooled across a
+    // merged carrier group.
+    split_stacked_cargo_units(rules, stacks);
     loop {
         let Some(room) = stacks.iter().map(|carrier| carrier_remaining(rules, carrier, &aircraft, policy)).max() else {
             return Some(aircraft);
@@ -315,5 +318,48 @@ mod tests {
 
         assert_eq!(air_fuel_on_map(&state, 1), None);
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(4));
+    }
+
+    #[test]
+    fn restows_fighters_after_noncombat_move_across_two_merged_carrier_hulls() {
+        const AIR_FIGHTER: u16 = 0;
+        const CARRIER: u16 = 1;
+        let mut rng = TestGameRng::new();
+        let game_config = GameConfigBuilder::new("restow-multi-hull-carrier")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .land(2, RED)
+            .sea()
+            .edge(HOME_A, 1)
+            .unit(&UNIT_FIGHTER)
+            .unit(carrier_for_fighter(AIR_FIGHTER))
+            .stacks([
+                (1u16, wire_stack_aircraft(RED, AIR_FIGHTER, 3, 4)),
+                (
+                    1u16,
+                    crate::domain::api::openapi_gen::UnitStack {
+                        count: 2,
+                        ..wire_stack_carrier(RED, CARRIER, Vec::new())
+                    },
+                ),
+            ])
+            .expect_build("restow-multi-hull-carrier ruleset");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+
+        state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
+
+        assert_eq!(air_fuel_on_map(&state, 1), None, "all three fighters should have found a carrier slot");
+        let stowed: u16 = state
+            .board
+            .stacks_in(TerritoryId::new(1))
+            .iter()
+            .filter_map(|stack| stack.cargo(&rules).ok())
+            .flat_map(|cargo| cargo.iter())
+            .map(|stack| stack.count)
+            .sum();
+        assert_eq!(stowed, 3, "three fighters should fit across two carrier hulls (2 slots each)");
     }
 }
