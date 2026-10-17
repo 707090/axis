@@ -191,6 +191,7 @@ export function RoomPage({ player, roomId }: Props) {
   const isHost = room?.host_id === player.id
   const canEditSettings = Boolean(room && isHost)
   const selections = room ? effectiveSelections(room, profile) : null
+  const myAllianceId = room?.seats.find((seat) => seat.player_id === player.id)?.alliance_id
 
   return (
     <div className="lobby">
@@ -259,13 +260,14 @@ export function RoomPage({ player, roomId }: Props) {
               {room.seats.map((seat) => {
                 const mine = seat.player_id === player.id
                 const empty = !seat.player_id
+                const sameAlliance = myAllianceId === undefined || seat.alliance_id === myAllianceId
                 return (
                   <li key={seat.power_id}>
                     <span>
                       <strong>{seat.power_name}</strong>
                       <span className="muted"> · {seat.player_name ?? 'open'}</span>
                     </span>
-                    {empty ? (
+                    {empty && sameAlliance ? (
                       <button
                         type="button"
                         disabled={busy}
@@ -273,6 +275,8 @@ export function RoomPage({ player, roomId }: Props) {
                       >
                         Claim
                       </button>
+                    ) : empty ? (
+                      <span className="muted">other side</span>
                     ) : mine ? (
                       <button
                         type="button"

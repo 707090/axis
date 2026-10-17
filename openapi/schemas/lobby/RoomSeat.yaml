@@ -1,5 +1,5 @@
 type: object
-required: [power_id, power_name, player_id, player_name]
+required: [power_id, power_name, alliance_id, player_id, player_name]
 properties:
   power_id:
     type: integer
@@ -9,6 +9,13 @@ properties:
     type: string
     minLength: 1
     description: Display name from the loaded ruleset. Lobby UI must not load engine catalogs.
+  alliance_id:
+    type: integer
+    format: uint16
+    description: >
+      Catalog alliance id for this power. Players who already occupy a seat may only claim
+      further seats with the same alliance_id (same side). Defined here so the lobby spec
+      does not $ref Game API types.
   player_id:
     anyOf:
       - type: string
