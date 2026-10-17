@@ -4,7 +4,7 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain}
 use crate::domain::catalog::Resolve;
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
-use crate::domain::stack::{BattleSide, BoardLayer, UnitStackSlice};
+use crate::domain::stack::{BattleSide, BoardLayer, MoveAction, UnitStackSlice};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct PendingBattle {
@@ -99,6 +99,32 @@ impl GameState {
                 }
             }
         }
+        // A wholly-undefended amphibious target has no stack on any layer (cargo still deferred), so
+        // the loop above never visits it; catch it via the recorded unload instead.
+        let announced_lands: Vec<TerritoryId> = self
+            .turn_history
+            .combat_unloads
+            .moves
+            .iter()
+            .filter_map(|mv| match mv.path().first() {
+                Some(MoveAction::Unload(land)) => Some(*land),
+                _ => None,
+            })
+            .collect();
+        for land_id in announced_lands {
+            if !seen_land_or_sea.insert(land_id) {
+                continue;
+            }
+            let territory = *self.rules.board.expect_territory(land_id);
+            if self.next_amphibious_step(territory).is_some() {
+                let trivial = self.is_trivial_amphibious(land_id);
+                battles.push(if trivial {
+                    PendingBattle::trivial(land_id, BattleKind::Amphibious)
+                } else {
+                    PendingBattle::new(land_id, BattleKind::Amphibious)
+                });
+            }
+        }
         battles.sort();
         battles
     }
@@ -136,7 +162,11 @@ impl GameState {
     fn land_step_is_trivial(&self, territory: TerritoryId) -> bool {
         let stacks = self.board.fighting_stacks_at(territory);
         let attacker = self.current_power;
-        if !stacks.filter_units(&self.rules, BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
+        // Deferred amphibious cargo won't show up in `fighting_stacks_at` yet; `combat_unloads`
+        // stands in for physical presence.
+        let attacker_has_land_units =
+            stacks.filter_units(&self.rules, BattleSide::attacking(attacker) & UnitDomain::Land).has_any() || self.was_amphibious_assault_target(territory);
+        if !attacker_has_land_units {
             return false;
         }
         let defenders: Vec<_> = stacks.filter_units(&self.rules, BattleSide::defending(attacker)).cloned().collect();

@@ -78,7 +78,11 @@ fn commit_unit_move(state: &mut GameState, unit_move: &UnitMove) -> Result<(), M
                     phase,
                     &state.rules,
                 )?;
-                load::apply_unload_step(&state.rules, &mut state.board, state.current_power, &mut moving, land_to, phase)?;
+                // Combat Move only announces the unload (logged above); the cargo stays aboard until
+                // `materialize_amphibious_unloads_for_land` applies it once the invading sea clears.
+                if phase == TurnPhase::NoncombatMove {
+                    load::apply_unload_step(&state.rules, &mut state.board, state.current_power, &mut moving, land_to, BoardLayer::Default)?;
+                }
             }
         }
     }

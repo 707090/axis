@@ -1,6 +1,7 @@
 use axis_engine::domain::api::convert::test::{
     combat_move_with_sbr, commit_interceptor_at, commit_interceptors_empty, resolve_combat_kind, select_sbr_attacker_casualties_on,
-    select_sbr_defender_casualty_on, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new,
+    select_sbr_defender_casualty_on, unit_stacks_single, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new,
+    wire_unload,
 };
 use axis_engine::domain::api::openapi_gen::Options;
 use axis_engine::domain::api::openapi_gen::Territory;
@@ -408,4 +409,68 @@ fn flag_on_no_interceptors_still_withdraws_escorts_before_aa() {
         1
     );
     assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("IC").damage, 2);
+}
+
+/// SBR must fully resolve before any amphibious assault, even a trivial/undefended one reached via
+/// a never-contested sea (1942 2e p.11). Regression for a bug where the trivial amphibious
+/// assault's cargo materialized onto the beach -- and the land auto-captured -- immediately at
+/// Combat Move commit, racing ahead of the still-pending SBR raid.
+#[test]
+fn sbr_resolves_before_trivial_amphibious_assault_materializes() {
+    const SEA: u16 = 2;
+    const TARGET_LAND: u16 = 3;
+
+    let mut rng = TestGameRng::new();
+    rng.constant(2); // Facility AA misses (threshold 1); the damage die is worth 2.
+    let game_config = GameConfigBuilder::new("sbr-before-amphibious")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .land(3, RED)
+        .land(2, BLUE)
+        .sea()
+        .land(0, BLUE)
+        .units([UNIT_INFANTRY.clone(), UNIT_BOMBER.clone(), UNIT_TRANSPORT.clone()])
+        .structure(industrial_complex())
+        .edges([(HOME_A, HOME_B), (SEA, TARGET_LAND)])
+        .stack(HOME_A, wire_stack_new(RED, SBR_BOMBER, 1))
+        .stack(SEA, wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))))
+        .structure_at(HOME_B, 0)
+        .expect_build("sbr-before-amphibious ruleset");
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            &rules,
+            &combat_move_with_sbr(
+                vec![wire_move_with_actions(
+                    SEA,
+                    [wire_unload(TARGET_LAND)],
+                    wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))),
+                )],
+                vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_BOMBER, 1))],
+            ),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+    assert_eq!(
+        state.pending_battles(),
+        vec![
+            PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
+            PendingBattle::trivial(TerritoryId::new(TARGET_LAND), BattleKind::Amphibious),
+        ]
+    );
+    assert!(
+        state.board.stacks_in_beaches(TerritoryId::new(TARGET_LAND)).is_empty(),
+        "amphibious cargo must not materialize before the pending SBR raid resolves"
+    );
+
+    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing), &mut rng).unwrap();
+
+    // SBR is now fully resolved; the trivial amphibious assault auto-drains behind it.
+    assert_eq!(state.phase, TurnPhase::NoncombatMove);
+    assert_eq!(state.owner(TerritoryId::new(TARGET_LAND)).map(|p| p.id.get()), Some(RED));
 }

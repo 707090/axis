@@ -309,7 +309,14 @@ impl GameState {
     pub(crate) fn next_amphibious_step(&self, land: Territory) -> Option<Territory> {
         if let Some(sea) = self.next_contested_invading_sea(land.id) {
             Some(sea)
-        } else if self.is_battle_contested(land.id) || self.is_trivial_land_takeover(land) {
+        } else if self.is_battle_contested(land.id)
+            || self.is_trivial_land_takeover(land)
+            || (self.was_amphibious_assault_target(land.id) && !self.turn_history.has_combat_concluded(land.id))
+        {
+            // The last disjunct covers a *real* (non-trivial) land defense whose cargo is still
+            // deferred aboard its carrier, so it has no board presence for `is_battle_contested`
+            // to find yet: the recorded unload stands in for it until the land step actually runs
+            // and concludes (whatever the outcome).
             Some(land)
         } else {
             None

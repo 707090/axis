@@ -250,6 +250,11 @@ impl GameState {
         //     return self.after_pending_resolved(rng);
         // }
 
+        // Materialize before `ActiveBattle::create` re-derives pending battles off physical presence.
+        if kind == BattleKind::Amphibious && territory.kind == TerritoryKind::Land && self.next_contested_invading_sea(territory.id).is_none() {
+            movement::load::materialize_amphibious_unloads_for_land(self, territory)?;
+        }
+
         let opened = ActiveBattle::create(self, territory, kind)?;
         let land_step = opened.kind == BattleKind::Amphibious && opened.amphibious_target.is_none();
         let land = opened.territory;
