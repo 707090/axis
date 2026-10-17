@@ -1,5 +1,6 @@
 //! Shore bombardment selection at amphibious land-battle open (Conduct Combat step 2).
 
+use crate::domain::BattleSide;
 use crate::domain::catalog::Resolve;
 use std::collections::BTreeMap;
 
@@ -8,11 +9,9 @@ use crate::domain::catalog::{PowerId, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::phase::{CombatStep, TurnPhase};
-use crate::domain::rules::Board;
 use crate::domain::rules::Rules;
-use crate::domain::stack::{BoardPlacements, MoveAction, UnitStack};
+use crate::domain::stack::{BoardPlacements, MoveAction, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
-use crate::domain::turn_history::TurnHistory;
 
 /// One invading sea zone the firer picker must cover for the active amphibious land battle.
 #[derive(Clone, Debug)]
@@ -56,19 +55,13 @@ pub fn bombard_selection_options<'a>(state: &'a GameState) -> Option<(TerritoryI
 }
 
 /// Whether the attacker must choose firers before this land battle's opening fire.
-pub fn land_needs_bombardment_select(
-    rules: &Rules,
-    turn_history: &TurnHistory,
-    placements: &BoardPlacements,
-    current: PowerId,
-    board: &Board,
-    land: TerritoryId,
-) -> bool {
-    board.neighbors(land).iter().copied().any(|sea| {
-        turn_history.combat_unloaded_between(sea, land)
-            && !turn_history.has_combat_concluded(sea)
-            && eligible_ships_in_sea(rules, placements, current, sea).next().is_some()
-    })
+pub fn land_needs_bombardment_select(state: &GameState, land: TerritoryId) -> bool {
+    state.board.fighting_stacks_at(land).filter_units(&state.rules, BattleSide::defending(state.current_power)).has_any()
+        && state.rules.board.neighbors(land).iter().copied().any(|sea| {
+            state.turn_history.combat_unloaded_between(sea, land)
+                && !state.turn_history.has_combat_concluded(sea)
+                && eligible_ships_in_sea(&state.rules, &state.board, state.current_power, sea).next().is_some()
+        })
 }
 
 pub fn apply_selection(state: &mut GameState, selections: &[BombardSelection]) -> Result<(), CombatError> {

@@ -49,7 +49,7 @@ impl Game {
     pub fn with_rng(game_config: &openapi_gen::GameConfig, rng: GameRngBox) -> Self {
         let rules = Arc::new(game_config.try_rules().expect("GameConfig must be validated before Game::with_rng"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        if rules.options.as_ref().and_then(|o| o.research.as_ref()).is_some() && state.capital_controlled_by_original_owner(state.current_power()) {
+        if rules.options.research.is_some() && state.capital_controlled_by_original_owner(state.current_power()) {
             state.phase = crate::domain::phase::TurnPhase::Research {
                 step: crate::domain::phase::ResearchStep::BuyDice,
             };
@@ -196,7 +196,7 @@ mod tests {
             research: None,
         });
         let game = Game::from_game_config(&game_config);
-        assert!(game.rules.options.as_ref().is_some_and(|o| o.sbr_escorts_interceptors));
+        assert!(game.rules.options.sbr_escorts_interceptors);
     }
 
     fn live_red_turn(game_config: &GameConfig) -> Game {
