@@ -4,7 +4,7 @@ use axis_engine::action::PhaseAction;
 use axis_engine::domain::api::convert::test::{
     combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty, select_bombard_casualty, select_bombardment,
 };
-use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
+use axis_engine::domain::api::convert::test::{unit_stacks_single, unload_tail_move, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::convert::{
     ConvertError, TerritoryKeyContext, game_state_from_openapi, game_state_to_openapi, phase_action_from_openapi, turn_history_from_openapi,
 };
@@ -13,7 +13,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::catalog::{CatalogResolved, PowerId, Resolve, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::purchases::Purchases;
-use axis_engine::domain::stack::UnitStacks;
+use axis_engine::domain::stack::{UnitMoves, UnitStacks};
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::turn_history::TurnHistory;
 use std::collections::{BTreeMap, BTreeSet};
@@ -94,7 +94,7 @@ fn game_state_with_null_control_converts_to_openapi() {
     assert!(openapi.active_battle.is_none());
     // turn_history keeps the begin-turn snapshot from from_game_config, not the mutated control map.
     assert!(!openapi.turn_history.control_at_turn_start.additional_properties.is_empty());
-    assert!(openapi.turn_history.combat_unloads.is_empty());
+    assert!(openapi.turn_history.combat_unloads.moves.is_empty());
     assert!(openapi.turn_history.combat_attack_sources.additional_properties.is_empty());
 }
 
@@ -115,10 +115,15 @@ fn turn_history_wire_round_trips() {
     let mut sources = BTreeMap::new();
     sources.insert(west.id, BTreeSet::from([east.id, sea.id]));
 
+    // A transport (unit id 2 in `example_tiny`) carrying 2 infantry, resting at `sea` as combat
+    // begins, unloading into `west` — the abbreviated "tail" move `combat_unloads` now stores.
+    let carrier = wire_stack_carrier(red.id, UnitId::new(2), unit_stacks_single(wire_stack_new(red.id, UnitId::new(0), 2)));
+    let tail = unload_tail_move(&rules, sea.id, west.id, carrier);
+
     let history = TurnHistory {
         control_at_turn_start: control,
         sea_friendly_at_turn_start: BTreeSet::from([sea.id]),
-        combat_unloads: vec![(sea.id, west.id, 2)],
+        combat_unloads: UnitMoves::new(vec![tail]),
         combat_attack_sources: sources,
         concluded_combats: BTreeSet::from([sea.id]),
         disengaged_territories: BTreeSet::new(),
@@ -131,7 +136,8 @@ fn turn_history_wire_round_trips() {
     .unwrap()
     .turn_history;
 
-    assert_eq!(wire.combat_unloads, vec![vec![sea.id.get(), west.id.get(), 2]]);
+    assert_eq!(wire.combat_unloads.moves.len(), 1);
+    assert_eq!(wire.combat_unloads.moves[0].origin, sea.id.get());
     assert_eq!(wire.sea_friendly_at_turn_start, vec![sea.id.get()]);
     assert_eq!(
         wire.combat_attack_sources.additional_properties.get(&west.id.get().to_string()),
@@ -151,7 +157,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
             additional_properties: BTreeMap::from([("nope".to_string(), 0u16)]),
         },
         sea_friendly_at_turn_start: Vec::new(),
-        combat_unloads: Vec::new(),
+        combat_unloads: openapi_gen::UnitMoves { moves: Vec::new() },
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: BTreeMap::new(),
         },

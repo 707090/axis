@@ -79,7 +79,7 @@ fn active_battle_to_openapi(rules: &Rules, battle: &ActiveBattle) -> openapi_gen
     }
 }
 
-fn turn_history_to_openapi(history: &TurnHistory) -> openapi_gen::TurnHistory {
+fn turn_history_to_openapi(rules: &Rules, history: &TurnHistory) -> openapi_gen::TurnHistory {
     let mut combat_attack_sources = BTreeMap::new();
     for (battle, sources) in &history.combat_attack_sources {
         let mut ids: Vec<u16> = sources.iter().map(|id| id.get()).collect();
@@ -95,7 +95,7 @@ fn turn_history_to_openapi(history: &TurnHistory) -> openapi_gen::TurnHistory {
             additional_properties: control_to_openapi(&history.control_at_turn_start).additional_properties,
         },
         sea_friendly_at_turn_start,
-        combat_unloads: history.combat_unloads.iter().map(|&(sea, land, count)| vec![sea.get(), land.get(), count]).collect(),
+        combat_unloads: unit_moves_to_openapi(rules, &history.combat_unloads),
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: combat_attack_sources,
         },
@@ -124,20 +124,11 @@ pub fn turn_history_from_openapi(rules: &Rules, wire: &openapi_gen::TurnHistory)
         sea_friendly_at_turn_start.insert(sea_id);
     }
 
-    let mut combat_unloads = Vec::with_capacity(wire.combat_unloads.len());
-    for entry in &wire.combat_unloads {
-        if entry.len() != 3 {
-            return Err(ConvertError::InvalidWire(format!(
-                "combat_unloads entry must be [sea, land, count], got {} ids",
-                entry.len()
-            )));
+    let combat_unloads = unit_moves_from_openapi(rules, &wire.combat_unloads.moves)?;
+    for mv in &combat_unloads.moves {
+        if !matches!(mv.path().first(), Some(MoveAction::Unload(_))) || mv.path().len() != 1 {
+            return Err(ConvertError::InvalidWire("combat_unloads entry must be a single Unload step".to_string()));
         }
-        let sea = TerritoryId::new(entry[0]);
-        let land = TerritoryId::new(entry[1]);
-        let count = entry[2];
-        rules.try_territory(sea).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
-        rules.try_territory(land).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
-        combat_unloads.push((sea, land, count));
     }
 
     let mut combat_attack_sources = BTreeMap::new();
@@ -200,7 +191,7 @@ pub fn game_state_to_openapi(rules: &Rules, state: &GameState) -> Result<openapi
         mobilization_zone: Purchases::to_wire(&rules, &state.mobilization_zone),
         techs: techs_to_openapi(&state.techs),
         active_battle: state.active_battle.as_ref().map(|battle| active_battle_to_openapi(rules, battle)),
-        turn_history: turn_history_to_openapi(&state.turn_history),
+        turn_history: turn_history_to_openapi(rules, &state.turn_history),
     })
 }
 
@@ -634,6 +625,21 @@ pub(crate) fn move_action_to_openapi(rules: &Rules, step: &MoveAction) -> openap
             territory: territory.get(),
             cargo: Box::new(UnitStack::to_wire(rules, cargo)),
         }),
+    }
+}
+
+pub(crate) fn unit_move_to_openapi(rules: &Rules, mv: &UnitMove) -> openapi_gen::UnitMove {
+    openapi_gen::UnitMove {
+        origin: mv.origin.get(),
+        path: mv.path().iter().map(|step| move_action_to_openapi(rules, step)).collect(),
+        stack: Box::new(UnitStack::to_wire(rules, &mv.stack)),
+        destination_layer: Some(mv.destination_layer.into()),
+    }
+}
+
+pub(crate) fn unit_moves_to_openapi(rules: &Rules, moves: &UnitMoves) -> openapi_gen::UnitMoves {
+    openapi_gen::UnitMoves {
+        moves: moves.moves.iter().map(|mv| unit_move_to_openapi(rules, mv)).collect(),
     }
 }
 

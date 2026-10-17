@@ -2,7 +2,7 @@ use crate::domain::catalog::Resolve;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::catalog::{Power, PowerId, Territory, TerritoryId};
-use super::stack::{BoardPlacements, MoveAction, UnitMove};
+use super::stack::{BoardLayer, BoardPlacements, MoveAction, UnitMove, UnitMoves, UnitStack};
 use super::territory_status::is_territory_friendly;
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::api::openapi_gen::UnitDomain;
@@ -13,11 +13,17 @@ pub struct TurnHistory {
     pub control_at_turn_start: BTreeMap<TerritoryId, PowerId>,
     /// Sea zones friendly to the active power at turn start (no enemy surface warships).
     pub sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
-    /// Sea zone → hostile land unload events during combat move, with unit count: amphibious
-    /// assault classification (edge presence) and shore-bombardment ship caps (edge count).
-    /// Multiple entries for the same (sea, land) pair accumulate rather than merge — sum matching
-    /// entries to get the total unloaded from a given sea zone into a given land this turn.
-    pub combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
+    /// Hostile-land unload events during this turn's combat move, recorded as abbreviated "tail"
+    /// moves truncated to just the unload: `origin` is the carrier's resting sea zone as combat
+    /// begins, and the single path step is the unload itself, with `stack` snapshotting the
+    /// carrier (and its cargo hold) at that point. Storing the real stack -- rather than just a
+    /// `(sea, land, count)` edge -- is what lets `materialize_amphibious_unloads_for_land` take
+    /// the *exact* cargo that was announced, instead of guessing from whatever matching cargo
+    /// happens to still be in the sea (ambiguous whenever two different assaults share a sea zone
+    /// with differently-composed cargo). Used for amphibious assault classification (edge
+    /// presence) and shore-bombardment ship caps (summed cargo count across entries sharing the
+    /// same sea/land pair).
+    pub combat_unloads: UnitMoves,
     /// Battle territory → territories attackers entered from during combat move.
     pub combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
     /// Territories where Conduct Combat has been fought this turn (including trivial
@@ -46,7 +52,7 @@ impl TurnHistory {
         Self {
             control_at_turn_start: control.clone(),
             sea_friendly_at_turn_start,
-            combat_unloads: Vec::new(),
+            combat_unloads: UnitMoves::new(Vec::new()),
             combat_attack_sources: BTreeMap::new(),
             concluded_combats: BTreeSet::new(),
             disengaged_territories: BTreeSet::new(),
@@ -60,11 +66,16 @@ impl TurnHistory {
 
     /// Total units unloaded from `sea` into `land` this turn (0 if no such edge exists).
     ///
-    /// Sums every recorded unload event for this exact pair — used to cap shore-bombardment
-    /// ships per sea zone, not by the land territory's total beached units (which would blur
-    /// together unloads from multiple sea zones targeting the same land).
-    pub fn combat_unload_count(&self, sea: TerritoryId, land: TerritoryId) -> u16 {
-        self.combat_unloads.iter().filter(|&&(s, l, _)| s == sea && l == land).map(|&(_, _, count)| count).sum()
+    /// Sums every recorded unload event's cargo for this exact pair — used to cap
+    /// shore-bombardment ships per sea zone, not by the land territory's total beached units
+    /// (which would blur together unloads from multiple sea zones targeting the same land).
+    pub fn combat_unload_count(&self, rules: &Rules, sea: TerritoryId, land: TerritoryId) -> u16 {
+        self.combat_unloads
+            .moves
+            .iter()
+            .filter(|mv| mv.origin == sea && matches!(mv.path().first(), Some(MoveAction::Unload(l)) if *l == land))
+            .map(|mv| mv.stack.cargo(rules).map_or(0, |cargo| cargo.iter().map(|stack| stack.count).sum()))
+            .sum()
     }
 
     pub fn has_combat_concluded(&self, territory: TerritoryId) -> bool {
@@ -89,23 +100,41 @@ impl TurnHistory {
             return;
         }
         let mut current = unit_move.origin;
+        // Snapshot of the carrier (identity + cargo hold) as it stands at each point along the
+        // path -- mirrors `commit_unit_move`'s own `moving` so that, by the time we reach an
+        // Unload step, this exactly matches what ends up resting on the board (same identity,
+        // same final `moved`), and can later be taken back off it by identity alone.
+        let mut carrier = unit_move.stack.clone();
+        let final_moved = unit_move.traveled();
         for step in unit_move.path() {
             match step {
                 MoveAction::Travel(dest) => {
                     self.record_attack_source(*dest, current);
                     current = *dest;
                 }
+                MoveAction::Load { cargo, .. } => {
+                    if let Some(hold) = carrier.cargo_mut(rules) {
+                        hold.merge(cargo.clone());
+                    }
+                }
                 MoveAction::Unload(land) => {
-                    self.record_combat_unload(current, *land, unit_move.stack.count);
+                    let resting = carrier.clone().with_moved(rules, final_moved);
+                    self.record_combat_unload(rules, current, *land, resting);
                     self.record_attack_source(*land, current);
                 }
-                MoveAction::Load { .. } => {}
             }
         }
     }
 
-    fn record_combat_unload(&mut self, sea: TerritoryId, land: TerritoryId, count: u16) {
-        self.combat_unloads.push((sea, land, count));
+    /// Record an unload as an abbreviated "tail" move: `sea` → `[Unload(land)]`, carrying
+    /// `resting_carrier` (the carrier's identity + cargo hold at the moment it unloads) so
+    /// `materialize_amphibious_unloads_for_land` can later take the exact matching stack back off
+    /// the board instead of guessing. Construction mirrors an already-validated path, so this
+    /// can't fail in practice.
+    fn record_combat_unload(&mut self, rules: &Rules, sea: TerritoryId, land: TerritoryId, resting_carrier: UnitStack) {
+        let tail = UnitMove::new(sea, vec![MoveAction::Unload(land)], resting_carrier, BoardLayer::Default, rules)
+            .expect("tail unload move reconstructed from an already-validated combat move path");
+        self.combat_unloads.moves.push(tail);
     }
 
     pub fn record_attack_source(&mut self, battle_territory: TerritoryId, from_territory: TerritoryId) {
@@ -129,7 +158,7 @@ impl TurnHistory {
     }
 
     pub fn combat_unloaded_between(&self, sea: TerritoryId, land: TerritoryId) -> bool {
-        self.combat_unloads.iter().any(|&(s, l, _)| s == sea && l == land)
+        self.combat_unloads.unloads_with_location().any(|(at, dest)| at == sea && dest == land)
     }
 
     pub fn valid_retreat_destination(&self, battle_territory: TerritoryId, destination: TerritoryId) -> bool {
@@ -165,7 +194,7 @@ mod tests {
         );
 
         assert!(state.turn_history.controlled_at_turn_start(TerritoryId::new(EASTLAND), PowerId::new(RED)));
-        assert!(state.turn_history.combat_unloads.is_empty());
+        assert!(state.turn_history.combat_unloads.moves.is_empty());
         assert!(state.turn_history.combat_attack_sources.is_empty());
         // example_tiny's Narrow Sea has only a Blue transport (Passive) → friendly to Red.
         assert!(state.turn_history.sea_was_friendly_at_turn_start(TerritoryId::new(NARROW_SEA)));
