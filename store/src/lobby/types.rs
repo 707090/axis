@@ -28,6 +28,8 @@ pub struct RoomSettings {
 pub struct RoomSeat {
     pub power_id: u16,
     pub power_name: String,
+    /// Catalog alliance id for this power. Multi-power players must stay on one side.
+    pub alliance_id: u16,
     /// Occupancy identity. Authorization uses this field, not [`Self::player_name`].
     pub player_id: Option<Uuid>,
     /// Display only; resolved from [`Self::player_id`] when serving clients.
