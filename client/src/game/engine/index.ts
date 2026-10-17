@@ -155,7 +155,7 @@ export function mobilizationSites(queries: EngineQueries, state: GameState): Mob
 }
 
 /**
- * Engine-derived required casualty assignment and eligible stacks.
+ * Engine-derived required casualty assignment, eligible stacks, and cheapest-first suggested casualties.
  */
 export function casualtySelection(queries: EngineQueries, state: GameState): CasualtySelection {
   return JSON.parse(queries.casualty_selection(JSON.stringify(state))) as CasualtySelection

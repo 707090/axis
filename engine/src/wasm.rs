@@ -77,7 +77,7 @@ impl WasmQueries {
         is_territory_attackable_json(&self.game_config, state_json, territory, power).map_err(to_js_err)
     }
 
-    /// Required casualty assignment plus eligible stacks for the current phase.
+    /// Required casualty assignment, eligible stacks, and cheapest-first suggested casualties.
     ///
     /// Returns a JSON OpenAPI `CasualtySelection` object.
     #[wasm_bindgen]

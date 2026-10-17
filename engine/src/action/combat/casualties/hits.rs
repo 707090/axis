@@ -17,7 +17,7 @@ fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
     }
 }
 
-fn expand_hits_by_priority(rules: &Rules, hits: &CombatHits, stacks: &[UnitStack]) -> Vec<(UnitId, HitConstraint)> {
+pub(super) fn expand_hits_by_priority(rules: &Rules, hits: &CombatHits, stacks: &[UnitStack]) -> Vec<(UnitId, HitConstraint)> {
     let mut remaining_hits: Vec<(UnitId, HitConstraint)> = Vec::new();
     for (&unit_id, &count) in &hits.by_unit {
         let constraint = lookup_firer(rules, stacks, unit_id).map(|u| u.hit_constraint).unwrap_or(HitConstraint::Any);

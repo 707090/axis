@@ -262,7 +262,7 @@ pub fn enemy_has_ability_json(game_config: &openapi_gen::GameConfig, state_json:
 pub fn casualty_selection_json(game_config: &openapi_gen::GameConfig, state_json: &str) -> Result<openapi_gen::CasualtySelection, QueryError> {
     let rules = game_config.try_rules()?;
     let _ = game_config;
-    use crate::action::combat::casualties::{eligible_casualty_stacks, required_casualty_selection};
+    use crate::action::combat::casualties::{eligible_casualty_stacks, required_casualty_selection, suggested_casualties};
     use crate::domain::api::convert::{combat_hits_to_openapi, layered_unit_stacks_to_openapi};
 
     let live = decode_live_state(&rules, state_json)?;
@@ -274,7 +274,8 @@ pub fn casualty_selection_json(game_config: &openapi_gen::GameConfig, state_json
         }
     });
     let eligible = layered_unit_stacks_to_openapi(&rules, &eligible_casualty_stacks(&live));
-    Ok(openapi_gen::CasualtySelection { required, eligible })
+    let suggested = layered_unit_stacks_to_openapi(&rules, &suggested_casualties(&live));
+    Ok(openapi_gen::CasualtySelection { required, eligible, suggested })
 }
 
 /// Legal retreat options for the current attacker combat decision (`null` = air-only in place).
