@@ -8,10 +8,12 @@ use crate::domain::stack::LayeredUnitStacks;
 mod apply;
 mod hits;
 mod query;
+mod suggest;
 mod validate;
 
 pub use apply::{apply, apply_aaa, resolve_staged_casualties, stage_casualties};
 pub use query::{eligible_casualties, eligible_casualty_stacks, required_casualty_selection};
+pub use suggest::suggested_casualties;
 pub use validate::{validate, validate_aaa, validate_aaa_casualties, validate_casualties};
 
 /// Casualties after the selection has been validated against the current hit bucket.
