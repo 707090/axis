@@ -1,13 +1,14 @@
 //! Lobby HTTP API: passkey players, rooms, seat claims, and host start.
 
 mod auth;
+mod presence;
 pub mod types;
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use axis_engine::domain::api::openapi_gen::CreateGameRequest;
 use axis_engine::domain::api::openapi_gen::server::CreateGameResponse;
-use std::collections::HashSet;
 
 use axis_store::{
     GameSeat, GameSeatRoster, PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomSettings, delete_game_seat_roster, load_game_seat_roster,
@@ -28,10 +29,7 @@ use rand::rngs::OsRng;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-use types::{
-    ClaimSeatRequest, CreateRoomRequest, ErrorBody, PresenceWsMessage, ProfileOption, ProfileSummary, RoomWsMessage, StartRoomResponse,
-    UpdateRoomSettingsRequest,
-};
+use types::{ClaimSeatRequest, CreateRoomRequest, ErrorBody, ProfileOption, ProfileSummary, RoomWsMessage, StartRoomResponse, UpdateRoomSettingsRequest};
 
 pub(crate) use auth::{Ceremony, webauthn_from_env};
 
@@ -41,7 +39,6 @@ type LobbyError = (StatusCode, Json<ErrorBody>);
 
 const ROOM_BROADCAST_CAPACITY: usize = 64;
 const ROOM_WS_PING_INTERVAL: Duration = Duration::from_secs(30);
-const PRESENCE_WS_PING_INTERVAL: Duration = Duration::from_secs(30);
 
 fn unauthorized(msg: impl Into<String>) -> LobbyError {
     (StatusCode::UNAUTHORIZED, Json(ErrorBody::new(msg)))
@@ -72,28 +69,6 @@ fn new_room_updates() -> broadcast::Sender<String> {
 
 fn serialize_room_ws(message: &RoomWsMessage) -> Result<String, String> {
     serde_json::to_string(message).map_err(|err| format!("failed to serialize room websocket message: {err}"))
-}
-
-fn serialize_presence_ws(message: &PresenceWsMessage) -> Result<String, String> {
-    serde_json::to_string(message).map_err(|err| format!("failed to serialize presence websocket message: {err}"))
-}
-
-fn presence_online_ids(conns: &std::collections::HashMap<Uuid, HashSet<Uuid>>) -> Vec<String> {
-    let mut ids: Vec<String> = conns.keys().map(|id| id.to_string()).collect();
-    ids.sort();
-    ids
-}
-
-fn publish_presence_update(state: &ApiState, player_id: Uuid, online: bool) {
-    let message = PresenceWsMessage::Update {
-        player_id: player_id.to_string(),
-        online,
-    };
-    let Ok(json) = serialize_presence_ws(&message) else {
-        tracing::error!(%player_id, "failed to serialize presence update");
-        return;
-    };
-    let _ = state.inner.presence_updates.send(json);
 }
 
 /// Resolve host/seat display names from player ids for API and WS clients.
@@ -187,7 +162,7 @@ pub fn router(state: ApiState) -> Router {
         .route("/lobby/rooms/{id}/seats/{power_id}", delete(leave_seat))
         .route("/lobby/rooms/{id}/start", post(start_room))
         .route("/lobby/games/{id}/seats", get(get_game_seat_roster))
-        .route("/lobby/presence/ws", get(presence_ws_handler))
+        .route("/lobby/presence/ws", get(presence::presence_ws_handler))
         .route("/lobby/me/games", get(list_my_games))
         .with_state(state)
 }
@@ -495,7 +470,7 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
         }
     }
 
-    let mut roster_seats = Vec::with_capacity(seats.len());
+    let mut roster_seats = BTreeMap::new();
     for seat in &seats {
         let player_id = seat.player_id.expect("seats were checked filled");
         let player_name = match state.inner.players.get(player_id).await {
@@ -503,11 +478,7 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
             Ok(None) => seat.player_name.clone().unwrap_or_else(|| player_id.to_string()),
             Err(_) => seat.player_name.clone().unwrap_or_else(|| player_id.to_string()),
         };
-        roster_seats.push(GameSeat {
-            power_id: seat.power_id,
-            player_id,
-            player_name,
-        });
+        roster_seats.insert(seat.power_id, GameSeat { player_id, player_name });
     }
     let roster = GameSeatRoster {
         game_id: game_id.clone(),
@@ -609,103 +580,6 @@ async fn handle_room_socket(mut socket: WebSocket, hello: String, mut rx: broadc
                 }
             }
         }
-    }
-}
-
-/// `GET /lobby/presence/ws` — mark the session player online and subscribe to presence frames.
-async fn presence_ws_handler(ws: WebSocketUpgrade, State(state): State<ApiState>, player: auth::KnownPlayer) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_presence_socket(socket, state, player.id))
-}
-
-async fn handle_presence_socket(mut socket: WebSocket, state: ApiState, player_id: Uuid) {
-    let conn_id = Uuid::new_v4();
-    let newly_online = {
-        let mut conns = state.inner.presence_conns.write().await;
-        let set = conns.entry(player_id).or_default();
-        let was_empty = set.is_empty();
-        set.insert(conn_id);
-        was_empty
-    };
-    if newly_online {
-        // Publish before this socket subscribes so it does not echo its own online Update.
-        publish_presence_update(&state, player_id, true);
-    }
-
-    let hello = {
-        let conns = state.inner.presence_conns.read().await;
-        let message = PresenceWsMessage::Snapshot {
-            online: presence_online_ids(&conns),
-        };
-        match serialize_presence_ws(&message) {
-            Ok(json) => json,
-            Err(err) => {
-                tracing::error!(error = %err, %player_id, "failed to serialize presence hello");
-                unregister_presence_conn(&state, player_id, conn_id).await;
-                return;
-            }
-        }
-    };
-    if socket.send(Message::Text(hello.into())).await.is_err() {
-        unregister_presence_conn(&state, player_id, conn_id).await;
-        return;
-    }
-
-    let mut rx = state.inner.presence_updates.subscribe();
-    let mut ping = tokio::time::interval(PRESENCE_WS_PING_INTERVAL);
-    ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    ping.tick().await;
-
-    loop {
-        tokio::select! {
-            msg = socket.recv() => {
-                match msg {
-                    Some(Ok(Message::Close(_))) | None => break,
-                    Some(Ok(Message::Ping(payload))) => {
-                        if socket.send(Message::Pong(payload)).await.is_err() {
-                            break;
-                        }
-                    }
-                    Some(Ok(_)) => {}
-                    Some(Err(_)) => break,
-                }
-            }
-            update = rx.recv() => {
-                match update {
-                    Ok(json) => {
-                        if socket.send(Message::Text(json.into())).await.is_err() {
-                            break;
-                        }
-                    }
-                    Err(broadcast::error::RecvError::Lagged(_)) => break,
-                    Err(broadcast::error::RecvError::Closed) => break,
-                }
-            }
-            _ = ping.tick() => {
-                if socket.send(Message::Ping(Vec::new().into())).await.is_err() {
-                    break;
-                }
-            }
-        }
-    }
-
-    unregister_presence_conn(&state, player_id, conn_id).await;
-}
-
-async fn unregister_presence_conn(state: &ApiState, player_id: Uuid, conn_id: Uuid) {
-    let went_offline = {
-        let mut conns = state.inner.presence_conns.write().await;
-        let mut empty = false;
-        if let Some(set) = conns.get_mut(&player_id) {
-            set.remove(&conn_id);
-            if set.is_empty() {
-                conns.remove(&player_id);
-                empty = true;
-            }
-        }
-        empty
-    };
-    if went_offline {
-        publish_presence_update(state, player_id, false);
     }
 }
 
@@ -1049,12 +923,11 @@ mod tests {
         let (status, roster) = call(&app, json_req(Method::GET, &format!("/lobby/games/{game_id}/seats"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK, "{roster}");
         assert_eq!(roster["game_id"], game_id);
-        assert_eq!(roster["seats"].as_array().unwrap().len(), 2);
-        assert_eq!(roster["seats"][0]["power_id"], 0);
-        assert_eq!(roster["seats"][0]["player_id"], host_id);
-        assert_eq!(roster["seats"][0]["player_name"], "Host");
-        assert_eq!(roster["seats"][1]["power_id"], 1);
-        assert_eq!(roster["seats"][1]["player_name"], "Guest");
+        assert_eq!(roster["seats"]["0"]["player_id"], host_id);
+        assert_eq!(roster["seats"]["0"]["player_name"], "Host");
+        assert_eq!(roster["seats"]["1"]["player_name"], "Guest");
+        assert!(roster["seats"].as_object().unwrap().get("0").is_some());
+        assert!(roster["seats"].as_object().unwrap().get("1").is_some());
 
         let outsider = login(&state, "Outsider").await;
         let (status, _) = call(&app, json_req(Method::GET, &format!("/lobby/games/{game_id}/seats"), Some(&outsider), None)).await;
@@ -1404,7 +1277,7 @@ mod tests {
         };
         let hello_a_json: Value = serde_json::from_str(&hello_a).unwrap();
         assert_eq!(hello_a_json["kind"], "Snapshot");
-        assert_eq!(hello_a_json["online"], json!([alice_id]));
+        assert_eq!(hello_a_json["statuses"][&alice_id], "online");
 
         let mut bob_ws = connect_presence_ws(addr, &bob).await;
         let hello_b = match bob_ws.next().await {
@@ -1413,10 +1286,10 @@ mod tests {
         };
         let hello_b_json: Value = serde_json::from_str(&hello_b).unwrap();
         assert_eq!(hello_b_json["kind"], "Snapshot");
-        let online = hello_b_json["online"].as_array().unwrap();
-        assert_eq!(online.len(), 2);
-        assert!(online.iter().any(|id| id == &alice_id));
-        assert!(online.iter().any(|id| id == &bob_id));
+        let statuses = hello_b_json["statuses"].as_object().unwrap();
+        assert_eq!(statuses.len(), 2);
+        assert_eq!(statuses[&alice_id], "online");
+        assert_eq!(statuses[&bob_id], "online");
 
         let bob_online = match alice_a.next().await {
             Some(Ok(WsMessage::Text(text))) => text,
@@ -1425,7 +1298,7 @@ mod tests {
         let bob_online_json: Value = serde_json::from_str(&bob_online).unwrap();
         assert_eq!(bob_online_json["kind"], "Update");
         assert_eq!(bob_online_json["player_id"], bob_id);
-        assert_eq!(bob_online_json["online"], true);
+        assert_eq!(bob_online_json["status"], "online");
 
         let mut alice_b = connect_presence_ws(addr, &alice).await;
         let hello_ab = match alice_b.next().await {
@@ -1434,7 +1307,7 @@ mod tests {
         };
         let hello_ab_json: Value = serde_json::from_str(&hello_ab).unwrap();
         assert_eq!(hello_ab_json["kind"], "Snapshot");
-        assert_eq!(hello_ab_json["online"].as_array().unwrap().len(), 2);
+        assert_eq!(hello_ab_json["statuses"].as_object().unwrap().len(), 2);
 
         // Closing the first Alice tab must not mark Alice offline while the second tab remains.
         alice_a.close(None).await.expect("close Alice tab A");
@@ -1449,7 +1322,7 @@ mod tests {
         let alice_offline_json: Value = serde_json::from_str(&alice_offline).unwrap();
         assert_eq!(alice_offline_json["kind"], "Update");
         assert_eq!(alice_offline_json["player_id"], alice_id);
-        assert_eq!(alice_offline_json["online"], false);
+        assert_eq!(alice_offline_json["status"], "offline");
         assert!(!state.inner.presence_conns.read().await.contains_key(&Uuid::parse_str(&alice_id).unwrap()));
     }
 

@@ -20,10 +20,11 @@ info:
 
     Account presence: `GET /lobby/presence/ws` (session cookie required) marks the
     caller online while connected and fans out `PresenceWsMessage` frames
-    (`Snapshot` on hello, `Update` when an account's online bit flips). Auth
-    sessions (`axis_session`) are durable login cookies, not the presence signal.
-    Started games expose a durable seat roster at `GET /lobby/games/{id}/seats`
-    so clients can project account presence onto board seats.
+    (`Snapshot.statuses` on hello, `Update.status` when an account's status
+    flips). Auth sessions (`axis_session`) are durable login cookies, not the
+    presence signal. Started games expose a durable seat roster at
+    `GET /lobby/games/{id}/seats` so clients can project account presence onto
+    board seats.
 
     Dev-only: when AXIS_DEV_AUTH=1, POST /lobby/dev/session mints a real
     axis_session from a display name (no passkey). Never enable on Fly.
@@ -458,6 +459,8 @@ components:
     # Presence WebSocket envelope (GET /lobby/presence/ws is hand-mounted, not an HTTP op).
     PresenceWsMessage:
       $ref: './schemas/lobby/PresenceWsMessage.yaml'
+    PresenceStatus:
+      $ref: './schemas/lobby/PresenceStatus.yaml'
     PlayerPresence:
       $ref: './schemas/lobby/PlayerPresence.yaml'
     GameSeatRoster:

@@ -47,7 +47,7 @@ pub(crate) fn webauthn_from_env() -> (Webauthn, bool) {
     (webauthn, cookie_secure)
 }
 
-pub(super) struct KnownPlayer {
+pub(crate) struct KnownPlayer {
     pub id: Uuid,
     pub name: String,
 }

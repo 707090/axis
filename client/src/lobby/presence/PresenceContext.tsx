@@ -13,6 +13,14 @@ const WS_RECONNECT_MAX_MS = 8000
 
 const PresenceContext = createContext<ReadonlySet<string> | null>(null)
 
+function onlineIdsFromStatuses(statuses: Record<string, string>): Set<string> {
+  const online = new Set<string>()
+  for (const [playerId, status] of Object.entries(statuses)) {
+    if (status === 'online') online.add(playerId)
+  }
+  return online
+}
+
 /** Keep a lobby presence socket open while mounted; expose online player ids. */
 export function PresenceProvider({ children }: { children: ReactNode }) {
   const [online, setOnline] = useState<ReadonlySet<string>>(() => new Set())
@@ -52,12 +60,12 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
         const message = parsePresenceWsMessage(event.data)
         if (!message) return
         if (message.kind === 'Snapshot') {
-          setOnline(new Set(message.online))
+          setOnline(onlineIdsFromStatuses(message.statuses))
           return
         }
         setOnline((prev) => {
           const next = new Set(prev)
-          if (message.online) next.add(message.player_id)
+          if (message.status === 'online') next.add(message.player_id)
           else next.delete(message.player_id)
           return next
         })

@@ -6,10 +6,14 @@ properties:
     format: uuid
     description: Game id (same uuid as the room that started it).
   seats:
-    type: array
-    items:
+    type: object
+    additionalProperties:
       $ref: './GameSeat.yaml'
-    description: One entry per catalog power, in catalog order at start.
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+    description: >
+      Map from catalog power id (decimal string) to seat occupant.
 description: >
   Durable lobby-owned map from power seats to lobby accounts for a started
   game. Written when the host starts the room; deleted when the game is

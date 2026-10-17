@@ -3,9 +3,6 @@ import type { PowerId } from '../api/types'
 import type { GameSeatRoster } from '../../lobby/api/types'
 import { getGameSeatRoster } from '../../lobby/api/lobby'
 import { useOnlinePlayerIds } from '../../lobby/presence/PresenceContext'
-import { projectOnlinePowers } from './seatPresenceProject'
-
-export { projectOnlinePowers } from './seatPresenceProject'
 
 /**
  * Powers whose seat player is currently online (lobby account presence × seat roster).
@@ -30,5 +27,13 @@ export function useSeatOnlinePowers(gameId: string): ReadonlySet<PowerId> {
     }
   }, [gameId])
 
-  return projectOnlinePowers(roster, onlinePlayerIds)
+  const online = new Set<PowerId>()
+  if (roster) {
+    for (const [powerId, seat] of Object.entries(roster.seats)) {
+      if (onlinePlayerIds.has(seat.player_id)) {
+        online.add(Number(powerId) as PowerId)
+      }
+    }
+  }
+  return online
 }

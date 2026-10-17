@@ -6,6 +6,7 @@ export type {
   Player,
   PlayerGame,
   PlayerPresence,
+  PresenceStatus,
   ProfileOption,
   ProfileSummary,
   Room,

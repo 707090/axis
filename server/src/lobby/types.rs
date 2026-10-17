@@ -82,10 +82,22 @@ pub enum RoomWsMessage {
     Snapshot { room: Room },
 }
 
+/// Account connection status on the lobby presence channel.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PresenceStatus {
+    Online,
+    Offline,
+}
+
 /// Server→client frame for `GET /lobby/presence/ws`.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum PresenceWsMessage {
-    Snapshot { online: Vec<String> },
-    Update { player_id: String, online: bool },
+    /// `statuses` is plural: player id → status for accounts currently online.
+    Snapshot {
+        statuses: std::collections::BTreeMap<String, PresenceStatus>,
+    },
+    /// Singular `status` for one account change.
+    Update { player_id: String, status: PresenceStatus },
 }

@@ -56,19 +56,20 @@ pub struct PlayerGame {
     pub private_key: String,
 }
 
-/// One power seat in a started game (lobby identity map; no signing keys).
+/// Occupant of one power seat in a started game (lobby identity map; no signing keys).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GameSeat {
-    pub power_id: u16,
     pub player_id: Uuid,
     pub player_name: String,
 }
 
 /// Durable power→player roster written when a room starts; deleted with the game.
+///
+/// [`Self::seats`] keys are catalog power ids (JSON object keys are decimal strings).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GameSeatRoster {
     pub game_id: String,
-    pub seats: Vec<GameSeat>,
+    pub seats: std::collections::BTreeMap<u16, GameSeat>,
 }
 
 /// On-disk player record: public player fields, one passkey, and seat keys issued at room start.

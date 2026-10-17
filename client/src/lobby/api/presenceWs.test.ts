@@ -8,33 +8,40 @@ function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg)
 }
 
+const alice = '00000000-0000-0000-0000-000000000001'
+const bob = '00000000-0000-0000-0000-000000000002'
+
 const snapshot = parsePresenceWsMessage(
   JSON.stringify({
     kind: 'Snapshot',
-    online: ['00000000-0000-0000-0000-000000000001'],
+    statuses: { [alice]: 'online' },
   }),
 )
 assert(snapshot?.kind === 'Snapshot', 'snapshot kind')
-assert(snapshot.online.length === 1, 'snapshot online length')
+assert(snapshot.statuses[alice] === 'online', 'snapshot statuses map')
 
 const update = parsePresenceWsMessage(
   JSON.stringify({
     kind: 'Update',
-    player_id: '00000000-0000-0000-0000-000000000002',
-    online: false,
+    player_id: bob,
+    status: 'offline',
   }),
 )
 assert(update?.kind === 'Update', 'update kind')
-assert(update.online === false, 'update online')
+assert(update.status === 'offline', 'update status singular')
 
 assert(parsePresenceWsMessage('{') === null, 'invalid json')
 assert(
-  parsePresenceWsMessage(JSON.stringify({ kind: 'Snapshot', online: [1] })) === null,
-  'non-string online ids rejected',
+  parsePresenceWsMessage(JSON.stringify({ kind: 'Snapshot', online: [alice] })) === null,
+  'legacy online array rejected',
 )
 assert(
-  parsePresenceWsMessage(JSON.stringify({ kind: 'Update', player_id: 'x' })) === null,
-  'update missing online rejected',
+  parsePresenceWsMessage(JSON.stringify({ kind: 'Update', player_id: bob, online: true })) === null,
+  'legacy online boolean rejected',
+)
+assert(
+  parsePresenceWsMessage(JSON.stringify({ kind: 'Snapshot', statuses: { [alice]: 'away' } })) === null,
+  'unknown status rejected',
 )
 
 console.log('presenceWs.test.ts: ok')

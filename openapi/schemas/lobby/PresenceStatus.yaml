@@ -1,0 +1,5 @@
+type: string
+enum: [online, offline]
+description: >
+  Account connection status. `online` means at least one live presence
+  WebSocket; `offline` means none.
