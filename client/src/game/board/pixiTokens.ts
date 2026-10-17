@@ -274,12 +274,12 @@ function drawChip(g: Graphics, spec: ChipSpec, cx: number, cy: number): Rectangl
     g.path(placed)
     g.fill({ color: spec.ink })
     if (spec.text) {
-      spec.text.scale.set(scale)
+      spec.text.scale.set(LABEL_SCALE * scale)
       spec.text.position.set(iconX + iconW + ICON_TEXT_GAP * scale + spec.text.width / 2, cy)
     }
   } else if (spec.text) {
+    spec.text.scale.set(LABEL_SCALE * scale)
     spec.text.position.set(cx + badgeOffset / 2, cy)
-    spec.text.scale.set(scale)
   }
   return new Rectangle(x, y, w, h)
 }
