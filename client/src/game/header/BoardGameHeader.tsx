@@ -9,7 +9,7 @@ import { GameSettingsModal } from './GameSettingsModal'
 import { HeaderIcon } from './headerChrome'
 import { MobilizationZonePopout } from './MobilizationZonePopout'
 import { PowerRoster } from './PowerRoster'
-import { seatOnlinePowers } from './seatPresence'
+import { useSeatOnlinePowers } from './seatPresence'
 import './headerChrome.css'
 import './BoardGameHeader.css'
 
@@ -45,7 +45,7 @@ export function BoardGameHeader({
   const canAct = !concluded && ownedPowers.includes(acting)
   const winnerName = concluded ? gameConfig.allianceName(phase.victor) : null
   const bank = state.ipc[String(perspectivePower)] ?? 0
-  const online = seatOnlinePowers(gameConfig, gameId)
+  const online = useSeatOnlinePowers(gameId)
   const round = Math.floor(historyLength / catalogEntryIds(gameConfig.rules.powers ?? {}).length) + 1
 
   const status = concluded ? 'Game over' : canAct ? 'Your turn' : 'Waiting'
