@@ -13,9 +13,9 @@ properties:
     type: integer
     format: uint16
     description: >
-      Catalog alliance id for this power. Players who already occupy a seat may only claim
-      further seats with the same alliance_id (same side). Defined here so the lobby spec
-      does not $ref Game API types.
+      Catalog alliance id for this power. When AXIS_DEV_AUTH is off, players who already
+      occupy a seat may only claim further seats with the same alliance_id (same side).
+      Defined here so the lobby spec does not $ref Game API types.
   player_id:
     anyOf:
       - type: string

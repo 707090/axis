@@ -3,6 +3,7 @@ import { getGame } from '../game/api/games'
 import {
   ApiError,
   claimSeat,
+  getDevAuthStatus,
   getRoom,
   leaveSeat,
   listProfiles,
@@ -52,6 +53,7 @@ export function RoomPage({ player, roomId }: Props) {
   const [profile, setProfile] = useState<ProfileSummary | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [devAuth, setDevAuth] = useState(false)
 
   const refresh = useCallback(async (): Promise<'ok' | 'redirected'> => {
     try {
@@ -64,6 +66,20 @@ export function RoomPage({ player, roomId }: Props) {
       throw err
     }
   }, [roomId])
+
+  useEffect(() => {
+    let cancelled = false
+    void getDevAuthStatus()
+      .then((status) => {
+        if (!cancelled) setDevAuth(status.enabled)
+      })
+      .catch(() => {
+        if (!cancelled) setDevAuth(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -260,7 +276,7 @@ export function RoomPage({ player, roomId }: Props) {
               {room.seats.map((seat) => {
                 const mine = seat.player_id === player.id
                 const empty = !seat.player_id
-                const sameAlliance = myAllianceId === undefined || seat.alliance_id === myAllianceId
+                const sameAlliance = devAuth || myAllianceId === undefined || seat.alliance_id === myAllianceId
                 return (
                   <li key={seat.power_id}>
                     <span>

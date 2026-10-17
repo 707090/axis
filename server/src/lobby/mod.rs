@@ -364,9 +364,12 @@ async fn claim_seat(
         let mut room = shared.write().await;
         let alliance_id =
             room.seats.iter().find(|seat| seat.power_id == body.power_id).map(|seat| seat.alliance_id).ok_or_else(|| not_found("seat not found"))?;
-        if let Some(mine) = room.seats.iter().find(|seat| seat.player_id == Some(player.id)) {
-            if mine.alliance_id != alliance_id {
-                return Err(bad_request("claimed powers must share an alliance"));
+        // Dev auth is for solo playtesting; skip same-side lock so one player can fill every seat.
+        if !state.inner.dev_auth {
+            if let Some(mine) = room.seats.iter().find(|seat| seat.player_id == Some(player.id)) {
+                if mine.alliance_id != alliance_id {
+                    return Err(bad_request("claimed powers must share an alliance"));
+                }
             }
         }
         let seat = room.seats.iter_mut().find(|seat| seat.power_id == body.power_id).ok_or_else(|| not_found("seat not found"))?;
@@ -648,11 +651,15 @@ mod tests {
     use tower::ServiceExt;
 
     fn test_app() -> (ApiState, Router) {
+        test_app_with_dev_auth(true)
+    }
+
+    fn test_app_with_dev_auth(dev_auth: bool) -> (ApiState, Router) {
         let library = lobby_test_library().expect("lobby test library");
         let state = ApiState::new(
             library,
             Arc::new(axis_store::MemoryGameStore::new()),
-            true,
+            dev_auth,
             crate::TEST_CACHE_MAX_CAPACITY,
             None,
         );
@@ -1094,7 +1101,7 @@ mod tests {
 
     #[tokio::test]
     async fn claim_seat_rejects_cross_alliance_powers_for_same_player() {
-        let (state, app) = test_app();
+        let (state, app) = test_app_with_dev_auth(false);
         let host = login(&state, "Host").await;
 
         let (status, room) = call(
@@ -1130,6 +1137,46 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert_eq!(body["error"], "claimed powers must share an alliance");
+    }
+
+    #[tokio::test]
+    async fn claim_seat_allows_cross_alliance_when_dev_auth() {
+        let (state, app) = test_app();
+        let host = login(&state, "Host").await;
+
+        let (status, room) = call(
+            &app,
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "profile_id": "tiny" } }))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{room}");
+        let room_id = room["id"].as_str().unwrap().to_string();
+        assert_ne!(room["seats"][0]["alliance_id"], room["seats"][1]["alliance_id"]);
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/seats"),
+                Some(&host),
+                Some(json!({ "power_id": 0 })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, claimed) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/seats"),
+                Some(&host),
+                Some(json!({ "power_id": 1 })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{claimed}");
+        assert!(claimed["seats"].as_array().unwrap().iter().all(|seat| seat["player_name"] == "Host"));
     }
 
     #[tokio::test]
