@@ -24,9 +24,13 @@ import type { Geometry, UnitSilhouette } from './geometry'
 import { beginLongPress, touchTapQueuesMove } from './touchGestures'
 import {
   groupStackChips,
+  stackChipMemberNote,
+  type ExpandedStackGroupId,
   type StackChipGroup,
   type StackChipMember,
 } from './stackChipGroups'
+
+export type { ExpandedStackGroupId }
 
 /** Sizes are in 0–100 board space (height is always 100). */
 const CHIP_H = 2.27
@@ -48,6 +52,17 @@ const DEFAULT_STROKE = 0x2a3324
 const UNSELECTABLE_STROKE = 0x9aa194
 const SELECTED_STROKE = 0xfff1a8
 const QUEUED_STROKE = 0x9fd4ff
+/** Expand panel (Pixi) behind member chips of a stack group. */
+const PANEL_PAD = 0.4
+const PANEL_GAP = 0.22
+const PANEL_RADIUS = 0.4
+const PANEL_FILL = 0xffffff
+const PANEL_STROKE = 0xc5ccb8
+const PANEL_STROKE_W = 0.14
+const PANEL_OFFSET_Y = 0.35
+const NOTE_FONT_SIZE = 0.95
+const NOTE_GAP = 0.2
+const NOTE_INK = 0x2a3324
 
 /** Side badges for overlay board layers (default has none). */
 const LAYER_BADGE: Partial<Record<BoardLayer, number>> = {
@@ -286,24 +301,14 @@ export type HoveredStack = {
   stackIndex: number
 }
 
-/** Multi-stack chip the map collapsed; click toggles the member picker. */
-export type StackGroupHit = {
-  territoryId: TerritoryId
-  groupKey: string
-  layer: BoardLayer
-  boardX: number
-  boardY: number
-  members: readonly StackChipMember[]
-}
-
 export type TokenLayerHandlers = {
   onSelectStack: (
     territoryId: TerritoryId,
     layer: BoardLayer,
     stackIndex: number,
   ) => void
-  /** Collapsed multi-stack chip — expand/collapse the member popover. */
-  onToggleStackGroup: (group: StackGroupHit) => void
+  /** Collapsed multi-stack chip — toggle the Pixi expand panel of member chips. */
+  onToggleStackGroup: (group: ExpandedStackGroupId) => void
   /** Ctrl/Cmd+click on a stack chip — territory info, not stack select. */
   onInspectTerritory: (territoryId: TerritoryId) => void
   onQueueMoveTo: (territoryId: TerritoryId) => boolean
@@ -416,6 +421,172 @@ function measureGroupChip(
   )
 }
 
+function measureMemberChip(
+  gameConfig: GameConfig,
+  territoryId: TerritoryId,
+  member: StackChipMember,
+  selectedStack: SelectedStack | null,
+  draftedByStack: ReadonlyMap<StackDraftKey, number>,
+  movableStackKeys: ReadonlySet<StackDraftKey>,
+): ChipSpec {
+  const { stack, layer: boardLayer, stackIndex } = member
+  const selected = memberSelected(selectedStack, territoryId, member)
+  const drafted =
+    boardLayer === 'default'
+      ? (draftedByStack.get(stackDraftKey(territoryId, stackIndex)) ?? 0)
+      : 0
+  const remaining = Math.max(0, stack.count - drafted)
+  const queued = drafted > 0
+  const movable =
+    boardLayer === 'default' && movableStackKeys.has(stackDraftKey(territoryId, stackIndex))
+  const selectable = movable && canSelectStackAfterDraft(stack, remaining, drafted)
+  const displayCount = selected
+    ? selectedStack!.selectedCount
+    : stackDraftDisplayCount(stack, remaining, drafted)
+  return measureStackChip(
+    gameConfig,
+    stack,
+    boardLayer,
+    selected,
+    queued,
+    selectable,
+    displayCount,
+  )
+}
+
+type ExpandPanelChip = {
+  member: StackChipMember
+  spec: ChipSpec
+  note: string
+  noteText: Text | null
+  noteWidth: number
+  rowWidth: number
+}
+
+/**
+ * Pixi expand panel: rounded frame + the same chip graphics used on the map,
+ * with a short note (fuel, etc.) so members can be told apart.
+ */
+function drawStackGroupExpandPanel(
+  layer: TokenLayer,
+  territoryId: TerritoryId,
+  group: StackChipGroup,
+  anchorX: number,
+  anchorY: number,
+  selectedStack: SelectedStack | null,
+  draftedByStack: ReadonlyMap<StackDraftKey, number>,
+  movableStackKeys: ReadonlySet<StackDraftKey>,
+  handlers: TokenLayerHandlers,
+): void {
+  const rows: ExpandPanelChip[] = []
+  let innerW = 0
+  for (const member of group.members) {
+    const spec = measureMemberChip(
+      layer.gameConfig,
+      territoryId,
+      member,
+      selectedStack,
+      draftedByStack,
+      movableStackKeys,
+    )
+    const note = stackChipMemberNote(member.stack)
+    const noteText = note
+      ? new Text({
+          text: note,
+          resolution: tokenTextResolution,
+          style: {
+            fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+            fontSize: NOTE_FONT_SIZE,
+            fontWeight: '600',
+            fill: NOTE_INK,
+            align: 'left',
+          },
+        })
+      : null
+    if (noteText) noteText.anchor.set(0, 0.5)
+    const noteWidth = noteText?.width ?? 0
+    const chipW = spec.width * (spec.selected ? SELECTED_SCALE : 1)
+    const rowWidth = chipW + (noteWidth > 0 ? NOTE_GAP + noteWidth : 0)
+    innerW = Math.max(innerW, rowWidth)
+    rows.push({ member, spec, note, noteText, noteWidth, rowWidth })
+  }
+
+  const innerH = rows.length * CHIP_H + Math.max(0, rows.length - 1) * PANEL_GAP
+  const panelW = innerW + PANEL_PAD * 2
+  const panelH = innerH + PANEL_PAD * 2
+  const panelX = anchorX - panelW / 2
+  const panelY = anchorY + CHIP_H / 2 + PANEL_OFFSET_Y
+
+  layer.shapes.roundRect(panelX, panelY, panelW, panelH, PANEL_RADIUS)
+  layer.shapes.fill({ color: PANEL_FILL, alpha: 0.96 })
+  layer.shapes.stroke({ width: PANEL_STROKE_W, color: PANEL_STROKE, alpha: 1 })
+
+  // Absorb clicks on the frame so they do not select the territory underneath.
+  const frameHit = new Container()
+  frameHit.eventMode = 'static'
+  frameHit.cursor = 'default'
+  frameHit.hitArea = new Rectangle(panelX, panelY, panelW, panelH)
+  frameHit.on('pointertap', (event) => {
+    event.stopPropagation()
+  })
+  frameHit.on('rightclick', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+  })
+  layer.hits.addChild(frameHit)
+
+  rows.forEach((row, index) => {
+    const chipW = row.spec.width * (row.spec.selected ? SELECTED_SCALE : 1)
+    const chipCx = panelX + PANEL_PAD + chipW / 2
+    const chipCy = panelY + PANEL_PAD + index * (CHIP_H + PANEL_GAP) + CHIP_H / 2
+    const footprint = drawChip(layer.shapes, row.spec, chipCx, chipCy)
+    if (row.spec.text) {
+      layer.container.addChild(row.spec.text)
+      layer.texts.push(row.spec.text)
+    }
+    if (row.noteText) {
+      row.noteText.position.set(chipCx + chipW / 2 + NOTE_GAP, chipCy)
+      layer.container.addChild(row.noteText)
+      layer.texts.push(row.noteText)
+    }
+
+    if (!row.spec.selectable) return
+    const { layer: boardLayer, stackIndex } = row.member
+    const hit = new Container()
+    hit.eventMode = 'static'
+    hit.cursor = 'pointer'
+    hit.hitArea = footprint
+    hit.on('pointertap', (event) => {
+      if (event.button === 2) return
+      event.stopPropagation()
+      if (event.ctrlKey || event.metaKey) {
+        handlers.onInspectTerritory(territoryId)
+        return
+      }
+      handlers.onSelectStack(territoryId, boardLayer, stackIndex)
+    })
+    hit.on('rightclick', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      handlers.onQueueMoveTo(territoryId)
+    })
+    hit.on('pointerdown', (event: FederatedPointerEvent) => {
+      if (event.pointerType === 'mouse') return
+      event.stopPropagation()
+      beginLongPress(event.clientX, event.clientY, () => handlers.onQueueMoveTo(territoryId))
+    })
+    hit.on('pointerover', () => {
+      handlers.onHover(territoryId)
+      handlers.onHoverStack({ territoryId, layer: boardLayer, stackIndex })
+    })
+    hit.on('pointerout', () => {
+      handlers.onHover(null)
+      handlers.onHoverStack(null)
+    })
+    layer.hits.addChild(hit)
+  })
+}
+
 function structureForTerritory(state: GameState, id: TerritoryId): LaidOutStructure | null {
   const placement = state.structures[String(id)]
   if (!placement) return null
@@ -452,6 +623,7 @@ export function syncTokenLayer(
   movableStackKeys: ReadonlySet<StackDraftKey>,
   handlers: TokenLayerHandlers,
   mobilizationDraft?: MobilizationAction | null,
+  expandedStackGroup?: ExpandedStackGroupId | null,
 ): void {
   layer.shapes.clear()
   for (const text of layer.texts) {
@@ -463,6 +635,13 @@ export function syncTokenLayer(
     hit.destroy()
   }
   if (!state) return
+
+  let expandPanel: {
+    territoryId: TerritoryId
+    group: StackChipGroup
+    anchorX: number
+    anchorY: number
+  } | null = null
 
   for (const id of territoryIdsWithTokens(state)) {
     const structure = structureForTerritory(state, id)
@@ -533,9 +712,19 @@ export function syncTokenLayer(
         layer.texts.push(spec.text)
       }
 
-      // Unselectable chips (structures, enemy, emptied drafts) pass hits through.
-      if (!spec.selectable || entry.kind !== 'stackGroup') continue
+      if (entry.kind !== 'stackGroup') continue
       const { group } = entry
+      if (
+        expandedStackGroup &&
+        expandedStackGroup.territoryId === id &&
+        expandedStackGroup.groupKey === group.key &&
+        group.members.length > 1
+      ) {
+        expandPanel = { territoryId: id, group, anchorX: chipX, anchorY: chipY }
+      }
+
+      // Unselectable chips (structures, enemy, emptied drafts) pass hits through.
+      if (!spec.selectable) continue
       const members = group.members
       const hit = new Container()
       hit.eventMode = 'static'
@@ -562,14 +751,7 @@ export function syncTokenLayer(
           handlers.onSelectStack(id, members[0]!.layer, members[0]!.stackIndex)
           return
         }
-        handlers.onToggleStackGroup({
-          territoryId: id,
-          groupKey: group.key,
-          layer: group.layer,
-          boardX: chipX,
-          boardY: chipY,
-          members,
-        })
+        handlers.onToggleStackGroup({ territoryId: id, groupKey: group.key })
       })
       hit.on('rightclick', (event) => {
         event.preventDefault()
@@ -607,6 +789,20 @@ export function syncTokenLayer(
       })
       layer.hits.addChild(hit)
     }
+  }
+
+  if (expandPanel) {
+    drawStackGroupExpandPanel(
+      layer,
+      expandPanel.territoryId,
+      expandPanel.group,
+      expandPanel.anchorX,
+      expandPanel.anchorY,
+      selectedStack,
+      draftedByStack,
+      movableStackKeys,
+      handlers,
+    )
   }
 
   if (mobilizationDraft) {

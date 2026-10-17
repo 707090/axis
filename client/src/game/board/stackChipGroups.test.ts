@@ -7,6 +7,7 @@ import {
   compareStackChipMembers,
   groupStackChips,
   stackChipGroupKey,
+  stackChipMemberNote,
   type StackChipMember,
 } from './stackChipGroups'
 
@@ -98,5 +99,7 @@ const a = member(fighter(2), 5)
 const b = member(fighter(1), 1)
 assert(compareStackChipMembers(b, a) < 0, 'lower fuel sorts first')
 assert(compareStackChipMembers(a, a) === 0, 'same member compares equal')
+assert(stackChipMemberNote(fighter(3)) === 'f3', 'fuel note for expand panel')
+assert(stackChipMemberNote(infantry()) === '', 'no note when abilities are empty')
 
 console.log('stackChipGroups.test.ts: ok')

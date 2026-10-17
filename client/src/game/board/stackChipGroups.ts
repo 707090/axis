@@ -21,6 +21,12 @@ export type StackChipGroup = {
   readonly members: readonly StackChipMember[]
 }
 
+/** Which multi-stack group is open in the Pixi expand panel (at most one). */
+export type ExpandedStackGroupId = {
+  readonly territoryId: number
+  readonly groupKey: string
+}
+
 function damagedFlag(stack: UnitStackIds): boolean {
   return stack.abilities?.sustain_damage === true
 }
@@ -39,16 +45,28 @@ function fuelOrdinal(stack: UnitStackIds): number {
   return Number(fuel)
 }
 
-/** Sort members so the popover lists fuel ascending, then board index. */
+/** Sort members so the expand panel lists fuel ascending, then board index. */
 export function compareStackChipMembers(a: StackChipMember, b: StackChipMember): number {
   const fuelCmp = fuelOrdinal(a.stack) - fuelOrdinal(b.stack)
   if (fuelCmp !== 0) return fuelCmp
   return a.stackIndex - b.stackIndex
 }
 
+/** Short note so expand-panel members can be told apart (fuel, cargo, …). */
+export function stackChipMemberNote(stack: UnitStackIds): string {
+  const parts: string[] = []
+  const fuel = stack.abilities?.fuel
+  if (fuel !== undefined && fuel !== null) parts.push(`f${fuel}`)
+  if (stack.abilities?.sustain_damage === true) parts.push('*')
+  const cargo = stack.abilities?.cargo
+  if (cargo && cargo.length > 0) parts.push(`c${cargo.length}`)
+  if (stack.moved === true) parts.push('moved')
+  return parts.join(' ')
+}
+
 /**
- * Collapse same-looking stacks into groups. Singleton groups keep a direct hit target;
- * multi-member groups expand via popover before a stack can be selected.
+ * Collapse same-looking stacks into groups. Singleton groups select directly;
+ * multi-member groups open a Pixi expand panel of member chips before select.
  */
 export function groupStackChips(stacks: readonly StackChipMember[]): StackChipGroup[] {
   const byKey = new Map<string, StackChipMember[]>()
