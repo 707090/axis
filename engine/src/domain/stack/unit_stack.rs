@@ -320,7 +320,10 @@ impl Add for &UnitStack {
     type Output = Result<UnitStack, StackError>;
 
     fn add(self, rhs: Self) -> Self::Output {
-        if !self.same_identity(rhs) {
+        // Cargo lives in one hull and can't shuffle between merged carriers, so a cargo-bearing
+        // stack never merges -- even with an identical hold -- or the merged count>1 entry could
+        // no longer say which physical hull holds what.
+        if !self.same_identity(rhs) || !self.abilities.cargo.is_empty() || !rhs.abilities.cargo.is_empty() {
             return Err(StackError::Incompatible);
         }
         self + rhs.count
@@ -355,6 +358,21 @@ mod tests {
     use crate::domain::catalog::test::{UNIT_BATTLESHIP, UNIT_CRUISER, UNIT_INFANTRY};
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::rules::test::red_land_sea;
+
+    #[test]
+    fn add_rejects_cargo_bearing_stacks_even_with_identical_holds() {
+        let game_config = GameConfig::example_tiny();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let red = *PowerId::new(0).resolve(&rules);
+        let transport = UnitId::new(2).resolve(&rules).clone();
+        let infantry = UnitId::new(0).resolve(&rules).clone();
+        let empty = UnitStack::with_cargo(&rules, red, transport.clone(), 1, UnitStacks::new());
+        assert!((&empty + &empty).is_ok(), "two empty-hold transports still merge");
+
+        let cargo = UnitStacks::single(UnitStack::new(red, infantry, 1));
+        let loaded = UnitStack::with_cargo(&rules, red, transport, 1, cargo);
+        assert_eq!((&loaded + &loaded), Err(StackError::Incompatible));
+    }
 
     #[test]
     fn spends_fuel_for_air_stacks_only() {

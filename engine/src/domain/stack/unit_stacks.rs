@@ -245,6 +245,30 @@ mod tests {
     }
 
     #[test]
+    fn never_merges_identically_loaded_cargo_carriers() {
+        // Two transports with the exact same cargo can't merge: the hold belongs to one hull,
+        // and a merged count=2 entry couldn't say which physical transport carries what.
+        let game_config = GameConfig::example_tiny();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let red = *PowerId::new(0).resolve(&rules);
+        let transport = UnitId::new(2).resolve(&rules).clone();
+        let infantry = UnitId::new(0).resolve(&rules).clone();
+        let cargo = UnitStacks::single(UnitStack::new(red, infantry, 1));
+        let loaded_transport = UnitStack::with_cargo(&rules, red, transport, 1, cargo);
+
+        let mut stacks = UnitStacks::new();
+        stacks.merge(loaded_transport.clone());
+        stacks.merge(loaded_transport);
+
+        assert_eq!(
+            stacks.len(),
+            2,
+            "identically-loaded transports must stay as separate hulls, not merge to count=2"
+        );
+        assert!(stacks.iter().all(|stack| stack.count == 1));
+    }
+
+    #[test]
     fn from_wire_merges_compatible_stacks() {
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));

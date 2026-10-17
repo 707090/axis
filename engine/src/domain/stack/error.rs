@@ -4,7 +4,8 @@ use crate::domain::catalog::UnitId;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StackError {
-    /// Stacks differ in power, unit, abilities, or movement state and cannot be merged.
+    /// Stacks differ in power, unit, abilities, or movement state, or either carries non-empty
+    /// cargo, and cannot be merged.
     Incompatible,
     /// Not enough units in the stack to subtract.
     Insufficient { have: u16, need: u16 },

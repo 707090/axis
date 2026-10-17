@@ -142,7 +142,13 @@ fn try_stow_on_carrier(rules: &Rules, stacks: &mut UnitStacks, aircraft: &UnitSt
     false
 }
 
-/// Split count>1 cargo units so each piece has its own hold.
+/// Split count>1 cargo-profile stacks into one single-hull entry each.
+///
+/// Capacity checks (`carrier_remaining`, `cargo_has_capacity_for_unit`) only ever look at one
+/// stack's hold, so a merged `count: N` carrier entry would have its capacity read as a single
+/// hull's instead of N hulls'. Cargo on these stacks is always empty going in -- a cargo-bearing
+/// stack can't merge to `count>1` while carrying anything (see `UnitStack::add`) -- so splitting
+/// is just fan-out, nothing to redistribute.
 pub(crate) fn split_stacked_cargo_units(rules: &Rules, stacks: &mut UnitStacks) {
     let old = std::mem::take(stacks);
     let mut expanded = UnitStacks::new();
@@ -151,16 +157,14 @@ pub(crate) fn split_stacked_cargo_units(rules: &Rules, stacks: &mut UnitStacks) 
             expanded.push(stack);
             continue;
         }
-        let total = stack.count;
-        let mut one = stack.clone();
-        one.count = 1;
-        expanded.push(one.clone());
-        let mut empty = one;
-        if let Ok(cargo) = empty.cargo_mut(rules) {
-            *cargo = UnitStacks::new();
-        }
-        for _ in 1..total {
-            expanded.push(empty.clone());
+        debug_assert!(
+            stack.cargo(rules).is_ok_and(|cargo| cargo.is_empty()),
+            "cargo-bearing stack reached count>1 while carrying cargo"
+        );
+        let mut single = stack.clone();
+        single.count = 1;
+        for _ in 0..stack.count {
+            expanded.push(single.clone());
         }
     }
     *stacks = expanded;
