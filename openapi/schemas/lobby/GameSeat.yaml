@@ -1,0 +1,18 @@
+type: object
+required: [power_id, player_id, player_name]
+properties:
+  power_id:
+    type: integer
+    format: uint16
+    description: Catalog power id for this seat.
+  player_id:
+    type: string
+    format: uuid
+    description: Lobby account that owns this seat (set at room start).
+  player_name:
+    type: string
+    minLength: 1
+    description: Display name resolved from player_id for UI only.
+description: >
+  One power seat in a started game. Identity mapping only — no presence or
+  signing keys.

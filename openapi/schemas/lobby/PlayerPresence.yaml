@@ -1,0 +1,12 @@
+type: object
+required: [player_id, online]
+properties:
+  player_id:
+    type: string
+    format: uuid
+  online:
+    type: boolean
+    description: True when the account has at least one live presence WebSocket connection.
+description: >
+  Per-account presence. Connection status only — not seat occupancy and not
+  game rules state.

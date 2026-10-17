@@ -1,0 +1,15 @@
+type: object
+required: [kind, online]
+properties:
+  kind:
+    type: string
+    enum: [Snapshot]
+  online:
+    type: array
+    items:
+      type: string
+      format: uuid
+    description: Player ids with at least one live presence connection.
+description: >
+  Full online set pushed on presence WebSocket hello. Subsequent changes use
+  Update frames.

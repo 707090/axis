@@ -1,0 +1,14 @@
+type: object
+required: [kind, player_id, online]
+properties:
+  kind:
+    type: string
+    enum: [Update]
+  player_id:
+    type: string
+    format: uuid
+  online:
+    type: boolean
+description: >
+  Single-account presence change after a player's first connection comes online
+  or their last connection drops.
