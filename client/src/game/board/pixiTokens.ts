@@ -30,6 +30,13 @@ const CHIP_GAP = 0.16
 const CHIP_RADIUS = 0.32
 const BADGE_W = 0.57
 const FONT_SIZE = 1.3
+/**
+ * Canvas `measureFont` quantizes ascent/descent at sub‑10px sizes (board space is
+ * 0–100), so a raw `fontSize: FONT_SIZE` texture can exceed CHIP_H on Linux/Firefox.
+ * Render at a stable CSS px size and scale into board space instead.
+ */
+const LABEL_FONT_PX = 26
+const LABEL_SCALE = FONT_SIZE / LABEL_FONT_PX
 const CHIP_MIN_WIDTH = 2.6
 const ICON_PAD = 0.24
 const ICON_TEXT_GAP = 0.24
@@ -137,13 +144,15 @@ function makeChipLabel(label: string, ink: number): Text {
     resolution: tokenTextResolution,
     style: {
       fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-      fontSize: FONT_SIZE,
+      fontSize: LABEL_FONT_PX,
+      lineHeight: LABEL_FONT_PX,
       fontWeight: '700',
       fill: ink,
       align: 'center',
     },
   })
   text.anchor.set(0.5)
+  text.scale.set(LABEL_SCALE)
   return text
 }
 
@@ -265,12 +274,12 @@ function drawChip(g: Graphics, spec: ChipSpec, cx: number, cy: number): Rectangl
     g.path(placed)
     g.fill({ color: spec.ink })
     if (spec.text) {
-      spec.text.scale.set(scale)
+      spec.text.scale.set(LABEL_SCALE * scale)
       spec.text.position.set(iconX + iconW + ICON_TEXT_GAP * scale + spec.text.width / 2, cy)
     }
   } else if (spec.text) {
+    spec.text.scale.set(LABEL_SCALE * scale)
     spec.text.position.set(cx + badgeOffset / 2, cy)
-    spec.text.scale.set(scale)
   }
   return new Rectangle(x, y, w, h)
 }
