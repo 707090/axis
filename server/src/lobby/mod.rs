@@ -29,7 +29,10 @@ use rand::rngs::OsRng;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-use types::{ClaimSeatRequest, CreateRoomRequest, ErrorBody, ProfileOption, ProfileSummary, RoomWsMessage, StartRoomResponse, UpdateRoomSettingsRequest};
+use types::{
+    ClaimSeatRequest, CreateRoomRequest, ErrorBody, ProfileOption, ProfileSummary, RoomWsMessage, StartRoomRequest, StartRoomResponse,
+    UpdateRoomSettingsRequest,
+};
 
 pub(crate) use auth::{Ceremony, webauthn_from_env};
 
@@ -399,7 +402,13 @@ async fn leave_seat(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, player: auth::KnownPlayer) -> Result<Json<StartRoomResponse>, LobbyError> {
+async fn start_room(
+    State(state): State<ApiState>,
+    Path(id): Path<String>,
+    player: auth::KnownPlayer,
+    body: Result<Option<Json<StartRoomRequest>>, JsonRejection>,
+) -> Result<Json<StartRoomResponse>, LobbyError> {
+    let body = body.map_err(|err| bad_request(err.body_text()))?.map(|Json(body)| body).unwrap_or_default();
     let id = parse_room_id(&id)?;
     let shared = load_room(&state, id).await?;
     let (seats, profile_id, selections) = {
@@ -407,10 +416,24 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
         if room.host_id != player.id {
             return Err(forbidden("only the host can start this room"));
         }
-        if room.seats.iter().any(|seat| seat.player_id.is_none()) {
-            return Err(bad_request("all seats must be claimed before start"));
-        }
-        (room.seats.clone(), room.settings.profile_id.clone(), room.settings.selections.clone())
+        let seats = if body.hotseat {
+            room.seats
+                .iter()
+                .map(|seat| RoomSeat {
+                    power_id: seat.power_id,
+                    power_name: seat.power_name.clone(),
+                    alliance_id: seat.alliance_id,
+                    player_id: Some(player.id),
+                    player_name: Some(player.name.clone()),
+                })
+                .collect()
+        } else {
+            if room.seats.iter().any(|seat| seat.player_id.is_none()) {
+                return Err(bad_request("all seats must be claimed before start"));
+            }
+            room.seats.clone()
+        };
+        (seats, room.settings.profile_id.clone(), room.settings.selections.clone())
     };
 
     let game_id = id.to_string();
@@ -1121,6 +1144,60 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert_eq!(body["error"], "claimed powers must share an alliance");
+    }
+
+    #[tokio::test]
+    async fn start_hotseat_assigns_every_seat_to_host() {
+        let (state, app) = test_app();
+        let host = login(&state, "Host").await;
+        let guest = login(&state, "Guest").await;
+
+        let (status, room) = call(
+            &app,
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "profile_id": "tiny" } }))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{room}");
+        let room_id = room["id"].as_str().unwrap().to_string();
+        let seat_count = room["seats"].as_array().unwrap().len();
+        assert!(seat_count >= 2);
+        assert!(room["seats"].as_array().unwrap().iter().all(|seat| seat["player_id"].is_null()));
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/start"),
+                Some(&guest),
+                Some(json!({ "hotseat": true })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
+        let (status, started) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/start"),
+                Some(&host),
+                Some(json!({ "hotseat": true })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+        assert_eq!(started["game_id"], room_id);
+
+        let (status, games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some(&host), None)).await;
+        assert_eq!(status, StatusCode::OK, "{games}");
+        let games = games.as_array().unwrap();
+        assert_eq!(games.len(), seat_count);
+        assert!(games.iter().all(|game| game["game_id"] == room_id));
+
+        let (status, roster) = call(&app, json_req(Method::GET, &format!("/lobby/games/{room_id}/seats"), Some(&host), None)).await;
+        assert_eq!(status, StatusCode::OK, "{roster}");
+        assert_eq!(roster["seats"].as_object().unwrap().len(), seat_count);
+        assert!(roster["seats"].as_object().unwrap().values().all(|seat| seat["player_name"] == "Host"));
     }
 
     #[tokio::test]

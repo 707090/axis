@@ -358,11 +358,19 @@ paths:
       operationId: startRoom
       summary: Start the engine game
       description: >
-        Host only. Every seat must be claimed (v1 has no empty seats or AI).
+        Host only. By default every seat must be claimed (v1 has no empty seats or AI).
+        With `hotseat: true`, every seat is assigned to the host and the game starts
+        immediately (solo play; ignores same-alliance claim rules and unfilled seats).
         Mints an Ed25519 keypair per claimed seat, creates the Game API session
         with public keys only, stores private keys on each player for
         GET /lobby/me/games, and writes a durable GameSeatRoster for
         GET /lobby/games/{id}/seats.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/lobby/StartRoomRequest.yaml'
       responses:
         '200':
           description: Created game id
