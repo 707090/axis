@@ -22,6 +22,11 @@ import {
 import type { EngineQueries } from '../engine'
 import type { Geometry, UnitSilhouette } from './geometry'
 import { beginLongPress, touchTapQueuesMove } from './touchGestures'
+import {
+  groupStackChips,
+  type StackChipGroup,
+  type StackChipMember,
+} from './stackChipGroups'
 
 /** Sizes are in 0–100 board space (height is always 100). */
 const CHIP_H = 2.27
@@ -281,12 +286,24 @@ export type HoveredStack = {
   stackIndex: number
 }
 
+/** Multi-stack chip the map collapsed; click toggles the member picker. */
+export type StackGroupHit = {
+  territoryId: TerritoryId
+  groupKey: string
+  layer: BoardLayer
+  boardX: number
+  boardY: number
+  members: readonly StackChipMember[]
+}
+
 export type TokenLayerHandlers = {
   onSelectStack: (
     territoryId: TerritoryId,
     layer: BoardLayer,
     stackIndex: number,
   ) => void
+  /** Collapsed multi-stack chip — expand/collapse the member popover. */
+  onToggleStackGroup: (group: StackGroupHit) => void
   /** Ctrl/Cmd+click on a stack chip — territory info, not stack select. */
   onInspectTerritory: (territoryId: TerritoryId) => void
   onQueueMoveTo: (territoryId: TerritoryId) => boolean
@@ -313,11 +330,9 @@ export function buildTokenLayer(gameConfig: GameConfig, queries: EngineQueries):
   return { container, shapes, texts: [], hits, geometry, gameConfig, queries }
 }
 
-type LaidOutStack = {
-  kind: 'stack'
-  stack: UnitStackIds
-  layer: BoardLayer
-  stackIndex: number
+type LaidOutStackGroup = {
+  kind: 'stackGroup'
+  group: StackChipGroup
 }
 
 type LaidOutStructure = {
@@ -327,18 +342,78 @@ type LaidOutStructure = {
   power: number
 }
 
-type LaidOutChip = LaidOutStack | LaidOutStructure
+type LaidOutChip = LaidOutStackGroup | LaidOutStructure
 
-function stacksForTerritory(state: GameState, id: TerritoryId): LaidOutStack[] {
-  const out: LaidOutStack[] = []
+function stacksForTerritory(state: GameState, id: TerritoryId): StackChipMember[] {
+  const out: StackChipMember[] = []
   for (const layer of BOARD_LAYERS) {
     const stacks = state.board[layer][String(id)]
     if (!stacks || stacks.length === 0) continue
     stacks.forEach((stack, stackIndex) => {
-      out.push({ kind: 'stack', stack, layer, stackIndex })
+      out.push({ stack, layer, stackIndex })
     })
   }
   return out
+}
+
+function memberSelected(
+  selectedStack: SelectedStack | null,
+  territoryId: TerritoryId,
+  member: StackChipMember,
+): boolean {
+  return (
+    selectedStack?.territoryId === territoryId &&
+    selectedStack.layer === member.layer &&
+    selectedStack.stackIndex === member.stackIndex
+  )
+}
+
+function measureGroupChip(
+  gameConfig: GameConfig,
+  territoryId: TerritoryId,
+  group: StackChipGroup,
+  selectedStack: SelectedStack | null,
+  draftedByStack: ReadonlyMap<StackDraftKey, number>,
+  movableStackKeys: ReadonlySet<StackDraftKey>,
+): ChipSpec {
+  let displayCount = 0
+  let selected = false
+  let queued = false
+  let selectable = false
+  let selectedMember: StackChipMember | null = null
+  for (const member of group.members) {
+    const { stack, layer: boardLayer, stackIndex } = member
+    const isSelected = memberSelected(selectedStack, territoryId, member)
+    if (isSelected) {
+      selected = true
+      selectedMember = member
+    }
+    const drafted =
+      boardLayer === 'default'
+        ? (draftedByStack.get(stackDraftKey(territoryId, stackIndex)) ?? 0)
+        : 0
+    const remaining = Math.max(0, stack.count - drafted)
+    if (drafted > 0) queued = true
+    const movable =
+      boardLayer === 'default' && movableStackKeys.has(stackDraftKey(territoryId, stackIndex))
+    if (movable && canSelectStackAfterDraft(stack, remaining, drafted)) {
+      selectable = true
+    }
+    // Collapsed multi-stack chips keep the group total; peel count is dock-only.
+    displayCount += stackDraftDisplayCount(stack, remaining, drafted)
+  }
+  if (group.members.length === 1 && selectedMember && selectedStack) {
+    displayCount = selectedStack.selectedCount
+  }
+  return measureStackChip(
+    gameConfig,
+    group.members[0]!.stack,
+    group.layer,
+    selected,
+    queued,
+    selectable,
+    displayCount,
+  )
 }
 
 function structureForTerritory(state: GameState, id: TerritoryId): LaidOutStructure | null {
@@ -391,21 +466,23 @@ export function syncTokenLayer(
 
   for (const id of territoryIdsWithTokens(state)) {
     const structure = structureForTerritory(state, id)
-    const stacks = stacksForTerritory(state, id)
-    if (!structure && stacks.length === 0) continue
+    const stackGroups = groupStackChips(stacksForTerritory(state, id))
+    if (!structure && stackGroups.length === 0) continue
     const pos = layer.geometry.labelPosition(id)
     if (!pos) continue
 
-    // Structures sort above unit stacks; stacks keep layer → unit → power order.
+    // Structures sort above unit stacks; groups keep layer → unit → power order.
     const ordered: LaidOutChip[] = [
       ...(structure ? [structure] : []),
-      ...[...stacks].sort((a, b) => {
-        const layerCmp = BOARD_LAYERS.indexOf(a.layer) - BOARD_LAYERS.indexOf(b.layer)
-        if (layerCmp !== 0) return layerCmp
-        const unitCmp = a.stack.unit - b.stack.unit
-        if (unitCmp !== 0) return unitCmp
-        return a.stack.power - b.stack.power
-      }),
+      ...[...stackGroups]
+        .sort((a, b) => {
+          const layerCmp = BOARD_LAYERS.indexOf(a.layer) - BOARD_LAYERS.indexOf(b.layer)
+          if (layerCmp !== 0) return layerCmp
+          const unitCmp = a.unit - b.unit
+          if (unitCmp !== 0) return unitCmp
+          return a.power - b.power
+        })
+        .map((group) => ({ kind: 'stackGroup' as const, group })),
     ]
 
     const [cx, cy] = pos
@@ -427,33 +504,13 @@ export function syncTokenLayer(
           entry.damage,
         )
       } else {
-        const { stack, layer: boardLayer, stackIndex } = entry
-        const selected =
-          selectedStack?.territoryId === id &&
-          selectedStack.layer === boardLayer &&
-          selectedStack.stackIndex === stackIndex
-        const drafted =
-          boardLayer === 'default'
-            ? (draftedByStack.get(stackDraftKey(id, stackIndex)) ?? 0)
-            : 0
-        const remaining = Math.max(0, stack.count - drafted)
-        const queued = drafted > 0
-        const movable =
-          boardLayer === 'default' && movableStackKeys.has(stackDraftKey(id, stackIndex))
-        // Fully queued land units stay visible but are not re-selectable.
-        // Transports remain selectable so further load/travel/unload can be queued.
-        const selectable = movable && canSelectStackAfterDraft(stack, remaining, drafted)
-        const displayCount = selected
-          ? selectedStack.selectedCount
-          : stackDraftDisplayCount(stack, remaining, drafted)
-        spec = measureStackChip(
+        spec = measureGroupChip(
           layer.gameConfig,
-          stack,
-          boardLayer,
-          selected,
-          queued,
-          selectable,
-          displayCount,
+          id,
+          entry.group,
+          selectedStack,
+          draftedByStack,
+          movableStackKeys,
         )
       }
       maxColWidth = Math.max(maxColWidth, spec.width * (spec.selected ? SELECTED_SCALE : 1))
@@ -477,8 +534,9 @@ export function syncTokenLayer(
       }
 
       // Unselectable chips (structures, enemy, emptied drafts) pass hits through.
-      if (!spec.selectable || entry.kind !== 'stack') continue
-      const { layer: boardLayer, stackIndex } = entry
+      if (!spec.selectable || entry.kind !== 'stackGroup') continue
+      const { group } = entry
+      const members = group.members
       const hit = new Container()
       hit.eventMode = 'static'
       hit.cursor = 'pointer'
@@ -492,10 +550,7 @@ export function syncTokenLayer(
           handlers.onInspectTerritory(id)
           return
         }
-        const sameChip =
-          selectedStack?.territoryId === id &&
-          selectedStack.layer === boardLayer &&
-          selectedStack.stackIndex === stackIndex
+        const sameChip = members.some((member) => memberSelected(selectedStack, id, member))
         if (
           touchTapQueuesMove(event.pointerType, selectedStack !== null) &&
           !sameChip &&
@@ -503,7 +558,18 @@ export function syncTokenLayer(
         ) {
           return
         }
-        handlers.onSelectStack(id, boardLayer, stackIndex)
+        if (members.length === 1) {
+          handlers.onSelectStack(id, members[0]!.layer, members[0]!.stackIndex)
+          return
+        }
+        handlers.onToggleStackGroup({
+          territoryId: id,
+          groupKey: group.key,
+          layer: group.layer,
+          boardX: chipX,
+          boardY: chipY,
+          members,
+        })
       })
       hit.on('rightclick', (event) => {
         event.preventDefault()
@@ -517,7 +583,23 @@ export function syncTokenLayer(
       })
       hit.on('pointerover', () => {
         handlers.onHover(id)
-        handlers.onHoverStack({ territoryId: id, layer: boardLayer, stackIndex })
+        // Wheel peel needs the selected member's index when the group contains it.
+        const selectedMember = members.find((member) => memberSelected(selectedStack, id, member))
+        if (selectedMember) {
+          handlers.onHoverStack({
+            territoryId: id,
+            layer: selectedMember.layer,
+            stackIndex: selectedMember.stackIndex,
+          })
+        } else if (members.length === 1) {
+          handlers.onHoverStack({
+            territoryId: id,
+            layer: members[0]!.layer,
+            stackIndex: members[0]!.stackIndex,
+          })
+        } else {
+          handlers.onHoverStack(null)
+        }
       })
       hit.on('pointerout', () => {
         handlers.onHover(null)

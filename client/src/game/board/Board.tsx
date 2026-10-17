@@ -25,6 +25,10 @@ import { NEUTRAL_SEA } from './gameConfig'
 import { useGame } from '../GameContext'
 import { TerritoryInfoPopover } from './TerritoryInfoPopover'
 import {
+  StackGroupPopover,
+  type ExpandedStackGroup,
+} from './StackGroupPopover'
+import {
   buildTerritoryLayer,
   syncTerritoryFills,
   type TerritoryLayer,
@@ -34,6 +38,7 @@ import {
   setTokenTextResolution,
   syncTokenLayer,
   type HoveredStack,
+  type StackGroupHit,
   type TokenLayer,
 } from './pixiTokens'
 import {
@@ -256,10 +261,14 @@ export function Board({
   const [viewportSize, setViewportSize] = useState({ w: 0, h: 0 })
   /** Territory info popover — opened via Ctrl/Cmd+click, not normal selection. */
   const [infoTerritoryId, setInfoTerritoryId] = useState<TerritoryId | null>(null)
+  /** Collapsed multi-stack chip member picker (fuel-split aircraft, etc.). */
+  const [expandedStackGroup, setExpandedStackGroup] = useState<ExpandedStackGroup | null>(null)
   const [isPanning, setIsPanning] = useState(false)
   const transformRef = useRef<ViewTransform>({ zoom: 1, pan: { x: 0, y: 0 } })
   const setInfoTerritoryIdRef = useRef(setInfoTerritoryId)
   setInfoTerritoryIdRef.current = setInfoTerritoryId
+  const setExpandedStackGroupRef = useRef(setExpandedStackGroup)
+  setExpandedStackGroupRef.current = setExpandedStackGroup
   const minZoomRef = useRef(1)
   const hasFittedRef = useRef(false)
   const suppressQueueRef = useRef(false)
@@ -284,7 +293,69 @@ export function Board({
 
   /** Toggle or switch the Ctrl/Cmd+click territory info popover. */
   function inspectTerritory(id: TerritoryId) {
+    setExpandedStackGroupRef.current(null)
     setInfoTerritoryIdRef.current((prev) => (prev === id ? null : id))
+  }
+
+  function closeStackGroupPopover() {
+    setExpandedStackGroupRef.current(null)
+  }
+
+  function toggleStackGroup(group: StackGroupHit) {
+    setInfoTerritoryIdRef.current(null)
+    onSelectTerritoryRef.current(group.territoryId)
+    setExpandedStackGroupRef.current((prev) => {
+      if (
+        prev &&
+        prev.territoryId === group.territoryId &&
+        prev.groupKey === group.groupKey
+      ) {
+        return null
+      }
+      return {
+        territoryId: group.territoryId,
+        groupKey: group.groupKey,
+        layer: group.layer,
+        boardX: group.boardX,
+        boardY: group.boardY,
+        members: group.members,
+      }
+    })
+  }
+
+  /** Select a board stack (singleton chip or popover member). */
+  function selectBoardStack(
+    territoryId: TerritoryId,
+    layer: BoardLayer,
+    stackIndex: number,
+  ) {
+    onSelectTerritoryRef.current(territoryId)
+    const stacks = stateRef.current
+      ? stacksAt(stateRef.current, territoryId, layer)
+      : undefined
+    const stack = stacks?.[stackIndex]
+    const full = stack ? stack.count : 1
+    const drafted =
+      layer === 'default'
+        ? (draftedByStackRef.current.get(stackDraftKey(territoryId, stackIndex)) ?? 0)
+        : 0
+    const remaining = Math.max(0, full - drafted)
+    if (remaining < 1) {
+      if (!stack || !canSelectStackAfterDraft(stack, remaining, drafted)) return
+      onSelectStackRef.current({
+        territoryId,
+        layer,
+        stackIndex,
+        selectedCount: drafted,
+      })
+      return
+    }
+    onSelectStackRef.current({
+      territoryId,
+      layer,
+      stackIndex,
+      selectedCount: remaining,
+    })
   }
 
   /** A pan, pinch, or long-press swallows the tap Pixi emits on release. */
@@ -589,6 +660,7 @@ export function Board({
       if (Math.hypot(dx, dy) < PAN_DRAG_THRESHOLD_PX) return
       panMovedRef.current = true
       suppressQueueRef.current = true
+      closeStackGroupPopover()
       setIsPanning(true)
       event.currentTarget.setPointerCapture(event.pointerId)
     }
@@ -725,35 +797,12 @@ export function Board({
             {
               onSelectStack: (territoryId, layer, stackIndex) => {
                 if (tapSuppressed()) return
-                onSelectTerritoryRef.current(territoryId)
-                const stacks = stateRef.current
-                  ? stacksAt(stateRef.current, territoryId, layer)
-                  : undefined
-                const stack = stacks?.[stackIndex]
-                const full = stack ? stack.count : 1
-                const drafted =
-                  layer === 'default'
-                    ? (draftedByStackRef.current.get(
-                        stackDraftKey(territoryId, stackIndex),
-                      ) ?? 0)
-                    : 0
-                const remaining = Math.max(0, full - drafted)
-                if (remaining < 1) {
-                  if (!stack || !canSelectStackAfterDraft(stack, remaining, drafted)) return
-                  onSelectStackRef.current({
-                    territoryId,
-                    layer,
-                    stackIndex,
-                    selectedCount: drafted,
-                  })
-                  return
-                }
-                onSelectStackRef.current({
-                  territoryId,
-                  layer,
-                  stackIndex,
-                  selectedCount: remaining,
-                })
+                closeStackGroupPopover()
+                selectBoardStack(territoryId, layer, stackIndex)
+              },
+              onToggleStackGroup: (group) => {
+                if (tapSuppressed()) return
+                toggleStackGroup(group)
               },
               onInspectTerritory: (territoryId) => {
                 if (tapSuppressed()) return
@@ -835,6 +884,7 @@ export function Board({
         (id, event) => {
           if (tapSuppressed()) return
           if (id === null) {
+            closeStackGroupPopover()
             onSelectTerritoryRef.current(null)
             onSelectStackRef.current(null)
             return
@@ -851,6 +901,7 @@ export function Board({
           ) {
             return
           }
+          closeStackGroupPopover()
           onSelectTerritoryRef.current(id)
           onSelectStackRef.current(null)
         },
@@ -979,6 +1030,62 @@ export function Board({
     mobilizationDraft,
   ])
 
+  // Drop the member picker if the underlying stacks moved or disappeared.
+  useEffect(() => {
+    if (!expandedStackGroup || !state) return
+    const stacks = stacksAt(
+      state,
+      expandedStackGroup.territoryId,
+      expandedStackGroup.layer,
+    )
+    const stillValid = expandedStackGroup.members.every((member) => {
+      const live = stacks[member.stackIndex]
+      return (
+        live !== undefined &&
+        live.unit === member.stack.unit &&
+        live.power === member.stack.power
+      )
+    })
+    if (!stillValid) closeStackGroupPopover()
+  }, [state, expandedStackGroup])
+
+  let stackGroupPopover: ExpandedStackGroup | null = null
+  let stackGroupSelectable = new Set<number>()
+  if (expandedStackGroup && state) {
+    const liveStacks = stacksAt(
+      state,
+      expandedStackGroup.territoryId,
+      expandedStackGroup.layer,
+    )
+    const members = expandedStackGroup.members.flatMap((member) => {
+      const live = liveStacks[member.stackIndex]
+      if (!live) return []
+      return [{ ...member, stack: live }]
+    })
+    if (members.length > 0) {
+      stackGroupPopover = { ...expandedStackGroup, members }
+      stackGroupSelectable = new Set(
+        members
+          .filter((member) => {
+            const drafted =
+              member.layer === 'default'
+                ? (draftedByStack.get(
+                    stackDraftKey(expandedStackGroup.territoryId, member.stackIndex),
+                  ) ?? 0)
+                : 0
+            const remaining = Math.max(0, member.stack.count - drafted)
+            const movable =
+              member.layer === 'default' &&
+              movableStackKeys.has(
+                stackDraftKey(expandedStackGroup.territoryId, member.stackIndex),
+              )
+            return movable && canSelectStackAfterDraft(member.stack, remaining, drafted)
+          })
+          .map((member) => member.stackIndex),
+      )
+    }
+  }
+
   return (
     <div className="board">
       <div
@@ -999,6 +1106,31 @@ export function Board({
             viewportWidth={viewportSize.w}
             viewportHeight={viewportSize.h}
             onClose={() => setInfoTerritoryId(null)}
+          />
+        ) : null}
+        {stackGroupPopover !== null ? (
+          <StackGroupPopover
+            expanded={stackGroupPopover}
+            selectedStackIndex={
+              selectedStack &&
+              selectedStack.territoryId === stackGroupPopover.territoryId &&
+              selectedStack.layer === stackGroupPopover.layer
+                ? selectedStack.stackIndex
+                : null
+            }
+            selectableStackIndexes={stackGroupSelectable}
+            transform={transform}
+            viewportWidth={viewportSize.w}
+            viewportHeight={viewportSize.h}
+            onSelectMember={(stackIndex) => {
+              selectBoardStack(
+                stackGroupPopover.territoryId,
+                stackGroupPopover.layer,
+                stackIndex,
+              )
+              closeStackGroupPopover()
+            }}
+            onClose={closeStackGroupPopover}
           />
         ) : null}
       </div>
