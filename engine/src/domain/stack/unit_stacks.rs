@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::ops::{Deref, Index};
+use std::ops::{Deref, Index, IndexMut};
 
 use super::error::StackError;
 use super::unit_stack::UnitStack;
@@ -55,14 +55,6 @@ impl UnitStacks {
         self.inner.remove(index)
     }
 
-    pub fn replace(&mut self, index: usize, stack: UnitStack) {
-        if Self::is_nonzero(&stack) {
-            self.inner[index] = stack;
-        } else {
-            self.remove(index);
-        }
-    }
-
     pub fn merge(&mut self, incoming: UnitStack) {
         if !Self::is_nonzero(&incoming) {
             return;
@@ -78,7 +70,7 @@ impl UnitStacks {
                 Err(StackError::Insufficient { .. }) => {
                     unreachable!("You cannot have an insufficient stack when merging. Those errors are only for subtracting.")
                 }
-                Err(StackError::AbilityNotPresent { .. } | StackError::StackedCarrierCargo { .. }) => {
+                Err(StackError::AbilityNotPresent { .. } | StackError::StackedCarrierCargo { .. } | StackError::WouldEmptyStack { .. }) => {
                     unreachable!("Add never asks for an ability; it only compares identity")
                 }
             }
@@ -116,10 +108,7 @@ impl UnitStacks {
             return Ok(self.inner.remove(index));
         }
 
-        let taken = self.inner[index].with_count(need);
-        let remaining = (&self.inner[index] - need)?;
-        self.replace(index, remaining);
-        Ok(taken)
+        self.inner[index].split(need)
     }
 
     /// Clear `moved` on every stack (including nested cargo).
@@ -197,6 +186,12 @@ impl Index<usize> for UnitStacks {
 
     fn index(&self, index: usize) -> &Self::Output {
         &self.inner[index]
+    }
+}
+
+impl IndexMut<usize> for UnitStacks {
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        &mut self.inner[index]
     }
 }
 

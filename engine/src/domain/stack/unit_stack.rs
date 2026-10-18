@@ -1,6 +1,6 @@
 use crate::domain::catalog::Resolve;
 use std::collections::BTreeSet;
-use std::ops::{Add, Sub};
+use std::ops::Add;
 
 use super::error::StackError;
 use super::unit_stacks::UnitStacks;
@@ -254,6 +254,22 @@ impl UnitStack {
         }
     }
 
+    /// Split `count` units off this stack, leaving the rest in `self`. Errors
+    /// `StackError::WouldEmptyStack` if `count >= self.count` -- splitting off the whole stack
+    /// (or more) would leave nothing behind; remove the whole stack through its container
+    /// instead of splitting it.
+    pub fn split(&mut self, count: u16) -> Result<Self, StackError> {
+        if self.count <= count {
+            return Err(StackError::WouldEmptyStack {
+                have: self.count,
+                split: count,
+            });
+        }
+        let split_off = self.with_count(count);
+        self.count -= count;
+        Ok(split_off)
+    }
+
     /// Construct a fresh stack with ability defaults derived from `unit` (fuel seeded to its
     /// movement stat when applicable; everything else starts at its empty/false default).
     #[cfg(any(test, feature = "test-support"))]
@@ -345,18 +361,6 @@ impl Add<u16> for &UnitStack {
     }
 }
 
-impl Sub<u16> for &UnitStack {
-    type Output = Result<UnitStack, StackError>;
-
-    fn sub(self, rhs: u16) -> Self::Output {
-        let have = self.count;
-        if have < rhs {
-            return Err(StackError::Insufficient { have, need: rhs });
-        }
-        Ok(self.with_count(have - rhs))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -401,6 +405,25 @@ mod tests {
         );
         // Reading (not mutating) a grouped carrier's hold is still fine -- only writing is ambiguous.
         assert!(grouped.cargo(&rules).is_ok());
+    }
+
+    #[test]
+    fn split_peels_count_off_leaving_the_rest_behind() {
+        let game_config = GameConfig::example_tiny();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let red = *PowerId::new(0).resolve(&rules);
+        let infantry = UnitId::new(0).resolve(&rules);
+
+        let mut stack = UnitStack::new(red, infantry.clone(), 5);
+        let piece = stack.split(2).expect("5 > 2, splitting leaves 3 behind");
+        assert_eq!(piece.count, 2);
+        assert_eq!(stack.count, 3);
+
+        // Splitting off everything that's left (or more) is rejected -- it would leave nothing
+        // behind; remove the whole stack through its container instead.
+        assert_eq!(stack.split(3), Err(StackError::WouldEmptyStack { have: 3, split: 3 }));
+        assert_eq!(stack.split(4), Err(StackError::WouldEmptyStack { have: 3, split: 4 }));
+        assert_eq!(stack.count, 3, "a rejected split must not mutate the stack");
     }
 
     #[test]

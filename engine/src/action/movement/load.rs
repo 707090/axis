@@ -74,7 +74,7 @@ fn cargo_access_error(err: StackError) -> MovementError {
     match err {
         StackError::AbilityNotPresent { unit } => MovementError::NonCarrierUnit { unit },
         StackError::StackedCarrierCargo { unit } => MovementError::CarrierGroupCannotLoad { unit },
-        StackError::Incompatible | StackError::Insufficient { .. } => {
+        StackError::Incompatible | StackError::Insufficient { .. } | StackError::WouldEmptyStack { .. } => {
             unreachable!("cargo_mut only ever returns AbilityNotPresent or StackedCarrierCargo")
         }
     }
