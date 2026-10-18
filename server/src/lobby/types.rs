@@ -70,6 +70,12 @@ pub struct ClaimSeatRequest {
     pub power_id: u16,
 }
 
+#[derive(Clone, Debug, Deserialize, Default)]
+pub struct StartRoomRequest {
+    #[serde(default)]
+    pub hotseat: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StartRoomResponse {
     pub game_id: String,

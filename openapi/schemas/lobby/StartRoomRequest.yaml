@@ -1,0 +1,9 @@
+type: object
+properties:
+  hotseat:
+    type: boolean
+    default: false
+    description: >
+      When true, assign every seat to the host and start immediately (solo hotseat).
+      Skips the usual "all seats claimed" and same-alliance claim rules. Host only.
+required: []

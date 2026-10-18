@@ -146,8 +146,8 @@ export async function leaveSeat(id: string, powerId: number): Promise<void> {
   }
 }
 
-export async function startRoom(id: string): Promise<{ game_id: string }> {
-  return unwrap(await startRoomSdk({ path: { id } }))
+export async function startRoom(id: string, options?: { hotseat?: boolean }): Promise<{ game_id: string }> {
+  return unwrap(await startRoomSdk({ path: { id }, body: { hotseat: options?.hotseat ?? false } }))
 }
 
 export async function listMyGames(): Promise<PlayerGame[]> {

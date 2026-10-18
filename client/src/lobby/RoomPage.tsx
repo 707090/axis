@@ -311,7 +311,20 @@ export function RoomPage({ player, roomId }: Props) {
               >
                 Start game
               </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void withBusy(async () => {
+                    const { game_id } = await startRoom(room.id, { hotseat: true })
+                    navigate(`/game/${encodeURIComponent(game_id)}`)
+                  })
+                }
+              >
+                Start hotseat
+              </button>
               {!seatsFilled ? <p className="muted">Every power must be claimed before start.</p> : null}
+              <p className="muted">Hotseat assigns every power to you and starts immediately.</p>
             </section>
           ) : null}
         </>
