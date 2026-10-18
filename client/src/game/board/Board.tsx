@@ -17,6 +17,7 @@ import type {
 import type { Highlight } from './boardHighlights'
 import type { SelectedStack, StackDraftKey } from '../movement/moveQueue'
 import {
+  BOARD_LAYERS,
   canSelectStackAfterDraft,
   stackDraftKey,
   stacksAt,
@@ -24,6 +25,11 @@ import {
 import { NEUTRAL_SEA } from './gameConfig'
 import { useGame } from '../GameContext'
 import { TerritoryInfoPopover } from './TerritoryInfoPopover'
+import {
+  groupStackChips,
+  type ExpandedStackGroupId,
+  type StackChipGroup,
+} from './stackChipGroups'
 import {
   buildTerritoryLayer,
   syncTerritoryFills,
@@ -191,6 +197,7 @@ type BoardRuntime = {
   draftMoves: readonly UnitMove[]
   territoryHighlights: ReadonlyMap<TerritoryId, Highlight>
   mobilizationDraft: MobilizationAction | null
+  expandedStackGroup: ExpandedStackGroupId | null
   state: GameState | null
   ready: boolean
   /** Territory fill/hover only (safe during token pointer events). */
@@ -256,10 +263,16 @@ export function Board({
   const [viewportSize, setViewportSize] = useState({ w: 0, h: 0 })
   /** Territory info popover — opened via Ctrl/Cmd+click, not normal selection. */
   const [infoTerritoryId, setInfoTerritoryId] = useState<TerritoryId | null>(null)
+  /** Multi-stack group open in the Pixi expand panel (fuel-split aircraft, etc.). */
+  const [expandedStackGroup, setExpandedStackGroup] = useState<ExpandedStackGroupId | null>(null)
   const [isPanning, setIsPanning] = useState(false)
   const transformRef = useRef<ViewTransform>({ zoom: 1, pan: { x: 0, y: 0 } })
   const setInfoTerritoryIdRef = useRef(setInfoTerritoryId)
   setInfoTerritoryIdRef.current = setInfoTerritoryId
+  const setExpandedStackGroupRef = useRef(setExpandedStackGroup)
+  setExpandedStackGroupRef.current = setExpandedStackGroup
+  const expandedStackGroupRef = useRef(expandedStackGroup)
+  expandedStackGroupRef.current = expandedStackGroup
   const minZoomRef = useRef(1)
   const hasFittedRef = useRef(false)
   const suppressQueueRef = useRef(false)
@@ -284,7 +297,62 @@ export function Board({
 
   /** Toggle or switch the Ctrl/Cmd+click territory info popover. */
   function inspectTerritory(id: TerritoryId) {
+    setExpandedStackGroupRef.current(null)
     setInfoTerritoryIdRef.current((prev) => (prev === id ? null : id))
+  }
+
+  function collapseStackGroup() {
+    setExpandedStackGroupRef.current(null)
+  }
+
+  function toggleStackGroup(group: ExpandedStackGroupId) {
+    setInfoTerritoryIdRef.current(null)
+    onSelectTerritoryRef.current(group.territoryId)
+    setExpandedStackGroupRef.current((prev) => {
+      if (
+        prev &&
+        prev.territoryId === group.territoryId &&
+        prev.groupKey === group.groupKey
+      ) {
+        return null
+      }
+      return group
+    })
+  }
+
+  /** Select a board stack (singleton chip or expand-panel member). */
+  function selectBoardStack(
+    territoryId: TerritoryId,
+    layer: BoardLayer,
+    stackIndex: number,
+  ) {
+    onSelectTerritoryRef.current(territoryId)
+    const stacks = stateRef.current
+      ? stacksAt(stateRef.current, territoryId, layer)
+      : undefined
+    const stack = stacks?.[stackIndex]
+    const full = stack ? stack.count : 1
+    const drafted =
+      layer === 'default'
+        ? (draftedByStackRef.current.get(stackDraftKey(territoryId, stackIndex)) ?? 0)
+        : 0
+    const remaining = Math.max(0, full - drafted)
+    if (remaining < 1) {
+      if (!stack || !canSelectStackAfterDraft(stack, remaining, drafted)) return
+      onSelectStackRef.current({
+        territoryId,
+        layer,
+        stackIndex,
+        selectedCount: drafted,
+      })
+      return
+    }
+    onSelectStackRef.current({
+      territoryId,
+      layer,
+      stackIndex,
+      selectedCount: remaining,
+    })
   }
 
   /** A pan, pinch, or long-press swallows the tap Pixi emits on release. */
@@ -589,6 +657,7 @@ export function Board({
       if (Math.hypot(dx, dy) < PAN_DRAG_THRESHOLD_PX) return
       panMovedRef.current = true
       suppressQueueRef.current = true
+      collapseStackGroup()
       setIsPanning(true)
       event.currentTarget.setPointerCapture(event.pointerId)
     }
@@ -670,6 +739,7 @@ export function Board({
       draftMoves: draftMovesRef.current,
       territoryHighlights: territoryHighlightsRef.current,
       mobilizationDraft: mobilizationDraftRef.current,
+      expandedStackGroup: expandedStackGroupRef.current,
       state: stateRef.current,
       ready: false,
       applyView(view) {
@@ -725,35 +795,12 @@ export function Board({
             {
               onSelectStack: (territoryId, layer, stackIndex) => {
                 if (tapSuppressed()) return
-                onSelectTerritoryRef.current(territoryId)
-                const stacks = stateRef.current
-                  ? stacksAt(stateRef.current, territoryId, layer)
-                  : undefined
-                const stack = stacks?.[stackIndex]
-                const full = stack ? stack.count : 1
-                const drafted =
-                  layer === 'default'
-                    ? (draftedByStackRef.current.get(
-                        stackDraftKey(territoryId, stackIndex),
-                      ) ?? 0)
-                    : 0
-                const remaining = Math.max(0, full - drafted)
-                if (remaining < 1) {
-                  if (!stack || !canSelectStackAfterDraft(stack, remaining, drafted)) return
-                  onSelectStackRef.current({
-                    territoryId,
-                    layer,
-                    stackIndex,
-                    selectedCount: drafted,
-                  })
-                  return
-                }
-                onSelectStackRef.current({
-                  territoryId,
-                  layer,
-                  stackIndex,
-                  selectedCount: remaining,
-                })
+                collapseStackGroup()
+                selectBoardStack(territoryId, layer, stackIndex)
+              },
+              onToggleStackGroup: (group) => {
+                if (tapSuppressed()) return
+                toggleStackGroup(group)
               },
               onInspectTerritory: (territoryId) => {
                 if (tapSuppressed()) return
@@ -779,6 +826,7 @@ export function Board({
               },
             },
             this.mobilizationDraft,
+            this.expandedStackGroup,
           )
         } catch (err) {
           console.error('Token layer sync failed', err)
@@ -835,6 +883,7 @@ export function Board({
         (id, event) => {
           if (tapSuppressed()) return
           if (id === null) {
+            collapseStackGroup()
             onSelectTerritoryRef.current(null)
             onSelectStackRef.current(null)
             return
@@ -851,6 +900,7 @@ export function Board({
           ) {
             return
           }
+          collapseStackGroup()
           onSelectTerritoryRef.current(id)
           onSelectStackRef.current(null)
         },
@@ -930,6 +980,7 @@ export function Board({
       runtime.draftMoves = draftMovesRef.current
       runtime.territoryHighlights = territoryHighlightsRef.current
       runtime.mobilizationDraft = mobilizationDraftRef.current
+      runtime.expandedStackGroup = expandedStackGroupRef.current
       runtime.ready = true
       layout()
       runtime.paint()
@@ -967,6 +1018,7 @@ export function Board({
     runtime.draftMoves = draftMoves
     runtime.territoryHighlights = territoryHighlights
     runtime.mobilizationDraft = mobilizationDraft
+    runtime.expandedStackGroup = expandedStackGroup
     runtime.paint()
   }, [
     state,
@@ -977,7 +1029,35 @@ export function Board({
     draftMoves,
     territoryHighlights,
     mobilizationDraft,
+    expandedStackGroup,
   ])
+
+  // Collapse the expand panel if that group is no longer a multi-stack group.
+  useEffect(() => {
+    if (!expandedStackGroup || !state) return
+    const members = BOARD_LAYERS.flatMap((layer) =>
+      stacksAt(state, expandedStackGroup.territoryId, layer).map((stack, stackIndex) => ({
+        layer,
+        stackIndex,
+        stack,
+      })),
+    )
+    const group: StackChipGroup | undefined = groupStackChips(members).find(
+      (g) => g.key === expandedStackGroup.groupKey,
+    )
+    if (!group || group.members.length < 2) collapseStackGroup()
+  }, [state, expandedStackGroup])
+
+  useEffect(() => {
+    if (!expandedStackGroup) return
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      collapseStackGroup()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [expandedStackGroup])
 
   return (
     <div className="board">
