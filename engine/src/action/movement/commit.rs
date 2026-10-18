@@ -83,7 +83,7 @@ fn commit_unit_move(state: &mut GameState, unit_move: &UnitMove) -> Result<(), M
         }
     }
 
-    let placed = if moving.fuel(&state.rules).is_some() {
+    let placed = if moving.has_fuel_ability(&state.rules) {
         moving.spend_fuel(&state.rules, unit_move.distance_travelled())?
     } else if unit_move.traveled() {
         moving.with_moved(&state.rules, true)

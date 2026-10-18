@@ -830,14 +830,14 @@ mod tests {
         *damaged.sustain_damage_mut(&rules).expect("battleship sustains damage") = true;
         assert_eq!(
             match undamaged.sustain_damage(&rules) {
-                Some(false) => 2,
+                Ok(false) => 2,
                 _ => 1,
             },
             2
         );
         assert_eq!(
             match damaged.sustain_damage(&rules) {
-                Some(false) => 2,
+                Ok(false) => 2,
                 _ => 1,
             },
             1
@@ -878,7 +878,7 @@ mod tests {
 
         let after_damage: Vec<_> = state.board.stacks_in(sea.id).iter().filter(|s| s.power == blue.id).cloned().collect();
         assert_eq!(after_damage.len(), 1);
-        assert_eq!(after_damage[0].sustain_damage(&rules), Some(true));
+        assert_eq!(after_damage[0].sustain_damage(&rules), Ok(true));
         assert_eq!(after_damage[0].count, 1);
 
         state.active_battle.as_mut().unwrap().attacker_hits = hits_any(1);

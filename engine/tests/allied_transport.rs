@@ -175,7 +175,7 @@ fn cargo_owner_noncombat_unloads_only_own_cargo() {
     assert!(beach.iter().any(|s| s.power == PowerId::new(RED) && s.unit == UnitId::new(0) && s.count == 1));
     let transport = &state.board.stacks_in(TerritoryId::new(3))[0];
     assert_eq!(transport.power, PowerId::new(GREEN));
-    assert!(transport.cargo(&rules).is_some_and(|c| c.is_empty()));
+    assert!(transport.cargo(&rules).is_ok_and(|c| c.is_empty()));
 }
 
 #[test]

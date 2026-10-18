@@ -45,7 +45,7 @@ fn launch_from_territory_carriers(
         if !carrier_filter(carrier) {
             continue;
         }
-        let Some(cargo) = carrier.cargo_mut(rules) else {
+        let Ok(cargo) = carrier.cargo_mut(rules) else {
             continue;
         };
         let extracted = extract_aircraft_from_cargo(rules, cargo, &aircraft_filter, &mut transform);
@@ -87,7 +87,7 @@ pub fn launch_defender_aircraft_from_carriers(rules: &Rules, board: &mut BoardPl
         |carrier| BattleSide::defending(attacker).matches(rules, carrier),
         |aircraft| BattleSide::defending(attacker).matches(rules, aircraft),
         |rules, mut aircraft| {
-            if let Some(fuel) = aircraft.fuel_mut(rules) {
+            if let Ok(fuel) = aircraft.fuel_mut(rules) {
                 *fuel = DEFENDER_COMBAT_TAKEOFF_FUEL;
             }
             aircraft
@@ -121,7 +121,7 @@ fn carrier_remaining(rules: &Rules, carrier: &UnitStack, aircraft: &UnitStack, p
     if !cargo_accepts_unit(profile, aircraft.unit) {
         return 0;
     }
-    let cargo = carrier.cargo(rules).map_or_else(UnitStacks::new, Clone::clone);
+    let cargo = carrier.cargo(rules).map_or_else(|_| UnitStacks::new(), Clone::clone);
     cargo_remaining_capacity_for_unit(profile, &cargo, aircraft.unit)
 }
 
@@ -130,7 +130,7 @@ fn try_stow_on_carrier(rules: &Rules, stacks: &mut UnitStacks, aircraft: &UnitSt
         if carrier_remaining(rules, carrier, aircraft, policy) < aircraft.count {
             continue;
         }
-        let Some((profile, cargo)) = carrier.cargo_mut_with_profile(rules) else {
+        let Ok((profile, cargo)) = carrier.cargo_mut_with_profile(rules) else {
             continue;
         };
         if !cargo_has_capacity_for_unit(profile, cargo, aircraft.unit, aircraft.count) {
@@ -156,7 +156,7 @@ pub(crate) fn split_stacked_cargo_units(rules: &Rules, stacks: &mut UnitStacks) 
         one.count = 1;
         expanded.push(one.clone());
         let mut empty = one;
-        if let Some(cargo) = empty.cargo_mut(rules) {
+        if let Ok(cargo) = empty.cargo_mut(rules) {
             *cargo = UnitStacks::new();
         }
         for _ in 1..total {

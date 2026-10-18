@@ -44,7 +44,7 @@ fn transport_load_and_unload_noncombat() {
     assert_eq!(beach[0].count, 1);
     assert!(!beach[0].moved);
     let transport = state.board.stacks_in(TerritoryId::new(1))[0].clone();
-    assert!(transport.cargo(&rules).is_some_and(|c| c.is_empty()));
+    assert!(transport.cargo(&rules).is_ok_and(|c| c.is_empty()));
 }
 
 fn power_green(starting_ipc: u16) -> Power {

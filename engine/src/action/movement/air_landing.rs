@@ -134,7 +134,7 @@ fn carrier_remaining_capacity_for_unit(rules: &Rules, stack: &UnitStack, power: 
     let Some(profile) = stack.unit.resolve(&rules).cargo_profile() else {
         return 0;
     };
-    let cargo = stack.cargo(rules).map_or_else(UnitStacks::new, |cargo| cargo.clone());
+    let cargo = stack.cargo(rules).map_or_else(|_| UnitStacks::new(), |cargo| cargo.clone());
     cargo_remaining_capacity_for_unit(profile, &cargo, unit)
 }
 
@@ -236,7 +236,7 @@ pub fn validate_active_power_aircraft_landed(state: &GameState) -> Result<(), Mo
 
     for (territory, stacks) in state.board.stacks().iter() {
         for stack in stacks.iter() {
-            if stack.fuel(&state.rules).is_some()
+            if stack.has_fuel_ability(&state.rules)
                 && stack.power == power.id
                 && !is_ally_land_landing_zone(&state.control, &state.turn_history, power, *territory, &state.rules)
             {

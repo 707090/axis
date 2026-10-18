@@ -78,6 +78,9 @@ impl UnitStacks {
                 Err(StackError::Insufficient { .. }) => {
                     unreachable!("You cannot have an insufficient stack when merging. Those errors are only for subtracting.")
                 }
+                Err(StackError::AbilityNotPresent { .. }) => {
+                    unreachable!("Add never asks for an ability; it only compares identity")
+                }
             }
         }
         self.inner.push(incoming);
@@ -131,7 +134,7 @@ impl UnitStacks {
         for stack in &mut self.inner {
             if stack.power == power {
                 stack.clear_moved(rules);
-            } else if let Some(cargo) = stack.cargo_mut(rules) {
+            } else if let Ok(cargo) = stack.cargo_mut(rules) {
                 cargo.merge_up_for(rules, power);
             }
         }
@@ -142,9 +145,9 @@ impl UnitStacks {
     pub fn refresh_fuel_for(&mut self, rules: &Rules, power: PowerId, owned_techs: &BTreeSet<TechId>) {
         for stack in &mut self.inner {
             if stack.power == power {
-                stack.refresh_fuel(rules, owned_techs);
+                let _ = stack.refresh_fuel(rules, owned_techs);
             }
-            if let Some(cargo) = stack.cargo_mut(rules) {
+            if let Ok(cargo) = stack.cargo_mut(rules) {
                 cargo.refresh_fuel_for(rules, power, owned_techs);
             }
         }
@@ -154,7 +157,7 @@ impl UnitStacks {
     pub fn consolidate(&mut self, rules: &Rules) {
         let old = std::mem::take(&mut self.inner);
         for mut stack in old {
-            if let Some(cargo) = stack.cargo_mut(rules) {
+            if let Ok(cargo) = stack.cargo_mut(rules) {
                 cargo.consolidate(rules);
             }
             self.merge(stack);

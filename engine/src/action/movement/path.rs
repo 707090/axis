@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 
 /// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
 pub(super) fn travel_budget(rules: &Rules, stack: &UnitStack) -> u16 {
-    if let Some(fuel) = stack.fuel(rules) {
+    if let Ok(fuel) = stack.fuel(rules) {
         fuel
     } else {
         stack.unit.resolve(&rules).stats.movement
@@ -109,8 +109,8 @@ fn validate_movement_limit(unit_move: &UnitMove, rules: &Rules) -> Result<(), Mo
     // Fuel-using stacks (air) are bounded by remaining fuel, which may exceed catalog movement
     // after Long-Range Aircraft.
     let fuel = unit_move.stack.fuel(rules);
-    let movement_limit = fuel.unwrap_or_else(|| unit_move.stack.unit.resolve(&rules).stats.movement);
-    if let Some(fuel) = fuel
+    let movement_limit = fuel.unwrap_or_else(|_| unit_move.stack.unit.resolve(&rules).stats.movement);
+    if let Ok(fuel) = fuel
         && hops > fuel
     {
         return Err(MovementError::ExceedsFuel {
@@ -1151,6 +1151,6 @@ mod tests {
             .find(|stack| stack.power == PowerId::new(RED) && stack.unit == UnitId::new(2))
             .expect("fighter crossed the neutral canal");
         assert_eq!(landed.count, 1);
-        assert_eq!(landed.fuel(&rules), Some(1));
+        assert_eq!(landed.fuel(&rules), Ok(1));
     }
 }

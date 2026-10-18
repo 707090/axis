@@ -247,7 +247,7 @@ impl BoardPlacements {
         for layer in BoardLayer::ALL {
             for stacks in self.layer_mut(layer).values_mut() {
                 for stack in stacks.iter_mut() {
-                    if let Some(damaged) = stack.sustain_damage_mut(rules) {
+                    if let Ok(damaged) = stack.sustain_damage_mut(rules) {
                         *damaged = false;
                     }
                 }
@@ -291,13 +291,13 @@ impl BoardPlacements {
 
         match stacks.take(stack) {
             Ok(taken) => {
-                if mode == TakeMode::Generic && taken.fuel(rules).is_some() {
+                if mode == TakeMode::Generic && taken.has_fuel_ability(rules) {
                     stacks.merge(taken);
                     return Err(MovementError::NonGenericStack);
                 }
                 // Clients echo board `moved: true` on noncombat orders; reject those stacks
                 // even when take identity matches. Aircraft use fuel instead of `moved`.
-                if mode == TakeMode::ForMove && taken.moved && !taken.fuel(rules).is_some() {
+                if mode == TakeMode::ForMove && taken.moved && !taken.has_fuel_ability(rules) {
                     stacks.merge(taken);
                     return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
                 }
@@ -310,7 +310,7 @@ impl BoardPlacements {
                 let has_already_moved = !stack.moved
                     && stacks
                         .iter()
-                        .any(|existing| !existing.fuel(rules).is_some() && existing.power == stack.power && existing.unit == unit_id && existing.moved);
+                        .any(|existing| !existing.has_fuel_ability(rules) && existing.power == stack.power && existing.unit == unit_id && existing.moved);
                 if has_already_moved {
                     return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
                 }
@@ -327,6 +327,7 @@ impl BoardPlacements {
                 need,
                 have,
             }),
+            Err(StackError::AbilityNotPresent { .. }) => unreachable!("take() only compares identity; it never asks for an ability"),
         }
     }
 
@@ -365,6 +366,7 @@ fn stack_to_movement(territory: TerritoryId, unit: UnitId, err: StackError) -> M
     match err {
         StackError::Insufficient { have, need } => MovementError::InsufficientUnits { territory, unit, need, have },
         StackError::Incompatible => MovementError::NonGenericStack,
+        StackError::AbilityNotPresent { .. } => unreachable!("Sub and take_unit only compare identity; they never ask for an ability"),
     }
 }
 

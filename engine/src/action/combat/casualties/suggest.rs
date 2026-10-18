@@ -104,7 +104,7 @@ fn push_candidates(rules: &Rules, out: &mut Vec<Candidate>, layer: BoardLayer, s
     let cost = unit.stats.cost;
     let last_casualty = unit.has_ability(UnitAbilityTag::LastCasualty);
     match stack.sustain_damage(rules) {
-        Some(false) => {
+        Ok(false) => {
             for ship_index in 0..stack.count {
                 out.push(Candidate {
                     layer,
@@ -202,7 +202,7 @@ fn encode_casualties(rules: &Rules, chosen: &[Candidate]) -> LayeredUnitStacks {
         match c.kind {
             SlotKind::Destroy => {
                 let mut intent = one_ship(&c.stack);
-                intent.set_sustain_damage(rules, true);
+                let _ = intent.set_sustain_damage(rules, true);
                 merge_into(&mut out, c.layer, intent);
             }
             SlotKind::Damage => {
