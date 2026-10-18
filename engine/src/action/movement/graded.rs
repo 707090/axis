@@ -24,7 +24,7 @@ use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 /// Carrier hold after applying Load/Unload steps on the selected move's path (tip stack for load/unload search).
 fn stack_after_path(rules: &Rules, unit_move: &UnitMove) -> UnitStack {
     let mut stack = unit_move.stack.clone();
-    let Some(mut cargo) = stack.cargo(rules).cloned() else {
+    let Ok(mut cargo) = stack.cargo(rules).map(Clone::clone) else {
         return stack;
     };
     for step in unit_move.path() {
@@ -34,7 +34,7 @@ fn stack_after_path(rules: &Rules, unit_move: &UnitMove) -> UnitStack {
             MoveAction::Travel(_) => {}
         }
     }
-    if let Some(hold) = stack.cargo_mut(rules) {
+    if let Ok(hold) = stack.cargo_mut(rules) {
         *hold = cargo;
     }
     stack

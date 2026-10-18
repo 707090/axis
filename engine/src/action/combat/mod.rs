@@ -25,7 +25,7 @@ pub(crate) fn mark_participating_stacks_moved(rules: &Rules, board: &mut BoardPl
             continue;
         };
         for stack in stacks.iter_mut() {
-            if stack.power == power.id && !stack.fuel(rules).is_some() {
+            if stack.power == power.id && !stack.has_fuel_ability(rules) {
                 stack.moved = true;
             }
         }

@@ -432,7 +432,7 @@ mod tests {
         assert_eq!(west[0].power, PowerId::new(BLUE));
         assert_eq!(west[0].unit, UnitId::new(INFANTRY));
         assert_eq!(west[0].count, 2);
-        assert!(west[0].fuel(&rules).is_none());
+        assert!(!west[0].has_fuel_ability(&rules));
 
         let sea = state.board.stacks_in(TerritoryId::new(NARROW_SEA));
         assert_eq!(sea.len(), 1);
@@ -572,8 +572,8 @@ mod tests {
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
         assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 1);
         assert_eq!(state.board.stacks_in(TerritoryId::new(1)).len(), 1);
-        assert!(state.board.stacks_in(TerritoryId::new(0))[0].fuel(&rules).is_none());
-        assert!(state.board.stacks_in(TerritoryId::new(1))[0].cargo(&rules).is_some());
+        assert!(!state.board.stacks_in(TerritoryId::new(0))[0].has_fuel_ability(&rules));
+        assert!(state.board.stacks_in(TerritoryId::new(1))[0].has_cargo_ability(&rules));
     }
 
     #[test]
@@ -602,7 +602,7 @@ mod tests {
         let stacks = state.board.stacks_in(TerritoryId::new(0));
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count, 2);
-        assert_eq!(stacks[0].sustain_damage(&rules), Some(false));
+        assert_eq!(stacks[0].sustain_damage(&rules), Ok(false));
     }
 }
 

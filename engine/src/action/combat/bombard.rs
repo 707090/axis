@@ -134,7 +134,7 @@ fn mark_fired(rules: &Rules, board: &mut BoardPlacements, selections: &[BombardS
     for selection in selections {
         board.take_stack(rules, selection.sea, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
         let mut fired = selection.stack.clone().with_moved(rules, true);
-        if let Some(bombarded) = fired.bombarded_mut(rules) {
+        if let Ok(bombarded) = fired.bombarded_mut(rules) {
             *bombarded = true;
         }
         let sea = *selection.sea.resolve(&rules);
@@ -174,7 +174,7 @@ pub(crate) fn eligible_ships_in_sea<'a>(rules: &Rules, board: &'a BoardPlacement
 }
 
 fn is_eligible_firer(rules: &Rules, current: PowerId, stack: &UnitStack) -> bool {
-    stack.power == current && stack.unit.resolve(&rules).bombard_attack().is_some() && stack.bombarded(rules) != Some(true)
+    stack.power == current && stack.unit.resolve(&rules).bombard_attack().is_some() && stack.bombarded(rules) != Ok(true)
 }
 
 #[cfg(test)]
@@ -322,7 +322,7 @@ mod tests {
         );
         let staying = state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP)).unwrap();
         assert!(!staying.moved);
-        assert_eq!(staying.bombarded(&rules), Some(false));
+        assert_eq!(staying.bombarded(&rules), Ok(false));
     }
 
     #[test]
@@ -342,7 +342,7 @@ mod tests {
         state.play_wire(&rules, &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]), &mut rng).unwrap();
         let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP)).unwrap();
         assert!(fired.moved);
-        assert_eq!(fired.bombarded(&rules), Some(true));
+        assert_eq!(fired.bombarded(&rules), Ok(true));
         assert_eq!(
             state.phase,
             TurnPhase::Combat {
@@ -538,8 +538,8 @@ mod tests {
         let mut stack = wire_from_sea(&game_config, &state, channel);
         stack.count = 1;
         state.play_wire(&rules, &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]), &mut rng).unwrap();
-        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP) && s.bombarded(&rules) == Some(true)).unwrap();
-        let unfired = state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP) && s.bombarded(&rules) != Some(true)).unwrap();
+        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP) && s.bombarded(&rules) == Ok(true)).unwrap();
+        let unfired = state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP) && s.bombarded(&rules) != Ok(true)).unwrap();
         assert_eq!(fired.count, 1);
         assert!(fired.moved);
         assert_eq!(unfired.count, 1);
@@ -595,7 +595,7 @@ mod tests {
                 .board
                 .stacks_in(channel.id)
                 .iter()
-                .filter(|s| s.unit == UnitId::new(BATTLESHIP) && s.bombarded(&rules) == Some(true))
+                .filter(|s| s.unit == UnitId::new(BATTLESHIP) && s.bombarded(&rules) == Ok(true))
                 .map(|s| s.count)
                 .sum::<u16>(),
             1
@@ -605,7 +605,7 @@ mod tests {
                 .board
                 .stacks_in(channel.id)
                 .iter()
-                .filter(|s| s.unit == UnitId::new(BATTLESHIP) && s.bombarded(&rules) != Some(true))
+                .filter(|s| s.unit == UnitId::new(BATTLESHIP) && s.bombarded(&rules) != Ok(true))
                 .map(|s| s.count)
                 .sum::<u16>(),
             1
@@ -624,7 +624,7 @@ mod tests {
             }
         );
 
-        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP) && s.bombarded(&rules) == Some(true)).unwrap();
+        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP) && s.bombarded(&rules) == Ok(true)).unwrap();
         let fired_err = state
             .play_wire(
                 &rules,
@@ -634,7 +634,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(fired_err, NextPhaseError::Combat(CombatError::InvalidBombardmentSelection));
 
-        let remaining = state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP) && s.bombarded(&rules) != Some(true)).unwrap();
+        let remaining = state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP) && s.bombarded(&rules) != Ok(true)).unwrap();
         rng.constant(HIT);
         state
             .play_wire(
@@ -649,6 +649,6 @@ mod tests {
                 step: CombatStep::BombardCasualties
             }
         );
-        assert!(state.board.stacks_in(channel.id).iter().all(|s| s.unit != UnitId::new(BATTLESHIP) || s.bombarded(&rules) == Some(true)));
+        assert!(state.board.stacks_in(channel.id).iter().all(|s| s.unit != UnitId::new(BATTLESHIP) || s.bombarded(&rules) == Ok(true)));
     }
 }

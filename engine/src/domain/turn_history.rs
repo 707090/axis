@@ -113,7 +113,7 @@ impl TurnHistory {
                     current = *dest;
                 }
                 MoveAction::Load { cargo, .. } => {
-                    if let Some(hold) = carrier.cargo_mut(rules) {
+                    if let Ok(hold) = carrier.cargo_mut(rules) {
                         hold.merge(cargo.clone());
                     }
                 }

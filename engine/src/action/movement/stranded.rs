@@ -37,7 +37,7 @@ pub fn aircraft_can_safely_land_here(
                 let Some(profile) = stack.unit.resolve(&rules).cargo_profile() else {
                     continue;
                 };
-                let cargo = stack.cargo(rules).map_or_else(UnitStacks::new, |cargo| cargo.clone());
+                let cargo = stack.cargo(rules).map_or_else(|_| UnitStacks::new(), |cargo| cargo.clone());
                 capacity = capacity.saturating_add(cargo_remaining_capacity_for_unit(profile, &cargo, unit.id));
             }
             capacity >= count

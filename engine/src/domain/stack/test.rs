@@ -13,14 +13,15 @@ pub fn red_fighter_fuel(state: &GameState, territory: u16) -> Option<u16> {
         .stacks_in(TerritoryId::new(territory))
         .iter()
         .find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&state.rules).domain == UnitDomain::Air)
-        .and_then(|s| s.fuel(&state.rules))
+        .and_then(|s| s.fuel(&state.rules).ok())
 }
 
 pub fn air_fuel_in_carrier_cargo(state: &GameState, territory: u16) -> Option<u16> {
     state.board.stacks_in(TerritoryId::new(territory)).iter().find_map(|stack| {
         stack
             .cargo(&state.rules)
-            .and_then(|cargo| cargo.iter().find(|unit| unit.unit.resolve(&state.rules).domain == UnitDomain::Air).and_then(|unit| unit.fuel(&state.rules)))
+            .ok()
+            .and_then(|cargo| cargo.iter().find(|unit| unit.unit.resolve(&state.rules).domain == UnitDomain::Air).and_then(|unit| unit.fuel(&state.rules).ok()))
     })
 }
 
@@ -30,7 +31,7 @@ pub fn air_fuel_on_map(state: &GameState, territory: u16) -> Option<u16> {
         .stacks_in(TerritoryId::new(territory))
         .iter()
         .find(|stack| stack.unit.resolve(&state.rules).domain == UnitDomain::Air)
-        .and_then(|s| s.fuel(&state.rules))
+        .and_then(|s| s.fuel(&state.rules).ok())
 }
 
 impl UnitStack {

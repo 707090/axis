@@ -432,7 +432,7 @@ mod tests {
             )
             .unwrap();
 
-        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.cargo(&rules)).expect("carrier cargo");
+        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.cargo(&rules).ok()).expect("carrier cargo");
         assert!(cargo.iter().any(|unit| unit.unit.resolve(&rules).domain == UnitDomain::Air && unit.count == 1));
         assert!(!state.board.stacks_in(TerritoryId::new(1)).iter().any(|stack| stack.unit.resolve(&rules).domain == UnitDomain::Air));
     }
@@ -499,7 +499,7 @@ mod tests {
             )
             .unwrap();
 
-        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.cargo(&rules)).expect("carrier cargo");
+        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.cargo(&rules).ok()).expect("carrier cargo");
         assert!(cargo.iter().any(|unit| unit.unit.resolve(&rules).domain == UnitDomain::Air && unit.count == 1));
     }
 
