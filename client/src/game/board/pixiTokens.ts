@@ -22,6 +22,8 @@ import {
 import type { EngineQueries } from '../engine'
 import type { Geometry, UnitSilhouette } from './geometry'
 import { beginLongPress, touchTapQueuesMove } from './touchGestures'
+import damageSvg from './icons/damage.svg?raw'
+import fuelSvg from './icons/fuel.svg?raw'
 
 /** Sizes are in 0–100 board space (height is always 100). */
 const CHIP_H = 2.27
@@ -40,6 +42,14 @@ const LABEL_SCALE = FONT_SIZE / LABEL_FONT_PX
 const CHIP_MIN_WIDTH = 2.6
 const ICON_PAD = 0.24
 const ICON_TEXT_GAP = 0.24
+/**
+ * Extra stack-metadata glyph (damage, fuel, …) — subscript overlaid on the
+ * unit silhouette (not beside the count). Size is relative to chip height.
+ */
+const META_ICON_H = CHIP_H * 0.46 * (2 / 3)
+/** Keep the numeral shorter than the meta glyph so midlines read as aligned. */
+const META_FONT_SIZE = META_ICON_H * 0.85
+const META_LABEL_GAP = 0.06
 const STROKE_SELECTED_W = 0.32
 const STROKE_QUEUED_W = 0.28
 const STROKE_DEFAULT_W = 0.16
@@ -50,6 +60,81 @@ const DEFAULT_STROKE = 0x2a3324
 const UNSELECTABLE_STROKE = 0x9aa194
 const SELECTED_STROKE = 0xfff1a8
 const QUEUED_STROKE = 0x9fd4ff
+
+/** One draw pass of a meta glyph; color comes from the SVG path `fill`. */
+type MetaLayer = {
+  path: GraphicsPath
+  color: number
+}
+
+type MetaIcon = {
+  layers: MetaLayer[]
+  aspect: number
+}
+
+function parseSvgColor(value: string): number {
+  const hex = value.trim()
+  const short = /^#([\da-f])([\da-f])([\da-f])$/i.exec(hex)
+  if (short) {
+    return (
+      (parseInt(short[1]! + short[1], 16) << 16) |
+      (parseInt(short[2]! + short[2], 16) << 8) |
+      parseInt(short[3]! + short[3], 16)
+    )
+  }
+  const full = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex)
+  if (full) {
+    return (parseInt(full[1]!, 16) << 16) | (parseInt(full[2]!, 16) << 8) | parseInt(full[3]!, 16)
+  }
+  throw new Error(`meta icon has unsupported fill color: ${value}`)
+}
+
+/**
+ * Normalize a board-icon SVG into height-1 layered Pixi paths.
+ * Icons are authored as stacked `<path fill>` layers painted back-to-front.
+ */
+function metaIconFromSvg(svg: string): MetaIcon {
+  const viewBox = svg.match(/viewBox=["']([^"']+)["']/i)?.[1]
+  if (!viewBox) throw new Error('meta icon missing viewBox')
+  const [x, y, w, h] = viewBox.split(/[\s,]+/).map(Number)
+  if (x === undefined || y === undefined || w === undefined || h === undefined || !(h > 0)) {
+    throw new Error('meta icon has invalid viewBox')
+  }
+  const aspect = w / h
+  const s = Math.min(aspect / w, 1 / h)
+  const toUnit = new Matrix(s, 0, 0, s, -x * s + (aspect - w * s) / 2, -y * s + (1 - h * s) / 2)
+  const defaultFill = svg.match(/<svg\b[^>]*\bfill=["']([^"']+)["']/i)?.[1] ?? '#000000'
+  const layers: MetaLayer[] = []
+  for (const match of svg.matchAll(/<path\b([^>]*)\/?>/gi)) {
+    const attrs = match[1]!
+    const d = attrs.match(/\bd=["']([^"']+)["']/i)?.[1]
+    if (!d) continue
+    const fill = attrs.match(/\bfill=["']([^"']+)["']/i)?.[1] ?? defaultFill
+    const color = parseSvgColor(fill)
+    for (const sub of d.match(/[Mm][^Mm]*/g) ?? [d]) {
+      const path = new GraphicsPath(sub, false)
+      path.transform(toUnit.clone())
+      layers.push({ path, color })
+    }
+  }
+  if (layers.length === 0) throw new Error('meta icon missing path data')
+  return { layers, aspect }
+}
+
+const DAMAGE_ICON = metaIconFromSvg(damageSvg)
+const FUEL_ICON = metaIconFromSvg(fuelSvg)
+
+/** Subscript mark on a unit silhouette (icon, optional fuel numeral). */
+type ChipMeta = {
+  icon: MetaIcon
+  label: Text | null
+  /**
+   * Dynamic remap for fuel-style icons: SVG `#000` → unit ink, `#fff` → chip
+   * fill (opposite of unit contrast). Omitted for damage (baked SVG colors).
+   */
+  ink?: number
+  secondary?: string
+}
 
 /** Side badges for overlay board layers (default has none). */
 const LAYER_BADGE: Partial<Record<BoardLayer, number>> = {
@@ -109,15 +194,12 @@ function stackLabel(
   displayCount: number,
   hasIcon: boolean,
 ): string {
-  const damaged = stack.abilities?.sustain_damage === true
   if (hasIcon) {
-    if (displayCount > 0) return damaged ? `${displayCount}*` : String(displayCount)
-    return damaged ? '*' : ''
+    return displayCount > 0 ? String(displayCount) : ''
   }
   const abbrev = gameConfig.unitAbbrev(stack.unit)
   // Bare abbrev means 0 remaining (emptied-by-draft origin chip). Count ≥ 1 always shows ×N.
-  const base = displayCount > 0 ? `${abbrev}×${displayCount}` : abbrev
-  return damaged ? `${base}*` : base
+  return displayCount > 0 ? `${abbrev}×${displayCount}` : abbrev
 }
 
 function chipStroke(selected: boolean, queued: boolean, selectable: boolean): number {
@@ -131,6 +213,8 @@ type ChipSpec = {
   fill: string
   ink: number
   icon: UnitSilhouette | undefined
+  /** Subscript meta overlaid on the unit silhouette (damage, fuel+amount, …). */
+  meta: ChipMeta | undefined
   badgeColor: number | undefined
   width: number
   selected: boolean
@@ -156,11 +240,31 @@ function makeChipLabel(label: string, ink: number): Text {
   return text
 }
 
+function makeMetaLabel(label: string, color: number): Text {
+  const text = new Text({
+    text: label,
+    resolution: tokenTextResolution,
+    style: {
+      fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+      fontSize: META_FONT_SIZE,
+      lineHeight: META_FONT_SIZE,
+      fontWeight: '700',
+      fill: color,
+      align: 'center',
+      padding: 0,
+    },
+  })
+  // Anchor at the glyph box center so Y matches the meta icon's vertical center.
+  text.anchor.set(0.5, 0.5)
+  return text
+}
+
 function finishChipSpec(
   fill: string,
   ink: number,
   icon: UnitSilhouette | undefined,
   label: string,
+  meta: ChipMeta | undefined,
   badgeColor: number | undefined,
   selected: boolean,
   queued: boolean,
@@ -179,6 +283,7 @@ function finishChipSpec(
     fill,
     ink,
     icon,
+    meta,
     badgeColor,
     width: Math.max(CHIP_MIN_WIDTH, inner + CHIP_PAD_X * 2) + badgePad,
     selected,
@@ -201,11 +306,19 @@ function measureStackChip(
   const fill = geometry.powerColor(power, 'chip_fill')
   const ink = contrastInk(fill)
   const icon = geometry.unitSilhouette(stack.unit)
+  const fuel = stack.abilities?.fuel
+  const meta: ChipMeta | undefined =
+    stack.abilities?.sustain_damage === true
+      ? { icon: DAMAGE_ICON, label: null }
+      : fuel !== undefined && fuel !== null
+        ? { icon: FUEL_ICON, label: makeMetaLabel(String(fuel), ink), ink, secondary: fill }
+        : undefined
   return finishChipSpec(
     fill,
     ink,
     icon,
     stackLabel(gameConfig, stack, displayCount, icon !== undefined),
+    meta,
     LAYER_BADGE[boardLayer],
     selected,
     queued,
@@ -232,7 +345,48 @@ function measureStructureChip(
     : damage > 0
       ? `${abbrev}×${damage}`
       : abbrev
-  return finishChipSpec(fill, ink, icon, label, undefined, false, false, false)
+  return finishChipSpec(fill, ink, icon, label, undefined, undefined, false, false, false)
+}
+
+function metaLayerColor(layer: MetaLayer, meta: ChipMeta): number | string {
+  if (meta.ink === undefined) return layer.color
+  // Fuel: black paths = unit ink; white paths = chip fill (secondary).
+  return layer.color === 0x000000 ? meta.ink : (meta.secondary ?? meta.ink)
+}
+
+/** Draw a meta glyph as a subscript of the unit silhouette (bottom-right overlay). */
+function drawMetaOnIcon(
+  g: Graphics,
+  meta: ChipMeta,
+  iconX: number,
+  iconY: number,
+  iconW: number,
+  iconH: number,
+  scale: number,
+): void {
+  const metaH = META_ICON_H * scale
+  const metaW = metaH * meta.icon.aspect
+  const label = meta.label
+  // Bottom-right of the silhouette, then nudge up by 1/8 of the unit icon height.
+  const metaCy = iconY + iconH - metaH * 0.25 - iconH * 0.125
+  const metaY = metaCy - metaH / 2
+  // Damage icon's right edge is the shared trailing anchor for all meta marks.
+  const clusterRight = iconX + iconW - metaW * 0.7 + metaW
+  if (label) label.scale.set(scale)
+  const labelW = label?.width ?? 0
+  const labelGap = labelW > 0 ? META_LABEL_GAP * scale : 0
+  // With a numeral: its right edge matches damage's right edge; icon shifts left by numeral+pad.
+  const metaX = clusterRight - labelW - labelGap - metaW
+  const place = new Matrix(metaH, 0, 0, metaH, metaX, metaY)
+  for (const layer of meta.icon.layers) {
+    const placed = new GraphicsPath([], false)
+    placed.addPath(layer.path, place)
+    g.path(placed)
+    g.fill({ color: metaLayerColor(layer, meta) })
+  }
+  if (label) {
+    label.position.set(clusterRight - labelW / 2, metaCy)
+  }
 }
 
 /** Draw a chip centered at (cx, cy) into the shared Graphics; returns its footprint. */
@@ -273,6 +427,7 @@ function drawChip(g: Graphics, spec: ChipSpec, cx: number, cy: number): Rectangl
     placed.addPath(spec.icon.path, new Matrix(iconH, 0, 0, iconH, iconX, iconY))
     g.path(placed)
     g.fill({ color: spec.ink })
+    if (spec.meta) drawMetaOnIcon(g, spec.meta, iconX, iconY, iconW, iconH, scale)
     if (spec.text) {
       spec.text.scale.set(LABEL_SCALE * scale)
       spec.text.position.set(iconX + iconW + ICON_TEXT_GAP * scale + spec.text.width / 2, cy)
@@ -483,6 +638,10 @@ export function syncTokenLayer(
       if (spec.text) {
         layer.container.addChild(spec.text)
         layer.texts.push(spec.text)
+      }
+      if (spec.meta?.label) {
+        layer.container.addChild(spec.meta.label)
+        layer.texts.push(spec.meta.label)
       }
 
       // Unselectable chips (structures, enemy, emptied drafts) pass hits through.
