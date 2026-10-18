@@ -16,9 +16,9 @@ use axis_store::{
 };
 use axum::Json;
 use axum::Router;
-use axum::body::Bytes;
+use axum::extract::rejection::JsonRejection;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{FromRequest, Path, Request, State};
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, patch, post};
@@ -126,22 +126,6 @@ fn normalize_player_name(raw: &str) -> Result<String, String> {
 
 fn parse_room_id(id: &str) -> Result<Uuid, LobbyError> {
     Uuid::parse_str(id).map_err(|_| not_found("room not found"))
-}
-
-struct Json400<T>(T);
-
-impl<S, T> FromRequest<S> for Json400<T>
-where
-    S: Send + Sync,
-    T: serde::de::DeserializeOwned,
-{
-    type Rejection = LobbyError;
-
-    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
-        let bytes = Bytes::from_request(req, state).await.map_err(|err| bad_request(err.to_string()))?;
-        let value = serde_json::from_slice(&bytes).map_err(|err| bad_request(err.to_string()))?;
-        Ok(Json400(value))
-    }
 }
 
 pub fn router(state: ApiState) -> Router {
@@ -304,7 +288,12 @@ async fn list_rooms(State(state): State<ApiState>, _player: auth::KnownPlayer) -
     Json(rooms)
 }
 
-async fn create_room(State(state): State<ApiState>, player: auth::KnownPlayer, Json400(body): Json400<CreateRoomRequest>) -> Result<Json<Room>, LobbyError> {
+async fn create_room(
+    State(state): State<ApiState>,
+    player: auth::KnownPlayer,
+    body: Result<Json<CreateRoomRequest>, JsonRejection>,
+) -> Result<Json<Room>, LobbyError> {
+    let Json(body) = body.map_err(|err| bad_request(err.body_text()))?;
     validate_selections(&state, &body.settings.profile_id, &body.settings.selections)?;
     let seats = seats_for_settings(&state, &body.settings)?;
     let id = Uuid::new_v4();
@@ -331,8 +320,9 @@ async fn update_room_settings(
     State(state): State<ApiState>,
     Path(id): Path<String>,
     player: auth::KnownPlayer,
-    Json400(body): Json400<UpdateRoomSettingsRequest>,
+    body: Result<Json<UpdateRoomSettingsRequest>, JsonRejection>,
 ) -> Result<Json<Room>, LobbyError> {
+    let Json(body) = body.map_err(|err| bad_request(err.body_text()))?;
     let id = parse_room_id(&id)?;
     let shared = load_room(&state, id).await?;
     let room = {
@@ -356,8 +346,9 @@ async fn claim_seat(
     State(state): State<ApiState>,
     Path(id): Path<String>,
     player: auth::KnownPlayer,
-    Json400(body): Json400<ClaimSeatRequest>,
+    body: Result<Json<ClaimSeatRequest>, JsonRejection>,
 ) -> Result<Json<Room>, LobbyError> {
+    let Json(body) = body.map_err(|err| bad_request(err.body_text()))?;
     let id = parse_room_id(&id)?;
     let shared = load_room(&state, id).await?;
     let room = {

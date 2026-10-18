@@ -5,6 +5,7 @@ use std::env;
 use std::time::{Duration, Instant};
 
 use axum::Json;
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequestParts, State};
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::request::Parts;
@@ -218,8 +219,9 @@ fn prefer_resident_key(ccr: &mut CreationChallengeResponse) {
 
 pub(super) async fn register_options(
     State(state): State<ApiState>,
-    super::Json400(body): super::Json400<RegisterNameRequest>,
+    body: Result<Json<RegisterNameRequest>, JsonRejection>,
 ) -> Result<JsonCookies<CreationChallengeResponse>, LobbyError> {
+    let Json(body) = body.map_err(|err| bad_request(err.body_text()))?;
     let name = super::normalize_player_name(&body.name).map_err(bad_request)?;
     let user_id = Uuid::new_v4();
     let (mut ccr, passkey_state) = state
@@ -246,8 +248,9 @@ pub(super) async fn register_options(
 pub(super) async fn register(
     State(state): State<ApiState>,
     headers: HeaderMap,
-    super::Json400(body): super::Json400<RegisterRequest>,
+    body: Result<Json<RegisterRequest>, JsonRejection>,
 ) -> Result<JsonCookies<Player>, LobbyError> {
+    let Json(body) = body.map_err(|err| bad_request(err.body_text()))?;
     let name = super::normalize_player_name(&body.name).map_err(bad_request)?;
     let CeremonyKind::Register {
         name: expected_name,
@@ -296,8 +299,9 @@ pub(super) async fn login_options(State(state): State<ApiState>) -> Result<JsonC
 pub(super) async fn login(
     State(state): State<ApiState>,
     headers: HeaderMap,
-    super::Json400(body): super::Json400<LoginRequest>,
+    body: Result<Json<LoginRequest>, JsonRejection>,
 ) -> Result<JsonCookies<Player>, LobbyError> {
+    let Json(body) = body.map_err(|err| bad_request(err.body_text()))?;
     let CeremonyKind::Login { state: auth_state } = take_ceremony(&state, &headers).await? else {
         return Err(bad_request("passkey ceremony is not a login"));
     };
@@ -370,11 +374,12 @@ pub(super) async fn get_dev_auth_status(State(state): State<ApiState>) -> Json<D
 
 pub(super) async fn create_dev_session(
     State(state): State<ApiState>,
-    super::Json400(body): super::Json400<RegisterNameRequest>,
+    body: Result<Json<RegisterNameRequest>, JsonRejection>,
 ) -> Result<JsonCookies<Player>, LobbyError> {
     if !state.inner.dev_auth {
         return Err(not_found("not found"));
     }
+    let Json(body) = body.map_err(|err| bad_request(err.body_text()))?;
     let name = super::normalize_player_name(&body.name).map_err(bad_request)?;
     let player = upsert_player_by_name(&state, &name).await?;
     let session = issue_session(&state, player.id).await?;
