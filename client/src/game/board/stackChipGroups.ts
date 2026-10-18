@@ -1,18 +1,20 @@
-import type { BoardLayer, UnitStackIds } from '../api/types'
+import type { BoardLayer, TerritoryId, UnitStackIds } from '../api/types'
 
-/** One board stack that participates in a chip group. */
+/**
+ * One stack inside a fuel-split group. Layer and other shared identity live on
+ * the group; members only differ by fuel (and count / board index).
+ */
 export type StackChipMember = {
   readonly stack: UnitStackIds
-  readonly layer: BoardLayer
   readonly stackIndex: number
 }
 
 /**
  * Visually identical stacks that share one collapsed board chip.
- * Members differ only by ability state the map chip does not show (fuel, cargo, …).
+ * Grouping rule: same layer and identical stacks except `abilities.fuel`.
  */
 export type StackChipGroup = {
-  /** Stable id within a territory: layer + unit + power + damaged. */
+  /** Stable id within a territory: layer + identity excluding fuel. */
   readonly key: string
   readonly layer: BoardLayer
   readonly unit: number
@@ -23,7 +25,7 @@ export type StackChipGroup = {
 
 /** Which multi-stack group is open in the Pixi expand panel (at most one). */
 export type ExpandedStackGroupId = {
-  readonly territoryId: number
+  readonly territoryId: TerritoryId
   readonly groupKey: string
 }
 
@@ -31,12 +33,26 @@ function damagedFlag(stack: UnitStackIds): boolean {
   return stack.abilities?.sustain_damage === true
 }
 
-/** Group key for stacks that share icon, fill, layer badge, and damage marker. */
-export function stackChipGroupKey(
-  layer: BoardLayer,
-  stack: UnitStackIds,
-): string {
-  return `${layer}:${stack.unit}:${stack.power}:${damagedFlag(stack) ? '1' : '0'}`
+/** Stable fingerprint of everything that must match for two stacks to group. */
+function identityExcludingFuel(stack: UnitStackIds): string {
+  const abilities = stack.abilities ?? {}
+  const parts: string[] = []
+  for (const key of Object.keys(abilities).sort()) {
+    if (key === 'fuel') continue
+    const value = (abilities as Record<string, unknown>)[key]
+    parts.push(`${key}=${JSON.stringify(value)}`)
+  }
+  return [
+    stack.unit,
+    stack.power,
+    stack.moved === true ? '1' : '0',
+    parts.join(';'),
+  ].join(':')
+}
+
+/** Group key for stacks that are identical except fuel. */
+export function stackChipGroupKey(layer: BoardLayer, stack: UnitStackIds): string {
+  return `${layer}:${identityExcludingFuel(stack)}`
 }
 
 function fuelOrdinal(stack: UnitStackIds): number {
@@ -52,27 +68,25 @@ export function compareStackChipMembers(a: StackChipMember, b: StackChipMember):
   return a.stackIndex - b.stackIndex
 }
 
-/** Short note so expand-panel members can be told apart (fuel, cargo, …). */
+/** Fuel label so expand-panel members can be told apart. */
 export function stackChipMemberNote(stack: UnitStackIds): string {
-  const parts: string[] = []
   const fuel = stack.abilities?.fuel
-  if (fuel !== undefined && fuel !== null) parts.push(`f${fuel}`)
-  if (stack.abilities?.sustain_damage === true) parts.push('*')
-  const cargo = stack.abilities?.cargo
-  if (cargo && cargo.length > 0) parts.push(`c${cargo.length}`)
-  if (stack.moved === true) parts.push('moved')
-  return parts.join(' ')
+  if (fuel === undefined || fuel === null) return ''
+  return `f${fuel}`
 }
 
 /**
- * Collapse same-looking stacks into groups. Singleton groups select directly;
- * multi-member groups open a Pixi expand panel of member chips before select.
+ * Collapse fuel-split stacks on one board layer into groups.
+ * Singleton groups select directly; multi-member groups open the expand panel.
  */
-export function groupStackChips(stacks: readonly StackChipMember[]): StackChipGroup[] {
+export function groupStackChips(
+  layer: BoardLayer,
+  stacks: readonly StackChipMember[],
+): StackChipGroup[] {
   const byKey = new Map<string, StackChipMember[]>()
   const order: string[] = []
   for (const member of stacks) {
-    const key = stackChipGroupKey(member.layer, member.stack)
+    const key = stackChipGroupKey(layer, member.stack)
     const existing = byKey.get(key)
     if (existing) {
       existing.push(member)
@@ -86,7 +100,7 @@ export function groupStackChips(stacks: readonly StackChipMember[]): StackChipGr
     const head = members[0]!
     return {
       key,
-      layer: head.layer,
+      layer,
       unit: head.stack.unit,
       power: head.stack.power,
       damaged: damagedFlag(head.stack),

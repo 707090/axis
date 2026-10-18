@@ -28,6 +28,7 @@ import { TerritoryInfoPopover } from './TerritoryInfoPopover'
 import {
   groupStackChips,
   type ExpandedStackGroupId,
+  type StackChipGroup,
 } from './stackChipGroups'
 import {
   buildTerritoryLayer,
@@ -1034,14 +1035,19 @@ export function Board({
   // Collapse the expand panel if that group is no longer a multi-stack group.
   useEffect(() => {
     if (!expandedStackGroup || !state) return
-    const members = BOARD_LAYERS.flatMap((layer) =>
-      stacksAt(state, expandedStackGroup.territoryId, layer).map((stack, stackIndex) => ({
-        stack,
-        layer,
-        stackIndex,
-      })),
-    )
-    const group = groupStackChips(members).find((g) => g.key === expandedStackGroup.groupKey)
+    let group: StackChipGroup | null = null
+    for (const layer of BOARD_LAYERS) {
+      const members = stacksAt(state, expandedStackGroup.territoryId, layer).map(
+        (stack, stackIndex) => ({ stack, stackIndex }),
+      )
+      const match = groupStackChips(layer, members).find(
+        (g) => g.key === expandedStackGroup.groupKey,
+      )
+      if (match) {
+        group = match
+        break
+      }
+    }
     if (!group || group.members.length < 2) collapseStackGroup()
   }, [state, expandedStackGroup])
 

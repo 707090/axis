@@ -349,14 +349,16 @@ type LaidOutStructure = {
 
 type LaidOutChip = LaidOutStackGroup | LaidOutStructure
 
-function stacksForTerritory(state: GameState, id: TerritoryId): StackChipMember[] {
-  const out: StackChipMember[] = []
+function stackGroupsForTerritory(state: GameState, id: TerritoryId): StackChipGroup[] {
+  const out: StackChipGroup[] = []
   for (const layer of BOARD_LAYERS) {
     const stacks = state.board[layer][String(id)]
     if (!stacks || stacks.length === 0) continue
-    stacks.forEach((stack, stackIndex) => {
-      out.push({ stack, layer, stackIndex })
-    })
+    const members: StackChipMember[] = stacks.map((stack, stackIndex) => ({
+      stack,
+      stackIndex,
+    }))
+    out.push(...groupStackChips(layer, members))
   }
   return out
 }
@@ -364,11 +366,12 @@ function stacksForTerritory(state: GameState, id: TerritoryId): StackChipMember[
 function memberSelected(
   selectedStack: SelectedStack | null,
   territoryId: TerritoryId,
+  layer: BoardLayer,
   member: StackChipMember,
 ): boolean {
   return (
     selectedStack?.territoryId === territoryId &&
-    selectedStack.layer === member.layer &&
+    selectedStack.layer === layer &&
     selectedStack.stackIndex === member.stackIndex
   )
 }
@@ -381,14 +384,15 @@ function measureGroupChip(
   draftedByStack: ReadonlyMap<StackDraftKey, number>,
   movableStackKeys: ReadonlySet<StackDraftKey>,
 ): ChipSpec {
+  const boardLayer = group.layer
   let displayCount = 0
   let selected = false
   let queued = false
   let selectable = false
   let selectedMember: StackChipMember | null = null
   for (const member of group.members) {
-    const { stack, layer: boardLayer, stackIndex } = member
-    const isSelected = memberSelected(selectedStack, territoryId, member)
+    const { stack, stackIndex } = member
+    const isSelected = memberSelected(selectedStack, territoryId, boardLayer, member)
     if (isSelected) {
       selected = true
       selectedMember = member
@@ -413,7 +417,7 @@ function measureGroupChip(
   return measureStackChip(
     gameConfig,
     group.members[0]!.stack,
-    group.layer,
+    boardLayer,
     selected,
     queued,
     selectable,
@@ -424,13 +428,15 @@ function measureGroupChip(
 function measureMemberChip(
   gameConfig: GameConfig,
   territoryId: TerritoryId,
+  group: StackChipGroup,
   member: StackChipMember,
   selectedStack: SelectedStack | null,
   draftedByStack: ReadonlyMap<StackDraftKey, number>,
   movableStackKeys: ReadonlySet<StackDraftKey>,
 ): ChipSpec {
-  const { stack, layer: boardLayer, stackIndex } = member
-  const selected = memberSelected(selectedStack, territoryId, member)
+  const boardLayer = group.layer
+  const { stack, stackIndex } = member
+  const selected = memberSelected(selectedStack, territoryId, boardLayer, member)
   const drafted =
     boardLayer === 'default'
       ? (draftedByStack.get(stackDraftKey(territoryId, stackIndex)) ?? 0)
@@ -478,12 +484,14 @@ function drawStackGroupExpandPanel(
   movableStackKeys: ReadonlySet<StackDraftKey>,
   handlers: TokenLayerHandlers,
 ): void {
+  const boardLayer = group.layer
   const rows: ExpandPanelChip[] = []
   let innerW = 0
   for (const member of group.members) {
     const spec = measureMemberChip(
       layer.gameConfig,
       territoryId,
+      group,
       member,
       selectedStack,
       draftedByStack,
@@ -551,7 +559,7 @@ function drawStackGroupExpandPanel(
     }
 
     if (!row.spec.selectable) return
-    const { layer: boardLayer, stackIndex } = row.member
+    const { stackIndex } = row.member
     const hit = new Container()
     hit.eventMode = 'static'
     hit.cursor = 'pointer'
@@ -645,7 +653,7 @@ export function syncTokenLayer(
 
   for (const id of territoryIdsWithTokens(state)) {
     const structure = structureForTerritory(state, id)
-    const stackGroups = groupStackChips(stacksForTerritory(state, id))
+    const stackGroups = stackGroupsForTerritory(state, id)
     if (!structure && stackGroups.length === 0) continue
     const pos = layer.geometry.labelPosition(id)
     if (!pos) continue
@@ -726,6 +734,7 @@ export function syncTokenLayer(
       // Unselectable chips (structures, enemy, emptied drafts) pass hits through.
       if (!spec.selectable) continue
       const members = group.members
+      const boardLayer = group.layer
       const hit = new Container()
       hit.eventMode = 'static'
       hit.cursor = 'pointer'
@@ -739,7 +748,9 @@ export function syncTokenLayer(
           handlers.onInspectTerritory(id)
           return
         }
-        const sameChip = members.some((member) => memberSelected(selectedStack, id, member))
+        const sameChip = members.some((member) =>
+          memberSelected(selectedStack, id, boardLayer, member),
+        )
         if (
           touchTapQueuesMove(event.pointerType, selectedStack !== null) &&
           !sameChip &&
@@ -748,7 +759,7 @@ export function syncTokenLayer(
           return
         }
         if (members.length === 1) {
-          handlers.onSelectStack(id, members[0]!.layer, members[0]!.stackIndex)
+          handlers.onSelectStack(id, boardLayer, members[0]!.stackIndex)
           return
         }
         handlers.onToggleStackGroup({ territoryId: id, groupKey: group.key })
@@ -766,17 +777,19 @@ export function syncTokenLayer(
       hit.on('pointerover', () => {
         handlers.onHover(id)
         // Wheel peel needs the selected member's index when the group contains it.
-        const selectedMember = members.find((member) => memberSelected(selectedStack, id, member))
+        const selectedMember = members.find((member) =>
+          memberSelected(selectedStack, id, boardLayer, member),
+        )
         if (selectedMember) {
           handlers.onHoverStack({
             territoryId: id,
-            layer: selectedMember.layer,
+            layer: boardLayer,
             stackIndex: selectedMember.stackIndex,
           })
         } else if (members.length === 1) {
           handlers.onHoverStack({
             territoryId: id,
-            layer: members[0]!.layer,
+            layer: boardLayer,
             stackIndex: members[0]!.stackIndex,
           })
         } else {
