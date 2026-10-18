@@ -24,7 +24,6 @@ import type { Geometry, UnitSilhouette } from './geometry'
 import { beginLongPress, touchTapQueuesMove } from './touchGestures'
 import {
   groupStackChips,
-  stackChipMemberNote,
   type ExpandedStackGroupId,
   type StackChipGroup,
   type StackChipMember,
@@ -60,9 +59,6 @@ const PANEL_FILL = 0xffffff
 const PANEL_STROKE = 0xc5ccb8
 const PANEL_STROKE_W = 0.14
 const PANEL_OFFSET_Y = 0.35
-const NOTE_FONT_SIZE = 0.95
-const NOTE_GAP = 0.2
-const NOTE_INK = 0x2a3324
 
 /** Side badges for overlay board layers (default has none). */
 const LAYER_BADGE: Partial<Record<BoardLayer, number>> = {
@@ -350,28 +346,25 @@ type LaidOutStructure = {
 type LaidOutChip = LaidOutStackGroup | LaidOutStructure
 
 function stackGroupsForTerritory(state: GameState, id: TerritoryId): StackChipGroup[] {
-  const out: StackChipGroup[] = []
+  const members: StackChipMember[] = []
   for (const layer of BOARD_LAYERS) {
     const stacks = state.board[layer][String(id)]
     if (!stacks || stacks.length === 0) continue
-    const members: StackChipMember[] = stacks.map((stack, stackIndex) => ({
-      stack,
-      stackIndex,
-    }))
-    out.push(...groupStackChips(layer, members))
+    stacks.forEach((stack, stackIndex) => {
+      members.push({ layer, stackIndex, stack })
+    })
   }
-  return out
+  return groupStackChips(members)
 }
 
 function memberSelected(
   selectedStack: SelectedStack | null,
   territoryId: TerritoryId,
-  layer: BoardLayer,
   member: StackChipMember,
 ): boolean {
   return (
     selectedStack?.territoryId === territoryId &&
-    selectedStack.layer === layer &&
+    selectedStack.layer === member.layer &&
     selectedStack.stackIndex === member.stackIndex
   )
 }
@@ -384,15 +377,14 @@ function measureGroupChip(
   draftedByStack: ReadonlyMap<StackDraftKey, number>,
   movableStackKeys: ReadonlySet<StackDraftKey>,
 ): ChipSpec {
-  const boardLayer = group.layer
   let displayCount = 0
   let selected = false
   let queued = false
   let selectable = false
   let selectedMember: StackChipMember | null = null
   for (const member of group.members) {
-    const { stack, stackIndex } = member
-    const isSelected = memberSelected(selectedStack, territoryId, boardLayer, member)
+    const { stack, stackIndex, layer: boardLayer } = member
+    const isSelected = memberSelected(selectedStack, territoryId, member)
     if (isSelected) {
       selected = true
       selectedMember = member
@@ -414,29 +406,32 @@ function measureGroupChip(
   if (group.members.length === 1 && selectedMember && selectedStack) {
     displayCount = selectedStack.selectedCount
   }
-  return measureStackChip(
-    gameConfig,
-    group.members[0]!.stack,
-    boardLayer,
-    selected,
-    queued,
-    selectable,
-    displayCount,
-  )
+  const head = group.members[0]!
+  switch (group.face.kind) {
+    case 'unit':
+      // Head stack matches the unit face under the fuel policy.
+      return measureStackChip(
+        gameConfig,
+        head.stack,
+        head.layer,
+        selected,
+        queued,
+        selectable,
+        displayCount,
+      )
+  }
 }
 
 function measureMemberChip(
   gameConfig: GameConfig,
   territoryId: TerritoryId,
-  group: StackChipGroup,
   member: StackChipMember,
   selectedStack: SelectedStack | null,
   draftedByStack: ReadonlyMap<StackDraftKey, number>,
   movableStackKeys: ReadonlySet<StackDraftKey>,
 ): ChipSpec {
-  const boardLayer = group.layer
-  const { stack, stackIndex } = member
-  const selected = memberSelected(selectedStack, territoryId, boardLayer, member)
+  const { stack, stackIndex, layer: boardLayer } = member
+  const selected = memberSelected(selectedStack, territoryId, member)
   const drafted =
     boardLayer === 'default'
       ? (draftedByStack.get(stackDraftKey(territoryId, stackIndex)) ?? 0)
@@ -460,18 +455,8 @@ function measureMemberChip(
   )
 }
 
-type ExpandPanelChip = {
-  member: StackChipMember
-  spec: ChipSpec
-  note: string
-  noteText: Text | null
-  noteWidth: number
-  rowWidth: number
-}
-
 /**
- * Pixi expand panel: rounded frame + the same chip graphics used on the map,
- * with a short note (fuel, etc.) so members can be told apart.
+ * Pixi expand panel: rounded frame + the same chip graphics used on the map.
  */
 function drawStackGroupExpandPanel(
   layer: TokenLayer,
@@ -484,39 +469,20 @@ function drawStackGroupExpandPanel(
   movableStackKeys: ReadonlySet<StackDraftKey>,
   handlers: TokenLayerHandlers,
 ): void {
-  const boardLayer = group.layer
-  const rows: ExpandPanelChip[] = []
+  const rows: { member: StackChipMember; spec: ChipSpec }[] = []
   let innerW = 0
   for (const member of group.members) {
     const spec = measureMemberChip(
       layer.gameConfig,
       territoryId,
-      group,
       member,
       selectedStack,
       draftedByStack,
       movableStackKeys,
     )
-    const note = stackChipMemberNote(member.stack)
-    const noteText = note
-      ? new Text({
-          text: note,
-          resolution: tokenTextResolution,
-          style: {
-            fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-            fontSize: NOTE_FONT_SIZE,
-            fontWeight: '600',
-            fill: NOTE_INK,
-            align: 'left',
-          },
-        })
-      : null
-    if (noteText) noteText.anchor.set(0, 0.5)
-    const noteWidth = noteText?.width ?? 0
     const chipW = spec.width * (spec.selected ? SELECTED_SCALE : 1)
-    const rowWidth = chipW + (noteWidth > 0 ? NOTE_GAP + noteWidth : 0)
-    innerW = Math.max(innerW, rowWidth)
-    rows.push({ member, spec, note, noteText, noteWidth, rowWidth })
+    innerW = Math.max(innerW, chipW)
+    rows.push({ member, spec })
   }
 
   const innerH = rows.length * CHIP_H + Math.max(0, rows.length - 1) * PANEL_GAP
@@ -552,14 +518,9 @@ function drawStackGroupExpandPanel(
       layer.container.addChild(row.spec.text)
       layer.texts.push(row.spec.text)
     }
-    if (row.noteText) {
-      row.noteText.position.set(chipCx + chipW / 2 + NOTE_GAP, chipCy)
-      layer.container.addChild(row.noteText)
-      layer.texts.push(row.noteText)
-    }
 
     if (!row.spec.selectable) return
-    const { stackIndex } = row.member
+    const { layer: boardLayer, stackIndex } = row.member
     const hit = new Container()
     hit.eventMode = 'static'
     hit.cursor = 'pointer'
@@ -658,16 +619,23 @@ export function syncTokenLayer(
     const pos = layer.geometry.labelPosition(id)
     if (!pos) continue
 
-    // Structures sort above unit stacks; groups keep layer → unit → power order.
+    // Structures sort above unit stacks; groups keep layer → face order.
     const ordered: LaidOutChip[] = [
       ...(structure ? [structure] : []),
       ...[...stackGroups]
         .sort((a, b) => {
-          const layerCmp = BOARD_LAYERS.indexOf(a.layer) - BOARD_LAYERS.indexOf(b.layer)
+          const layerA = a.members[0]?.layer
+          const layerB = b.members[0]?.layer
+          const layerCmp =
+            (layerA ? BOARD_LAYERS.indexOf(layerA) : 0) -
+            (layerB ? BOARD_LAYERS.indexOf(layerB) : 0)
           if (layerCmp !== 0) return layerCmp
-          const unitCmp = a.unit - b.unit
-          if (unitCmp !== 0) return unitCmp
-          return a.power - b.power
+          if (a.face.kind === 'unit' && b.face.kind === 'unit') {
+            const unitCmp = a.face.unit - b.face.unit
+            if (unitCmp !== 0) return unitCmp
+            return a.face.power - b.face.power
+          }
+          return a.key.localeCompare(b.key)
         })
         .map((group) => ({ kind: 'stackGroup' as const, group })),
     ]
@@ -734,7 +702,6 @@ export function syncTokenLayer(
       // Unselectable chips (structures, enemy, emptied drafts) pass hits through.
       if (!spec.selectable) continue
       const members = group.members
-      const boardLayer = group.layer
       const hit = new Container()
       hit.eventMode = 'static'
       hit.cursor = 'pointer'
@@ -748,9 +715,7 @@ export function syncTokenLayer(
           handlers.onInspectTerritory(id)
           return
         }
-        const sameChip = members.some((member) =>
-          memberSelected(selectedStack, id, boardLayer, member),
-        )
+        const sameChip = members.some((member) => memberSelected(selectedStack, id, member))
         if (
           touchTapQueuesMove(event.pointerType, selectedStack !== null) &&
           !sameChip &&
@@ -759,7 +724,8 @@ export function syncTokenLayer(
           return
         }
         if (members.length === 1) {
-          handlers.onSelectStack(id, boardLayer, members[0]!.stackIndex)
+          const only = members[0]!
+          handlers.onSelectStack(id, only.layer, only.stackIndex)
           return
         }
         handlers.onToggleStackGroup({ territoryId: id, groupKey: group.key })
@@ -778,18 +744,18 @@ export function syncTokenLayer(
         handlers.onHover(id)
         // Wheel peel needs the selected member's index when the group contains it.
         const selectedMember = members.find((member) =>
-          memberSelected(selectedStack, id, boardLayer, member),
+          memberSelected(selectedStack, id, member),
         )
         if (selectedMember) {
           handlers.onHoverStack({
             territoryId: id,
-            layer: boardLayer,
+            layer: selectedMember.layer,
             stackIndex: selectedMember.stackIndex,
           })
         } else if (members.length === 1) {
           handlers.onHoverStack({
             territoryId: id,
-            layer: boardLayer,
+            layer: members[0]!.layer,
             stackIndex: members[0]!.stackIndex,
           })
         } else {

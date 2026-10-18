@@ -1,25 +1,33 @@
 import type { BoardLayer, TerritoryId, UnitStackIds } from '../api/types'
 
 /**
- * One stack inside a fuel-split group. Layer and other shared identity live on
- * the group; members only differ by fuel (and count / board index).
+ * Fully addressed board stack. Every grouping policy needs this — including
+ * future ellipsis bags where members share no visual identity.
  */
 export type StackChipMember = {
-  readonly stack: UnitStackIds
+  readonly layer: BoardLayer
   readonly stackIndex: number
+  readonly stack: UnitStackIds
 }
 
 /**
- * Visually identical stacks that share one collapsed board chip.
- * Grouping rule: same layer and identical stacks except `abilities.fuel`.
+ * Collapsed-chip appearance. Only `unit` is implemented today; `stripes` /
+ * `ellipsis` (and others) can extend this union without reshaping members.
  */
-export type StackChipGroup = {
-  /** Stable id within a territory: layer + identity excluding fuel. */
-  readonly key: string
-  readonly layer: BoardLayer
+export type ChipFace = {
+  readonly kind: 'unit'
   readonly unit: number
   readonly power: number
   readonly damaged: boolean
+}
+
+/**
+ * One board chip that may stand for several stacks. Presentation is `face`;
+ * selection always goes through `members`.
+ */
+export type StackChipGroup = {
+  readonly key: string
+  readonly face: ChipFace
   readonly members: readonly StackChipMember[]
 }
 
@@ -33,7 +41,16 @@ function damagedFlag(stack: UnitStackIds): boolean {
   return stack.abilities?.sustain_damage === true
 }
 
-/** Stable fingerprint of everything that must match for two stacks to group. */
+function unitFace(stack: UnitStackIds): ChipFace {
+  return {
+    kind: 'unit',
+    unit: stack.unit,
+    power: stack.power,
+    damaged: damagedFlag(stack),
+  }
+}
+
+/** Stable fingerprint of everything that must match for fuel-split grouping. */
 function identityExcludingFuel(stack: UnitStackIds): string {
   const abilities = stack.abilities ?? {}
   const parts: string[] = []
@@ -50,9 +67,9 @@ function identityExcludingFuel(stack: UnitStackIds): string {
   ].join(':')
 }
 
-/** Group key for stacks that are identical except fuel. */
-export function stackChipGroupKey(layer: BoardLayer, stack: UnitStackIds): string {
-  return `${layer}:${identityExcludingFuel(stack)}`
+/** Group key for the identical-except-fuel policy (layer-scoped). */
+export function fuelSplitGroupKey(layer: BoardLayer, stack: UnitStackIds): string {
+  return `fuel:${layer}:${identityExcludingFuel(stack)}`
 }
 
 function fuelOrdinal(stack: UnitStackIds): number {
@@ -61,32 +78,23 @@ function fuelOrdinal(stack: UnitStackIds): number {
   return Number(fuel)
 }
 
-/** Sort members so the expand panel lists fuel ascending, then board index. */
-export function compareStackChipMembers(a: StackChipMember, b: StackChipMember): number {
+function compareFuelSplitMembers(a: StackChipMember, b: StackChipMember): number {
   const fuelCmp = fuelOrdinal(a.stack) - fuelOrdinal(b.stack)
   if (fuelCmp !== 0) return fuelCmp
   return a.stackIndex - b.stackIndex
 }
 
-/** Fuel label so expand-panel members can be told apart. */
-export function stackChipMemberNote(stack: UnitStackIds): string {
-  const fuel = stack.abilities?.fuel
-  if (fuel === undefined || fuel === null) return ''
-  return `f${fuel}`
-}
-
 /**
- * Collapse fuel-split stacks on one board layer into groups.
- * Singleton groups select directly; multi-member groups open the expand panel.
+ * Policy: merge stacks that are identical except `abilities.fuel`.
+ * Collapsed face is the shared unit silhouette / power color.
  */
-export function groupStackChips(
-  layer: BoardLayer,
-  stacks: readonly StackChipMember[],
+export function groupIdenticalExceptFuel(
+  members: readonly StackChipMember[],
 ): StackChipGroup[] {
   const byKey = new Map<string, StackChipMember[]>()
   const order: string[] = []
-  for (const member of stacks) {
-    const key = stackChipGroupKey(layer, member.stack)
+  for (const member of members) {
+    const key = fuelSplitGroupKey(member.layer, member.stack)
     const existing = byKey.get(key)
     if (existing) {
       existing.push(member)
@@ -96,15 +104,20 @@ export function groupStackChips(
     }
   }
   return order.map((key) => {
-    const members = [...byKey.get(key)!].sort(compareStackChipMembers)
-    const head = members[0]!
+    const groupMembers = [...byKey.get(key)!].sort(compareFuelSplitMembers)
     return {
       key,
-      layer,
-      unit: head.stack.unit,
-      power: head.stack.power,
-      damaged: damagedFlag(head.stack),
-      members,
+      face: unitFace(groupMembers[0]!.stack),
+      members: groupMembers,
     }
   })
+}
+
+/**
+ * Build chip groups for a territory's stacks.
+ * Policies run in order; add transport-cargo / ally-rollup / … here later.
+ * Ellipsis overflow is a post-layout pass, not a policy in this list.
+ */
+export function groupStackChips(members: readonly StackChipMember[]): StackChipGroup[] {
+  return groupIdenticalExceptFuel(members)
 }

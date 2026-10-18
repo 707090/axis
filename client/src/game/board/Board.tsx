@@ -1035,19 +1035,16 @@ export function Board({
   // Collapse the expand panel if that group is no longer a multi-stack group.
   useEffect(() => {
     if (!expandedStackGroup || !state) return
-    let group: StackChipGroup | null = null
-    for (const layer of BOARD_LAYERS) {
-      const members = stacksAt(state, expandedStackGroup.territoryId, layer).map(
-        (stack, stackIndex) => ({ stack, stackIndex }),
-      )
-      const match = groupStackChips(layer, members).find(
-        (g) => g.key === expandedStackGroup.groupKey,
-      )
-      if (match) {
-        group = match
-        break
-      }
-    }
+    const members = BOARD_LAYERS.flatMap((layer) =>
+      stacksAt(state, expandedStackGroup.territoryId, layer).map((stack, stackIndex) => ({
+        layer,
+        stackIndex,
+        stack,
+      })),
+    )
+    const group: StackChipGroup | undefined = groupStackChips(members).find(
+      (g) => g.key === expandedStackGroup.groupKey,
+    )
     if (!group || group.members.length < 2) collapseStackGroup()
   }, [state, expandedStackGroup])
 
