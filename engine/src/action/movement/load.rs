@@ -5,7 +5,7 @@ use crate::domain::catalog::{Power, PowerId, Territory, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::rules::Board;
 use crate::domain::rules::Rules;
-use crate::domain::stack::{BoardLayer, BoardPlacements, MoveAction, UnitMove, UnitStack, UnitStackSlice, carrier_can_accept_cargoes};
+use crate::domain::stack::{BoardLayer, BoardPlacements, MoveAction, StackError, UnitMove, UnitStack, UnitStackSlice, carrier_can_accept_cargoes};
 use crate::domain::state::GameState;
 use crate::domain::{UnitStacks, territory_status};
 use std::collections::BTreeMap;
@@ -69,6 +69,17 @@ pub fn validate_in_combat_any_loads_or_unloads_must_result_in_attack(
         .ok_or(MovementError::NeedsContinuation(NeedsContinuation::HostileUnload))
 }
 
+/// Map a cargo accessor's `StackError` onto the matching `MovementError` for a Load/Unload step.
+fn cargo_access_error(err: StackError) -> MovementError {
+    match err {
+        StackError::AbilityNotPresent { unit } => MovementError::NonCarrierUnit { unit },
+        StackError::StackedCarrierCargo { unit } => MovementError::CarrierGroupCannotLoad { unit },
+        StackError::Incompatible | StackError::Insufficient { .. } => {
+            unreachable!("cargo_mut only ever returns AbilityNotPresent or StackedCarrierCargo")
+        }
+    }
+}
+
 pub fn apply_load_step(
     rules: &Rules,
     board: &mut BoardPlacements,
@@ -77,8 +88,7 @@ pub fn apply_load_step(
     cargo: &UnitStack,
 ) -> Result<(), MovementError> {
     board.take_stack(rules, land_from, cargo)?;
-    let carrier_unit = carrier.unit;
-    let hold = carrier.cargo_mut(rules).map_err(|_| MovementError::NonCarrierUnit { unit: carrier_unit })?;
+    let hold = carrier.cargo_mut(rules).map_err(cargo_access_error)?;
     hold.merge(cargo.clone());
     Ok(())
 }
@@ -91,8 +101,7 @@ pub fn apply_unload_step(
     land_to: Territory,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
-    let carrier_unit = carrier.unit;
-    let hold = carrier.cargo_mut(rules).map_err(|_| MovementError::NonCarrierUnit { unit: carrier_unit })?;
+    let hold = carrier.cargo_mut(rules).map_err(cargo_access_error)?;
     if hold.is_empty() {
         return Err(MovementError::EmptyCargo);
     }
@@ -427,7 +436,7 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, unit_move: &UnitM
                     state.phase,
                     &state.rules,
                 )?;
-                let hold = carrier_through_trip.cargo_mut(&state.rules).map_err(|_| MovementError::NonCarrierUnit { unit: unit_move.stack.unit })?;
+                let hold = carrier_through_trip.cargo_mut(&state.rules).map_err(cargo_access_error)?;
                 let unloading_stacks = hold.filter_units(&state.rules, state.current_power().id).collect_stacks();
                 if unloading_stacks.is_empty() {
                     return Err(MovementError::ForeignCargo);

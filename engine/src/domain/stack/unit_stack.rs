@@ -73,23 +73,30 @@ impl UnitStack {
         }
     }
 
-    /// Mutable cargo hold, or `Err(StackError::AbilityNotPresent)` if this unit has no Cargo ability.
+    /// Mutable cargo hold, or `Err(StackError::AbilityNotPresent)` if this unit has no Cargo
+    /// ability, or `Err(StackError::StackedCarrierCargo)` if `count != 1` -- a hold belongs to
+    /// one hull, so a merged group of carriers can't say which hull it would belong to.
     pub fn cargo_mut(&mut self, rules: &Rules) -> Result<&mut UnitStacks, StackError> {
-        if self.has_cargo_ability(rules) {
-            Ok(&mut self.abilities.cargo)
-        } else {
-            Err(StackError::AbilityNotPresent { unit: self.unit })
+        if !self.has_cargo_ability(rules) {
+            return Err(StackError::AbilityNotPresent { unit: self.unit });
         }
+        if self.count != 1 {
+            return Err(StackError::StackedCarrierCargo { unit: self.unit });
+        }
+        Ok(&mut self.abilities.cargo)
     }
 
-    /// Cargo profile and mutable hold together, or `Err(StackError::AbilityNotPresent)` if this
-    /// unit has no Cargo ability.
+    /// Cargo profile and mutable hold together, or `Err(StackError::AbilityNotPresent)` /
+    /// `Err(StackError::StackedCarrierCargo)` under the same conditions as [`cargo_mut`](Self::cargo_mut).
     ///
     /// Resolves the unit against `rules` first so the profile (borrowed from the catalog) and the
     /// hold (borrowed from the stack) keep independent lifetimes -- callers can hold both without
     /// a conflict.
     pub fn cargo_mut_with_profile<'a>(&'a mut self, rules: &'a Rules) -> Result<(&'a openapi_gen::UnitAbilityCargo, &'a mut UnitStacks), StackError> {
         let profile = self.unit.resolve(rules).cargo_profile().ok_or(StackError::AbilityNotPresent { unit: self.unit })?;
+        if self.count != 1 {
+            return Err(StackError::StackedCarrierCargo { unit: self.unit });
+        }
         Ok((profile, &mut self.abilities.cargo))
     }
 
@@ -372,6 +379,28 @@ mod tests {
         let cargo = UnitStacks::single(UnitStack::new(red, infantry, 1));
         let loaded = UnitStack::with_cargo(&rules, red, transport, 1, cargo);
         assert_eq!((&loaded + &loaded), Err(StackError::Incompatible));
+    }
+
+    #[test]
+    fn cargo_mut_rejects_a_stacked_carrier_group() {
+        let game_config = GameConfig::example_tiny();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let red = *PowerId::new(0).resolve(&rules);
+        let transport = UnitId::new(2).resolve(&rules).clone();
+
+        let mut single = UnitStack::with_cargo(&rules, red, transport.clone(), 1, UnitStacks::new());
+        assert!(single.cargo_mut(&rules).is_ok(), "a lone carrier can reach its own hold");
+        assert!(single.cargo_mut_with_profile(&rules).is_ok());
+
+        let mut grouped = UnitStack::new(red, transport, 2);
+        let grouped_unit = grouped.unit;
+        assert_eq!(grouped.cargo_mut(&rules), Err(StackError::StackedCarrierCargo { unit: grouped_unit }));
+        assert_eq!(
+            grouped.cargo_mut_with_profile(&rules).map(|_| ()),
+            Err(StackError::StackedCarrierCargo { unit: grouped_unit })
+        );
+        // Reading (not mutating) a grouped carrier's hold is still fine -- only writing is ambiguous.
+        assert!(grouped.cargo(&rules).is_ok());
     }
 
     #[test]
