@@ -1,0 +1,3221 @@
+{
+  "name": "Axis & Allies 1941",
+  "rules": {
+    "alliances": {
+      "0": {},
+      "1": {}
+    },
+    "powers": {
+      "0": {
+        "alliance": 1,
+        "starting_ipc": 7
+      },
+      "1": {
+        "alliance": 0,
+        "starting_ipc": 12
+      },
+      "2": {
+        "alliance": 1,
+        "starting_ipc": 12
+      },
+      "3": {
+        "alliance": 0,
+        "starting_ipc": 9
+      },
+      "4": {
+        "alliance": 1,
+        "starting_ipc": 17
+      }
+    },
+    "units": {
+      "0": {
+        "domain": "Land",
+        "stats": {
+          "attack": 1,
+          "defense": 2,
+          "movement": 1,
+          "cost": 3
+        },
+        "hit_constraint": "Any",
+        "abilities": []
+      },
+      "1": {
+        "domain": "Land",
+        "stats": {
+          "attack": 3,
+          "defense": 3,
+          "movement": 2,
+          "cost": 6
+        },
+        "hit_constraint": "Any",
+        "abilities": [
+          {
+            "ability": {
+              "ability": "Blitz"
+            }
+          }
+        ]
+      },
+      "2": {
+        "domain": "Air",
+        "stats": {
+          "attack": 3,
+          "defense": 4,
+          "movement": 4,
+          "cost": 10
+        },
+        "hit_constraint": "Any",
+        "abilities": []
+      },
+      "3": {
+        "domain": "Air",
+        "stats": {
+          "attack": 4,
+          "defense": 1,
+          "movement": 6,
+          "cost": 12
+        },
+        "hit_constraint": "Any",
+        "abilities": []
+      },
+      "4": {
+        "domain": "Sea",
+        "stats": {
+          "attack": 2,
+          "defense": 1,
+          "movement": 2,
+          "cost": 6
+        },
+        "hit_constraint": "Sea",
+        "abilities": [
+          {
+            "ability": {
+              "ability": "Submersible"
+            },
+            "suppressed_by": "AntiSubmarine"
+          },
+          {
+            "ability": {
+              "ability": "FirstStrike"
+            },
+            "suppressed_by": "AntiSubmarine"
+          },
+          {
+            "ability": {
+              "ability": "Passive"
+            }
+          },
+          {
+            "ability": {
+              "ability": "Immunity",
+              "from": {
+                "Include": [
+                  2,
+                  3
+                ]
+              }
+            },
+            "suppressed_by": "AntiSubmarine"
+          },
+          {
+            "ability": {
+              "ability": "SubnauticalMovement"
+            },
+            "suppressed_by": "AntiSubmarine"
+          }
+        ]
+      },
+      "5": {
+        "domain": "Sea",
+        "stats": {
+          "attack": 2,
+          "defense": 2,
+          "movement": 2,
+          "cost": 8
+        },
+        "hit_constraint": "Any",
+        "abilities": [
+          {
+            "ability": {
+              "ability": "AntiSubmarine"
+            }
+          }
+        ]
+      },
+      "6": {
+        "domain": "Sea",
+        "stats": {
+          "attack": 1,
+          "defense": 2,
+          "movement": 2,
+          "cost": 12
+        },
+        "hit_constraint": "Any",
+        "abilities": [
+          {
+            "ability": {
+              "ability": "Cargo",
+              "layouts": [
+                {
+                  "slots": [
+                    {
+                      "min": 0,
+                      "max": 2,
+                      "filter": {
+                        "Include": [
+                          2
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "7": {
+        "domain": "Sea",
+        "stats": {
+          "attack": 4,
+          "defense": 4,
+          "movement": 2,
+          "cost": 16
+        },
+        "hit_constraint": "Any",
+        "abilities": [
+          {
+            "ability": {
+              "ability": "SustainDamage"
+            }
+          }
+        ]
+      },
+      "8": {
+        "domain": "Sea",
+        "stats": {
+          "attack": 0,
+          "defense": 0,
+          "movement": 2,
+          "cost": 7
+        },
+        "hit_constraint": "Any",
+        "abilities": [
+          {
+            "ability": {
+              "ability": "LastCasualty"
+            }
+          },
+          {
+            "ability": {
+              "ability": "MoveLoading"
+            }
+          },
+          {
+            "ability": {
+              "ability": "Passive"
+            }
+          },
+          {
+            "ability": {
+              "ability": "Cargo",
+              "layouts": [
+                {
+                  "slots": [
+                    {
+                      "min": 0,
+                      "max": 1,
+                      "filter": {
+                        "Include": [
+                          0
+                        ]
+                      }
+                    },
+                    {
+                      "min": 0,
+                      "max": 1,
+                      "filter": {
+                        "Include": [
+                          0,
+                          1
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "structures": {
+      "0": {
+        "cost": 15,
+        "abilities": [
+          {
+            "ability": "Mobilize",
+            "cap": "TerritoryIpc"
+          }
+        ]
+      }
+    },
+    "techs": {},
+    "board": {
+      "territories": {
+        "0": {
+          "Sea": {}
+        },
+        "1": {
+          "Sea": {}
+        },
+        "2": {
+          "Sea": {}
+        },
+        "3": {
+          "Sea": {}
+        },
+        "4": {
+          "Sea": {}
+        },
+        "5": {
+          "Sea": {}
+        },
+        "6": {
+          "Sea": {}
+        },
+        "7": {
+          "Sea": {}
+        },
+        "8": {
+          "Sea": {}
+        },
+        "9": {
+          "Sea": {}
+        },
+        "10": {
+          "Sea": {}
+        },
+        "11": {
+          "Sea": {}
+        },
+        "12": {
+          "Sea": {}
+        },
+        "13": {
+          "Sea": {}
+        },
+        "14": {
+          "Sea": {}
+        },
+        "15": {
+          "Sea": {}
+        },
+        "16": {
+          "Sea": {}
+        },
+        "17": {
+          "Sea": {}
+        },
+        "18": {
+          "Sea": {}
+        },
+        "19": {
+          "Sea": {}
+        },
+        "20": {
+          "Sea": {}
+        },
+        "21": {
+          "Sea": {}
+        },
+        "22": {
+          "Sea": {}
+        },
+        "23": {
+          "Sea": {}
+        },
+        "24": {
+          "Sea": {}
+        },
+        "25": {
+          "Sea": {}
+        },
+        "26": {
+          "Sea": {}
+        },
+        "27": {
+          "Sea": {}
+        },
+        "28": {
+          "Sea": {}
+        },
+        "29": {
+          "Sea": {}
+        },
+        "30": {
+          "Sea": {}
+        },
+        "31": {
+          "Sea": {}
+        },
+        "32": {
+          "Sea": {}
+        },
+        "33": {
+          "Sea": {}
+        },
+        "34": {
+          "Sea": {}
+        },
+        "35": {
+          "Sea": {}
+        },
+        "36": {
+          "Sea": {}
+        },
+        "37": {
+          "Sea": {}
+        },
+        "38": {
+          "Sea": {}
+        },
+        "39": {
+          "Sea": {}
+        },
+        "40": {
+          "Sea": {}
+        },
+        "41": {
+          "Sea": {}
+        },
+        "42": {
+          "Sea": {}
+        },
+        "43": {
+          "Sea": {}
+        },
+        "44": {
+          "Sea": {}
+        },
+        "45": {
+          "Sea": {}
+        },
+        "46": {
+          "Sea": {}
+        },
+        "47": {
+          "Sea": {}
+        },
+        "48": {
+          "Sea": {}
+        },
+        "49": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "50": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "51": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "52": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "53": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "54": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "55": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "56": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "57": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "58": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "59": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "60": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "61": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "62": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "63": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "64": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "65": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "66": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "67": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "68": {
+          "Land": {
+            "ipc_value": 6,
+            "original_owner": 4,
+            "traits": [
+              "Capital",
+              "VictoryCity"
+            ]
+          }
+        },
+        "69": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "70": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "71": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "72": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "73": {
+          "Land": {
+            "ipc_value": 4,
+            "original_owner": 1,
+            "traits": [
+              "Capital",
+              "VictoryCity"
+            ]
+          }
+        },
+        "74": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "75": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "76": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "77": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "78": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "79": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "80": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "81": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "82": {
+          "Land": {
+            "ipc_value": 4,
+            "original_owner": 3,
+            "traits": [
+              "Capital",
+              "VictoryCity"
+            ]
+          }
+        },
+        "83": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "84": {
+          "Land": {
+            "ipc_value": 2,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "85": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "86": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "87": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "88": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "89": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "90": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "91": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "92": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "93": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "94": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "95": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "96": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "97": {
+          "Land": {
+            "ipc_value": 3,
+            "original_owner": 0,
+            "traits": [
+              "Capital",
+              "VictoryCity"
+            ]
+          }
+        },
+        "98": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "99": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "100": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "101": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "102": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 3,
+            "traits": []
+          }
+        },
+        "103": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "104": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "105": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "106": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "107": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "108": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "109": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": null,
+            "traits": [
+              "Impassable",
+              "Neutral"
+            ]
+          }
+        },
+        "110": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "111": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "112": {
+          "Land": {
+            "ipc_value": 3,
+            "original_owner": 2,
+            "traits": [
+              "Capital",
+              "VictoryCity"
+            ]
+          }
+        },
+        "113": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 0,
+            "traits": []
+          }
+        },
+        "114": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "115": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 4,
+            "traits": []
+          }
+        },
+        "116": {
+          "Land": {
+            "ipc_value": 1,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "117": {
+          "Land": {
+            "ipc_value": 0,
+            "original_owner": 2,
+            "traits": []
+          }
+        },
+        "118": {
+          "Land": {
+            "ipc_value": 3,
+            "original_owner": 1,
+            "traits": []
+          }
+        },
+        "119": {
+          "Land": {
+            "ipc_value": 6,
+            "original_owner": 4,
+            "traits": []
+          }
+        }
+      },
+      "edges": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          9
+        ],
+        [
+          0,
+          66
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          1,
+          8
+        ],
+        [
+          1,
+          9
+        ],
+        [
+          1,
+          75
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          2,
+          78
+        ],
+        [
+          2,
+          94
+        ],
+        [
+          3,
+          53
+        ],
+        [
+          3,
+          83
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          4,
+          67
+        ],
+        [
+          4,
+          73
+        ],
+        [
+          4,
+          83
+        ],
+        [
+          4,
+          94
+        ],
+        [
+          4,
+          106
+        ],
+        [
+          4,
+          118
+        ],
+        [
+          5,
+          6
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          8
+        ],
+        [
+          5,
+          69
+        ],
+        [
+          5,
+          94
+        ],
+        [
+          5,
+          112
+        ],
+        [
+          5,
+          118
+        ],
+        [
+          6,
+          7
+        ],
+        [
+          6,
+          112
+        ],
+        [
+          6,
+          118
+        ],
+        [
+          7,
+          8
+        ],
+        [
+          7,
+          13
+        ],
+        [
+          7,
+          69
+        ],
+        [
+          7,
+          112
+        ],
+        [
+          7,
+          118
+        ],
+        [
+          8,
+          9
+        ],
+        [
+          8,
+          12
+        ],
+        [
+          8,
+          13
+        ],
+        [
+          8,
+          69
+        ],
+        [
+          9,
+          10
+        ],
+        [
+          9,
+          12
+        ],
+        [
+          9,
+          66
+        ],
+        [
+          10,
+          11
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          10,
+          65
+        ],
+        [
+          10,
+          68
+        ],
+        [
+          11,
+          12
+        ],
+        [
+          11,
+          18
+        ],
+        [
+          11,
+          21
+        ],
+        [
+          11,
+          60
+        ],
+        [
+          11,
+          63
+        ],
+        [
+          11,
+          65
+        ],
+        [
+          11,
+          115
+        ],
+        [
+          12,
+          13
+        ],
+        [
+          12,
+          21
+        ],
+        [
+          12,
+          22
+        ],
+        [
+          13,
+          14
+        ],
+        [
+          13,
+          22
+        ],
+        [
+          13,
+          74
+        ],
+        [
+          13,
+          92
+        ],
+        [
+          13,
+          105
+        ],
+        [
+          14,
+          15
+        ],
+        [
+          14,
+          74
+        ],
+        [
+          14,
+          92
+        ],
+        [
+          14,
+          105
+        ],
+        [
+          14,
+          118
+        ],
+        [
+          15,
+          16
+        ],
+        [
+          15,
+          92
+        ],
+        [
+          15,
+          103
+        ],
+        [
+          16,
+          17
+        ],
+        [
+          16,
+          27
+        ],
+        [
+          16,
+          51
+        ],
+        [
+          16,
+          86
+        ],
+        [
+          16,
+          103
+        ],
+        [
+          16,
+          109
+        ],
+        [
+          17,
+          59
+        ],
+        [
+          17,
+          67
+        ],
+        [
+          17,
+          109
+        ],
+        [
+          17,
+          110
+        ],
+        [
+          18,
+          19
+        ],
+        [
+          18,
+          40
+        ],
+        [
+          18,
+          60
+        ],
+        [
+          18,
+          63
+        ],
+        [
+          18,
+          65
+        ],
+        [
+          19,
+          20
+        ],
+        [
+          19,
+          35
+        ],
+        [
+          19,
+          61
+        ],
+        [
+          20,
+          21
+        ],
+        [
+          20,
+          23
+        ],
+        [
+          20,
+          34
+        ],
+        [
+          20,
+          61
+        ],
+        [
+          21,
+          22
+        ],
+        [
+          21,
+          23
+        ],
+        [
+          21,
+          57
+        ],
+        [
+          22,
+          23
+        ],
+        [
+          22,
+          24
+        ],
+        [
+          22,
+          72
+        ],
+        [
+          22,
+          98
+        ],
+        [
+          23,
+          24
+        ],
+        [
+          23,
+          25
+        ],
+        [
+          24,
+          25
+        ],
+        [
+          24,
+          55
+        ],
+        [
+          24,
+          70
+        ],
+        [
+          25,
+          26
+        ],
+        [
+          25,
+          52
+        ],
+        [
+          25,
+          111
+        ],
+        [
+          26,
+          27
+        ],
+        [
+          26,
+          29
+        ],
+        [
+          26,
+          55
+        ],
+        [
+          26,
+          71
+        ],
+        [
+          26,
+          89
+        ],
+        [
+          26,
+          111
+        ],
+        [
+          27,
+          28
+        ],
+        [
+          27,
+          29
+        ],
+        [
+          27,
+          51
+        ],
+        [
+          27,
+          80
+        ],
+        [
+          27,
+          86
+        ],
+        [
+          27,
+          99
+        ],
+        [
+          28,
+          29
+        ],
+        [
+          28,
+          30
+        ],
+        [
+          28,
+          79
+        ],
+        [
+          29,
+          30
+        ],
+        [
+          29,
+          31
+        ],
+        [
+          29,
+          32
+        ],
+        [
+          29,
+          64
+        ],
+        [
+          30,
+          31
+        ],
+        [
+          30,
+          37
+        ],
+        [
+          30,
+          45
+        ],
+        [
+          30,
+          102
+        ],
+        [
+          31,
+          32
+        ],
+        [
+          31,
+          36
+        ],
+        [
+          31,
+          37
+        ],
+        [
+          31,
+          56
+        ],
+        [
+          32,
+          33
+        ],
+        [
+          32,
+          36
+        ],
+        [
+          32,
+          54
+        ],
+        [
+          33,
+          34
+        ],
+        [
+          33,
+          36
+        ],
+        [
+          33,
+          91
+        ],
+        [
+          34,
+          35
+        ],
+        [
+          34,
+          36
+        ],
+        [
+          35,
+          36
+        ],
+        [
+          35,
+          39
+        ],
+        [
+          35,
+          40
+        ],
+        [
+          36,
+          37
+        ],
+        [
+          36,
+          38
+        ],
+        [
+          36,
+          39
+        ],
+        [
+          36,
+          90
+        ],
+        [
+          36,
+          101
+        ],
+        [
+          37,
+          38
+        ],
+        [
+          37,
+          44
+        ],
+        [
+          37,
+          45
+        ],
+        [
+          37,
+          58
+        ],
+        [
+          37,
+          96
+        ],
+        [
+          38,
+          39
+        ],
+        [
+          38,
+          43
+        ],
+        [
+          38,
+          44
+        ],
+        [
+          38,
+          114
+        ],
+        [
+          39,
+          40
+        ],
+        [
+          39,
+          41
+        ],
+        [
+          39,
+          42
+        ],
+        [
+          39,
+          43
+        ],
+        [
+          39,
+          76
+        ],
+        [
+          40,
+          41
+        ],
+        [
+          40,
+          85
+        ],
+        [
+          41,
+          42
+        ],
+        [
+          41,
+          48
+        ],
+        [
+          41,
+          119
+        ],
+        [
+          42,
+          43
+        ],
+        [
+          42,
+          47
+        ],
+        [
+          42,
+          48
+        ],
+        [
+          42,
+          87
+        ],
+        [
+          43,
+          44
+        ],
+        [
+          43,
+          46
+        ],
+        [
+          43,
+          47
+        ],
+        [
+          44,
+          45
+        ],
+        [
+          44,
+          46
+        ],
+        [
+          44,
+          81
+        ],
+        [
+          44,
+          82
+        ],
+        [
+          44,
+          84
+        ],
+        [
+          44,
+          95
+        ],
+        [
+          44,
+          100
+        ],
+        [
+          45,
+          62
+        ],
+        [
+          45,
+          108
+        ],
+        [
+          46,
+          47
+        ],
+        [
+          46,
+          100
+        ],
+        [
+          46,
+          104
+        ],
+        [
+          47,
+          48
+        ],
+        [
+          47,
+          50
+        ],
+        [
+          48,
+          50
+        ],
+        [
+          48,
+          117
+        ],
+        [
+          49,
+          59
+        ],
+        [
+          49,
+          77
+        ],
+        [
+          49,
+          79
+        ],
+        [
+          49,
+          86
+        ],
+        [
+          49,
+          108
+        ],
+        [
+          50,
+          117
+        ],
+        [
+          51,
+          55
+        ],
+        [
+          51,
+          70
+        ],
+        [
+          51,
+          80
+        ],
+        [
+          51,
+          86
+        ],
+        [
+          51,
+          92
+        ],
+        [
+          51,
+          98
+        ],
+        [
+          52,
+          55
+        ],
+        [
+          52,
+          111
+        ],
+        [
+          53,
+          83
+        ],
+        [
+          53,
+          97
+        ],
+        [
+          53,
+          113
+        ],
+        [
+          53,
+          116
+        ],
+        [
+          55,
+          70
+        ],
+        [
+          55,
+          80
+        ],
+        [
+          55,
+          89
+        ],
+        [
+          55,
+          111
+        ],
+        [
+          57,
+          61
+        ],
+        [
+          57,
+          63
+        ],
+        [
+          59,
+          86
+        ],
+        [
+          59,
+          93
+        ],
+        [
+          59,
+          97
+        ],
+        [
+          59,
+          108
+        ],
+        [
+          59,
+          109
+        ],
+        [
+          59,
+          110
+        ],
+        [
+          59,
+          113
+        ],
+        [
+          59,
+          116
+        ],
+        [
+          60,
+          63
+        ],
+        [
+          60,
+          65
+        ],
+        [
+          61,
+          63
+        ],
+        [
+          62,
+          84
+        ],
+        [
+          62,
+          93
+        ],
+        [
+          62,
+          108
+        ],
+        [
+          65,
+          68
+        ],
+        [
+          65,
+          85
+        ],
+        [
+          66,
+          68
+        ],
+        [
+          66,
+          117
+        ],
+        [
+          67,
+          73
+        ],
+        [
+          67,
+          83
+        ],
+        [
+          67,
+          103
+        ],
+        [
+          67,
+          109
+        ],
+        [
+          67,
+          110
+        ],
+        [
+          67,
+          116
+        ],
+        [
+          68,
+          119
+        ],
+        [
+          69,
+          112
+        ],
+        [
+          70,
+          72
+        ],
+        [
+          70,
+          98
+        ],
+        [
+          72,
+          98
+        ],
+        [
+          73,
+          103
+        ],
+        [
+          73,
+          107
+        ],
+        [
+          73,
+          118
+        ],
+        [
+          74,
+          105
+        ],
+        [
+          77,
+          79
+        ],
+        [
+          77,
+          102
+        ],
+        [
+          77,
+          108
+        ],
+        [
+          79,
+          86
+        ],
+        [
+          79,
+          102
+        ],
+        [
+          83,
+          94
+        ],
+        [
+          83,
+          116
+        ],
+        [
+          84,
+          88
+        ],
+        [
+          84,
+          93
+        ],
+        [
+          84,
+          100
+        ],
+        [
+          85,
+          119
+        ],
+        [
+          86,
+          99
+        ],
+        [
+          86,
+          109
+        ],
+        [
+          88,
+          93
+        ],
+        [
+          88,
+          100
+        ],
+        [
+          88,
+          113
+        ],
+        [
+          89,
+          111
+        ],
+        [
+          92,
+          98
+        ],
+        [
+          93,
+          108
+        ],
+        [
+          93,
+          113
+        ],
+        [
+          94,
+          106
+        ],
+        [
+          97,
+          113
+        ],
+        [
+          97,
+          116
+        ],
+        [
+          100,
+          104
+        ],
+        [
+          100,
+          113
+        ],
+        [
+          102,
+          108
+        ],
+        [
+          103,
+          107
+        ],
+        [
+          103,
+          109
+        ],
+        [
+          103,
+          118
+        ],
+        [
+          105,
+          118
+        ],
+        [
+          107,
+          118
+        ],
+        [
+          110,
+          116
+        ],
+        [
+          117,
+          119
+        ]
+      ],
+      "canals": {
+        "panama": {
+          "name": "Panama Canal",
+          "endpoints": [
+            11,
+            18
+          ],
+          "controllers": [
+            60
+          ]
+        },
+        "suez": {
+          "name": "Suez Canal",
+          "endpoints": [
+            16,
+            27
+          ],
+          "controllers": [
+            51,
+            86
+          ]
+        },
+        "turkish_straits": {
+          "name": "Turkish Straits",
+          "endpoints": [
+            16,
+            17
+          ],
+          "controllers": [
+            109
+          ]
+        }
+      }
+    },
+    "victory_cities_to_win": {
+      "0": 4,
+      "1": 5
+    }
+  },
+  "setup": {
+    "units": {
+      "97": [
+        {
+          "power": 0,
+          "unit": 0,
+          "count": 6,
+          "abilities": {}
+        },
+        {
+          "power": 0,
+          "unit": 1,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 0,
+          "unit": 2,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "53": [
+        {
+          "power": 0,
+          "unit": 0,
+          "count": 3,
+          "abilities": {}
+        }
+      ],
+      "83": [
+        {
+          "power": 0,
+          "unit": 0,
+          "count": 3,
+          "abilities": {}
+        }
+      ],
+      "59": [
+        {
+          "power": 0,
+          "unit": 0,
+          "count": 3,
+          "abilities": {}
+        },
+        {
+          "power": 0,
+          "unit": 1,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "100": [
+        {
+          "power": 0,
+          "unit": 0,
+          "count": 3,
+          "abilities": {}
+        }
+      ],
+      "3": [
+        {
+          "power": 0,
+          "unit": 4,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "73": [
+        {
+          "power": 1,
+          "unit": 0,
+          "count": 3,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 2,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 3,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "118": [
+        {
+          "power": 1,
+          "unit": 0,
+          "count": 2,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 1,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 2,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "103": [
+        {
+          "power": 1,
+          "unit": 0,
+          "count": 2,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 2,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "67": [
+        {
+          "power": 1,
+          "unit": 0,
+          "count": 4,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 1,
+          "count": 2,
+          "abilities": {}
+        }
+      ],
+      "94": [
+        {
+          "power": 1,
+          "unit": 0,
+          "count": 2,
+          "abilities": {}
+        }
+      ],
+      "110": [
+        {
+          "power": 1,
+          "unit": 0,
+          "count": 3,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 1,
+          "count": 2,
+          "abilities": {}
+        }
+      ],
+      "116": [
+        {
+          "power": 1,
+          "unit": 0,
+          "count": 3,
+          "abilities": {}
+        }
+      ],
+      "92": [
+        {
+          "power": 1,
+          "unit": 1,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "4": [
+        {
+          "power": 1,
+          "unit": 7,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 4,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "8": [
+        {
+          "power": 1,
+          "unit": 4,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "15": [
+        {
+          "power": 1,
+          "unit": 5,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 4,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 8,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "112": [
+        {
+          "power": 2,
+          "unit": 0,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 2,
+          "unit": 2,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 2,
+          "unit": 3,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "51": [
+        {
+          "power": 2,
+          "unit": 0,
+          "count": 2,
+          "abilities": {}
+        },
+        {
+          "power": 2,
+          "unit": 1,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "79": [
+        {
+          "power": 2,
+          "unit": 0,
+          "count": 2,
+          "abilities": {}
+        },
+        {
+          "power": 2,
+          "unit": 2,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "54": [
+        {
+          "power": 2,
+          "unit": 0,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "66": [
+        {
+          "power": 2,
+          "unit": 1,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "111": [
+        {
+          "power": 2,
+          "unit": 0,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "7": [
+        {
+          "power": 2,
+          "unit": 7,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 2,
+          "unit": 4,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "9": [
+        {
+          "power": 2,
+          "unit": 5,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 2,
+          "unit": 8,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "13": [
+        {
+          "power": 2,
+          "unit": 6,
+          "count": 1,
+          "abilities": {
+            "cargo": [
+              {
+                "power": 2,
+                "unit": 2,
+                "count": 1,
+                "abilities": {}
+              }
+            ]
+          }
+        }
+      ],
+      "28": [
+        {
+          "power": 2,
+          "unit": 5,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 2,
+          "unit": 8,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "32": [
+        {
+          "power": 2,
+          "unit": 4,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 2,
+          "unit": 8,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "82": [
+        {
+          "power": 3,
+          "unit": 0,
+          "count": 4,
+          "abilities": {}
+        },
+        {
+          "power": 3,
+          "unit": 1,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 3,
+          "unit": 2,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 3,
+          "unit": 3,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "84": [
+        {
+          "power": 3,
+          "unit": 0,
+          "count": 2,
+          "abilities": {}
+        }
+      ],
+      "62": [
+        {
+          "power": 3,
+          "unit": 0,
+          "count": 2,
+          "abilities": {}
+        }
+      ],
+      "102": [
+        {
+          "power": 3,
+          "unit": 0,
+          "count": 2,
+          "abilities": {}
+        }
+      ],
+      "30": [
+        {
+          "power": 3,
+          "unit": 5,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 3,
+          "unit": 4,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "44": [
+        {
+          "power": 3,
+          "unit": 6,
+          "count": 1,
+          "abilities": {
+            "cargo": [
+              {
+                "power": 3,
+                "unit": 2,
+                "count": 2,
+                "abilities": {}
+              }
+            ]
+          }
+        },
+        {
+          "power": 3,
+          "unit": 7,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 3,
+          "unit": 8,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "45": [
+        {
+          "power": 3,
+          "unit": 6,
+          "count": 1,
+          "abilities": {
+            "cargo": [
+              {
+                "power": 3,
+                "unit": 2,
+                "count": 1,
+                "abilities": {}
+              }
+            ]
+          }
+        },
+        {
+          "power": 3,
+          "unit": 5,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 3,
+          "unit": 8,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "68": [
+        {
+          "power": 4,
+          "unit": 0,
+          "count": 2,
+          "abilities": {}
+        },
+        {
+          "power": 4,
+          "unit": 1,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 4,
+          "unit": 2,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 4,
+          "unit": 3,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "119": [
+        {
+          "power": 4,
+          "unit": 0,
+          "count": 2,
+          "abilities": {}
+        },
+        {
+          "power": 4,
+          "unit": 1,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "76": [
+        {
+          "power": 4,
+          "unit": 0,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "96": [
+        {
+          "power": 4,
+          "unit": 0,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "93": [
+        {
+          "power": 4,
+          "unit": 0,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "108": [
+        {
+          "power": 4,
+          "unit": 0,
+          "count": 2,
+          "abilities": {}
+        }
+      ],
+      "10": [
+        {
+          "power": 4,
+          "unit": 5,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 4,
+          "unit": 8,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "39": [
+        {
+          "power": 4,
+          "unit": 7,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "41": [
+        {
+          "power": 4,
+          "unit": 6,
+          "count": 1,
+          "abilities": {
+            "cargo": [
+              {
+                "power": 4,
+                "unit": 2,
+                "count": 2,
+                "abilities": {}
+              }
+            ]
+          }
+        },
+        {
+          "power": 4,
+          "unit": 4,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 4,
+          "unit": 8,
+          "count": 1,
+          "abilities": {}
+        }
+      ]
+    },
+    "structures": {
+      "97": {
+        "structure": 0,
+        "damage": 0
+      },
+      "59": {
+        "structure": 0,
+        "damage": 0
+      },
+      "73": {
+        "structure": 0,
+        "damage": 0
+      },
+      "112": {
+        "structure": 0,
+        "damage": 0
+      },
+      "79": {
+        "structure": 0,
+        "damage": 0
+      },
+      "54": {
+        "structure": 0,
+        "damage": 0
+      },
+      "82": {
+        "structure": 0,
+        "damage": 0
+      },
+      "68": {
+        "structure": 0,
+        "damage": 0
+      },
+      "119": {
+        "structure": 0,
+        "damage": 0
+      }
+    }
+  },
+  "strings": {
+    "en": {
+      "catalogs": {
+        "alliances": {
+          "0": {
+            "name": "Axis"
+          },
+          "1": {
+            "name": "Allies"
+          }
+        },
+        "powers": {
+          "0": {
+            "name": "Soviet Union"
+          },
+          "1": {
+            "name": "Germany"
+          },
+          "2": {
+            "name": "United Kingdom"
+          },
+          "3": {
+            "name": "Japan"
+          },
+          "4": {
+            "name": "United States"
+          }
+        },
+        "units": {
+          "0": {
+            "name": "Infantry",
+            "abbrev": "Inf"
+          },
+          "1": {
+            "name": "Tank",
+            "abbrev": "Tnk"
+          },
+          "2": {
+            "name": "Fighter",
+            "abbrev": "Ftr"
+          },
+          "3": {
+            "name": "Bomber",
+            "abbrev": "Bmb"
+          },
+          "4": {
+            "name": "Submarine",
+            "abbrev": "Sub"
+          },
+          "5": {
+            "name": "Destroyer",
+            "abbrev": "DD"
+          },
+          "6": {
+            "name": "Aircraft Carrier",
+            "abbrev": "CV"
+          },
+          "7": {
+            "name": "Battleship",
+            "abbrev": "BB"
+          },
+          "8": {
+            "name": "Transport",
+            "abbrev": "Trn"
+          }
+        },
+        "territories": {
+          "0": {
+            "name": "Sea Zone 1"
+          },
+          "1": {
+            "name": "Sea Zone 2"
+          },
+          "2": {
+            "name": "Sea Zone 3"
+          },
+          "3": {
+            "name": "Sea Zone 4"
+          },
+          "4": {
+            "name": "Sea Zone 5"
+          },
+          "5": {
+            "name": "Sea Zone 6"
+          },
+          "6": {
+            "name": "Sea Zone 7"
+          },
+          "7": {
+            "name": "Sea Zone 8"
+          },
+          "8": {
+            "name": "Sea Zone 9"
+          },
+          "9": {
+            "name": "Sea Zone 10"
+          },
+          "10": {
+            "name": "Sea Zone 11"
+          },
+          "11": {
+            "name": "Sea Zone 12"
+          },
+          "12": {
+            "name": "Sea Zone 13"
+          },
+          "13": {
+            "name": "Sea Zone 14"
+          },
+          "14": {
+            "name": "Sea Zone 15"
+          },
+          "15": {
+            "name": "Sea Zone 16"
+          },
+          "16": {
+            "name": "Sea Zone 17"
+          },
+          "17": {
+            "name": "Sea Zone 18"
+          },
+          "18": {
+            "name": "Sea Zone 19"
+          },
+          "19": {
+            "name": "Sea Zone 20"
+          },
+          "20": {
+            "name": "Sea Zone 21"
+          },
+          "21": {
+            "name": "Sea Zone 22"
+          },
+          "22": {
+            "name": "Sea Zone 23"
+          },
+          "23": {
+            "name": "Sea Zone 24"
+          },
+          "24": {
+            "name": "Sea Zone 25"
+          },
+          "25": {
+            "name": "Sea Zone 26"
+          },
+          "26": {
+            "name": "Sea Zone 27"
+          },
+          "27": {
+            "name": "Sea Zone 28"
+          },
+          "28": {
+            "name": "Sea Zone 29"
+          },
+          "29": {
+            "name": "Sea Zone 30"
+          },
+          "30": {
+            "name": "Sea Zone 31"
+          },
+          "31": {
+            "name": "Sea Zone 32"
+          },
+          "32": {
+            "name": "Sea Zone 33"
+          },
+          "33": {
+            "name": "Sea Zone 34"
+          },
+          "34": {
+            "name": "Sea Zone 35"
+          },
+          "35": {
+            "name": "Sea Zone 36"
+          },
+          "36": {
+            "name": "Sea Zone 37"
+          },
+          "37": {
+            "name": "Sea Zone 38"
+          },
+          "38": {
+            "name": "Sea Zone 39"
+          },
+          "39": {
+            "name": "Sea Zone 40"
+          },
+          "40": {
+            "name": "Sea Zone 41"
+          },
+          "41": {
+            "name": "Sea Zone 42"
+          },
+          "42": {
+            "name": "Sea Zone 43"
+          },
+          "43": {
+            "name": "Sea Zone 44"
+          },
+          "44": {
+            "name": "Sea Zone 45"
+          },
+          "45": {
+            "name": "Sea Zone 46"
+          },
+          "46": {
+            "name": "Sea Zone 47"
+          },
+          "47": {
+            "name": "Sea Zone 48"
+          },
+          "48": {
+            "name": "Sea Zone 49"
+          },
+          "49": {
+            "name": "Afghanistan"
+          },
+          "50": {
+            "name": "Alaska"
+          },
+          "51": {
+            "name": "Anglo-Egypt Sudan"
+          },
+          "52": {
+            "name": "Angola"
+          },
+          "53": {
+            "name": "Archangel"
+          },
+          "54": {
+            "name": "Australia"
+          },
+          "55": {
+            "name": "Belgian Congo Kenya"
+          },
+          "56": {
+            "name": "Borneo"
+          },
+          "57": {
+            "name": "Brazil"
+          },
+          "58": {
+            "name": "Caroline Islands"
+          },
+          "59": {
+            "name": "Caucasus"
+          },
+          "60": {
+            "name": "Central America"
+          },
+          "61": {
+            "name": "Chile Argentina"
+          },
+          "62": {
+            "name": "Coastal China"
+          },
+          "63": {
+            "name": "Colombia Venezuela"
+          },
+          "64": {
+            "name": "East Indies"
+          },
+          "65": {
+            "name": "East Mexico"
+          },
+          "66": {
+            "name": "Eastern Canada"
+          },
+          "67": {
+            "name": "Eastern Europe"
+          },
+          "68": {
+            "name": "Eastern United States"
+          },
+          "69": {
+            "name": "Eire"
+          },
+          "70": {
+            "name": "French Equatorial Africa"
+          },
+          "71": {
+            "name": "French Madagascar"
+          },
+          "72": {
+            "name": "French West Africa"
+          },
+          "73": {
+            "name": "Germany"
+          },
+          "74": {
+            "name": "Gibraltar"
+          },
+          "75": {
+            "name": "Greenland"
+          },
+          "76": {
+            "name": "Hawaiian Islands"
+          },
+          "77": {
+            "name": "Himalaya"
+          },
+          "78": {
+            "name": "Iceland"
+          },
+          "79": {
+            "name": "India"
+          },
+          "80": {
+            "name": "Italian East Africa"
+          },
+          "81": {
+            "name": "Iwo Jima"
+          },
+          "82": {
+            "name": "Japan"
+          },
+          "83": {
+            "name": "Karelia"
+          },
+          "84": {
+            "name": "Manchuria"
+          },
+          "85": {
+            "name": "Mexico"
+          },
+          "86": {
+            "name": "Middle East"
+          },
+          "87": {
+            "name": "Midway"
+          },
+          "88": {
+            "name": "Mongolia"
+          },
+          "89": {
+            "name": "Mozambique"
+          },
+          "90": {
+            "name": "New Guinea"
+          },
+          "91": {
+            "name": "New Zealand"
+          },
+          "92": {
+            "name": "North Africa"
+          },
+          "93": {
+            "name": "Northwestern China"
+          },
+          "94": {
+            "name": "Norway/Finland"
+          },
+          "95": {
+            "name": "Okinawa"
+          },
+          "96": {
+            "name": "Philippine Islands"
+          },
+          "97": {
+            "name": "Russia"
+          },
+          "98": {
+            "name": "Sahara"
+          },
+          "99": {
+            "name": "Saudi Arabia"
+          },
+          "100": {
+            "name": "Siberia"
+          },
+          "101": {
+            "name": "Solomon Islands"
+          },
+          "102": {
+            "name": "Southeast Asia"
+          },
+          "103": {
+            "name": "Southern Europe"
+          },
+          "104": {
+            "name": "Soviet Far East"
+          },
+          "105": {
+            "name": "Spain/Portugal"
+          },
+          "106": {
+            "name": "Sweden"
+          },
+          "107": {
+            "name": "Switzerland"
+          },
+          "108": {
+            "name": "Szechwan"
+          },
+          "109": {
+            "name": "Turkey"
+          },
+          "110": {
+            "name": "Ukraine"
+          },
+          "111": {
+            "name": "Union of South Africa"
+          },
+          "112": {
+            "name": "United Kingdom"
+          },
+          "113": {
+            "name": "Urals"
+          },
+          "114": {
+            "name": "Wake Island"
+          },
+          "115": {
+            "name": "West Indies"
+          },
+          "116": {
+            "name": "West Russia"
+          },
+          "117": {
+            "name": "Western Canada"
+          },
+          "118": {
+            "name": "Western Europe"
+          },
+          "119": {
+            "name": "Western United States"
+          }
+        },
+        "structures": {
+          "0": {
+            "name": "Industrial Complex",
+            "abbrev": "IC"
+          }
+        },
+        "techs": {}
+      }
+    }
+  }
+}

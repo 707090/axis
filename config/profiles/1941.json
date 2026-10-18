@@ -1,0 +1,23 @@
+{
+  "id": "1941",
+  "name": "Axis & Allies 1941",
+  "layers": [
+    {
+      "component": "1941/base"
+    },
+    {
+      "slot": "victory"
+    }
+  ],
+  "options": {
+    "victory": {
+      "default": "standard",
+      "choices": {
+        "standard": null,
+        "shorter": {
+          "component": "1941/shorter_victory"
+        }
+      }
+    }
+  }
+}
