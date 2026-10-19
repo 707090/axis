@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use crate::domain::api::openapi_gen::{DiceMode, UnitAbilityTag};
 use crate::domain::catalog::Resolve;
 use crate::domain::catalog::UnitId;
@@ -141,7 +143,9 @@ pub fn apply_structure_damage(state: &mut GameState, rng: &mut dyn GameRng) -> R
     let Some(mut placement) = state.structure_at(territory_id) else {
         return Err(CombatError::InvalidBombingTarget(territory_id));
     };
-    let Some(cap) = placement.bombing_damage_cap(&state.rules, territory.ipc_value) else {
+    let empty = BTreeSet::new();
+    let owned = state.owner(territory_id).map(|power| owned_techs(&state.techs, power.id)).unwrap_or(&empty);
+    let Some(cap) = placement.bombing_damage_cap(&state.rules, territory.ipc_value, owned) else {
         return Err(CombatError::InvalidBombingTarget(territory_id));
     };
 

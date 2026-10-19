@@ -264,6 +264,60 @@ mod tests {
     }
 
     #[test]
+    fn increased_factory_production_raises_ipc_deploy_capacity() {
+        use std::collections::BTreeSet;
+
+        use crate::domain::tech::ids;
+
+        let mut rng = TestGameRng::new();
+        let game_config = GameConfig::example_tiny();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.techs.insert(PowerId::new(RED), BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]));
+        // Eastland IPC 3 → 4 after 25% round-up.
+        state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 4), &mut rng).unwrap();
+        assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(4));
+
+        let mut over = GameState::from_game_config(rules.clone(), &game_config.setup);
+        over.techs.insert(PowerId::new(RED), BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]));
+        let err = over.play_wire(&rules, &purchase_stack(RED, INFANTRY, 5), &mut rng).unwrap_err();
+        assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 5, cap: 4 }));
+    }
+
+    #[test]
+    fn increased_factory_production_raises_minor_ic_deploy_capacity() {
+        use std::collections::{BTreeMap, BTreeSet};
+
+        use crate::domain::api::openapi_gen;
+        use crate::domain::rules::test::GameConfigBuilder;
+        use crate::domain::structure::test::minor_industrial_complex;
+        use crate::domain::tech::ids;
+
+        let mut game_config = GameConfigBuilder::new("ifp-minor")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units([&UNIT_INFANTRY])
+            .land(2, RED)
+            .structure(minor_industrial_complex())
+            .structure_at(0, 0)
+            .expect_build("ifp-minor");
+        game_config.rules.techs = openapi_gen::RulesOverlayTechs {
+            additional_properties: BTreeMap::from([(ids::INCREASED_FACTORY_PRODUCTION.get().to_string(), openapi_gen::Tech {})]),
+        };
+        if let Some(en) = game_config.strings.as_mut().and_then(|s| s.additional_properties.get_mut("en")) {
+            en.insert_tech(ids::INCREASED_FACTORY_PRODUCTION.get(), "Increased Factory Production");
+        }
+        game_config.validate().expect("valid");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut rng = TestGameRng::new();
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.techs.insert(PowerId::new(RED), BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]));
+        // Minor constant 3 → 5 with G40 +2.
+        state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 5), &mut rng).unwrap();
+        assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(5));
+    }
+
+    #[test]
     fn purchase_rejects_exceeding_sea_deploy_capacity() {
         use crate::domain::catalog::test::{UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis, powers_red};
         use crate::domain::rules::test::GameConfigBuilder;
