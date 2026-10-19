@@ -90,7 +90,7 @@ impl GameConfigBuilder {
             };
             let thresholds = self.victory_cities_to_win.unwrap_or_else(|| rules.alliances.keys().map(|&alliance| (alliance, u16::MAX)).collect());
             if control_ids.is_empty() {
-                Victory::default().to_wire()
+                Victory::default().into()
             } else {
                 Victory::control_thresholds(&control_ids, &thresholds)
             }

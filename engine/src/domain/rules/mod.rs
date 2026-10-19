@@ -62,7 +62,7 @@ impl Rules {
             structures: parsed.structures,
             techs: parsed.techs,
             board,
-            victory: Victory::try_from_wire(&wire.victory),
+            victory: wire.victory.clone().into(),
             options: wire.options.clone().map(Options::from).unwrap_or_default(),
         };
         crate::domain::api::impls::catalogs::validate_catalogs(&rules)?;
