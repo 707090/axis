@@ -4,7 +4,8 @@ mod board;
 pub(crate) mod catalogs;
 
 use super::openapi_gen::{
-    HitConstraint, Territory, TerritoryKind, TerritoryTrait, UnitAbility, UnitAbilityBase, UnitAbilityTag, UnitAbilityTagged, UnitDomain,
+    HitConstraint, StructureCap, StructureCapConstant, StructureCapIpc, Territory, TerritoryKind, TerritoryTrait, UnitAbility, UnitAbilityBase, UnitAbilityTag,
+    UnitAbilityTagged, UnitDomain,
 };
 use crate::domain::catalog::{PowerId, Unit};
 
@@ -33,8 +34,30 @@ impl Territory {
 }
 
 // ---------------------------------------------------------------------------
-// Structures (test / test-support constructors)
+// Structures
 // ---------------------------------------------------------------------------
+
+impl StructureCap {
+    pub fn territory_ipc() -> Self {
+        Self::StructureCapIpc(StructureCapIpc::TerritoryIpc)
+    }
+
+    pub fn double_territory_ipc() -> Self {
+        Self::StructureCapIpc(StructureCapIpc::DoubleTerritoryIpc)
+    }
+
+    pub fn constant(value: u16) -> Self {
+        Self::StructureCapConstant(StructureCapConstant { constant: value })
+    }
+
+    pub fn resolve(&self, territory_ipc: u16) -> u16 {
+        match self {
+            Self::StructureCapIpc(StructureCapIpc::TerritoryIpc) => territory_ipc,
+            Self::StructureCapIpc(StructureCapIpc::DoubleTerritoryIpc) => territory_ipc.saturating_mul(2),
+            Self::StructureCapConstant(StructureCapConstant { constant }) => *constant,
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Units
@@ -186,6 +209,21 @@ mod tests {
         assert_eq!(encoded["ability"]["ability"], "Immunity");
         assert_eq!(encoded["suppressed_by"], "AntiSubmarine");
         assert_eq!(encoded["ability"]["from"]["Include"], serde_json::json!([4, 5]));
+    }
+
+    #[test]
+    fn structure_cap_ipc_strings_and_constant_object_round_trip() {
+        let ipc: StructureCap = serde_json::from_value(serde_json::json!("TerritoryIpc")).expect("ipc");
+        assert_eq!(ipc.resolve(4), 4);
+        assert_eq!(serde_json::to_value(&ipc).expect("encode"), serde_json::json!("TerritoryIpc"));
+
+        let doubled: StructureCap = serde_json::from_value(serde_json::json!("DoubleTerritoryIpc")).expect("double");
+        assert_eq!(doubled.resolve(4), 8);
+
+        let constant: StructureCap = serde_json::from_value(serde_json::json!({"constant": 3})).expect("constant");
+        assert_eq!(constant.resolve(12), 3);
+        assert_eq!(serde_json::to_value(&constant).expect("encode"), serde_json::json!({"constant": 3}));
+        assert_eq!(StructureCap::constant(10).resolve(1), 10);
     }
 }
 

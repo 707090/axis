@@ -6,11 +6,13 @@ allOf:
       - rules
       - setup
     properties:
-      # Narrow Partial rules / setup → full Rules / Setup.
+      # Narrow Partial rules / setup / geometry → full Rules / Setup / BoardGeometry.
       rules:
         $ref: './rules/Rules.yaml'
       setup:
         $ref: './setup/Setup.yaml'
+      geometry:
+        $ref: './geometry/BoardGeometry.yaml'
 description: >
   Composed game-config document: display `name`, scenario `rules` (catalogs,
   board, victory goals, optional behavioral flags), starting `setup`,
