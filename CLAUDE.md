@@ -56,18 +56,21 @@ cargo run -p axis-cli -- --store tigris player list
 
 - `list` — one uuid per line; `get` / `create` / `put` — pretty JSON; `create` generates id; `put` requires matching id (or empty id filled from path); missing get/delete → non-zero exit.
 
-**Scenarios:** local-only under gitignored `cli/scenario/<name>/` (`derivation.json` + `scenario.rs`). `cli/build.rs` discovers folders at build time and emits catalog consts. `scenario run` **requires** an existing lobby player UUID (positional); seats attach to that player (no Scott auto-upsert). Bootstrap stubs and playtest workflow: `.cursor/skills/axis-cli/SKILL.md`.
+**Scenarios:** each folder under `cli/scenario/<name>/` has `derivation.json` + `scenario.rs`. `cli/build.rs` emits per-scenario catalog consts. `scenario run` **requires** an existing lobby player UUID (positional); seats attach to that player (no Scott auto-upsert). Checked-in templates: `scratch/` (empty stub — **copy** for playtests) and `sample/` (demo). Other scenario folders are gitignored. Workflow: `.cursor/skills/axis-cli/SKILL.md`.
 
 ```bash
+# Start a playtest from the checked-in stub (copy is gitignored)
+cp -r cli/scenario/scratch cli/scenario/my_playtest
+
 # Local / Cloud with AXIS_DEV_AUTH: create Scott first, then run with the returned id
 AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- player create --file - <<'EOF'
 {"name":"Scott","rating":1000,"games":[]}
 EOF
 AXIS_CONFIG_DIR=config AXIS_GAME_STORE_DIR=./.game-store \
-  cargo run -p axis-cli -- scenario run scratch <scott-uuid>
+  cargo run -p axis-cli -- scenario run my_playtest <scott-uuid>
 
 # Fly / Tigris: pass a real passkey player uuid already in the bucket
-cargo run -p axis-cli -- --store tigris scenario run scratch <lobby-player-uuid>
+cargo run -p axis-cli -- --store tigris scenario run my_playtest <lobby-player-uuid>
 ```
 
 Also: `scenario list`, `scenario expand <derivation.json>`, `scenario expand --profile <id>`.

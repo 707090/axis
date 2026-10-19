@@ -2,8 +2,12 @@
 /server/target
 /engine/target
 /.game-store
-# Local scenario bodies (test setup only — not product; create under cli/scenario/<name>/)
-cli/scenario/
+# Agent/playtest scenario folders (test setup only). Keep sample/ + scratch/ tracked as templates.
+cli/scenario/*
+!cli/scenario/sample/
+!cli/scenario/sample/**
+!cli/scenario/scratch/
+!cli/scenario/scratch/**
 # Local dev-server supervisor state (pids / restart signal)
 .dev/
 client/node_modules
