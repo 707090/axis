@@ -38,33 +38,6 @@ fn one_vc(threshold: u16) -> GameConfig {
         .expect_build("one-vc")
 }
 
-/// Each alliance owns one VictoryCity.
-fn tied_vc(threshold: u16) -> GameConfig {
-    GameConfigBuilder::new("tied-vc")
-        .alliances(alliances_axis_allies())
-        .powers(powers_red_blue())
-        .land_with_trait(2, RED, TerritoryTrait::VictoryCity)
-        .land_with_trait(2, BLUE, TerritoryTrait::VictoryCity)
-        .edge(HOME_A, HOME_B)
-        .unit(&UNIT_INFANTRY)
-        .victory_cities_to_win(uniform_thresholds(threshold))
-        .expect_build("tied-vc")
-}
-
-/// Allies hold two VictoryCities, Axis holds one.
-fn allies_lead_vc(threshold: u16) -> GameConfig {
-    GameConfigBuilder::new("allies-lead-vc")
-        .alliances(alliances_axis_allies())
-        .powers(powers_red_blue())
-        .land_with_trait(2, RED, TerritoryTrait::VictoryCity)
-        .land_with_trait(2, BLUE, TerritoryTrait::VictoryCity)
-        .land_with_trait(2, BLUE, TerritoryTrait::VictoryCity)
-        .edges([(HOME_A, HOME_B), (HOME_B, HOME_C)])
-        .unit(&UNIT_INFANTRY)
-        .victory_cities_to_win(uniform_thresholds(threshold))
-        .expect_build("allies-lead-vc")
-}
-
 /// 1942 Standard thresholds (Axis 9 / Allies 10) over a fixed list of 13 VictoryCities.
 fn asymmetric_1942(axis_vcs: u16, allies_vcs: u16) -> GameConfig {
     use axis_engine::domain::api::openapi_gen::Territory;
@@ -141,29 +114,6 @@ fn enough_cities_after_first_power_does_not_conclude_until_wrap() {
     assert_eq!(game.state.phase, TurnPhase::Purchase);
     assert_eq!(game.state.current_power().id, PowerId::new(BLUE));
     assert!(!matches!(game.state.phase, TurnPhase::GameOver { .. }));
-}
-
-#[test]
-fn tied_max_that_meets_threshold_awards_first_catalog_alliance() {
-    let game_config = tied_vc(1);
-    let mut game = Game::from_game_config(&game_config);
-
-    play_full_round(&mut game);
-    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: AllianceId::new(AXIS) });
-}
-
-#[test]
-fn unique_higher_count_wins_when_both_meet_threshold() {
-    let game_config = allies_lead_vc(1);
-    let mut game = Game::from_game_config(&game_config);
-
-    play_full_round(&mut game);
-    assert_eq!(
-        game.state.phase,
-        TurnPhase::GameOver {
-            victor: AllianceId::new(ALLIES)
-        }
-    );
 }
 
 #[test]

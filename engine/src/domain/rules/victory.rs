@@ -94,11 +94,6 @@ impl AllianceVictory {
     pub fn satisfied(&self, controlled: &BTreeSet<TerritoryId>) -> bool {
         self.any.iter().any(|conj| conj.satisfied(controlled))
     }
-
-    /// Score for tie-break: max controlled-target count among satisfied alternatives' control reqs.
-    pub fn score(&self, controlled: &BTreeSet<TerritoryId>) -> u16 {
-        self.any.iter().filter(|conj| conj.satisfied(controlled)).map(|conj| conj.score(controlled)).max().unwrap_or(0)
-    }
 }
 
 impl VictoryConjunction {
@@ -116,10 +111,6 @@ impl VictoryConjunction {
 
     pub fn satisfied(&self, controlled: &BTreeSet<TerritoryId>) -> bool {
         self.all.iter().all(|req| req.satisfied(controlled))
-    }
-
-    pub fn score(&self, controlled: &BTreeSet<TerritoryId>) -> u16 {
-        self.all.iter().map(|req| req.score(controlled)).sum()
     }
 }
 
@@ -150,12 +141,6 @@ impl VictoryRequirement {
                 let count = territories.iter().filter(|id| controlled.contains(id)).count() as u16;
                 count >= *at_least
             }
-        }
-    }
-
-    pub fn score(&self, controlled: &BTreeSet<TerritoryId>) -> u16 {
-        match self {
-            Self::Control { territories, .. } => territories.iter().filter(|id| controlled.contains(id)).count() as u16,
         }
     }
 }
