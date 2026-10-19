@@ -1,8 +1,8 @@
-//! Scratch: agent one-off slot.
+//! Scratch: checked-in empty template for playtests.
 //!
-//! Keep playtest bodies off product PRs — develop them on a side branch off the PR tip.
-//! Customize `derivation.json` (including inline GameConfigLayer steps) for resume-safe overlays.
-
+//! Copy into a new folder (gitignored) and edit there — do not fill this stub for a playtest:
+//!   `cp -r cli/scenario/scratch cli/scenario/<name>`
+//! See `cli/scenario/sample/` for a minimal scripted example (`force_hit_miss` + consts).
 
 use axis_engine::domain::api::compose::ComponentLibrary;
 use axis_engine::domain::api::openapi_gen::GameConfigDerivation;
