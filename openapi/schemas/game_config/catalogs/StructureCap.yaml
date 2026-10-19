@@ -1,8 +1,7 @@
-type: string
-enum:
-  - TerritoryIpc
-  - DoubleTerritoryIpc
+oneOf:
+  - $ref: './StructureCapIpc.yaml'
+  - $ref: './StructureCapConstant.yaml'
 description: >
-  How structure capacity or damage limits scale. TerritoryIpc uses the host
-  territory's IPC value (1942 mobilization). DoubleTerritoryIpc uses twice the
-  host territory's IPC value (1942 bombing damage cap).
+  How structure capacity or damage limits scale. IPC variants use the host
+  territory's IPC value. Constant is a fixed unit count independent of the
+  territory (`{"Constant": N}`).

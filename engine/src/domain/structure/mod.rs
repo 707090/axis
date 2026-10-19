@@ -30,7 +30,7 @@ impl StructureStack {
     }
 
     pub fn mobilize_capacity(&self, rules: &Rules, territory_ipc: u16) -> Option<u16> {
-        // Max units mobilizable at this IC: territory IPC minus bombing damage (0 if damage exceeds IPC).
+        // Max units mobilizable at this IC: resolved cap minus bombing damage (0 if damage exceeds cap).
         self.structure.resolve(&rules).mobilize_max_capacity(territory_ipc).map(|cap| cap.saturating_sub(self.damage))
     }
 
@@ -252,7 +252,7 @@ mod tests {
     use crate::domain::api::openapi_gen::Territory as ApiTerritory;
     use crate::domain::catalog::test::{UNIT_INFANTRY, alliances_axis, powers_red};
     use crate::domain::catalog::{StructureId, TerritoryId, UnitId};
-    use crate::domain::structure::test::industrial_complex;
+    use crate::domain::structure::test::{industrial_complex, major_industrial_complex, minor_industrial_complex};
     use std::collections::BTreeMap;
 
     #[test]
@@ -285,6 +285,55 @@ mod tests {
         assert_eq!(placement.damage, 5);
         placement.apply_bombing_damage(3, cap);
         assert_eq!(placement.damage, 6);
+    }
+
+    #[test]
+    fn constant_structure_caps_ignore_territory_ipc() {
+        let alliances = alliances_axis();
+        let powers = powers_red();
+        let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
+        let territories = BTreeMap::from([(TerritoryId::new(0), ApiTerritory::land(8, 0u16))]);
+        let structures = BTreeMap::from([
+            (StructureId::new(0), minor_industrial_complex()),
+            (StructureId::new(1), major_industrial_complex()),
+        ]);
+        let rules = Rules::from_maps(
+            &alliances,
+            &powers,
+            &units,
+            &territories,
+            &structures,
+            crate::domain::rules::empty_techs(),
+            [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+            &[],
+            crate::domain::rules::Victory::default(),
+            None,
+        )
+        .expect("constant-cap catalogs");
+
+        let minor = StructureStack {
+            structure: StructureId::new(0),
+            damage: 0,
+        };
+        assert_eq!(minor.mobilize_capacity(&rules, 8), Some(3));
+        assert_eq!(minor.bombing_damage_cap(&rules, 8), Some(6));
+        let damaged_minor = StructureStack {
+            structure: StructureId::new(0),
+            damage: 2,
+        };
+        assert_eq!(damaged_minor.mobilize_capacity(&rules, 8), Some(1));
+
+        let major = StructureStack {
+            structure: StructureId::new(1),
+            damage: 0,
+        };
+        assert_eq!(major.mobilize_capacity(&rules, 2), Some(10));
+        assert_eq!(major.bombing_damage_cap(&rules, 2), Some(20));
+        let over_damaged = StructureStack {
+            structure: StructureId::new(1),
+            damage: 12,
+        };
+        assert_eq!(over_damaged.mobilize_capacity(&rules, 2), Some(0));
     }
 }
 

@@ -35,6 +35,7 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub arriving: i64,", "pub arriving: u16,"),
     ("pub selected: i64,", "pub selected: u16,"),
     ("pub cap: i64,", "pub cap: u16,"),
+    ("pub constant: i64,", "pub constant: u16,"),
     ("pub dice_count: i64,", "pub dice_count: u16,"),
     ("pub dice_cost: i64,", "pub dice_cost: u16,"),
     ("pub success_threshold: i64,", "pub success_threshold: u16,"),
@@ -128,6 +129,7 @@ pub type TechId = i64;
     pub total: i64,
     pub min: i64,
     pub max: i64,
+    pub constant: i64,
     pub dice_count: i64,
     pub dice_cost: i64,
     pub success_threshold: i64,
@@ -152,6 +154,7 @@ pub type TechId = i64;
         assert!(out.contains("pub total: u16,"));
         assert!(out.contains("pub min: u16,"));
         assert!(out.contains("pub max: u16,"));
+        assert!(out.contains("pub constant: u16,"));
         assert!(out.contains("pub dice_count: u16,"));
         assert!(out.contains("pub dice_cost: u16,"));
         assert!(out.contains("pub success_threshold: u16,"));

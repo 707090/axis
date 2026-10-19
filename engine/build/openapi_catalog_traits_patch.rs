@@ -18,7 +18,7 @@ const COPY_ORD_HASH_ENUMS: &[&str] = &[
     "UnitAbilitySupportStat",
     "StructureAbilityMobilizeAbility",
     "StructureAbilityBombingTargetAbility",
-    "StructureCap",
+    "StructureCapIpc",
     "TerritoryTrait",
     "TerritoryKind",
     "ResearchStep",
@@ -27,7 +27,7 @@ const COPY_ORD_HASH_ENUMS: &[&str] = &[
     "MoveActionUnloadKind",
 ];
 
-const EQ_UNTAGGED_ENUMS: &[&str] = &["Territory", "UnitAbilityBase", "UnitFilter", "StructureAbility", "MoveAction"];
+const EQ_UNTAGGED_ENUMS: &[&str] = &["Territory", "UnitAbilityBase", "UnitFilter", "StructureAbility", "StructureCap", "MoveAction"];
 
 const EQ_STRUCTS: &[&str] = &[
     "Unit",
@@ -48,6 +48,7 @@ const EQ_STRUCTS: &[&str] = &[
     "UnitAbilityTagged",
     "StructureAbilityMobilize",
     "StructureAbilityBombingTarget",
+    "StructureCapConstant",
     "StructurePlacement",
     "CargoSlot",
     "CargoLayout",
@@ -62,7 +63,7 @@ const EQ_STRUCTS: &[&str] = &[
 ];
 const PARTIAL_EQ_ONLY_STRUCTS: &[&str] = &[];
 
-const COPY_EQ_STRUCTS: &[&str] = &["CombatStats"];
+const COPY_EQ_STRUCTS: &[&str] = &["CombatStats", "StructureCapConstant"];
 
 pub fn patch_catalog_traits(types_path: &Path) {
     let source = fs::read_to_string(types_path).unwrap_or_else(|err| panic!("read {}: {err}", types_path.display()));

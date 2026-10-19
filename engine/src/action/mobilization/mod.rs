@@ -163,7 +163,7 @@ fn plan_structure_placements(state: &GameState, action: &MobilizationAction) -> 
 /// - the factory is a [`mobilization_site`](crate::domain::structure::mobilization_site) for the current power
 /// - each destination is the factory territory itself, or an adjacent sea zone
 /// - total units produced by that factory (all destinations) do not exceed its capacity
-///   (IPC minus bombing damage)
+///   (resolved mobilize cap minus bombing damage)
 /// - sea-zone aircraft have deck space on a carrier owned by the mobilizing power
 ///   (existing or newly placed; not a friendly power's carrier)
 /// - every placed stack can be taken from the mobilization zone (exact match, no leftovers)

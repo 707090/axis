@@ -236,6 +236,8 @@ components:
       $ref: './schemas/game_config/catalogs/OptionalRulesTable.yaml'
     BoardGeometry:
       $ref: './schemas/game_config/geometry/BoardGeometry.yaml'
+    BoardGeometryOverlay:
+      $ref: './schemas/game_config/geometry/BoardGeometryOverlay.yaml'
     TerritoryGeometry:
       $ref: './schemas/game_config/geometry/TerritoryGeometry.yaml'
     SymbolGeometry:
@@ -284,6 +286,10 @@ components:
       $ref: './schemas/game_config/catalogs/StructureAbilityBombingTarget.yaml'
     StructureCap:
       $ref: './schemas/game_config/catalogs/StructureCap.yaml'
+    StructureCapIpc:
+      $ref: './schemas/game_config/catalogs/StructureCapIpc.yaml'
+    StructureCapConstant:
+      $ref: './schemas/game_config/catalogs/StructureCapConstant.yaml'
     StructureId:
       $ref: './schemas/game_config/catalogs/StructureId.yaml'
     StructurePlacement:

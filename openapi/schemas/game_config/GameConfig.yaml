@@ -11,6 +11,8 @@ allOf:
         $ref: './rules/Rules.yaml'
       setup:
         $ref: './setup/Setup.yaml'
+      geometry:
+        $ref: './geometry/BoardGeometry.yaml'
 description: >
   Composed game-config document: display `name`, scenario `rules` (catalogs,
   board, victory goals, optional behavioral flags), starting `setup`,

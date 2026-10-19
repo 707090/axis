@@ -8,7 +8,7 @@ properties:
   setup:
     $ref: './setup/SetupOverlay.yaml'
   geometry:
-    $ref: './geometry/BoardGeometry.yaml'
+    $ref: './geometry/BoardGeometryOverlay.yaml'
   strings:
     $ref: './strings/GameConfigStrings.yaml'
 description: >

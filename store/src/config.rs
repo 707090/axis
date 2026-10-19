@@ -97,6 +97,9 @@ fn resolve_config_path(raw: &str) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
+
+    use serde_json::json;
 
     #[test]
     fn load_library_reads_test_config_components_and_profiles() {
@@ -122,5 +125,50 @@ mod tests {
         let file = axis_engine::domain::api::compose::compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(file.name, "tiny");
         assert!(!file.rules.powers.additional_properties.is_empty());
+    }
+
+    #[test]
+    fn compose_1942_minor_major_replaces_single_ic() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
+        let library = load_library(&dir).expect("load config");
+
+        let standard = axis_engine::domain::api::compose::compose_derivation(
+            &library,
+            &axis_engine::domain::api::compose::expand_profile(&library, "1942", &Default::default()).expect("expand standard"),
+        )
+        .expect("compose standard");
+        assert_eq!(standard.rules.structures.additional_properties.len(), 1);
+        assert_eq!(standard.rules.structures.additional_properties["0"].cost, 15);
+
+        let derivation =
+            axis_engine::domain::api::compose::expand_profile(&library, "1942", &BTreeMap::from([("industrial_complexes".into(), "minor_major".into())]))
+                .expect("expand minor_major");
+        let file = axis_engine::domain::api::compose::compose_derivation(&library, &derivation).expect("compose minor_major");
+        assert_eq!(file.name, "Axis & Allies 1942 Second Edition (Minor/Major IC)");
+        assert_eq!(
+            serde_json::to_value(&file.rules.structures.additional_properties).expect("structures"),
+            json!({
+                "0": {
+                    "cost": 12,
+                    "abilities": [
+                        {"ability": "Mobilize", "cap": {"Constant": 3}},
+                        {"ability": "BombingTarget", "max_damage": {"Constant": 6}}
+                    ]
+                },
+                "1": {
+                    "cost": 30,
+                    "abilities": [
+                        {"ability": "Mobilize", "cap": {"Constant": 10}},
+                        {"ability": "BombingTarget", "max_damage": {"Constant": 20}}
+                    ]
+                }
+            })
+        );
+        assert_eq!(file.setup.structures.additional_properties["112"].structure, 0);
+        assert_eq!(file.setup.structures.additional_properties["90"].structure, 1);
+        let en = file.strings.as_ref().expect("strings").additional_properties.get("en").expect("en");
+        assert_eq!(en.catalogs.structures.additional_properties["0"].name, "Minor Industrial Complex");
+        assert_eq!(en.catalogs.structures.additional_properties["1"].name, "Major Industrial Complex");
+        assert!(file.geometry.as_ref().expect("geometry").structures.additional_properties.contains_key("1"));
     }
 }

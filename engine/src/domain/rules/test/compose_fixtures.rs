@@ -350,11 +350,11 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         [
             StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
                 ability: StructureAbilityMobilizeAbility::Mobilize,
-                cap: StructureCap::TerritoryIpc,
+                cap: StructureCap::territory_ipc(),
             }),
             StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
                 ability: StructureAbilityBombingTargetAbility::BombingTarget,
-                max_damage: StructureCap::DoubleTerritoryIpc,
+                max_damage: StructureCap::double_territory_ipc(),
             }),
         ],
     )]

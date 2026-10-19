@@ -1,0 +1,11 @@
+type: object
+required: [Constant]
+additionalProperties: false
+properties:
+  Constant:
+    type: integer
+    format: uint16
+description: >
+  Externally tagged serde variant `{"Constant": N}`: a fixed unit or damage
+  cap, independent of the host territory's IPC value (1940 minor IC production
+  3 / bombing 6; major IC production 10 / bombing 20).

@@ -4,8 +4,8 @@ use educe::Educe;
 
 use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use crate::domain::api::openapi_gen::{
-    CombatStats, HitConstraint, Structure as ApiStructure, StructureAbility, StructureCap, Tech as ApiTech, Territory as ApiTerritory, TerritoryKind,
-    TerritoryTrait, Unit as ApiUnit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
+    CombatStats, HitConstraint, Structure as ApiStructure, StructureAbility, Tech as ApiTech, Territory as ApiTerritory, TerritoryKind, TerritoryTrait,
+    Unit as ApiUnit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
 };
 use crate::domain::rules::ValidateError;
 use crate::domain::stack::unit_matches_filter;
@@ -178,10 +178,7 @@ impl Structure {
     pub fn bombing_target_max_damage(&self, territory_ipc: u16) -> Option<u16> {
         self.abilities.iter().find_map(|ability| {
             if let StructureAbility::StructureAbilityBombingTarget(target) = ability {
-                match target.max_damage {
-                    StructureCap::TerritoryIpc => Some(territory_ipc),
-                    StructureCap::DoubleTerritoryIpc => Some(territory_ipc.saturating_mul(2)),
-                }
+                Some(target.max_damage.resolve(territory_ipc))
             } else {
                 None
             }
@@ -193,12 +190,9 @@ impl Structure {
     }
 
     pub fn mobilize_max_capacity(&self, territory_ipc: u16) -> Option<u16> {
-        // Max units mobilizable at this IC: territory IPC minus bombing damage (0 if damage exceeds IPC).
+        // Max units mobilizable at this IC: resolved cap minus bombing damage (0 if damage exceeds cap).
         self.abilities.iter().find_map(|ability| match ability {
-            StructureAbility::StructureAbilityMobilize(mobilize) => Some(match mobilize.cap {
-                StructureCap::TerritoryIpc => territory_ipc,
-                StructureCap::DoubleTerritoryIpc => territory_ipc.saturating_mul(2),
-            }),
+            StructureAbility::StructureAbilityMobilize(mobilize) => Some(mobilize.cap.resolve(territory_ipc)),
             _ => None,
         })
     }

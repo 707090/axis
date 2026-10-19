@@ -22,6 +22,9 @@
     },
     {
       "slot": "sbr_escorts"
+    },
+    {
+      "slot": "industrial_complexes"
     }
   ],
   "options": {
@@ -67,6 +70,15 @@
         "off": null,
         "on": {
           "component": "1942/sbr_escorts_on"
+        }
+      }
+    },
+    "industrial_complexes": {
+      "default": "standard",
+      "choices": {
+        "standard": null,
+        "minor_major": {
+          "component": "1942/minor_major_ic"
         }
       }
     }

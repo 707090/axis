@@ -170,11 +170,11 @@ impl GameConfig {
             [
                 StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
                     ability: StructureAbilityMobilizeAbility::Mobilize,
-                    cap: StructureCap::TerritoryIpc,
+                    cap: StructureCap::territory_ipc(),
                 }),
                 StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
                     ability: StructureAbilityBombingTargetAbility::BombingTarget,
-                    max_damage: StructureCap::DoubleTerritoryIpc,
+                    max_damage: StructureCap::double_territory_ipc(),
                 }),
             ],
         )]

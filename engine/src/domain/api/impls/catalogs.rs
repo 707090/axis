@@ -284,15 +284,15 @@ mod tests {
             abilities: vec![
                 StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
                     ability: StructureAbilityMobilizeAbility::Mobilize,
-                    cap: StructureCap::TerritoryIpc,
+                    cap: StructureCap::territory_ipc(),
                 }),
                 StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
                     ability: StructureAbilityMobilizeAbility::Mobilize,
-                    cap: StructureCap::DoubleTerritoryIpc,
+                    cap: StructureCap::double_territory_ipc(),
                 }),
                 StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
                     ability: StructureAbilityBombingTargetAbility::BombingTarget,
-                    max_damage: StructureCap::DoubleTerritoryIpc,
+                    max_damage: StructureCap::double_territory_ipc(),
                 }),
             ],
         };
