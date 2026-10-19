@@ -7,8 +7,8 @@ income block / no IPC lending).
 | | |
 | --- | --- |
 | Edition | Axis & Allies 1942 Second Edition (printed rulebook) |
-| Engine baseline | `cc2cd119d39f64ac4d2f8183834d8b6da5efc429` |
-| Rules | 14 |
+| Engine baseline | `32892a5059a35f858b861f07dcecad43ebce79ad` (re-verified after rebasing onto `origin/master`; was `cc2cd119d39f64ac4d2f8183834d8b6da5efc429`) |
+| Rules | 14 (10 match, 4 n/a — all findings resolved) |
 | Book references | 25 |
 
 Each rule has:
@@ -152,25 +152,34 @@ faithful digital analog: the `1942` profile's `victory` option slot defaults to 
 
 ## Up to five players, each side gets one or more; multi-power players stay on one side
 
-**Fit:** missing
+**Fit:** match
 
 ### Engine
 
 The rulebook states two social-contract constraints for seating a game: (1) at least one player per
 side, and (2) a player who controls more than one power must keep all of those powers on the same side.
-Neither is enforced anywhere in the codebase. `axis-server`'s lobby `claim_seat` handler
-(`server/src/lobby/mod.rs`) only checks whether the target seat (keyed by `power_id`) is already claimed
-by *some* player — it has no notion of `AllianceId` at all, so nothing stops one player from claiming an
-Axis seat and an Allied seat in the same room, and nothing stops a room from having zero players on one
-side. The engine (`axis-engine`) itself has no concept of "player" grouping several powers at all — it
-only knows per-power `PowerId`s and the current acting power — so this rule has no home anywhere in the
-stack. This is a real, verifiable gap in the digital implementation of a printed constraint, not merely
-an absent nice-to-have.
+**Fixed** since this finding was first written up: `RoomSeat` now carries an `alliance_id` resolved from
+the composed rules, and `claim_seat` (`server/src/lobby/mod.rs`) rejects a claim when the claiming player
+already holds a seat on a different alliance (`"claimed powers must share an alliance"`), covering
+constraint (2) directly. Constraint (1) falls out of the existing (unrelated) `start_room` check that
+every seat must be claimed before a non-hotseat start (`"all seats must be claimed before start"`) — since
+every alliance has at least one power in any valid ruleset, requiring every seat filled necessarily fills
+every alliance. The client only *offers* the Claim action on seats matching a player's already-claimed
+alliance (`client/src/lobby/RoomPage.tsx`), with the server-side check as the actual enforcement.
+
+One named exception, not a gap: hotseat start (`body.hotseat`) assigns every seat to the single host
+player, including seats on *every* alliance at once — by design, for one person driving all sides on one
+device (akin to a lone player moving every side's pieces around a physical board). That mode is an
+explicit, separate feature for local/solo play, not the social-contract seating this rule is about, so it
+isn't counted against the `match` verdict here.
 
 ### Code
 
-- `server/src/lobby/types.rs` — `ClaimSeatRequest { power_id: u16 }` (no alliance/player-group field)
-- `server/src/lobby/mod.rs` — `claim_seat` (only checks `seat.player_id.is_some()`, no alliance check); no `Alliance`/`alliance` reference anywhere in `server/src/lobby/mod.rs`
+- `server/src/lobby/mod.rs` — `claim_seat`: resolves the claiming player's current alliance (if any) from their existing seats and rejects a cross-alliance claim; `start_room`: rejects starting until every seat is claimed (non-hotseat)
+- `server/src/lobby/types.rs` / `openapi/schemas/lobby/RoomSeat.yaml` — `RoomSeat.alliance_id`
+- `store/src/lobby/types.rs` — persisted `alliance_id` on the stored seat
+- `client/src/lobby/RoomPage.tsx` — only offers Claim on same-alliance seats once a player holds one
+- Test: `server/src/lobby/mod.rs` — `claim_seat_rejects_cross_alliance_powers_for_same_player`
 
 ### Book
 
@@ -591,3 +600,8 @@ correct outcome for a rule phrased as a prohibition rather than a feature to imp
   test files were written or left behind; all investigation was read-only `grep`/`python3 -c` inspection of
   already-committed JSON and Rust source, plus the pre-existing test suite (no new `cargo test` runs were
   needed beyond reading existing assertions, since they already cover every `match` verdict above).
+- **Re-verification (post-fix):** this file's original "missing" finding (multi-power-per-side) is now
+  `match`, after rebasing onto `origin/master` picked up `1ed94db` ("Enforce same-alliance multi-power seat
+  claims in lobby rooms"). Confirmed by running the commit's own
+  `claim_seat_rejects_cross_alliance_powers_for_same_player` test (`cargo test -p axis-server --lib`), not
+  just by reading the diff.

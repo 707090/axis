@@ -10,9 +10,9 @@ strategic-bombing-raids, and victory-conditions-economy audits.
 | | |
 | --- | --- |
 | Edition | Axis & Allies 1942 Second Edition (printed rulebook) |
-| Engine baseline | `cc2cd119d39f64ac4d2f8183834d8b6da5efc429` |
+| Engine baseline | `32892a5059a35f858b861f07dcecad43ebce79ad` (re-verified after rebasing onto `origin/master`; was `cc2cd119d39f64ac4d2f8183834d8b6da5efc429`) |
 | Scope | Pages 16–18 (General Combat Sequence, steps 1–7) |
-| Rules | 10 (9 match, 1 partial, on that baseline) |
+| Rules | 10 (all match — see Notes for a post-fix re-verification) |
 | Book references | 24 (pp. 16–18) |
 
 Each rule has:
@@ -577,56 +577,47 @@ suppression of submarine abilities) — those changes take effect starting next 
 
 ## Defenseless Transports: an unrolled auto-destroy shortcut
 
-**Fit:** partial
+**Fit:** match
 
 ### Engine
 
-The engine implements only the *pre-battle* half of this sidebar rule, not the *mid-combat* half.
-`PendingBattle::is_trivial_transport_only_sea` checks, before any `ActiveBattle` is even created,
-whether a contested sea zone's defenders are transports-only while the attacker has at least one
-non-transport unit present; if so, `resolve_trivial_transport_sea` removes all those transports
-(and, by construction, their cargo — see the cargo section above) with no dice rolled and no
-`ActiveBattle`/battle-strip ever opened. This correctly covers the simplest reading of the rule
-("the defender has only transports remaining") when that condition is already true the instant
-combat would begin.
+The engine now implements both halves of this sidebar rule. The *pre-battle* half was already
+covered: `PendingBattle::is_trivial_transport_only_sea` checks, before any `ActiveBattle` is even
+created, whether a contested sea zone's defenders are transports-only while the attacker has at
+least one non-transport unit present, and `resolve_trivial_transport_sea` removes them with no
+dice rolled.
 
-It does **not** cover the rule's actual trigger condition, which is evaluated *during* an
-already-open battle, after some rounds have reduced the defender to transports-only (or produced
-the mutual-standoff variant). I verified this empirically: constructing a sea battle with an
-attacking destroyer against a defending destroyer + transport, forcing the attacker's destroyer to
-hit and the defender's destroyer to miss in round 1, and selecting the destroyer as the (only
-legal, per `LastCasualty`) step-5 casualty, the resulting `TurnPhase` is `Combat {
-CombatStep::AttackerDecision }` — the ordinary press/retreat step — not a battle conclusion with
-the transport auto-destroyed. `enter_attacker_order_or_end` (the function that decides whether to
-end a battle or ask for a press/retreat order) only checks whether each side has *any* units left
-(`side_has_units_in_active_battle`); it has no check for "the only defenders left are
-`LastCasualty` units and the attacker still has a live non-`LastCasualty` unit", nor for the
-broader "the only units left on both sides literally cannot hit each other" variant from the
-sidebar's second example. Mid-combat, a transport-only defender is instead whittled down by
-ordinary step-3/4 rolling in subsequent rounds (its `attack`/`defense: 0` means it never fires back
-and `roll_hits_with_policy` never scores a hit for or against it, so the *end state* is
-eventually identical — all transports die — but only after the attacker explicitly presses
-through however many additional rounds it takes to roll enough hits, rather than the rulebook's
-"you don't have to continue rolling dice" immediate shortcut). The sidebar's second example (a
-defender left with only submarines and transports against an attacker left with only air units,
-where air and submarines cannot hit each other) is likewise not special-cased; it resolves to the
-same outcome only because the transports are not immune to air fire and so are still killed by
-ordinary rolling, after which the position becomes a genuine attacker-must-choose-to-retreat
-stalemate — which is consistent with the rules' intent (nothing forces the attacker to retreat,
-the shortcut's purpose is purely to speed up manual board-game play) but is reached without ever
-exercising the sidebar's named mechanic.
+**Fixed since this finding was first written up:** the *mid-combat* half. A new generic
+`destroy_defenseless_units` helper is now checked at three points in a battle — right after AAA's
+opening fire (`begin_combat_round`), right after first-strike casualties resolve
+(`execute_general_combat`), and at the round-boundary press/retreat check
+(`enter_attacker_order_or_end`) — and concludes the battle immediately, with the zero-defense
+defenders removed, whenever the attacker still has an attack-capable unit and *every* remaining
+defender has `defense == 0` (AAA, or transports once every other defender is gone). I re-verified
+this is no longer limited to the pre-battle case using the fix's own dedicated tests: a destroyer
+attacking a destroyer+transport, with round 1 reducing the defender to transport-only, now
+concludes right at the round boundary — the exact scenario this finding originally reproduced with
+a (since-deleted) scratch test showing `Combat { CombatStep::AttackerDecision }` instead.
 
-This does not change battle outcomes (same units die, same side wins), but it is a genuine gap
-against the explicit, named "Defenseless Transports" rule text for the in-combat case, as opposed
-to the pre-battle case the engine does implement.
+One nuance from the original write-up is unchanged, and still accurate: the sidebar's *second*
+example — a defender left with submarines *and* transports against an air-only attacker, where air
+and submarines can't hit each other — isn't a dedicated special case, because
+`destroy_defenseless_units` requires *every* remaining defender to have `defense == 0`, and a
+submarine's defense is 1 (nonzero), not 0. In that mix, the transport is still killed by ordinary
+rolling (it's the only unit air's hits are legally eligible to hit, since a submarine isn't without
+a destroyer present), and once only the submarine remains, the position is a genuine
+mutual-immunity stalemate the rulebook itself doesn't resolve either — consistent with the rules'
+intent, just not via this named mechanic. That's the same characterization this finding originally
+gave that variant; only the plain "all remaining defenders are 0-defense" case was broken, and that
+case is what's fixed.
 
 ### Code
 
-- `engine/src/domain/pending_battle.rs` — `is_trivial_transport_only_sea` (pre-battle check only)
-- `engine/src/action/combat/trivial.rs` — `resolve_trivial_transport_sea` (pre-battle auto-sink)
-- `engine/src/action/transition.rs` — `enter_attacker_order_or_end` (no mid-battle defenseless-transport or mutual-standoff check)
-- `engine/tests/trivial_pending_battles.rs` — `transport_only_sea_auto_sinks_transports_and_cargo` (covers the implemented pre-battle case only)
-- Verified empirically in-session with a scratch integration test (destroyer-vs-destroyer+transport, forced round-1 rolls); the phase after the destroyer casualty is `Combat { CombatStep::AttackerDecision }`, not a concluded battle — scratch file removed after verification, not part of this deliverable
+- `engine/src/domain/pending_battle.rs` — `is_trivial_transport_only_sea` (pre-battle check)
+- `engine/src/action/combat/trivial.rs` — `resolve_trivial_transport_sea` (pre-battle auto-sink); `destroy_defenseless_units` (new mid-combat check: attacker has an attack-capable unit present, every remaining defender has `defense == 0`)
+- `engine/src/action/transition.rs` — `begin_combat_round`, `execute_general_combat`, `enter_attacker_order_or_end` all now call `destroy_defenseless_units` before falling through to a normal round/press-retreat
+- `engine/tests/trivial_pending_battles.rs` — `transport_only_sea_auto_sinks_transports_and_cargo` (pre-battle case)
+- `engine/tests/defenseless_units.rs` — `destroyer_vs_destroyer_and_transport_auto_concludes_after_round_1` (the exact mid-combat scenario this finding reproduced), plus `mixed_land_air_vs_aaa_only_auto_destroys` and `submarine_first_strike_kills_only_warship_then_auto_sinks_transport` covering the other two checkpoints
 
 ### Book
 
@@ -859,20 +850,14 @@ and remains until repaired.
     This audit's [Conclude combat](#conclude-combat-production-adjusts-ic-transfers-but-cant-mobilize-until-next-turn-damage-persists)
     section covers only the *consequences* of a capture (production adjustment, IC transfer timing,
     damage persistence) that are new content on page 18, not the capture precondition itself.
-- **The one partial finding.** The "Defenseless Transports" sidebar (p. 17) is only half-implemented:
-  the pre-battle "transport-only sea, attacker has a warship" shortcut
-  (`is_trivial_transport_only_sea`/`resolve_trivial_transport_sea`) is real and tested, but the
-  mid-combat trigger — a defender reduced to transports-only (or a mutual-standoff) partway
-  through an already-open battle — has no corresponding check anywhere in the press/retreat
-  machinery (`enter_attacker_order_or_end`). I verified this with a scratch integration test
-  (deleted after verification, not part of this deliverable) rather than relying on static reading
-  alone. Final battle outcomes are unaffected (the same units die either way, since 0-attack/
-  0-defense units never score or take a hit through ordinary rolling), but the named shortcut
-  itself — "you don't have to continue rolling dice" — is not exercised mid-battle, and the
-  attacker is made to explicitly `Press` through however many additional rounds it takes for
-  ordinary dice to finish off the transports, rather than the instant resolution the rulebook
-  describes. This looks like a reasonable follow-up ticket (generalize
-  `is_trivial_transport_only_sea`'s predicate into a round-boundary check in
-  `enter_attacker_order_or_end`, covering both the plain "defender has only `LastCasualty` units
-  left" case and the broader "no unit on either side can hit any unit on the other" case) rather
-  than a game-balance bug, since no outcome actually changes.
+- **Re-verification (post-fix).** This file's original "partial" finding — the "Defenseless
+  Transports" sidebar (p. 17) only having its pre-battle half implemented — is now `match`, after
+  rebasing onto `origin/master` picked up `eddbea2` ("Destroy defenseless units at three points in
+  combat"). Confirmed by running the fix's own dedicated tests
+  (`cargo test -p axis-engine --test defenseless_units`), one of which
+  (`destroyer_vs_destroyer_and_transport_auto_concludes_after_round_1`) is the exact scenario this
+  finding originally reproduced with a since-deleted scratch test. The one nuance the original
+  write-up flagged — the sidebar's *second* example (submarines-and-transports vs. an air-only
+  attacker, where air and submarines can't hit each other) resolving via ordinary rolling rather
+  than the named shortcut, because a submarine's nonzero defense doesn't qualify it as
+  "defenseless" — is unchanged by this fix and still accurate; see the Engine section above.

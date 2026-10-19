@@ -10,12 +10,12 @@ finding that needs attention in one place.
 | | |
 | --- | --- |
 | Edition | Axis & Allies 1942 Second Edition (printed rulebook) |
-| Engine baseline | `cc2cd119d39f64ac4d2f8183834d8b6da5efc429` |
+| Engine baseline | `32892a5059a35f858b861f07dcecad43ebce79ad` (re-verified after rebasing onto `origin/master`; originally audited at `cc2cd119d39f64ac4d2f8183834d8b6da5efc429`) |
 | Rulebook pages covered | 6–30 (front matter, table of contents, and the blank "Notes" page are out of scope — they carry no rules) |
 | Files | 10 section audits + this index |
 | Rules audited | 108 |
 | Book references quoted | 268 (core page citations; a handful of additional brief cross-references into other sections are noted inline but not double-counted) |
-| Fit distribution | 97 `match` · 3 `partial` · 2 `gap` · 1 `missing` · 5 `n/a` (no sensible digital analog) |
+| Fit distribution | 101 `match` · 0 `partial` · 2 `gap` · 0 `missing` · 5 `n/a` (no sensible digital analog) |
 
 **Not in scope** (per the audit's instructions): other rulebook editions (1941, Europe 1940, Pacific
 1940), frontend/client code, and browser-based testing. Verification was done by reading engine
@@ -39,68 +39,70 @@ it deferred and to where, so nothing in the rulebook was silently skipped betwee
 | File | Rulebook scope | Rules | Book refs | Fit summary |
 | --- | --- | --- | --- | --- |
 | [territory-status-and-movement.md](territory-status-and-movement.md) | pp. 8–9, 11–13, 20 (territory/sea-zone status, blitz, loading, submarines, retreats, liberation, canals, plus added movement-sequencing rules) | 22 | 99 | 22 match |
-| [victory-conditions-economy.md](victory-conditions-economy.md) | pp. 6–7, 22 (victory cities, combatants, income, Collect Income, capital-capture income block) | 14 | 25 | 9 match · 1 missing · 4 n/a |
+| [victory-conditions-economy.md](victory-conditions-economy.md) | pp. 6–7, 22 (victory cities, combatants, income, Collect Income, capital-capture income block) | 14 | 25 | 10 match · 4 n/a |
 | [purchase-and-mobilization.md](purchase-and-mobilization.md) | pp. 10, 21 (Purchase Units, Mobilize New Units) | 11 | 24 | 11 match |
 | [strategic-bombing-raids.md](strategic-bombing-raids.md) | p. 14 (SBR base rule + optional escort/interceptor sub-system) | 12 | 14 | 12 match |
-| [amphibious-assaults.md](amphibious-assaults.md) | p. 15 + air split on p. 16 (sequence steps, bombardment, forced round) | 5 | 11 | 4 match · 1 partial |
-| [general-combat-sequence.md](general-combat-sequence.md) | pp. 16–18 (battle strip, surprise strike, hit allocation, press/retreat, conclude combat) | 10 | 24 | 9 match · 1 partial |
+| [amphibious-assaults.md](amphibious-assaults.md) | p. 15 + air split on p. 16 (sequence steps, bombardment, forced round) | 5 | 11 | 5 match |
+| [general-combat-sequence.md](general-combat-sequence.md) | pp. 16–18 (battle strip, surprise strike, hit allocation, press/retreat, conclude combat) | 10 | 24 | 10 match |
 | [multinational-forces-and-liberation.md](multinational-forces-and-liberation.md) | p. 19 (+ pp. 11,13,14,21,23) (shared spaces, liberation, capital capture) | 3 | 17 | 2 match · 1 gap |
-| [unit-profiles-land-and-aaa.md](unit-profiles-land-and-aaa.md) | pp. 23–24 (Industrial Complex, Infantry, Artillery, Tanks, AAA) | 10 | 20 | 9 match · 1 partial |
+| [unit-profiles-land-and-aaa.md](unit-profiles-land-and-aaa.md) | pp. 23–24 (Industrial Complex, Infantry, Artillery, Tanks, AAA) | 10 | 20 | 10 match |
 | [unit-profiles-air.md](unit-profiles-air.md) | pp. 25–26 (Fighters, Bombers, movement counting, carrier launch/land) | 8 | 14 | 6 match · 1 gap · 1 n/a |
 | [unit-profiles-sea.md](unit-profiles-sea.md) | pp. 27–30 (warship taxonomy, carriers, battleships, cruisers, destroyers, submarines, transports) | 13 | 20 | 13 match |
 
 ## Findings that need attention
 
-Five rules came back as implementation defects — a clean `match` is possible and the engine doesn't
-hit it — in rulebook page order. Each was confirmed by reading the relevant code and, in most cases,
-by an empirical throwaway test (written, run, and deleted during the audit — not left in the repo).
-A sixth finding, covered separately under "Accepted divergences from the rulebook" below, is a
-deliberate, reviewed trade-off rather than a defect.
+One implementation defect remains open. Four others, listed further down under "Fixed since this
+audit was written," were resolved after the project owner reviewed the original findings. A sixth
+finding, covered separately under "Accepted divergences from the rulebook" below, is a deliberate,
+reviewed trade-off rather than a defect.
 
-### 1. Multi-power-per-side is not enforced (`missing`)
-**[victory-conditions-economy.md § "Up to five players, each side gets one or more; multi-power players stay on one side"](victory-conditions-economy.md#up-to-five-players-each-side-gets-one-or-more-multi-power-players-stay-on-one-side)**
-The book requires that a player controlling more than one power keep all of them on the same side.
-`server/src/lobby/mod.rs::claim_seat` has no `AllianceId` concept at all — nothing stops one player
-from claiming both an Axis and an Allied seat in the same room.
-
-### 2. Cargo can never be lost to a failed sea battle (`partial`)
-**[amphibious-assaults.md § "A beaten sea battle still forces one round of land combat for the survivors"](amphibious-assaults.md#a-beaten-sea-battle-still-forces-one-round-of-land-combat-for-the-survivors)**
-The engine physically unloads cargo onto the landing territory at Combat Move time, before Conduct
-Combat's sea battle is ever fought. This makes two book rules structurally unreachable: cargo can
-never be destroyed by a sunk transport (p. 13), and the "no land units survived the sea combat"
-trigger for the forced round (p. 15) can never actually fire from a sea-combat loss — the forced
-round always happens, but never for the reason the book gives.
-
-### 3. Defenseless-transports shortcut only runs before combat, not during it (`partial`)
-**[general-combat-sequence.md § "Defenseless Transports: an unrolled auto-destroy shortcut"](general-combat-sequence.md#defenseless-transports-an-unrolled-auto-destroy-shortcut)**
-The book's sidebar rule (p. 17) says that the moment a defender is reduced to transports-only against
-an attacker that can still hit them, the transports are destroyed immediately, no more rolling. The
-engine only applies this as a *pre-battle* shortcut; if a side is reduced to transports-only mid-combat,
-the attacker must keep explicitly pressing and rolling dice round after round instead. Outcomes end up
-the same either way, but the book's time-saving shortcut isn't honored once combat is already underway.
-
-### 4. Antiaircraft-artillery auto-destroy is wrong in two of its four cases (`partial`)
-**[unit-profiles-land-and-aaa.md § "AAA-only defense is auto-destroyed after firing — unless the attack is air-only, where a survivor is required"](unit-profiles-land-and-aaa.md#aaa-only-defense-is-auto-destroyed-after-firing--unless-the-attack-is-air-only-where-a-survivor-is-required)**
-The book's rule has a simple structure: an AAA-only defense is always destroyed after firing, *except*
-when the attack is air-only, in which case at least one attacking air unit must survive AAA fire for
-the AAA to actually die. The engine gets the two pure cases right (land-only attack: auto-destroy; all
-attacking air killed by AAA: AAA survives) but gets both mixed/edge cases wrong:
-- **Mixed land+air attack vs. AAA-only defense** opens an unnecessary full combat round with a
-  press/retreat choice, instead of the book's unconditional auto-destroy.
-- **Air-only attack that survives AAA's opening fire** opens a normal round that the attacker can
-  immediately retreat from, leaving the AAA alive — directly contradicting "if at least one of them
-  must survive the Air Defense in order to destroy the AAA."
-
-### 5. A carrier isn't required to chase down its own already-landed fighter (`gap`)
+### A carrier isn't required to chase down its own already-landed fighter (`gap`)
 **[unit-profiles-air.md § "A carrier must move to meet a fighter that already ended its move in a sea zone, and cannot move farther that turn"](unit-profiles-air.md#a-carrier-must-move-to-meet-a-fighter-that-already-ended-its-move-in-a-sea-zone-and-cannot-move-farther-that-turn)**
 The book (p. 26) says a carrier *must* move to a sea zone where one of its own fighters has already
 ended its move, if it is able, and then cannot move any farther that turn. No code anywhere checks a
 carrier's path against its own power's already-landed fighters — a carrier can sail straight past (or
-through) its own stranded fighter with no obligation to stop and no cap on continuing.
+through) its own stranded fighter with no obligation to stop and no cap on continuing. Re-confirmed
+still open after rebasing onto `origin/master` (2026-10-19): no commit in the rebase range touched
+carrier movement validation, and a fresh throwaway test reproduces the same `Ok(())` the original
+finding found.
+
+## Fixed since this audit was written
+
+Four of the original five implementation defects were resolved by the project owner after reviewing
+these findings, and are confirmed fixed as of rebasing this branch onto `origin/master`
+(`32892a5059a35f858b861f07dcecad43ebce79ad`) on 2026-10-19. Each file's own `## Notes` section has the
+full re-verification detail; this is the summary.
+
+1. **Multi-power-per-side is now enforced.** `1ed94db` ("Enforce same-alliance multi-power seat
+   claims in lobby rooms") added `alliance_id` to `RoomSeat` and made `claim_seat` reject a claim that
+   would put one player on two different alliances. Confirmed via the fix's own
+   `claim_seat_rejects_cross_alliance_powers_for_same_player` test. See
+   [victory-conditions-economy.md](victory-conditions-economy.md#up-to-five-players-each-side-gets-one-or-more-multi-power-players-stay-on-one-side).
+2. **Amphibious cargo can now be lost to a failed sea battle.** `d58de65` ("Fix premature beaching:
+   defer amphibious cargo unload until the invading sea battle resolves") stopped placing cargo on the
+   landing territory until the invading sea is no longer contested, so a sunk transport's cargo is
+   destroyed with it rather than surviving regardless. Confirmed via the fix's own
+   `beach_cargo_stays_aboard_until_the_invading_sea_battle_resolves` test, whose source comment cites
+   this audit finding directly. See
+   [amphibious-assaults.md](amphibious-assaults.md#a-beaten-sea-battle-still-forces-one-round-of-land-combat-for-the-survivors).
+3. **The Defenseless Transports shortcut now runs mid-combat, not just pre-battle.** `eddbea2`
+   ("Destroy defenseless units at three points in combat") added a generic `destroy_defenseless_units`
+   check at three points in the battle loop — right after AAA's opening fire, right after first-strike
+   casualties, and at the round-boundary press/retreat check. Confirmed via the fix's own
+   `destroyer_vs_destroyer_and_transport_auto_concludes_after_round_1` test, the exact scenario this
+   finding originally reproduced. See
+   [general-combat-sequence.md](general-combat-sequence.md#defenseless-transports-an-unrolled-auto-destroy-shortcut).
+4. **The AAA auto-destroy conditional is now correct in all four cases.** The same `destroy_defenseless_units`
+   mechanism from fix #3 also closes this finding's two broken cases (mixed land+air attack; air-only
+   attack that survives AAA's opening fire), since it fires whenever the attacker still has an
+   attack-capable unit and every remaining defender has zero defense, regardless of how that state was
+   reached. Confirmed the mixed case via the fix's own `mixed_land_air_vs_aaa_only_auto_destroys` test,
+   and the air-survives case with a fresh throwaway test against current HEAD. See
+   [unit-profiles-land-and-aaa.md](unit-profiles-land-and-aaa.md#aaa-only-defense-is-auto-destroyed-after-firing--unless-the-attack-is-air-only-where-a-survivor-is-required).
 
 ## Accepted divergences from the rulebook
 
-Unlike the five findings above, this one is not a defect to fix — it's a deliberate, reviewed choice
+Unlike the open finding above, this one is not a defect to fix — it's a deliberate, reviewed choice
 to diverge from the printed rule because a faithful implementation is disproportionately complex for
 what it buys. It's still tracked here (and `Fit: gap` in its file) so the divergence is visible and
 explained, rather than silently reclassified as `match`.
@@ -138,8 +140,10 @@ it silently in production. Worth a second look, not urgent.
 
 ## Clean sections
 
-Four of the ten audits came back with **no findings at all** — every rule in scope matched the
-engine exactly, including some of the most mechanically dense pages in the book:
+Eight of the ten audits now have **no open findings** — every rule in scope matches the engine
+exactly (modulo `n/a` physical-component rules with no digital analog), including some of the most
+mechanically dense pages in the book. Four of these became clean only after the fixes in "Fixed
+since this audit was written" above; the rest were clean from the original audit:
 
 - **strategic-bombing-raids.md** — all 12 rules match, including the optional escort/interceptor
   sub-system (gated behind `rules.options.sbr_escorts_interceptors`, off by default as the book's
@@ -157,3 +161,11 @@ engine exactly, including some of the most mechanically dense pages in the book:
   review also proved (and empirically confirmed) that Purchase's aggregate deploy-cap check is
   mathematically sufficient to guarantee a feasible per-complex split always exists at Mobilization
   — the two-complex scenario originally flagged as a possible gap here was not actually one.
+- **victory-conditions-economy.md** — 10 of 14 rules match (4 `n/a`), since fix #1 above closed the
+  multi-power-per-side finding.
+- **amphibious-assaults.md** — all 5 rules match, since fix #2 above closed the premature-beaching
+  finding.
+- **general-combat-sequence.md** — all 10 rules match, since fix #3 above closed the
+  Defenseless-Transports mid-combat finding.
+- **unit-profiles-land-and-aaa.md** — all 10 rules match, since fix #4 above closed the AAA
+  auto-destroy finding.

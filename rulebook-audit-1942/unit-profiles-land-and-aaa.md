@@ -11,8 +11,8 @@ covered by the Strategic Bombing Raids audit and are likewise only cross-referen
 | | |
 | --- | --- |
 | Edition | Axis & Allies 1942 Second Edition (printed rulebook) |
-| Engine baseline | `cc2cd119d39f64ac4d2f8183834d8b6da5efc429` |
-| Rules | 10 (9 match, 1 partial) |
+| Engine baseline | `32892a5059a35f858b861f07dcecad43ebce79ad` (re-verified after rebasing onto `origin/master`; was `cc2cd119d39f64ac4d2f8183834d8b6da5efc429`) |
+| Rules | 10 (all match — see Notes for a post-fix re-verification) |
 | Book references | 20 |
 | Pages | 23, 24 (with supporting cross-page citations from 16) |
 
@@ -404,7 +404,7 @@ except as cargo already loaded on a transport from a prior turn.
 
 ## AAA-only defense is auto-destroyed after firing — unless the attack is air-only, where a survivor is required
 
-**Fit:** partial
+**Fit:** match
 
 ### Engine
 
@@ -412,61 +412,45 @@ The book states one rule with a carve-out: a territory defended only by AAA (no 
 is auto-resolved — AAA fires at any attacking air, then is unconditionally removed, no round of
 normal combat needed (p. 16: "no actual combat is necessary... skip to step 7"). The one exception is
 when the *attacker* is air-only: then the AAA's destruction is conditioned on at least one attacking
-air unit surviving the Air Defense fire (p. 24). This audit verified both halves empirically
-(scratch tests against the live engine, described below and then deleted) rather than reading the
-code and assuming correctness, per the task's instruction — the conditional is exactly the kind of
-boolean that is easy to get backwards or to leave only half-implemented.
+air unit surviving the Air Defense fire (p. 24).
 
-**Land-only attack (no attacking air) against an AAA-only territory — correct, matches the book.**
-`GameState::pending_battles` classifies this as a *trivial* pending battle
-(`is_trivial_land_takeover` → `land_step_is_trivial`, which requires attacking land present and
-**no** attacking air at all), and `resolve_trivial_battle`/`destroy_defending_aaa` unconditionally
-removes the AAA and captures the territory with no dice, no UI step, and no possibility of retreat.
-This exact scenario has a pre-existing, passing engine test
-(`engine/tests/trivial_pending_battles.rs::aaa_only_without_air_auto_captures_and_destroys_aaa`).
+**Land-only attack (no attacking air) against an AAA-only territory, and the all-attackers-destroyed
+case, were already correct** when this finding was first written up: `GameState::pending_battles`
+classifies a land-only attack as a *trivial* pending battle (`land_step_is_trivial`), and
+`begin_combat_round`'s existing short-circuit already ended the battle once a whole side (including
+an air-only attacker fully destroyed by AAA fire) had zero units left.
 
-**Mixed land+air attack against an AAA-only territory — does not match.** Because
-`land_step_is_trivial` requires **no** attacking air, a mixed attack is routed through the full,
-non-trivial `ActiveBattle` flow instead of the trivial fast path (presumably so the AAA's opening
-fire against the air component can actually roll dice and ask the attacker to pick air casualties,
-which the trivial path has no UI for). After that AAA-casualties step, if the AAA defenders are not
-already fully wiped out by their own opening fire, `begin_combat_round` does **not** short-circuit to
-remove them and conclude combat — it opens an ordinary combat round. A scratch test
-(land unit + fighter attacking a lone AAA, AAA fire forced to miss) confirmed the battle lands on
-`CombatStep::AttackerDecision` with the AAA still alive and the battle still open, i.e. a real round
-of dice (and a press/retreat choice) is required to finish it off, contrary to the book's
-unconditional "no actual combat is necessary... remove [the AAA]" for this composition.
+**Fixed since this finding was first written up:** the mixed land+air case and the air-survives
+case, both via the same new `destroy_defenseless_units` helper now checked in `begin_combat_round`
+right after AAA's opening fire (see the "Defenseless Transports" finding in general-combat-sequence.md
+for the mechanism's other checkpoints). I re-verified both previously-broken scenarios directly
+against current HEAD:
 
-**Air-only attack against an AAA-only territory, with a surviving attacker — does not match.** The
-book's explicit carve-out says survival alone should destroy the AAA (no further round, no retreat
-option). A scratch test (two fighters, no land units, attacking a lone AAA, AAA fire forced to miss
-so both fighters survive) found the engine instead reaches `CombatStep::AttackerDecision` with the
-AAA and both fighters all still alive and the battle still open — and, critically, playing
-`retreat_in_place()` at that point ends the battle with the AAA **still alive** and both fighters
-intact. So an attacker whose air unquestionably survived the Air Defense fire can retreat without
-ever actually destroying the AAA, which the rulebook's "at least one of them must survive the Air
-Defense in order to destroy the AAA" does not allow for — survival is supposed to be sufficient, not
-merely necessary.
-
-**Air-only attack against an AAA-only territory, with no surviving attacker — correct, matches the
-book.** A scratch test (two fighters attacking a lone AAA, AAA fire forced to hit both) confirmed
-`begin_combat_round`'s existing short-circuit (`!side_has_units_in_active_battle(Attacker) ⇒
-end_battle`) ends the battle immediately with the AAA surviving and no territory captured (air can't
-capture land regardless), which is the correct outcome for this half of the carve-out.
-
-Net: the no-attacking-air case (land-only) and the all-attackers-destroyed case are both correct; the
-mixed-composition case and the air-survives case are not — the engine treats "AAA-only defense with
-some attacker (land and/or air) still standing after the opening AAA fire" as an ordinary contested
-battle requiring real combat rounds and offering a retreat option, rather than as the book's
-unconditional (mixed) or survival-conditioned-but-still-unconditional-once-met (air-only) removal.
+- **Mixed land+air attack against an AAA-only territory.** A fresh land+fighter attack against a
+  lone AAA, with AAA's opening fire forced to miss, now routes through `CombatSelectBattle` →
+  `ResolveCombat` and lands on `TurnPhase::NoncombatMove` immediately — the AAA is gone and the
+  territory captured, with no `AttackerDecision` round ever offered. This is the engine's own
+  committed test `defenseless_units.rs::mixed_land_air_vs_aaa_only_auto_destroys`, whose comment
+  explicitly notes "AAA's destruction here doesn't depend on whether its opening fire actually hit
+  any attacking air" — exactly the book's unconditional rule for this composition.
+- **Air-only attack that survives AAA's opening fire.** I wrote a throwaway test reproducing the
+  exact scenario this finding originally used (one fighter, no land, attacking a lone AAA, AAA fire
+  forced to miss) and confirmed the battle now also concludes immediately at `NoncombatMove` with
+  the AAA destroyed — no `AttackerDecision` step, and so no way for the attacker to retreat without
+  the AAA having already died. The "survival is sufficient, not merely necessary" gap this finding
+  flagged is closed: `destroy_defenseless_units` fires as soon as the attacker has any attack-capable
+  unit left and every remaining defender (here, just the AAA) has `defense == 0` — it doesn't care
+  whether that check happens to run after AAA's own fire killed none, some, or (on the other branch)
+  all of the attacking air.
 
 ### Code
 
-- `engine/src/domain/pending_battle.rs` — `land_step_is_trivial` (trivial fast path requires attacking land present **and no attacking air**; this is the gap for the mixed and air-only cases)
-- `engine/src/action/combat/trivial.rs` — `resolve_trivial_land` / `destroy_defending_aaa` (unconditional removal + capture; only reached via the trivial path above)
-- `engine/src/action/transition.rs` — `attempt_resolve_combat` → `attempt_aaa_defense` (AAA opening fire happens once at battle open, before round 1 — correct for all compositions) → `begin_combat_round` (short-circuits to `end_battle` only when a whole *side* has zero units left; does **not** short-circuit merely because the only remaining defenders are AAA)
-- `engine/tests/trivial_pending_battles.rs` — `aaa_only_without_air_auto_captures_and_destroys_aaa` (pre-existing; covers the land-only case correctly)
-- Scratch verification (written for this audit, then deleted — not part of the product test suite): `air_only_vs_aaa_only_air_survives_does_it_auto_destroy`, `air_only_vs_aaa_only_all_air_destroyed_aaa_survives`, `mixed_land_air_vs_aaa_only_does_it_need_a_round`, run with `cargo test -p axis-engine --test scratch_aaa_only_audit --features test-support -- --nocapture --test-threads=1` against a temporary `engine/Cargo.toml` `[[test]]` entry
+- `engine/src/domain/pending_battle.rs` — `land_step_is_trivial` (still the land-only trivial fast path; unchanged)
+- `engine/src/action/combat/trivial.rs` — `resolve_trivial_land` / `destroy_defending_aaa` (land-only trivial path, unchanged); `destroy_defenseless_units` (new — the mixed/air-only fix, shared with the sea-side "Defenseless Transports" mechanism)
+- `engine/src/action/transition.rs` — `begin_combat_round` now calls `destroy_defenseless_units` right after AAA's opening fire, before falling through to a normal round
+- `engine/tests/trivial_pending_battles.rs` — `aaa_only_without_air_auto_captures_and_destroys_aaa` (land-only case)
+- `engine/tests/defenseless_units.rs` — `mixed_land_air_vs_aaa_only_auto_destroys` (the mixed-composition fix, with a test comment citing this exact rulebook rule)
+- Re-verified the air-only-survives sub-case with a throwaway test (written, run, then deleted; not part of the product test suite) against current HEAD, confirming the same fix covers it
 
 ### Book
 
@@ -582,3 +566,10 @@ separate built-in air defense.
   `config/components/1942/base.json`, the OpenAPI `Structure`/`UnitAbility*` schemas, and
   `engine/src/{domain,action}/**`, cross-checked against the pre-existing and scratch test runs
   described above.
+- **Re-verification (post-fix).** This file's original "partial" finding (the AAA auto-destroy
+  conditional, wrong in the mixed-attacker and air-survives cases) is now `match`, after rebasing
+  onto `origin/master` picked up `eddbea2` ("Destroy defenseless units at three points in combat").
+  Confirmed the mixed-attacker case by running the fix's own committed test
+  (`cargo test -p axis-engine --test defenseless_units mixed_land_air_vs_aaa_only_auto_destroys`),
+  and the air-survives case with a fresh throwaway test against current HEAD (written, run, then
+  deleted; not part of the product test suite).

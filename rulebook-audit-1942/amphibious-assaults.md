@@ -9,8 +9,8 @@ rather than re-derived here (see **Notes**).
 | | |
 | --- | --- |
 | Edition | Axis & Allies 1942 Second Edition (printed rulebook) |
-| Engine baseline | `cc2cd119d39f64ac4d2f8183834d8b6da5efc429` |
-| Rules | 5 |
+| Engine baseline | `32892a5059a35f858b861f07dcecad43ebce79ad` (re-verified after rebasing onto `origin/master`; was `cc2cd119d39f64ac4d2f8183834d8b6da5efc429`) |
+| Rules | 5 (all match — see Notes for a post-fix re-verification) |
 | Book references | 11 |
 
 Each rule has:
@@ -194,7 +194,7 @@ both structurally (one `Unload` action per path) and at validation time.
 
 ## A beaten sea battle still forces one round of land combat for the survivors
 
-**Fit:** partial
+**Fit:** match
 
 ### Engine
 
@@ -207,28 +207,42 @@ they can retreat." If the attacker has no land or air units left at all once the
 contested land battle to open and the assault simply ends, matching "If the attacker does not have any attacking
 land or air units left, the amphibious assault is over."
 
-However, the book's first triggering condition — "if no land units (carried as cargo) survived the sea
-combat" — describes cargo that rides the transport through the sea battle and is lost if the transport is sunk
-("Any land units aboard a transport are considered cargo until they offload... destroyed if the transport is
-destroyed", p. 13). In `axis-engine`, the `Unload` move action physically places the cargo onto the land
-territory's `Beaches` board layer at Combat Move time — before Conduct Combat, and therefore before the sea
-battle has even been fought. Verified empirically (scratch integration test, since deleted): a transport that
-unloads two infantry onto a defended beach and is then sunk in the amphibious sea battle leaves the beach cargo
-fully intact (2 of 2) going into the land battle. The book's "no cargo survived the sea combat" branch of this
-rule is consequently unreachable in this engine by construction — cargo can never be lost to the sea battle,
-because it is never a participant in it. The second branch ("sea units withdrew") is correctly handled, as
-described above.
+**Fixed since this finding was first written up.** The book's first triggering condition — "if no land units
+(carried as cargo) survived the sea combat" — describes cargo that rides the transport through the sea battle
+and is lost if the transport is sunk ("Any land units aboard a transport are considered cargo until they
+offload... destroyed if the transport is destroyed", p. 13). This finding previously described that condition
+as unreachable, because `Unload` placed cargo onto the land territory's `Beaches` layer immediately at Combat
+Move time, before the sea battle was ever fought — so a sunk transport's cargo survived regardless ("premature
+beaching"). That's fixed: cargo now stays aboard its carrier (recorded via `TurnHistory`'s combat-unload edges,
+not placed on the board) until `materialize_amphibious_unloads_for_land` moves it onto `Beaches`, which only
+happens once the land's invading sea(s) are no longer contested — immediately if no sea battle was ever needed,
+or right after the last invading sea battle concludes. A carrier sunk in that battle is simply not found on the
+board when materialization runs, so its cargo never comes ashore — destroyed with the transport, matching p. 13
+exactly. `pending_battle.rs`'s `land_step_is_trivial` was extended with `was_amphibious_assault_target` so a
+still-pending amphibious target with no on-board presence yet (because its cargo is deferred) is still correctly
+recognized as contested rather than mistaken for undefended. Confirmed by running the fix's own dedicated test,
+`beach_cargo_stays_aboard_until_the_invading_sea_battle_resolves` (`engine/tests/transport_amphibious.rs`), which
+explicitly cites this audit finding in its own comment.
 
 ### Code
 
 - `engine/src/action/transition.rs` — `end_battle` (`if let Some(land) = battle.amphibious_target { ...
   attempt_resolve_combat(land, BattleKind::Amphibious, ...) }`, run unconditionally on battle end);
   `execute_general_combat` (`if !self.side_has_units_in_active_battle(BattleSide::Attacker) || ... { return
-  self.end_battle(...) }` — ends the assault once the attacker has no units left)
-- `engine/src/action/movement/load.rs` — `apply_unload_step` (`board.add_stack_to_layer(rules, BoardLayer::Beaches,
-  land_to, stack...)` — cargo is placed on land immediately, independent of the carrier's later fate)
-- No code path ties a `Beaches`-layer stack's survival to the fate of the transport that carried it there; the
-  carrier's cargo hold is emptied by `apply_unload_step` and never referenced again.
+  self.end_battle(...) }` — ends the assault once the attacker has no units left); calls
+  `movement::load::materialize_amphibious_unloads_for_land` once a land's invading seas clear
+- `engine/src/action/movement/load.rs` — `materialize_amphibious_unloads_for_land` (takes cargo off a carrier
+  still on the board and places it on `Beaches`; a sunk carrier simply isn't found); `apply_unload_step` now
+  takes an explicit `into_layer: BoardLayer` rather than branching on `TurnPhase`, and is only called for
+  Noncombat Move unloads — Combat Move leaves cargo aboard
+- `engine/src/domain/stack/unit_stacks.rs` — `UnitStacks::take_unit` (matches the exact recorded cargo by
+  power/unit/count, ignoring the `moved` flag, so it still finds a carrier whose stack was touched by opening
+  the sea battle)
+- `engine/src/domain/pending_battle.rs` — `land_step_is_trivial` now also checks
+  `was_amphibious_assault_target` so a land target with deferred (not-yet-materialized) cargo still reads as
+  contested
+- `engine/src/domain/state/mod.rs` — `was_amphibious_assault_target`
+- Test: `engine/tests/transport_amphibious.rs` — `beach_cargo_stays_aboard_until_the_invading_sea_battle_resolves`
 
 ### Book
 
@@ -349,12 +363,7 @@ normal attacker-retreat rules. If there is a retreat, air units and any overland
   quoted above) and its consequence for the "no land units survived the sea combat" trigger (p. 15) are *not*
   covered by the territory-status document (which quotes p. 13 only up to the ignored-submarines-need-a-warship
   sentence, stopping short of the cargo sentence that follows it). This document is the only place in the
-  parallelized audit that evaluates it, and finds a **partial** mismatch: `axis-engine` unloads cargo onto the
-  target land territory at Combat Move time, before Conduct Combat's sea battle is fought, so cargo can never
-  actually be lost to that sea battle the way the book describes. The practical effect (the land assault still
-  proceeds with a forced round whenever attacking units remain) is preserved by other engine mechanics, but the
-  specific causal mechanism in the book — and the scenario where a full cargo load is wiped out alongside its
-  sunk transport before ever reaching the beach — is not modeled.
+  parallelized audit that evaluates it.
 
 - Quotes are from a `pdftotext` extract of the printed 1942 2e rulebook (`/tmp/aa1942.txt` / per-page files under
   `rulebook_pages/` at generation time). Two-column layouts may leave minor extraction artifacts; wording is
@@ -364,3 +373,9 @@ normal attacker-retreat rules. If there is a retreat, air units and any overland
   `engine/Cargo.toml` `[[test]]` registration was also reverted) that unloaded cargo onto a defended beach and
   then destroyed the carrying transport in the ensuing sea battle, confirming the cargo-survival finding above
   empirically.
+- **Re-verification (post-fix):** this file's original "partial" finding (cargo surviving a sunk transport,
+  the "premature beaching" bug) is now `match`, after rebasing onto `origin/master` picked up `d58de65` ("Fix
+  premature beaching: defer amphibious cargo unload until the invading sea battle resolves"). Confirmed by
+  running the fix's own dedicated test (`cargo test -p axis-engine --test transport_amphibious
+  beach_cargo_stays_aboard_until_the_invading_sea_battle_resolves`), whose own source comment names this audit
+  finding directly.

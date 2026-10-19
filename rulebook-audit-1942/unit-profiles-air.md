@@ -11,7 +11,7 @@ audit; this document only confirms it applies the same way to fighters and bombe
 | | |
 | --- | --- |
 | Edition | Axis & Allies 1942 Second Edition (printed rulebook) |
-| Engine baseline | `cc2cd119d39f64ac4d2f8183834d8b6da5efc429` |
+| Engine baseline | `32892a5059a35f858b861f07dcecad43ebce79ad` (re-verified after rebasing onto `origin/master`; was `cc2cd119d39f64ac4d2f8183834d8b6da5efc429`) |
 | Rules | 8 |
 | Book references | 14 |
 
@@ -436,3 +436,11 @@ book's "air units," not a fighter-only or bomber-only restriction.
   and `page_26.txt`, matching `/tmp/aa1942.txt` at generation time). Two-column layout artifacts
   (page-footer numerals, a sidebar illustration's caption text running inline with body text) were
   filtered when assembling the worked-example quotes above; wording is otherwise verbatim.
+- **Re-verification (post-fix sweep).** After rebasing onto `origin/master` (which fixed four of
+  the other five open findings from this audit), this file's carrier-chase-fighter finding was
+  re-checked and is still `gap`: a fresh throwaway test (same setup as the original — a carrier at
+  sea0, movement 2, with its own power's fighter already parked at sea1 and a second carrier there
+  too) confirmed a carrier can still Travel straight through `[sea0, sea1, sea2]` with `Ok(())`, no
+  obligation to stop at the fighter's zone and no cap once there. Nothing in the rebase's commit
+  range touched carrier movement validation or added anything matching "chase" anywhere in
+  `engine/src/`.
