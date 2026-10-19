@@ -56,7 +56,7 @@ cargo run -p axis-cli -- --store tigris player list
 
 - `list` — one uuid per line; `get` / `create` / `put` — pretty JSON; `create` generates id; `put` requires matching id (or empty id filled from path); missing get/delete → non-zero exit.
 
-**Scenarios:** each folder under `cli/scenario/<name>/` has `derivation.json` + `scenario.rs`. `cli/build.rs` emits per-scenario catalog consts. `scenario run` **requires** an existing lobby player UUID (positional); seats attach to that player (no Scott auto-upsert).
+**Scenarios:** local-only under gitignored `cli/scenario/<name>/` (`derivation.json` + `scenario.rs`). `cli/build.rs` discovers folders at build time and emits catalog consts. `scenario run` **requires** an existing lobby player UUID (positional); seats attach to that player (no Scott auto-upsert). Bootstrap stubs and playtest workflow: `.cursor/skills/axis-cli/SKILL.md`.
 
 ```bash
 # Local / Cloud with AXIS_DEV_AUTH: create Scott first, then run with the returned id
@@ -64,10 +64,10 @@ AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- player create --file 
 {"name":"Scott","rating":1000,"games":[]}
 EOF
 AXIS_CONFIG_DIR=config AXIS_GAME_STORE_DIR=./.game-store \
-  cargo run -p axis-cli -- scenario run sample <scott-uuid>
+  cargo run -p axis-cli -- scenario run scratch <scott-uuid>
 
 # Fly / Tigris: pass a real passkey player uuid already in the bucket
-cargo run -p axis-cli -- --store tigris scenario run sample <lobby-player-uuid>
+cargo run -p axis-cli -- --store tigris scenario run scratch <lobby-player-uuid>
 ```
 
 Also: `scenario list`, `scenario expand <derivation.json>`, `scenario expand --profile <id>`.
@@ -75,9 +75,7 @@ Also: `scenario list`, `scenario expand <derivation.json>`, `scenario expand --p
 - `AXIS_CONFIG_DIR` — config library root for compose (defaults to workspace `config/`). Prefer component refs and/or **inline** `GameConfigLayer` steps in `derivation.json`.
 - `--store fs` (default) — requires `AXIS_GAME_STORE_DIR`.
 - `--store tigris` — requires `BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (optional `AWS_ENDPOINT_URL_S3` / `AWS_REGION`); no memory/fs fallback.
-- Play (local): start `axis-server` with the same store and `AXIS_DEV_AUTH=1`, log in as the player you attached seats to, open `/game/{id}`.
-
-`scratch` is the agent one-off (keep `build` empty on product PRs); `sample` is a minimal scripted combat. Playtest bodies belong on a side branch off the PR tip, not in the product PR.
+- Play (local): start `axis-server` with the **same** `AXIS_GAME_STORE_DIR` and `AXIS_DEV_AUTH=1`; if Cloud/AWS bucket env is set, `axis-server` may prefer Tigris over the fs dir — unset bucket/AWS keys for a dedicated local store. Log in as the player you attached seats to, open `/game/{id}`.
 
 ### Client (TypeScript/React)
 

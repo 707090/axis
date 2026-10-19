@@ -20,6 +20,8 @@ Host-side store editor. Global `--store fs|tigris` (default `fs`). Prefer this o
 
 Fail hard if required env is missing — no memory fallback. Same S3/bucket env as the Fly app for `tigris`.
 
+**Play stack note:** `axis-cli --store fs` always uses `AXIS_GAME_STORE_DIR`, but `axis-server`’s `open_from_env` may prefer Tigris when bucket/`AWS_*` env is present. For a dedicated local playtest store, use the same `AXIS_GAME_STORE_DIR` for CLI and server and unset `BUCKET_NAME` / `AWS_*` in the server process.
+
 ## Entity CRUD
 
 ```bash
@@ -65,17 +67,59 @@ cargo run -p axis-cli -- --store tigris scenario run scratch <lobby-player-uuid>
 
 - Inspecting or editing store blobs (games, players, rooms, sessions) without hand-editing JSON paths
 - User wants a **setup / mid-game position** for playtesting
-- Editing `cli/scenario/scratch/` or adding a named scenario folder
+- Editing `cli/scenario/scratch/` or adding a named scenario folder (all **gitignored**)
 - Running `axis-cli scenario run … <player>` and opening `/game/{id}` as that player
 - Expanding a derivation or profile to inspect the composed `GameConfig`
 
-## PR hygiene (testing scenarios)
+## Local-only scenarios (gitignored)
 
-Playtest / one-off scenario work stays **out of the product PR**:
+`cli/scenario/` is in `.gitignore`. Scenario bodies are **test setup**, not product — never commit them, never open a scenario PR / side branch for playtest scripts.
 
-- Develop testing scenario bodies on a **separate branch based on the current PR tip** (not on the PR branch itself).
-- Do **not** commit scratch playtest scripts, one-off derivation overlays, or throwaway `config/components/…` layers into the product PR.
-- The checked-in `scratch/scenario.rs` `build` body on the product branch should remain an empty stub (or the stable sample only).
+Create folders locally as needed. Fresh clones have an empty (or missing) `cli/scenario/` until you bootstrap.
+
+### Bootstrap `scratch` (first time on a machine)
+
+```bash
+mkdir -p cli/scenario/scratch
+```
+
+`cli/scenario/scratch/derivation.json`:
+
+```json
+{
+  "layers": [
+    { "component": "1942/base" },
+    { "component": "1942/geometry" }
+  ]
+}
+```
+
+`cli/scenario/scratch/scenario.rs`:
+
+```rust
+//! Local scratch — gitignored. Customize derivation overlays + build for playtests.
+
+use axis_engine::domain::api::compose::ComponentLibrary;
+use axis_engine::domain::api::openapi_gen::GameConfigDerivation;
+use axis_store::{load_library, resolve_config_dir};
+
+use crate::scenario::ctx::ScenarioCtx;
+
+pub fn get_derivation() -> (GameConfigDerivation, ComponentLibrary) {
+    let config_dir = resolve_config_dir();
+    let library = load_library(&config_dir).unwrap_or_else(|err| panic!("load_library({}): {err}", config_dir.display()));
+    let derivation: GameConfigDerivation =
+        serde_json::from_str(include_str!("derivation.json")).unwrap_or_else(|err| panic!("scratch derivation.json: {err}"));
+    (derivation, library)
+}
+
+pub fn build(ctx: &mut ScenarioCtx) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = ctx;
+    Ok(())
+}
+```
+
+Rebuild once after adding a new folder (`derivation.json` drives catalog codegen).
 
 ## Layout (one folder per scenario)
 
@@ -85,11 +129,27 @@ cli/scenario/<name>/
   scenario.rs       # get_derivation() + build(ctx)
 ```
 
-Discovery: any subdirectory of `cli/scenario/` with both files. Folder name = CLI name.
+Discovery: any subdirectory of `cli/scenario/` with both files. Folder name = CLI name (valid Rust module ident).
 
-`cli/build.rs` reads `derivation.json` **statically** (no compiling scenario Rust for catalogs) to emit per-scenario `power` / `territory` / … consts. The binary path-includes `scenario.rs` only.
+`cli/build.rs` reads `derivation.json` **statically** (no compiling scenario Rust for catalogs) to emit per-scenario `power` / `territory` / … consts. The binary path-includes `scenario.rs` only. Zero folders → empty registry; `scenario list` prints a note.
 
 **Resume-safe customizations:** put overlays in `derivation.json` as inline `GameConfigLayer` steps (partial GameConfig). Layer fields are all optional: `name` / `rules` / `setup` / `geometry` / `strings` (`rules` holds the ID-keyed catalogs, `board`, `victory`, and `options`; `setup` holds starting `units` / `structures`). Those layers are stored on the persisted derivation and recomposed on server resume — no need for throwaway files under `config/components/`.
+
+### Profile variants in a derivation
+
+`scenario expand --profile 1942` uses **empty** selections (profile defaults only). To pin a profile slot (e.g. minor/major ICs), look up `config/profiles/1942.json` for the slot’s choice component and add it as a layer, e.g.:
+
+```json
+{
+  "layers": [
+    { "component": "1942/base" },
+    { "component": "1942/geometry" },
+    { "component": "1942/minor_major_ic" }
+  ]
+}
+```
+
+Do **not** expect `scenario expand --profile` alone to apply non-default slots.
 
 ## Fast iteration (token + wall-clock)
 
@@ -97,11 +157,13 @@ Optimize for **edit scratch → run binary → play**. Avoid expensive side path
 
 | Do | Don't |
 | --- | --- |
-| Edit `scratch/scenario.rs` `build`; tweak `derivation.json` for overlays | Patch shared `config/components/1942/base.json` for a temporary setup |
+| Edit local `scratch/scenario.rs` `build`; tweak `derivation.json` for overlays | Patch shared `config/components/1942/base.json` for a temporary setup |
 | Reach positions with play + `force_hit_miss` (prefer over new layers when reachable) | Long explore loops of the whole 1942 JSON before scripting |
-| Keep `axis-server` + Vite already running | Restart after game-only or player seat rewrites (games lazy-load; dev login scans the store) |
+| Dedicated fs store dir for the playtest (`AXIS_GAME_STORE_DIR=/tmp/…`); same dir for `scenario run` **and** `axis-server` | Writing to `./.game-store` then wondering why the server shows a different game |
+| Unset `BUCKET_NAME` / `AWS_*` when you want fs-only `axis-server` in Cloud | Assuming `AXIS_GAME_STORE_DIR` wins if Tigris bucket env is also set |
+| Keep `axis-server` + Vite already running | Restart after game-only or player seat rewrites (game lazy-load; dev login scans the store) |
 | One `cargo run -p axis-cli -- scenario run scratch <player>` after edits | Browser-driving unless the user asked for browser testing |
-| Verify with `curl` `/games/{id}` or `/debug`; skip commit/push on scratch try-outs unless asked | Bundling unrelated refactors into the scratch loop |
+| Verify with `curl` `/games/{id}` or `/debug`; no commit/push for scenario bodies | Opening a PR or side branch for playtest scenario files |
 
 ## Durable setup: play-through (not in-memory mutation)
 
@@ -135,9 +197,9 @@ AXIS_GAME_STORE_DIR=./.game-store \
 
 | Path | Role |
 | --- | --- |
-| `cli/scenario/scratch/derivation.json` | Scratch recipe (1942 base + geometry by default; add inline layers as needed). |
-| `cli/scenario/scratch/scenario.rs` | **Default agent one-off** — `get_derivation` + `build`. Keep `build` empty on product PRs. |
-| `cli/scenario/sample/` | Stable minimal example (`force_hit_miss` + consts). |
+| `cli/scenario/scratch/derivation.json` | Local scratch recipe (gitignored; 1942 base + geometry by default; add inline layers as needed). |
+| `cli/scenario/scratch/scenario.rs` | **Default agent one-off** (gitignored) — `get_derivation` + `build`. |
+| `cli/scenario/<name>/` | Other named local playtests (also gitignored). |
 | `cli/src/scenario/ctx.rs` | `ScenarioCtx`: `play`, `pass_full_turn`, `pass_until_power`, `force_hit_miss`. |
 | `cli/src/scenario/mod.rs` | Scenario orchestration (`list` / `run` / `expand`). |
 
@@ -160,6 +222,7 @@ Binary prints `game_id`, `/game/{id}`, store label, and `player_id`.
 Play stack (Cloud / local with `AXIS_DEV_AUTH`):
 
 ```bash
+# Same AXIS_GAME_STORE_DIR as scenario run; unset BUCKET_NAME/AWS_* if you need fs-only
 AXIS_GAME_STORE_DIR=./.game-store AXIS_DEV_AUTH=1 cargo run -p axis-server   # if :3000 free
 # client/: npm run dev   # if :5173 free
 ```
