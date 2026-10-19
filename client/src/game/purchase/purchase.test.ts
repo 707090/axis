@@ -11,9 +11,11 @@ import {
   maxAffordableCount,
   maxPurchasableCount,
   maxRepairPoints,
+  powerOwnsTech,
   purchaseOrdersCost,
   repairKey,
   seaUnitCount,
+  structureRepairIpcCost,
   unitCountTotal,
   unitPurchaseCategory,
 } from './purchase'
@@ -68,6 +70,17 @@ assert(maxRepairPoints(0, 5, 2) === 2, 'repair capped by remaining IPC')
 assert(maxRepairPoints(2, 5, 0) === 2, 'cannot increase repair with 0 IPC')
 assert(maxRepairPoints(0, 5, 8) === 5, 'repair capped by damage')
 assert(maxRepairPoints(4, 4, 10) === 4, 'cannot over-repair')
+
+assert(structureRepairIpcCost(2, false) === 2, 'full repair price')
+assert(structureRepairIpcCost(2, true) === 1, 'half repair price even')
+assert(structureRepairIpcCost(3, true) === 2, 'half repair price odd rounds up')
+assert(purchaseOrdersCost(gameConfig, [], [], { '81:0': 4 }, true) === 2, 'IFP repair order cost')
+assert(maxRepairPoints(0, 5, 2, true) === 4, 'IFP: 2 IPC buys 4 damage')
+assert(maxRepairPoints(2, 5, 0, true) === 2, 'IFP: cannot increase with 0 rem IPC')
+assert(maxRepairPoints(0, 5, 1, true) === 2, 'IFP: 1 IPC buys 2 damage')
+assert(powerOwnsTech({ techs: { '0': [7] } }, 0, 7), 'power owns IFP')
+assert(!powerOwnsTech({ techs: { '0': [0] } }, 0, 7), 'power lacks IFP')
+assert(!powerOwnsTech({ techs: {} }, 0, 7), 'missing techs key')
 
 const damaged = damagedOwnedStructures(gameConfig, {
   current_power: 0,

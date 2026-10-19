@@ -49,11 +49,21 @@ export function damagedOwnedStructures(
   )
 }
 
+/** G40 Increased Factory Production — well-known tech catalog id (matches engine `tech::ids`). */
+export const INCREASED_FACTORY_PRODUCTION_TECH_ID = 7
+
+/** IPC cost for repairing `points` of structure damage (half price with IFP). */
+export function structureRepairIpcCost(points: number, halfPrice: boolean): number {
+  if (points <= 0) return 0
+  return halfPrice ? Math.ceil(points / 2) : points
+}
+
 export function purchaseOrdersCost(
   gameConfig: GameConfig,
   unitCounts: readonly number[],
   structureCounts: readonly number[],
   repairs: Record<string, number>,
+  halfPriceRepairs = false,
 ): number {
   let total = 0
   for (const [unitId, count] of unitCounts.entries()) {
@@ -63,7 +73,7 @@ export function purchaseOrdersCost(
     total += count * gameConfig.structureCost(structureId)
   }
   for (const points of Object.values(repairs)) {
-    total += points
+    total += structureRepairIpcCost(points, halfPriceRepairs)
   }
   return total
 }
@@ -73,8 +83,25 @@ export function maxAffordableCount(currentCount: number, remainingIpc: number, c
   return currentCount + Math.floor(Math.max(0, remainingIpc) / cost)
 }
 
-export function maxRepairPoints(currentRepair: number, damage: number, remainingIpc: number): number {
-  return Math.min(damage, currentRepair + Math.max(0, remainingIpc))
+/** Max repair points affordable given rem IPC after current repair spend is included in `remainingIpc`. */
+export function maxRepairPoints(
+  currentRepair: number,
+  damage: number,
+  remainingIpc: number,
+  halfPriceRepairs = false,
+): number {
+  const budget = Math.max(0, remainingIpc) + structureRepairIpcCost(currentRepair, halfPriceRepairs)
+  if (halfPriceRepairs) return Math.min(damage, budget * 2)
+  return Math.min(damage, budget)
+}
+
+export function powerOwnsTech(
+  state: Pick<GameState, 'techs'>,
+  power: PowerId,
+  techId: number,
+): boolean {
+  const owned = state.techs?.[String(power)]
+  return Array.isArray(owned) && owned.includes(techId)
 }
 
 /** Sum site capacities; sea only from factories that can place into adjacent sea. */

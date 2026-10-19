@@ -7,7 +7,7 @@ use super::catalog::{CatalogResolved, StructureId, TechId, TerritoryId};
 use super::research::ResearchRules;
 use super::rules::ValidateError;
 use super::stack::UnitStacks;
-use super::tech::effective_cost;
+use super::tech::{effective_cost, structure_repair_ipc_cost};
 use crate::domain::api::openapi_gen;
 use crate::domain::rules::Rules;
 
@@ -32,13 +32,15 @@ impl Purchases {
     ///
     /// Unit costs use [`effective_cost`](super::tech::effective_cost) so Improved Shipyards
     /// discounts apply when `owned` contains that tech and `research` supplies the table.
+    /// Repair costs use [`structure_repair_ipc_cost`](super::tech::structure_repair_ipc_cost)
+    /// so Increased Factory Production half-price repairs apply when owned.
     pub fn total_cost(&self, rules: &Rules, owned: &BTreeSet<TechId>, research: Option<&ResearchRules>) -> Option<u16> {
         let units = self.units.iter().try_fold(0u16, |acc, stack| {
             let unit_cost = effective_cost(stack.unit.resolve(&rules), owned, research);
             acc.checked_add(unit_cost.checked_mul(stack.count)?)
         })?;
         let structures = self.structures.total_cost(rules)?;
-        let repairs = self.repairs.total_cost()?;
+        let repairs = self.repairs.total_cost(owned)?;
         units.checked_add(structures)?.checked_add(repairs)
     }
 }
@@ -175,8 +177,10 @@ impl StructureRepairs {
     }
 
     /// IPC cost of these repairs. `None` on `u16` overflow.
-    pub fn total_cost(&self) -> Option<u16> {
-        self.inner.values().try_fold(0u16, |acc, repair| acc.checked_add(*repair))
+    ///
+    /// With Increased Factory Production, each order costs `points.div_ceil(2)` IPC.
+    pub fn total_cost(&self, owned: &BTreeSet<TechId>) -> Option<u16> {
+        self.inner.values().try_fold(0u16, |acc, repair| acc.checked_add(structure_repair_ipc_cost(*repair, owned)))
     }
 }
 
@@ -238,6 +242,18 @@ mod tests {
         let b = TerritoryId::new(1);
         let ic = StructureId::new(0);
         let repairs = StructureRepairs::from_map(BTreeMap::from([((a, ic), u16::MAX), ((b, ic), 1)]));
-        assert_eq!(repairs.total_cost(), None);
+        assert_eq!(repairs.total_cost(&BTreeSet::new()), None);
+    }
+
+    #[test]
+    fn repair_total_cost_halves_with_increased_factory_production() {
+        use crate::domain::tech::ids;
+
+        let a = TerritoryId::new(0);
+        let ic = StructureId::new(0);
+        let repairs = StructureRepairs::single(a, ic, 4);
+        let owned = BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]);
+        assert_eq!(repairs.total_cost(&owned), Some(2));
+        assert_eq!(repairs.total_cost(&BTreeSet::new()), Some(4));
     }
 }

@@ -14,6 +14,7 @@ import {
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import {
+  INCREASED_FACTORY_PRODUCTION_TECH_ID,
   PURCHASE_CATEGORIES,
   buildPurchaseOrders,
   countsFromPurchaseOrders,
@@ -22,6 +23,7 @@ import {
   maxAffordableCount,
   maxPurchasableCount,
   maxRepairPoints,
+  powerOwnsTech,
   purchaseOrdersCost,
   repairKey,
   seaUnitCount,
@@ -86,6 +88,7 @@ export function PurchaseSubview({
   const inPurchase = state.phase.kind === 'Purchase'
   const currentPower = state.current_power
   const bank = state.ipc[String(currentPower)] ?? 0
+  const halfPriceRepairs = powerOwnsTech(state, currentPower, INCREASED_FACTORY_PRODUCTION_TECH_ID)
   const repairTargets = damagedOwnedStructures(gameConfig, state)
   const deployCaps = deployCapsFromSites(mobilizationSites(queries, state), repairs)
   const unitsOrdered = unitCountTotal(unitCounts)
@@ -101,7 +104,7 @@ export function PurchaseSubview({
     setCategory('land')
   }, [currentPower, inPurchase, unitSlotCount, structureSlotCount])
 
-  const totalCost = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, repairs)
+  const totalCost = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, repairs, halfPriceRepairs)
   const remainingIpc = bank - totalCost
 
   const draft = useMemo(
@@ -137,7 +140,7 @@ export function PurchaseSubview({
     const current = unitCounts[unitId] ?? 0
     const cost = gameConfig.unitCost(unitId)
     const isSea = unitPurchaseCategory(gameConfig, unitId) === 'sea'
-    const spent = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, repairs)
+    const spent = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, repairs, halfPriceRepairs)
     const remIpc = bank - spent
     const caps = deployCapsFromSites(mobilizationSites(queries, state), repairs)
     const totalSlots = caps.total - unitCountTotal(unitCounts)
@@ -154,7 +157,7 @@ export function PurchaseSubview({
   function adjustStructure(structureId: number, delta: number) {
     const current = structureCounts[structureId] ?? 0
     const cost = gameConfig.structureCost(structureId)
-    const spent = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, repairs)
+    const spent = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, repairs, halfPriceRepairs)
     const remIpc = bank - spent
     const max = maxAffordableCount(current, remIpc, cost)
     const nextCount = Math.max(0, Math.min(max, current + delta))
@@ -167,9 +170,9 @@ export function PurchaseSubview({
 
   function adjustRepair(key: string, damage: number, delta: number) {
     const current = repairs[key] ?? 0
-    const spent = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, repairs)
+    const spent = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, repairs, halfPriceRepairs)
     const remIpc = bank - spent
-    const max = maxRepairPoints(current, damage, remIpc)
+    const max = maxRepairPoints(current, damage, remIpc, halfPriceRepairs)
     const nextCount = Math.max(0, Math.min(max, current + delta))
     if (nextCount === current) return
     const next = { ...repairs, [key]: nextCount }
@@ -224,12 +227,14 @@ export function PurchaseSubview({
     for (const target of repairTargets) {
       const key = repairKey(target.territory, target.structure)
       const qty = repairs[key] ?? 0
-      const max = maxRepairPoints(qty, target.damage, remainingIpc)
+      const max = maxRepairPoints(qty, target.damage, remainingIpc, halfPriceRepairs)
       chips.push({
         item: chipFromStructure(gameConfig, target.structure, {
           id: `r:${key}`,
           name: `${gameConfig.structureName(target.structure)} — ${gameConfig.describeTerritory(target.territory).name}`,
-          costLabel: `1 IPC · max ${target.damage}`,
+          costLabel: halfPriceRepairs
+            ? `2 dmg / 1 IPC · max ${target.damage}`
+            : `1 IPC · max ${target.damage}`,
         }),
         qty,
         canAdd: qty < max,
@@ -271,6 +276,7 @@ export function PurchaseSubview({
       observed.unitCounts,
       observed.structureCounts,
       observed.repairs,
+      halfPriceRepairs,
     )
     const observedUnits = unitCountTotal(observed.unitCounts)
     const observedCaps = deployCapsFromSites(mobilizationSites(queries, state), observed.repairs)

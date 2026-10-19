@@ -184,7 +184,8 @@
       "1": {},
       "2": {},
       "3": {},
-      "4": {}
+      "4": {},
+      "7": {}
     },
     "board": {
       "territories": {
@@ -383,6 +384,10 @@
           },
           "4": {
             "name": "Heavy Bombers"
+          },
+          "7": {
+            "name": "Increased Factory Production",
+            "abbrev": "IFP"
           }
         }
       }
