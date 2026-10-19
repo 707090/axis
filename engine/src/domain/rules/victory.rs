@@ -58,31 +58,7 @@ pub enum VictoryRequirement {
     },
 }
 
-impl Victory {
-    /// Build wire victory for tests: each alliance must control `at_least` of `territories`.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn control_thresholds(territories: &[TerritoryId], thresholds: &BTreeMap<AllianceId, u16>) -> openapi_gen::Victory {
-        Self {
-            when: VictoryWhen::EndOfRound,
-            alliances: thresholds.iter().map(|(&alliance, &at_least)| (alliance, AllianceVictory::control(territories, at_least))).collect(),
-        }
-        .into()
-    }
-}
-
 impl AllianceVictory {
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn control(territories: &[TerritoryId], at_least: u16) -> Self {
-        Self {
-            any: vec![VictoryConjunction {
-                all: vec![VictoryRequirement::Control {
-                    territories: territories.to_vec(),
-                    at_least,
-                }],
-            }],
-        }
-    }
-
     /// Whether every requirement in at least one alternative is satisfied.
     pub fn satisfied(&self, controlled: &BTreeSet<TerritoryId>) -> bool {
         self.any.iter().any(|conj| conj.satisfied(controlled))
