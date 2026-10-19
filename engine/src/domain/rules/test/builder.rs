@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
 use crate::domain::api::game_config::test::assemble_game_config;
-use crate::domain::api::openapi_gen::{Alliance, GameConfig, Power, Structure, Territory, TerritoryTrait, Unit, UnitStack};
+use crate::domain::api::openapi_gen::{self, Alliance, GameConfig, Power, Structure, Territory, TerritoryTrait, Unit, UnitStack};
 use crate::domain::board::CanalSpec;
 use crate::domain::catalog::test::{
     BLUE, HOME_A, HOME_B, HOME_C, RED, UNIT_INFANTRY, alliances_axis, alliances_axis_allies, catalog_unit, powers_red, powers_red_blue,
 };
 use crate::domain::catalog::{AllianceId, PowerId};
-use crate::domain::rules::{Rules, ValidateError};
+use crate::domain::rules::{Rules, ValidateError, Victory};
 
 /// Fluent builder for a validated [`GameConfig`] used in tests.
 #[derive(Clone, Debug, Default)]
@@ -22,7 +22,10 @@ pub struct GameConfigBuilder {
     stacks: Vec<(u16, UnitStack)>,
     structure_setup: Vec<(u16, u16)>,
     canals: Vec<CanalSpec>,
+    /// Per-alliance `control.at_least` over VictoryCity territories (built at `build`).
     victory_cities_to_win: Option<BTreeMap<AllianceId, u16>>,
+    /// Explicit wire victory; wins over [`Self::victory_cities_to_win`] when set.
+    victory: Option<openapi_gen::Victory>,
 }
 
 impl GameConfigBuilder {
@@ -54,7 +57,7 @@ impl GameConfigBuilder {
             crate::domain::rules::empty_techs(),
             [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
             &[],
-            &std::collections::BTreeMap::new(),
+            crate::domain::rules::Victory::default(),
             None,
         )?;
         let edges: Vec<(TerritoryId, TerritoryId)> = self.edges.into_iter().map(|(a, b)| (TerritoryId::new(a), TerritoryId::new(b))).collect();
@@ -69,9 +72,31 @@ impl GameConfigBuilder {
         let structure_setup =
             self.structure_setup.into_iter().map(|(territory, structure)| (TerritoryId::new(territory), StructurePlacement { structure, damage: 0 })).collect();
 
-        let victory_cities_to_win = self.victory_cities_to_win.unwrap_or_else(|| rules.alliances.keys().map(|&alliance| (alliance, u16::MAX)).collect());
+        let victory = if let Some(victory) = self.victory {
+            victory
+        } else {
+            let control_ids: Vec<TerritoryId> = if self.victory_cities_to_win.is_some() {
+                let vc_ids: Vec<TerritoryId> =
+                    territories.iter().filter(|(_, territory)| territory.has_trait(TerritoryTrait::VictoryCity)).map(|(&id, _)| id).collect();
+                if vc_ids.is_empty() { territories.keys().copied().collect() } else { vc_ids }
+            } else {
+                // Default: any board territory id (or `[0]` if empty) with an unsatisfiable
+                // threshold so tests do not end the game on wrap.
+                if territories.is_empty() {
+                    vec![TerritoryId::new(0)]
+                } else {
+                    territories.keys().copied().collect()
+                }
+            };
+            let thresholds = self.victory_cities_to_win.unwrap_or_else(|| rules.alliances.keys().map(|&alliance| (alliance, u16::MAX)).collect());
+            if control_ids.is_empty() {
+                Victory::default().into()
+            } else {
+                Victory::control_thresholds(&control_ids, &thresholds)
+            }
+        };
 
-        let mut game_config = assemble_game_config(&rules, self.name, edges, &self.canals, &unit_setup, &structure_setup, &victory_cities_to_win);
+        let mut game_config = assemble_game_config(&rules, self.name, edges, &self.canals, &unit_setup, &structure_setup, &victory);
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         let mut stub = crate::domain::catalog::CatalogStrings::default();
         for id in rules.alliances.keys() {
@@ -247,8 +272,14 @@ impl GameConfigBuilder {
         self
     }
 
+    /// Set per-alliance `control.at_least` over territories tagged `VictoryCity` (or all territories if none).
     pub fn victory_cities_to_win(mut self, thresholds: impl IntoIterator<Item = (u16, u16)>) -> Self {
         self.victory_cities_to_win = Some(thresholds.into_iter().map(|(alliance, n)| (AllianceId::new(alliance), n)).collect());
+        self
+    }
+
+    pub fn victory(mut self, victory: openapi_gen::Victory) -> Self {
+        self.victory = Some(victory);
         self
     }
 

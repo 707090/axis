@@ -189,14 +189,28 @@ pub enum ValidateError {
         carrier_unit: UnitId,
     },
     InvalidStructureRepairKey(String),
-    EmptyVictoryCitiesToWin,
-    ZeroVictoryCitiesToWin {
+    EmptyVictory,
+    InvalidVictoryAllianceKey(String),
+    MissingVictoryGoal {
         alliance: AllianceId,
     },
-    MissingVictoryCitiesThreshold {
+    EmptyVictoryAny {
         alliance: AllianceId,
     },
-    InvalidVictoryCitiesKey(String),
+    EmptyVictoryAll {
+        alliance: AllianceId,
+    },
+    EmptyVictoryControlTerritories {
+        alliance: AllianceId,
+    },
+    DuplicateVictoryControlTerritory {
+        alliance: AllianceId,
+        territory: TerritoryId,
+    },
+    ZeroVictoryControlAtLeast {
+        alliance: AllianceId,
+    },
+    InvalidVictoryControlAtLeast(i64),
     /// Malformed component / merge JSON while composing a GameConfig document.
     InvalidOptionalRulesJson(String),
 }
@@ -341,17 +355,32 @@ impl fmt::Display for ValidateError {
             ValidateError::InvalidStructureRepairKey(key) => {
                 write!(f, "invalid structure repair key `{key}`")
             }
-            ValidateError::EmptyVictoryCitiesToWin => {
-                write!(f, "victory_cities_to_win must not be empty")
+            ValidateError::EmptyVictory => {
+                write!(f, "victory.alliances must not be empty")
             }
-            ValidateError::ZeroVictoryCitiesToWin { alliance } => {
-                write!(f, "victory_cities_to_win for alliance `{alliance}` must be at least 1")
+            ValidateError::InvalidVictoryAllianceKey(key) => {
+                write!(f, "invalid victory.alliances key `{key}`")
             }
-            ValidateError::MissingVictoryCitiesThreshold { alliance } => {
-                write!(f, "victory_cities_to_win missing threshold for alliance `{alliance}`")
+            ValidateError::MissingVictoryGoal { alliance } => {
+                write!(f, "victory missing goal for alliance `{alliance}`")
             }
-            ValidateError::InvalidVictoryCitiesKey(key) => {
-                write!(f, "invalid victory_cities_to_win key `{key}`")
+            ValidateError::EmptyVictoryAny { alliance } => {
+                write!(f, "victory goal for alliance `{alliance}` must have at least one alternative")
+            }
+            ValidateError::EmptyVictoryAll { alliance } => {
+                write!(f, "victory alternative for alliance `{alliance}` must have at least one requirement")
+            }
+            ValidateError::EmptyVictoryControlTerritories { alliance } => {
+                write!(f, "victory control for alliance `{alliance}` must list at least one territory")
+            }
+            ValidateError::DuplicateVictoryControlTerritory { alliance, territory } => {
+                write!(f, "victory control for alliance `{alliance}` lists territory `{territory}` more than once")
+            }
+            ValidateError::ZeroVictoryControlAtLeast { alliance } => {
+                write!(f, "victory control for alliance `{alliance}` at_least must be at least 1")
+            }
+            ValidateError::InvalidVictoryControlAtLeast(value) => {
+                write!(f, "victory control at_least `{value}` is out of u16 range")
             }
             ValidateError::InvalidOptionalRulesJson(msg) => {
                 write!(f, "invalid component merge JSON: {msg}")

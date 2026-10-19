@@ -138,7 +138,7 @@ impl GameState {
         self.board.merge_up_moved(rules, self.current_power);
         let next = rules.next_power_after(self.current_power);
         if next.as_usize() == 0 {
-            if let Some(victor) = self.concluding_victor(&rules.victory_cities_to_win) {
+            if let Some(victor) = self.concluding_victor() {
                 return TurnPhase::GameOver { victor };
             }
         }

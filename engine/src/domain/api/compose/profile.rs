@@ -62,6 +62,13 @@ mod tests {
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::catalog::{AllianceId, TerritoryId};
     use crate::domain::rules::test::{edition_fixture_library, tiny_profile_library};
+    use crate::domain::rules::{Rules, VictoryRequirement};
+
+    fn control_at_least(rules: &Rules, alliance: AllianceId) -> u16 {
+        match &rules.victory.alliances.get(&alliance).expect("goal").any[0].all[0] {
+            VictoryRequirement::Control { at_least, .. } => *at_least,
+        }
+    }
 
     fn layer_component(layer: &GameConfigDerivationLayer) -> Option<&str> {
         match layer {
@@ -85,8 +92,8 @@ mod tests {
 
         assert_eq!(file.name, "Edition Fixture");
         let rules = file.try_rules().expect("validated");
-        assert_eq!(rules.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
-        assert_eq!(rules.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(10));
+        assert_eq!(control_at_least(&rules, AllianceId::from_index(0)), 1);
+        assert_eq!(control_at_least(&rules, AllianceId::from_index(1)), 1);
         assert!(file.rules.board.canals.as_ref().map(|c| c.additional_properties.is_empty()).unwrap_or(true));
         assert!(file.setup.units.additional_properties.contains_key("0"));
     }
@@ -98,8 +105,8 @@ mod tests {
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
         let file = compose_derivation(&library, &derivation).expect("compose");
         let rules = file.try_rules().expect("validated");
-        assert_eq!(rules.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(13));
-        assert_eq!(rules.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(13));
+        assert_eq!(control_at_least(&rules, AllianceId::from_index(0)), 2);
+        assert_eq!(control_at_least(&rules, AllianceId::from_index(1)), 2);
     }
 
     #[test]
@@ -146,10 +153,7 @@ mod tests {
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(file.rules.options.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
         assert!(file.rules.options.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
-        assert_eq!(
-            file.try_rules().expect("validated").victory_cities_to_win.get(&AllianceId::from_index(0)).copied(),
-            Some(9)
-        );
+        assert_eq!(control_at_least(&file.try_rules().expect("validated"), AllianceId::from_index(0)), 1);
     }
 
     #[test]

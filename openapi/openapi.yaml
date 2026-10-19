@@ -216,6 +216,20 @@ components:
       $ref: './schemas/game_config/setup/SetupOverlay.yaml'
     Options:
       $ref: './schemas/game_config/rules/Options.yaml'
+    Victory:
+      $ref: './schemas/game_config/rules/Victory.yaml'
+    VictoryWhen:
+      $ref: './schemas/game_config/rules/VictoryWhen.yaml'
+    AllianceVictory:
+      $ref: './schemas/game_config/rules/AllianceVictory.yaml'
+    VictoryConjunction:
+      $ref: './schemas/game_config/rules/VictoryConjunction.yaml'
+    VictoryRequirement:
+      $ref: './schemas/game_config/rules/VictoryRequirement.yaml'
+    VictoryRequirementControl:
+      $ref: './schemas/game_config/rules/VictoryRequirementControl.yaml'
+    VictoryControl:
+      $ref: './schemas/game_config/rules/VictoryControl.yaml'
     OptionalRuleCategory:
       $ref: './schemas/game_config/catalogs/OptionalRuleCategory.yaml'
     OptionalRulesTable:

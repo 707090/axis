@@ -560,8 +560,7 @@
             "ipc_value": 6,
             "original_owner": 4,
             "traits": [
-              "Capital",
-              "VictoryCity"
+              "Capital"
             ]
           }
         },
@@ -601,8 +600,7 @@
             "ipc_value": 4,
             "original_owner": 1,
             "traits": [
-              "Capital",
-              "VictoryCity"
+              "Capital"
             ]
           }
         },
@@ -670,8 +668,7 @@
             "ipc_value": 4,
             "original_owner": 3,
             "traits": [
-              "Capital",
-              "VictoryCity"
+              "Capital"
             ]
           }
         },
@@ -784,8 +781,7 @@
             "ipc_value": 3,
             "original_owner": 0,
             "traits": [
-              "Capital",
-              "VictoryCity"
+              "Capital"
             ]
           }
         },
@@ -910,8 +906,7 @@
             "ipc_value": 3,
             "original_owner": 2,
             "traits": [
-              "Capital",
-              "VictoryCity"
+              "Capital"
             ]
           }
         },
@@ -2129,9 +2124,45 @@
         }
       }
     },
-    "victory_cities_to_win": {
-      "0": 4,
-      "1": 5
+    "victory": {
+      "when": "EndOfRound",
+      "alliances": {
+        "0": {
+          "any": [
+            {
+              "all": [
+                {
+                  "control": {
+                    "territories": [
+                      112,
+                      97,
+                      68
+                    ],
+                    "at_least": 2
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "1": {
+          "any": [
+            {
+              "all": [
+                {
+                  "control": {
+                    "territories": [
+                      73,
+                      82
+                    ],
+                    "at_least": 2
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
     }
   },
   "setup": {

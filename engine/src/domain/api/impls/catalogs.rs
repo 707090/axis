@@ -225,7 +225,7 @@ mod tests {
                 BTreeMap::new(),
                 [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
             ),
-            victory_cities_to_win: BTreeMap::new(),
+            victory: crate::domain::rules::Victory::default(),
             options: Default::default(),
         };
         let bad: Vec<_> = unknown_unit_ids(&[0, 4, 2, 5], &rules).collect();
@@ -245,7 +245,7 @@ mod tests {
                 BTreeMap::new(),
                 [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
             ),
-            victory_cities_to_win: BTreeMap::new(),
+            victory: crate::domain::rules::Victory::default(),
             options: Default::default(),
         };
         let profile = UnitAbilityCargo {
@@ -306,7 +306,7 @@ mod tests {
                 BTreeMap::new(),
                 [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
             ),
-            victory_cities_to_win: BTreeMap::new(),
+            victory: crate::domain::rules::Victory::default(),
             options: Default::default(),
         };
         let errors = structure_ability_errors(&rules);

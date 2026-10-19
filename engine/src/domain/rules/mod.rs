@@ -1,17 +1,19 @@
 //! Domain projection of composed [`GameConfig.rules`](crate::domain::api::openapi_gen::Rules).
 //!
-//! Owns catalog maps, board (territories + adjacency + canals), victory thresholds, and options.
+//! Owns catalog maps, board (territories + adjacency + canals), victory goals, and options.
 //! Starting placements stay on wire [`Setup`](crate::domain::api::openapi_gen::Setup) (init-only).
 
 mod board;
 mod parse;
 mod validate;
+mod victory;
 
 pub use board::Board;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use parse::CatalogWireMaps;
 pub use parse::empty_techs;
 pub use validate::{CatalogKind, ValidateError};
+pub use victory::{AllianceVictory, Victory, VictoryConjunction, VictoryRequirement};
 
 use std::collections::BTreeMap;
 
@@ -28,7 +30,7 @@ pub struct Rules {
     pub structures: BTreeMap<StructureId, Structure>,
     pub techs: BTreeMap<TechId, Tech>,
     pub board: Board,
-    pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
+    pub victory: Victory,
     pub options: Options,
 }
 
@@ -60,7 +62,7 @@ impl Rules {
             structures: parsed.structures,
             techs: parsed.techs,
             board,
-            victory_cities_to_win: parse_victory_cities_to_win(&wire.victory_cities_to_win),
+            victory: wire.victory.clone().into(),
             options: wire.options.clone().map(Options::from).unwrap_or_default(),
         };
         crate::domain::api::impls::catalogs::validate_catalogs(&rules)?;
@@ -78,7 +80,7 @@ impl Rules {
         techs: &BTreeMap<TechId, ApiTech>,
         edges: impl IntoIterator<Item = (TerritoryId, TerritoryId)>,
         canals: &[CanalSpec],
-        victory_cities_to_win: &BTreeMap<AllianceId, u16>,
+        victory: Victory,
         options: Option<openapi_gen::Options>,
     ) -> Result<Self, Vec<ValidateError>> {
         let parsed = parse::parse_from_maps(alliances, powers, units, territories, structures, techs)?;
@@ -91,7 +93,7 @@ impl Rules {
             structures: parsed.structures,
             techs: parsed.techs,
             board,
-            victory_cities_to_win: victory_cities_to_win.clone(),
+            victory,
             options: options.map(Options::from).unwrap_or_default(),
         };
         crate::domain::api::impls::catalogs::validate_catalogs(&rules)?;
@@ -237,17 +239,13 @@ impl PartialEq for Rules {
             && self.structures == other.structures
             && self.techs == other.techs
             && self.board == other.board
-            && self.victory_cities_to_win == other.victory_cities_to_win
+            && self.victory == other.victory
             && serde_json::to_value(&self.options).ok() == serde_json::to_value(&other.options).ok()
     }
 }
 
 fn pairs_from_openapi_edges(edges: &[Vec<openapi_gen::TerritoryId>]) -> Vec<(TerritoryId, TerritoryId)> {
     edges.iter().filter(|pair| pair.len() == 2).map(|pair| (TerritoryId::new(pair[0]), TerritoryId::new(pair[1]))).collect()
-}
-
-fn parse_victory_cities_to_win(wire: &openapi_gen::RulesOverlayVictoryCitiesToWin) -> BTreeMap<AllianceId, u16> {
-    wire.additional_properties.iter().filter_map(|(key, &threshold)| key.parse::<u16>().ok().map(|id| (AllianceId::new(id), threshold))).collect()
 }
 
 fn canals_from_openapi(canals: Option<&openapi_gen::BoardOverlayCanals>) -> Vec<CanalSpec> {
@@ -319,10 +317,7 @@ mod tests {
             roundtrip.setup.units.additional_properties.len(),
             game_config.setup.units.additional_properties.len()
         );
-        assert_eq!(
-            roundtrip.try_rules().unwrap().victory_cities_to_win,
-            game_config.try_rules().unwrap().victory_cities_to_win
-        );
+        assert_eq!(roundtrip.try_rules().unwrap().victory, game_config.try_rules().unwrap().victory);
         assert_eq!(roundtrip_strings, strings);
     }
 
@@ -336,7 +331,7 @@ mod tests {
         assert_eq!(game_config.setup.units.additional_properties.len(), 3);
         let rules = game_config.try_rules().expect("project rules");
         assert_eq!(rules.board.territory_count(), 3);
-        assert_eq!(rules.victory_cities_to_win.len(), 2);
+        assert_eq!(rules.victory.alliances.len(), 2);
     }
 
     #[test]

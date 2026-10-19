@@ -1,0 +1,12 @@
+type: object
+required:
+  - all
+additionalProperties: false
+properties:
+  all:
+    type: array
+    items:
+      $ref: './VictoryRequirement.yaml'
+    minItems: 1
+description: >
+  Conjunction of requirements — every entry must be satisfied (AND).

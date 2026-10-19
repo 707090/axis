@@ -217,8 +217,27 @@
         ]
       ]
     },
-    "victory_cities_to_win": {
-      "0": 65535
+    "victory": {
+      "when": "EndOfRound",
+      "alliances": {
+        "0": {
+          "any": [
+            {
+              "all": [
+                {
+                  "control": {
+                    "territories": [
+                      0,
+                      1
+                    ],
+                    "at_least": 2
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
     }
   },
   "setup": {

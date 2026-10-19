@@ -1,0 +1,7 @@
+type: string
+enum:
+  - EndOfRound
+description: >
+  When victory goals are evaluated. `EndOfRound` checks after a complete round
+  of play (turn order wraps to the first catalog power). Additional timings
+  (e.g. continuous hold for a round) may be added later.
