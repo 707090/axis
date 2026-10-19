@@ -8,13 +8,13 @@
           {
             "ability": "Mobilize",
             "cap": {
-              "Constant": 3
+              "constant": 3
             }
           },
           {
             "ability": "BombingTarget",
             "max_damage": {
-              "Constant": 6
+              "constant": 6
             }
           }
         ]
@@ -25,13 +25,13 @@
           {
             "ability": "Mobilize",
             "cap": {
-              "Constant": 10
+              "constant": 10
             }
           },
           {
             "ability": "BombingTarget",
             "max_damage": {
-              "Constant": 20
+              "constant": 20
             }
           }
         ]

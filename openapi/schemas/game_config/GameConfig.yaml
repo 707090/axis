@@ -6,7 +6,7 @@ allOf:
       - rules
       - setup
     properties:
-      # Narrow Partial rules / setup → full Rules / Setup.
+      # Narrow Partial rules / setup / geometry → full Rules / Setup / BoardGeometry.
       rules:
         $ref: './rules/Rules.yaml'
       setup:

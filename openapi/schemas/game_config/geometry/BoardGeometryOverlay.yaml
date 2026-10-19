@@ -1,5 +1,4 @@
 type: object
-additionalProperties: false
 properties:
   width:
     type: number
@@ -40,7 +39,7 @@ properties:
       type: string
       pattern: '^[0-9]+$'
 description: >
-  Partial [`BoardGeometry`](./BoardGeometry.yaml) for component layers. Every
-  field is optional; compose deep-merges catalog maps by id and replaces
-  `width` / `height`. The composed [`GameConfig`](../GameConfig.yaml) document
-  still uses the full BoardGeometry shape when geometry is present.
+  Partial board geometry (`Partial<BoardGeometry>`): width, height, and
+  catalog maps, all optional. Property definitions live here;
+  [`BoardGeometry`](./BoardGeometry.yaml) is this schema plus required fields.
+  Compose deep-merges catalog maps by id and replaces `width` / `height`.

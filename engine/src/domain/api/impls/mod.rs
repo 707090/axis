@@ -220,9 +220,9 @@ mod tests {
         let doubled: StructureCap = serde_json::from_value(serde_json::json!("DoubleTerritoryIpc")).expect("double");
         assert_eq!(doubled.resolve(4), 8);
 
-        let constant: StructureCap = serde_json::from_value(serde_json::json!({"Constant": 3})).expect("constant");
+        let constant: StructureCap = serde_json::from_value(serde_json::json!({"constant": 3})).expect("constant");
         assert_eq!(constant.resolve(12), 3);
-        assert_eq!(serde_json::to_value(&constant).expect("encode"), serde_json::json!({"Constant": 3}));
+        assert_eq!(serde_json::to_value(&constant).expect("encode"), serde_json::json!({"constant": 3}));
         assert_eq!(StructureCap::constant(10).resolve(1), 10);
     }
 }

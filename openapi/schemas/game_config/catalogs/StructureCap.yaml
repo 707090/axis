@@ -4,4 +4,4 @@ oneOf:
 description: >
   How structure capacity or damage limits scale. IPC variants use the host
   territory's IPC value. Constant is a fixed unit count independent of the
-  territory (`{"Constant": N}`).
+  territory (`{"constant": N}`).
