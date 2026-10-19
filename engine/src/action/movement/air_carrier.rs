@@ -153,11 +153,7 @@ fn split_stacked_cargo_units(rules: &Rules, stacks: &mut UnitStacks) {
     let old = std::mem::take(stacks);
     let mut expanded = UnitStacks::new();
     for mut stack in old {
-        if !stack.has_cargo_ability(rules) {
-            expanded.push(stack);
-            continue;
-        }
-        while let Ok(hull) = stack.split(1) {
+        while stack.has_cargo_ability(rules) && let Ok(hull) = stack.split(1) {
             expanded.push(hull);
         }
         expanded.push(stack);
