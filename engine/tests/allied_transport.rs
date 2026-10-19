@@ -1,7 +1,7 @@
 //! 1942 2e three-step allied transport (rulebook p.19 / p.30).
 
 use axis_engine::action::{MovementError, NextPhaseError};
-use axis_engine::domain::api::convert::test::{combat_move, noncombat_move};
+use axis_engine::domain::api::convert::test::{combat_move, noncombat_move, resolve_combat_kind};
 use axis_engine::domain::api::convert::test::{
     unit_stacks_from_wire, unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
@@ -9,6 +9,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
+use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::rules::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
@@ -225,6 +226,10 @@ fn transport_owner_amphibious_unloads_only_own_units() {
             &mut rng,
         )
         .unwrap();
+
+    // Cargo stays aboard until Blue's land step is actually entered; the uncontested invading sea
+    // means that happens as soon as the amphibious assault is resolved.
+    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious), &mut rng).unwrap();
 
     let beaches = state.board.stacks_in_beaches(TerritoryId::new(2));
     assert_eq!(beaches.iter().map(|s| s.count).sum::<u16>(), 1);

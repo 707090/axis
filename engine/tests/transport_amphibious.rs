@@ -315,9 +315,14 @@ fn combat_unload_places_cargo_on_beaches() {
         .unwrap();
 
     let land = TerritoryId::new(2);
+    assert!(state.pending_battles().iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
+
+    // Cargo stays aboard until the land step is actually entered; the uncontested invading sea
+    // means that happens as soon as the amphibious assault is resolved.
+    state.play_wire(&rules, &resolve_combat_kind(land, BattleKind::Amphibious), &mut rng).unwrap();
+
     assert!(state.board.stacks_in(land).iter().all(|s| s.power.get() == BLUE));
     assert_eq!(state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>(), 2);
-    assert!(state.pending_battles().iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
 }
 
 #[test]
@@ -594,7 +599,8 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
         .unwrap();
 
     let land = TerritoryId::new(2);
-    assert!(!state.board.stacks_in_beaches(land).is_empty());
+    // The overland attacker (direct move, no transport) arrives immediately; the amphibious
+    // cargo stays aboard until the land step is entered below.
     assert!(state.board.stacks_in(land).iter().any(|s| s.power.get() == RED));
 
     play_to_attacker_decision_on_land(&mut state, &rules, land, &mut rng);

@@ -836,8 +836,10 @@ mod tests {
             .find(|s| s.unit == UnitId::new(ARRIVAL_TRANSPORT))
             .expect("transport ends in the assault sea");
         assert!(transport.moved);
-        assert!(transport.cargo(&rules).is_ok_and(|c| c.is_empty()));
-        assert_eq!(state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>(), 1);
+        // Cargo stays aboard until the land battle is actually resolved (`attempt_resolve_combat`
+        // materializes it then), not at Combat Move commit time.
+        assert!(transport.cargo(&rules).is_ok_and(|c| !c.is_empty()));
+        assert!(state.board.stacks_in_beaches(land).is_empty());
     }
 
     #[test]

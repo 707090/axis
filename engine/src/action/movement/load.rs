@@ -99,26 +99,53 @@ pub fn apply_unload_step(
     current: PowerId,
     carrier: &mut UnitStack,
     land_to: Territory,
-    phase: TurnPhase,
+    into_layer: BoardLayer,
 ) -> Result<(), MovementError> {
     let hold = carrier.cargo_mut(rules).map_err(cargo_access_error)?;
     if hold.is_empty() {
         return Err(MovementError::EmptyCargo);
     }
     let unload_stacks = hold.filter_units(rules, current).collect_stacks();
-    let ally_stacks = hold.filter_units(rules, !current).collect_stacks();
     if unload_stacks.is_empty() {
         return Err(MovementError::ForeignCargo);
     }
+    let ally_stacks = hold.filter_units(rules, !current).collect_stacks();
     *hold = ally_stacks;
-    let layer = match phase {
-        TurnPhase::CombatMove => BoardLayer::Beaches,
-        TurnPhase::NoncombatMove => BoardLayer::Default,
-        _ => return Err(MovementError::InvalidLoadPhase),
-    };
     for stack in unload_stacks.iter() {
-        board.add_stack_to_layer(rules, layer, land_to, stack.clone().with_moved(rules, true))?;
+        board.add_stack_to_layer(rules, into_layer, land_to, stack.clone().with_moved(rules, true))?;
     }
+    Ok(())
+}
+
+/// `take_unit` ignores `moved` (a battle opening at the carrier's sea zone flips that flag well
+/// after this tail was recorded) and matches by unit+cargo identity, so a sunk carrier is simply
+/// never found — its cargo is destroyed with it (1942 2e p.13).
+pub fn materialize_amphibious_unloads_for_land(state: &mut GameState, land: Territory) -> Result<(), MovementError> {
+    let rules = state.rules.clone();
+    let current = state.current_power;
+    let tails: Vec<UnitMove> = state
+        .turn_history
+        .combat_unloads
+        .moves
+        .iter()
+        .filter(|mv| matches!(mv.path().first(), Some(MoveAction::Unload(unload_land)) if *unload_land == land.id))
+        .cloned()
+        .collect();
+    for tail in tails {
+        let Some(stacks) = state.board.layer_mut(BoardLayer::Default).get_mut(&tail.origin) else {
+            continue; // nothing left in the sea at all
+        };
+        let Ok(mut carrier) = stacks.take_unit(&tail.stack) else {
+            continue; // the carrier was sunk fighting one of the invading sea battles -- its cargo goes down with it
+        };
+        if stacks.is_empty() {
+            state.board.layer_mut(BoardLayer::Default).remove(&tail.origin);
+        }
+        apply_unload_step(&rules, &mut state.board, current, &mut carrier, land, BoardLayer::Beaches)?;
+        let sea_territory = *tail.origin.resolve(&rules);
+        state.board.add_stack(&rules, sea_territory, carrier)?;
+    }
+    state.board.consolidate_stacks(&rules);
     Ok(())
 }
 
