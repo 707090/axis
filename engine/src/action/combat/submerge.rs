@@ -54,9 +54,9 @@ mod tests {
     #[test]
     fn rejects_submerge_move_to_non_retreated_layer() {
         let mut rng = TestGameRng::new();
-        const SUB: u16 = 0;
-        const SEA: u16 = 0;
-        const SHORE: u16 = 1;
+        const SUB: UnitId = UnitId(0);
+        const SEA: TerritoryId = TerritoryId(0);
+        const SHORE: TerritoryId = TerritoryId(1);
 
         let game_config = GameConfigBuilder::new("submerge-layer")
             .alliances(alliances_axis_allies())
@@ -74,7 +74,7 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatSelectBattle;
-        state.play_wire(&rules, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
+        state.play_wire(&rules, &resolve_combat(SEA), &mut rng).unwrap();
 
         // Advance to defender submerge with empty attacker submerge.
         assert!(matches!(
@@ -87,9 +87,9 @@ mod tests {
         ));
         state.play_wire(&rules, &phase_action_move(Vec::new()), &mut rng).unwrap();
 
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let sub = UnitId::new(SUB).resolve(&rules);
-        let sea = TerritoryId::new(SEA);
+        let blue = *BLUE.resolve(&rules);
+        let sub = SUB.resolve(&rules);
+        let sea = SEA;
         let movement = UnitMoves::new(vec![
             UnitMove::new(sea, vec![], UnitStack::new(blue, sub.clone(), 1), BoardLayer::StructureAirspace, &rules).expect("empty path ok"),
         ]);
@@ -100,9 +100,9 @@ mod tests {
     #[test]
     fn submerge_moves_units_to_retreated_layer_and_restores_them() {
         let mut rng = TestGameRng::new();
-        const SUB: u16 = 0;
-        const SEA: u16 = 0;
-        const SHORE: u16 = 1;
+        const SUB: UnitId = UnitId(0);
+        const SEA: TerritoryId = TerritoryId(0);
+        const SHORE: TerritoryId = TerritoryId(1);
 
         let game_config = GameConfigBuilder::new("submerge")
             .alliances(alliances_axis_allies())
@@ -121,7 +121,7 @@ mod tests {
 
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatSelectBattle;
-        state.play_wire(&rules, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
+        state.play_wire(&rules, &resolve_combat(SEA), &mut rng).unwrap();
         assert_eq!(
             state.phase,
             TurnPhase::Combat {
@@ -132,8 +132,8 @@ mod tests {
         );
 
         state.play_wire(&rules, &select_attacker_submerge_stack(SEA, RED, SUB, 2), &mut rng).unwrap();
-        assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power != PowerId::new(RED)));
-        let retreated = state.board.stacks_in_layer(BoardLayer::Retreated, TerritoryId::new(SEA));
+        assert!(state.board.stacks_in(SEA).iter().all(|s| s.power != RED));
+        let retreated = state.board.stacks_in_layer(BoardLayer::Retreated, SEA);
         assert_eq!(retreated.iter().map(|s| s.count).sum::<u16>(), 2);
         assert!(retreated.iter().all(|s| s.moved), "a sub that stays and submerges still participated");
 
@@ -141,9 +141,9 @@ mod tests {
 
         // Sole pending battle ended → flatten_overlays_to_default merges Retreated into Default.
         assert!(state.active_battle.is_none());
-        assert!(state.board.stacks_in_layer(BoardLayer::Retreated, TerritoryId::new(SEA)).is_empty());
-        let red_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum();
-        let blue_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum();
+        assert!(state.board.stacks_in_layer(BoardLayer::Retreated, SEA).is_empty());
+        let red_total: u16 = state.board.stacks_in(SEA).iter().filter(|s| s.power == RED).map(|s| s.count).sum();
+        let blue_total: u16 = state.board.stacks_in(SEA).iter().filter(|s| s.power == BLUE).map(|s| s.count).sum();
         assert_eq!(red_total, 2);
         assert_eq!(blue_total, 1);
     }

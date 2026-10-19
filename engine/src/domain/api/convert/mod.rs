@@ -856,9 +856,9 @@ mod tests {
 
         let mut game_config = GameConfigBuilder::new("techs-wire")
             .alliance()
-            .power(0, 40)
+            .power(0u16, 40)
             .unit(crate::domain::catalog::test::UNIT_INFANTRY.clone())
-            .land(2, 0)
+            .land(2, 0u16)
             .expect_build("techs wire");
         game_config.rules.techs = openapi_gen::RulesOverlayTechs {
             additional_properties: BTreeMap::from([

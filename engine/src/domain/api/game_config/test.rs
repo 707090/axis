@@ -80,16 +80,16 @@ impl GameConfig {
             StructureAbilityMobilizeAbility, StructureCap, TerritoryTrait, UnitAbility, UnitAbilityTag, UnitDomain,
         };
 
-        const AXIS: u16 = 0;
-        const ALLIES: u16 = 1;
-        const RED: u16 = 0;
-        const BLUE: u16 = 1;
-        const INFANTRY: u16 = 0;
-        const FIGHTER: u16 = 1;
-        const TRANSPORT: u16 = 2;
-        const EASTLAND: u16 = 0;
-        const WESTLAND: u16 = 1;
-        const NARROW_SEA: u16 = 2;
+        const AXIS: AllianceId = AllianceId(0);
+        const ALLIES: AllianceId = AllianceId(1);
+        const RED: PowerId = PowerId(0);
+        const BLUE: PowerId = PowerId(1);
+        const INFANTRY: UnitId = UnitId(0);
+        const FIGHTER: UnitId = UnitId(1);
+        const TRANSPORT: UnitId = UnitId(2);
+        const EASTLAND: TerritoryId = TerritoryId(0);
+        const WESTLAND: TerritoryId = TerritoryId(1);
+        const NARROW_SEA: TerritoryId = TerritoryId(2);
 
         let alliances: BTreeMap<_, _> = [Alliance::new(), Alliance::new()]
             .into_iter()
@@ -122,12 +122,12 @@ impl GameConfig {
                             CargoSlot {
                                 min: 0,
                                 max: 1,
-                                filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
+                                filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY.0] }),
                             },
                             CargoSlot {
                                 min: 0,
                                 max: 1,
-                                filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
+                                filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY.0] }),
                             },
                         ],
                     }]),
@@ -207,25 +207,22 @@ impl GameConfig {
         let mut unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks> = BTreeMap::new();
         for (territory, stack) in stacks {
             if wire_stack_count(&stack) > 0 {
-                unit_setup.entry(TerritoryId::new(territory)).or_default().push(Box::new(stack));
+                unit_setup.entry(territory).or_default().push(Box::new(stack));
             }
         }
 
         // Require both land territories — neither side starts with a win.
-        let land_ids = [TerritoryId::new(EASTLAND), TerritoryId::new(WESTLAND)];
+        let land_ids = [EASTLAND, WESTLAND];
         let thresholds: BTreeMap<_, _> = rules.alliances.keys().map(|&alliance| (alliance, 2)).collect();
         let victory = Victory::control_thresholds(&land_ids, &thresholds);
         let structure_setup = BTreeMap::from([(
-            TerritoryId::new(EASTLAND),
+            EASTLAND,
             openapi_gen::StructurePlacement {
                 structure: StructureId::new(0).get(),
                 damage: 0,
             },
         )]);
-        let edges = [
-            (TerritoryId::new(EASTLAND), TerritoryId::new(NARROW_SEA)),
-            (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
-        ];
+        let edges = [(EASTLAND, NARROW_SEA), (WESTLAND, NARROW_SEA)];
         let mut game_config = assemble_game_config(&rules, "tiny", edges, &[], &unit_setup, &structure_setup, &victory);
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         game_config.strings = Some(GameConfigStrings {
@@ -239,25 +236,25 @@ impl GameConfig {
     /// Display names for [`Self::example_tiny`] rules.
     pub fn example_tiny_strings() -> CatalogStrings {
         let mut strings = CatalogStrings::default();
-        strings.insert_alliance(0, "Axis");
-        strings.insert_alliance(1, "Allies");
-        strings.insert_power(0, "Red Empire");
-        strings.insert_power(1, "Blue Republic");
-        strings.insert_unit(0, "Infantry");
-        strings.insert_unit(1, "Fighter");
-        strings.insert_unit(2, "Transport");
-        strings.insert_unit(3, "Destroyer");
-        strings.insert_unit(4, "Bomber");
-        strings.insert_unit(5, "Submarine");
-        strings.insert_territory(0, "Eastland");
-        strings.insert_territory(1, "Westland");
-        strings.insert_territory(2, "Narrow Sea");
-        strings.insert_structure(0, "Industrial Complex");
-        strings.insert_tech(0, "Jet Fighters");
-        strings.insert_tech(1, "Super Submarines");
-        strings.insert_tech(2, "Long-Range Aircraft");
-        strings.insert_tech(3, "Improved Shipyards");
-        strings.insert_tech(4, "Heavy Bombers");
+        strings.insert_alliance(0u16, "Axis");
+        strings.insert_alliance(1u16, "Allies");
+        strings.insert_power(0u16, "Red Empire");
+        strings.insert_power(1u16, "Blue Republic");
+        strings.insert_unit(0u16, "Infantry");
+        strings.insert_unit(1u16, "Fighter");
+        strings.insert_unit(2u16, "Transport");
+        strings.insert_unit(3u16, "Destroyer");
+        strings.insert_unit(4u16, "Bomber");
+        strings.insert_unit(5u16, "Submarine");
+        strings.insert_territory(0u16, "Eastland");
+        strings.insert_territory(1u16, "Westland");
+        strings.insert_territory(2u16, "Narrow Sea");
+        strings.insert_structure(0u16, "Industrial Complex");
+        strings.insert_tech(0u16, "Jet Fighters");
+        strings.insert_tech(1u16, "Super Submarines");
+        strings.insert_tech(2u16, "Long-Range Aircraft");
+        strings.insert_tech(3u16, "Improved Shipyards");
+        strings.insert_tech(4u16, "Heavy Bombers");
         strings
     }
 }

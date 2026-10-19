@@ -26,15 +26,15 @@ use axis_engine::domain::stack::UnitStack;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestGameRng;
 
-const CHANNEL: u16 = 0;
-const BLUE_BEACH: u16 = 1;
-const RED_SEA: u16 = 2;
+const CHANNEL: TerritoryId = TerritoryId::new(0);
+const BLUE_BEACH: TerritoryId = TerritoryId::new(1);
+const RED_SEA: TerritoryId = TerritoryId::new(2);
 
-const INFANTRY: u16 = 0;
-const BATTLESHIP: u16 = 1;
-const FIGHTER: u16 = 2;
-const AAA: u16 = 3;
-const TRANSPORT: u16 = 4;
+const INFANTRY: UnitId = UnitId::new(0);
+const BATTLESHIP: UnitId = UnitId::new(1);
+const FIGHTER: UnitId = UnitId::new(2);
+const AAA: UnitId = UnitId::new(3);
+const TRANSPORT: UnitId = UnitId::new(4);
 
 /// Sea zone + land territory with the full bombard-relevant unit catalog; no setup stacks —
 /// each test places units directly on the layers it needs.
@@ -54,16 +54,16 @@ fn bombard_config() -> GameConfig {
         .expect_build("bombard ruleset")
 }
 
-fn power(game_config: &GameConfig, id: u16) -> Power {
-    *game_config.try_rules().expect("validated").expect_power(PowerId::new(id))
+fn power(game_config: &GameConfig, id: impl Into<PowerId>) -> Power {
+    *game_config.try_rules().expect("validated").expect_power(id.into())
 }
 
-fn unit(game_config: &GameConfig, id: u16) -> Unit {
-    game_config.try_rules().expect("validated").expect_unit(UnitId::new(id)).clone()
+fn unit(game_config: &GameConfig, id: impl Into<UnitId>) -> Unit {
+    game_config.try_rules().expect("validated").expect_unit(id.into()).clone()
 }
 
-fn territory(game_config: &GameConfig, id: u16) -> Territory {
-    game_config.try_rules().expect("validated").expect_territory(TerritoryId::new(id)).clone()
+fn territory(game_config: &GameConfig, id: impl Into<TerritoryId>) -> Territory {
+    game_config.try_rules().expect("validated").expect_territory(id.into()).clone()
 }
 
 fn place(state: &mut GameState, layer: BoardLayer, territory: Territory, power: Power, unit: Unit, count: u16) {
@@ -79,14 +79,10 @@ fn set_amphibious_turn_history(game_config: &GameConfig, state: &mut GameState, 
 
 /// Build a tail unload move: a transport carrying `count` infantry, resting at `sea`, unloading
 /// at `land`.
-fn unload_move(game_config: &GameConfig, sea: u16, land: u16, count: u16) -> axis_engine::domain::stack::UnitMove {
+fn unload_move(game_config: &GameConfig, sea: impl Into<TerritoryId>, land: impl Into<TerritoryId>, count: u16) -> axis_engine::domain::stack::UnitMove {
     let rules = game_config.try_rules().expect("validated");
-    let carrier = wire_stack_carrier(
-        power(game_config, RED).id,
-        UnitId::new(TRANSPORT),
-        unit_stacks_single(wire_stack_new(RED, INFANTRY, count)),
-    );
-    unload_tail_move(&rules, TerritoryId::new(sea), TerritoryId::new(land), carrier)
+    let carrier = wire_stack_carrier(power(game_config, RED).id, TRANSPORT, unit_stacks_single(wire_stack_new(RED, INFANTRY, count)));
+    unload_tail_move(&rules, sea, land, carrier)
 }
 
 fn battleship_selection(
@@ -96,7 +92,7 @@ fn battleship_selection(
     land: Territory,
     count: u16,
 ) -> axis_engine::domain::api::openapi_gen::BombardSelection {
-    let stack = state.board.stacks_in(sea.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP)).expect("battleship in sea");
+    let stack = state.board.stacks_in(sea.id).iter().find(|s| s.unit == BATTLESHIP).expect("battleship in sea");
     let mut wire = UnitStack::to_wire(&game_config.try_rules().expect("validated"), stack);
     wire.count = count;
     bombard_selection(sea.id, land.id, wire)
@@ -134,7 +130,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     set_amphibious_turn_history(&game_config, &mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(BLUE_BEACH, BattleKind::Amphibious), &mut rng).unwrap();
     play_select_battleships(&game_config, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
 
     assert_eq!(
@@ -159,7 +155,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     // The sole defender was staged as a bombard casualty, not removed outright — it still fought
     // round 1 (as the only defender) before being eliminated, so by the time this call returns the
     // battle has already run its course.
-    let blue_infantry_left: u16 = state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum();
+    let blue_infantry_left: u16 = state.board.stacks_in(BLUE_BEACH).iter().filter(|s| s.power == BLUE).map(|s| s.count).sum();
     assert_eq!(blue_infantry_left, 0, "bombard casualty eliminated once round 1 (in which it fought) resolved");
     assert!(
         state.active_battle.is_none() || state.active_battle.as_ref().unwrap().attacker_hits.is_empty(),
@@ -211,7 +207,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     set_amphibious_turn_history(&game_config, &mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(BLUE_BEACH, BattleKind::Amphibious), &mut rng).unwrap();
     play_select_battleships(&game_config, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
     assert_eq!(
         state.phase,
@@ -229,13 +225,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
         "AAA still gets its chance after bombard resolves"
     );
 
-    let blue_infantry_before_round_one: u16 = state
-        .board
-        .stacks_in(TerritoryId::new(BLUE_BEACH))
-        .iter()
-        .filter(|s| s.power == PowerId::new(BLUE) && s.unit == UnitId::new(INFANTRY))
-        .map(|s| s.count)
-        .sum();
+    let blue_infantry_before_round_one: u16 = state.board.stacks_in(BLUE_BEACH).iter().filter(|s| s.power == BLUE && s.unit == INFANTRY).map(|s| s.count).sum();
     assert_eq!(
         blue_infantry_before_round_one, 2,
         "bombard casualty is still on the board — round 1 hasn't run yet"
@@ -257,7 +247,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
-                let stack = state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == blue.id).cloned();
+                let stack = state.board.stacks_in(BLUE_BEACH).iter().find(|s| s.power == blue.id).cloned();
                 let casualties = match stack {
                     Some(s) if hits > 0 => unit_stacks_single(wire_stack_new(BLUE, s.unit.get(), hits.min(s.count))),
                     _ => Vec::new(),
@@ -272,13 +262,12 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
             } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 // Prefer the spare fighter as the casualty so assignment stays unambiguous.
-                let fighter_stack =
-                    state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == red.id && s.unit == UnitId::new(FIGHTER)).cloned();
+                let fighter_stack = state.board.stacks_in(BLUE_BEACH).iter().find(|s| s.power == red.id && s.unit == FIGHTER).cloned();
                 let (layer, stack) = match fighter_stack {
                     Some(s) => (BoardLayer::Default, Some(s)),
                     None => (
                         BoardLayer::Beaches,
-                        state.board.stacks_in_beaches(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == red.id).cloned(),
+                        state.board.stacks_in_beaches(BLUE_BEACH).iter().find(|s| s.power == red.id).cloned(),
                     ),
                 };
                 let casualties = match &stack {
@@ -299,13 +288,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
         }
     }
 
-    let blue_infantry_final: u16 = state
-        .board
-        .stacks_in(TerritoryId::new(BLUE_BEACH))
-        .iter()
-        .filter(|s| s.power == PowerId::new(BLUE) && s.unit == UnitId::new(INFANTRY))
-        .map(|s| s.count)
-        .sum();
+    let blue_infantry_final: u16 = state.board.stacks_in(BLUE_BEACH).iter().filter(|s| s.power == BLUE && s.unit == INFANTRY).map(|s| s.count).sum();
     assert!(
         blue_infantry_final <= 1,
         "the staged bombard casualty is gone once round 1 has resolved (at most the non-staged infantry remains)"
@@ -337,7 +320,7 @@ fn bombard_then_aaa_still_fires() {
     set_amphibious_turn_history(&game_config, &mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(BLUE_BEACH, BattleKind::Amphibious), &mut rng).unwrap();
     play_select_battleships(&game_config, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
     assert_eq!(
         state.phase,
@@ -379,7 +362,7 @@ fn no_bombard_capable_ship_skips_bombard_phase() {
     set_amphibious_turn_history(&game_config, &mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(BLUE_BEACH, BattleKind::Amphibious), &mut rng).unwrap();
 
     assert_ne!(
         state.phase,
@@ -417,7 +400,7 @@ fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
     set_amphibious_turn_history(&game_config, &mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(BLUE_BEACH, BattleKind::Amphibious), &mut rng).unwrap();
     play_select_battleships(&game_config, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
 
     assert_eq!(
@@ -462,7 +445,7 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
     ]);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(BLUE_BEACH, BattleKind::Amphibious), &mut rng).unwrap();
     play_select_battleships(&game_config, &mut state, &mut rng, vec![(channel, blue_beach, 1), (red_sea, blue_beach, 1)]);
 
     assert_eq!(

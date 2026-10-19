@@ -262,6 +262,7 @@ mod tests {
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::{CombatStats, GameConfig, HitConstraint, Territory, Unit, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
+    use crate::domain::catalog::TerritoryId;
     use crate::domain::catalog::test::{
         BLUE, HOME_A, HOME_B, HOME_C, RED, UNIT_INFANTRY, UNIT_TANK, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
     };
@@ -326,17 +327,14 @@ mod tests {
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
         let stack = UnitStack::from_wire(&rules, &wire_stack_new(RED, 0u16, 1)).expect("stack");
-        let seed = UnitMove::for_search(TerritoryId::new(HOME_A), vec![], stack, BoardLayer::Default, &rules).unwrap();
+        let seed = UnitMove::for_search(HOME_A, vec![], stack, BoardLayer::Default, &rules).unwrap();
         let batch = UnitMoves::new(vec![seed]);
         let graded = graded_travel_destinations(&state, batch.select(0), &BTreeSet::new(), false);
 
-        let mid = graded.iter().find(|e| e.error.is_some() && last_travel_id(&e.path) == TerritoryId::new(HOME_B)).expect("friendly midpath");
-        assert_eq!(
-            mid.error,
-            Some(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(TerritoryId::new(HOME_B))))
-        );
+        let mid = graded.iter().find(|e| e.error.is_some() && last_travel_id(&e.path) == HOME_B).expect("friendly midpath");
+        assert_eq!(mid.error, Some(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(HOME_B))));
 
-        let hostile = graded.iter().find(|e| e.error.is_none() && last_travel_id(&e.path) == TerritoryId::new(HOME_C)).expect("hostile end");
+        let hostile = graded.iter().find(|e| e.error.is_none() && last_travel_id(&e.path) == HOME_C).expect("hostile end");
         assert!(hostile.error.is_none(), "hostile combat end should be legal");
     }
 
@@ -376,10 +374,7 @@ mod tests {
         let graded = graded_load_destinations(&state, batch.select(0));
         assert_eq!(
             graded.iter().map(|e| (&e.path, &e.error)).collect::<Vec<_>>(),
-            vec![(
-                &vec![],
-                &Some(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(TerritoryId::new(HOME_A))))
-            )]
+            vec![(&vec![], &Some(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(HOME_A))))]
         );
     }
 
@@ -394,24 +389,17 @@ mod tests {
             .sea()
             .land(1, RED)
             .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
-            .edges([(HOME_A, 1u16), (1u16, HOME_C)])
+            .edges([(HOME_A, TerritoryId(1)), (TerritoryId(1), HOME_C)])
             .stacks([
                 (HOME_A, wire_stack_new(RED, 0u16, 1)),
-                (1u16, wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))),
+                (TerritoryId(1), wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))),
             ])
             .expect_build("graded-load-after-unload");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::NoncombatMove;
         let stack = UnitStack::from_wire(&rules, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).expect("carrier");
-        let seed = UnitMove::for_search(
-            TerritoryId::new(1),
-            vec![MoveAction::Unload(TerritoryId::new(HOME_C))],
-            stack,
-            BoardLayer::Default,
-            &rules,
-        )
-        .unwrap();
+        let seed = UnitMove::for_search(TerritoryId::new(1), vec![MoveAction::Unload(HOME_C)], stack, BoardLayer::Default, &rules).unwrap();
         let batch = UnitMoves::new(vec![seed]);
         let graded = graded_load_destinations(&state, batch.select(0));
         assert!(graded.is_empty(), "no load lands after unload on path: {graded:?}");
@@ -435,7 +423,7 @@ mod tests {
                 other => panic!("expected unload suffix, got {other:?}"),
             })
             .collect();
-        assert_eq!(lands, BTreeSet::from([TerritoryId::new(HOME_A), TerritoryId::new(HOME_C)]));
+        assert_eq!(lands, BTreeSet::from([HOME_A, HOME_C]));
         assert!(graded.iter().all(|e| e.error.is_none()));
     }
 
@@ -449,10 +437,7 @@ mod tests {
         let cargo = UnitStack::from_wire(&rules, &wire_stack_new(RED, 0u16, 1)).expect("infantry");
         let seed = UnitMove::for_search(
             TerritoryId::new(1),
-            vec![MoveAction::Load {
-                territory: TerritoryId::new(HOME_A),
-                cargo,
-            }],
+            vec![MoveAction::Load { territory: HOME_A, cargo }],
             empty,
             BoardLayer::Default,
             &rules,
@@ -468,6 +453,6 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert!(lands.contains(&TerritoryId::new(HOME_C)), "loaded tip should unlock unload lands: {lands:?}");
+        assert!(lands.contains(&HOME_C), "loaded tip should unlock unload lands: {lands:?}");
     }
 }

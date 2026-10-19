@@ -96,14 +96,14 @@ mod tests {
     fn research_config() -> openapi_gen::GameConfig {
         let mut game_config = GameConfigBuilder::new("research")
             .alliance()
-            .power(0, 40)
+            .power(0u16, 40)
             .unit(UNIT_INFANTRY.clone())
-            .land(2, 0)
-            .land(2, 0)
+            .land(2, 0u16)
+            .land(2, 0u16)
             .structure(crate::domain::structure::test::industrial_complex())
-            .structure_at(0, 0)
-            .edge(0, 1)
-            .victory_cities_to_win([(0, 1)])
+            .structure_at(0u16, 0u16)
+            .edge(0u16, 1u16)
+            .victory_cities_to_win([(0u16, 1)])
             .expect_build("research fixture");
         game_config.rules.techs = openapi_gen::RulesOverlayTechs {
             additional_properties: BTreeMap::from([
@@ -113,9 +113,9 @@ mod tests {
             ]),
         };
         if let Some(en) = game_config.strings.as_mut().and_then(|s| s.additional_properties.get_mut("en")) {
-            en.insert_tech(0, "Alpha");
-            en.insert_tech(1, "Beta");
-            en.insert_tech(2, "Gamma");
+            en.insert_tech(0u16, "Alpha");
+            en.insert_tech(1u16, "Beta");
+            en.insert_tech(2u16, "Gamma");
         }
         game_config.rules.options = Some(Options {
             research: Some(WireResearchRules {

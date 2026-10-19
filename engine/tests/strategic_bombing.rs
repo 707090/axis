@@ -20,7 +20,7 @@ use axis_engine::domain::validate_battle_order;
 use axis_engine::random::test::TestGameRng;
 
 const SBR_BOMBER: u16 = 1;
-const SBR_FIGHTER: u16 = 2;
+const SBR_FIGHTER: UnitId = UnitId::new(2);
 
 #[test]
 fn sbr_combat_move_places_bomber_in_structure_airspace() {
@@ -39,8 +39,8 @@ fn sbr_combat_move_places_bomber_in_structure_airspace() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    assert!(state.board.stacks_in(TerritoryId::new(HOME_B)).is_empty());
-    assert_eq!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).len(), 1);
+    assert!(state.board.stacks_in(HOME_B).is_empty());
+    assert_eq!(state.board.stacks_in_airspace(HOME_B).len(), 1);
 }
 
 #[test]
@@ -59,10 +59,7 @@ fn sbr_pending_after_combat_move() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    assert_eq!(
-        state.pending_battles(),
-        vec![PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)]
-    );
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(HOME_B, BattleKind::StrategicBombing)]);
 }
 
 #[test]
@@ -86,15 +83,15 @@ fn split_bombers_identical_path_create_regular_and_sbr_pending() {
     assert_eq!(
         pending,
         vec![
-            PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
-            PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::Regular),
+            PendingBattle::new(HOME_B, BattleKind::StrategicBombing),
+            PendingBattle::new(HOME_B, BattleKind::Regular),
         ]
     );
     assert_eq!(
-        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit == UnitId::new(BOMBER)).map(|s| s.count).sum::<u16>(),
+        state.board.stacks_in(HOME_B).iter().filter(|s| s.unit == BOMBER).map(|s| s.count).sum::<u16>(),
         1
     );
-    assert_eq!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).iter().map(|s| s.count).sum::<u16>(), 1);
+    assert_eq!(state.board.stacks_in_airspace(HOME_B).iter().map(|s| s.count).sum::<u16>(), 1);
 }
 
 #[test]
@@ -106,7 +103,7 @@ fn sbr_must_resolve_before_regular_battle() {
     assert_eq!(
         validate_battle_order(&pending, &pending[1]).unwrap_err(),
         CombatError::MustResolveFirst {
-            territory: TerritoryId::new(HOME_A),
+            territory: HOME_A,
             kind: BattleKind::Regular,
             required: BattleKind::StrategicBombing,
         }
@@ -131,15 +128,15 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
         )
         .unwrap();
 
-    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(HOME_B, BattleKind::StrategicBombing), &mut rng).unwrap();
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("bombed territory has IC").damage, 2);
-    assert!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).is_empty());
+    assert_eq!(state.structure_at(HOME_B).expect("bombed territory has IC").damage, 2);
+    assert!(state.board.stacks_in_airspace(HOME_B).is_empty());
     // Surviving bombers retreat then flatten into Default when combat ends.
     assert_eq!(
-        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit == UnitId::new(BOMBER)).map(|s| s.count).sum::<u16>(),
+        state.board.stacks_in(HOME_B).iter().filter(|s| s.unit == BOMBER).map(|s| s.count).sum::<u16>(),
         1
     );
 }
@@ -174,7 +171,7 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
         )
         .unwrap();
 
-    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(HOME_B, BattleKind::StrategicBombing), &mut rng).unwrap();
 
     // Facility AA rolls one die per bomber (not three from ground guns), so exactly one hit lands.
     assert_eq!(
@@ -233,9 +230,7 @@ fn escort_alone_needs_bomber_when_flag_on() {
         .unwrap_err();
     assert_eq!(
         err,
-        NextPhaseError::MovementError(MovementError::NeedsCompanion(NeedsCompanion::EscortWithoutBomber {
-            destination: TerritoryId::new(HOME_B),
-        }))
+        NextPhaseError::MovementError(MovementError::NeedsCompanion(NeedsCompanion::EscortWithoutBomber { destination: HOME_B }))
     );
 }
 
@@ -267,20 +262,14 @@ fn escort_sbr_move_and_commit_when_flag_on() {
         )
         .unwrap();
 
-    assert_eq!(state.phase, TurnPhase::CommitInterceptors { power: PowerId::new(BLUE) });
-    assert_eq!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).iter().map(|s| s.count).sum::<u16>(), 2);
+    assert_eq!(state.phase, TurnPhase::CommitInterceptors { power: BLUE });
+    assert_eq!(state.board.stacks_in_airspace(HOME_B).iter().map(|s| s.count).sum::<u16>(), 2);
 
-    state
-        .play_wire(
-            &rules,
-            &commit_interceptor_at(TerritoryId::new(HOME_B), wire_stack_new(BLUE, SBR_FIGHTER, 2)),
-            &mut rng,
-        )
-        .unwrap();
+    state.play_wire(&rules, &commit_interceptor_at(HOME_B, wire_stack_new(BLUE, SBR_FIGHTER, 2)), &mut rng).unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     assert_eq!(
-        state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).iter().filter(|s| s.power.get() == BLUE).map(|s| s.count).sum::<u16>(),
+        state.board.stacks_in_airspace(HOME_B).iter().filter(|s| s.power == BLUE).map(|s| s.count).sum::<u16>(),
         2
     );
 }
@@ -312,14 +301,8 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
             &mut rng,
         )
         .unwrap();
-    state
-        .play_wire(
-            &rules,
-            &commit_interceptor_at(TerritoryId::new(HOME_B), wire_stack_new(BLUE, SBR_FIGHTER, 2)),
-            &mut rng,
-        )
-        .unwrap();
-    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing), &mut rng).unwrap();
+    state.play_wire(&rules, &commit_interceptor_at(HOME_B, wire_stack_new(BLUE, SBR_FIGHTER, 2)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(HOME_B, BattleKind::StrategicBombing), &mut rng).unwrap();
 
     assert_eq!(
         state.phase,
@@ -353,12 +336,12 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
 
     // Escort destroyed; bomber retreated then flattened when combat ended.
     assert!(state.active_battle.is_none());
-    assert!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).is_empty());
+    assert!(state.board.stacks_in_airspace(HOME_B).is_empty());
     assert_eq!(
-        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit == UnitId::new(SBR_BOMBER)).map(|s| s.count).sum::<u16>(),
+        state.board.stacks_in(HOME_B).iter().filter(|s| s.unit == UnitId::new(SBR_BOMBER)).map(|s| s.count).sum::<u16>(),
         1
     );
-    assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("IC").damage, 2);
+    assert_eq!(state.structure_at(HOME_B).expect("IC").damage, 2);
 }
 
 #[test]
@@ -389,26 +372,20 @@ fn flag_on_no_interceptors_still_withdraws_escorts_before_aa() {
         .unwrap();
     // Empty commit — no interceptors.
     state.play_wire(&rules, &commit_interceptors_empty(), &mut rng).unwrap();
-    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(HOME_B, BattleKind::StrategicBombing), &mut rng).unwrap();
 
     assert!(state.active_battle.is_none());
     // Combat ended → overlays flattened; escort + bomber land on Default at the raid site.
-    assert!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).is_empty());
+    assert!(state.board.stacks_in_airspace(HOME_B).is_empty());
     assert_eq!(
-        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit == UnitId::new(SBR_BOMBER)).map(|s| s.count).sum::<u16>(),
+        state.board.stacks_in(HOME_B).iter().filter(|s| s.unit == UnitId::new(SBR_BOMBER)).map(|s| s.count).sum::<u16>(),
         1
     );
     assert_eq!(
-        state
-            .board
-            .stacks_in(TerritoryId::new(HOME_B))
-            .iter()
-            .filter(|s| s.unit == UnitId::new(SBR_FIGHTER) && s.power.get() == RED)
-            .map(|s| s.count)
-            .sum::<u16>(),
+        state.board.stacks_in(HOME_B).iter().filter(|s| s.unit == SBR_FIGHTER && s.power == RED).map(|s| s.count).sum::<u16>(),
         1
     );
-    assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("IC").damage, 2);
+    assert_eq!(state.structure_at(HOME_B).expect("IC").damage, 2);
 }
 
 /// SBR must fully resolve before any amphibious assault, even a trivial/undefended one reached via
@@ -417,8 +394,8 @@ fn flag_on_no_interceptors_still_withdraws_escorts_before_aa() {
 /// Combat Move commit, racing ahead of the still-pending SBR raid.
 #[test]
 fn sbr_resolves_before_trivial_amphibious_assault_materializes() {
-    const SEA: u16 = 2;
-    const TARGET_LAND: u16 = 3;
+    const SEA: TerritoryId = TerritoryId::new(2);
+    const TARGET_LAND: TerritoryId = TerritoryId::new(3);
 
     let mut rng = TestGameRng::new();
     rng.constant(2); // Facility AA misses (threshold 1); the damage die is worth 2.
@@ -434,7 +411,7 @@ fn sbr_resolves_before_trivial_amphibious_assault_materializes() {
         .edges([(HOME_A, HOME_B), (SEA, TARGET_LAND)])
         .stack(HOME_A, wire_stack_new(RED, SBR_BOMBER, 1))
         .stack(SEA, wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))))
-        .structure_at(HOME_B, 0)
+        .structure_at(HOME_B, 0u16)
         .expect_build("sbr-before-amphibious ruleset");
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -459,18 +436,18 @@ fn sbr_resolves_before_trivial_amphibious_assault_materializes() {
     assert_eq!(
         state.pending_battles(),
         vec![
-            PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
-            PendingBattle::trivial(TerritoryId::new(TARGET_LAND), BattleKind::Amphibious),
+            PendingBattle::new(HOME_B, BattleKind::StrategicBombing),
+            PendingBattle::trivial(TARGET_LAND, BattleKind::Amphibious),
         ]
     );
     assert!(
-        state.board.stacks_in_beaches(TerritoryId::new(TARGET_LAND)).is_empty(),
+        state.board.stacks_in_beaches(TARGET_LAND).is_empty(),
         "amphibious cargo must not materialize before the pending SBR raid resolves"
     );
 
-    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(HOME_B, BattleKind::StrategicBombing), &mut rng).unwrap();
 
     // SBR is now fully resolved; the trivial amphibious assault auto-drains behind it.
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert_eq!(state.owner(TerritoryId::new(TARGET_LAND)).map(|p| p.id.get()), Some(RED));
+    assert_eq!(state.owner(TARGET_LAND).map(|p| p.id), Some(RED));
 }

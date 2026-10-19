@@ -17,9 +17,9 @@ use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestGameRng;
 
-const AAA: u16 = 1;
-const TRANSPORT: u16 = 1;
-const DESTROYER: u16 = 2;
+const AAA: UnitId = UnitId::new(1);
+const TRANSPORT: UnitId = UnitId::new(1);
+const DESTROYER: UnitId = UnitId::new(2);
 
 #[test]
 fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
@@ -46,8 +46,8 @@ fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert!(state.pending_battles().is_empty());
-    assert_eq!(state.owner(TerritoryId::new(HOME_B)).map(|p| p.id.get()), Some(RED));
-    assert!(state.turn_history.has_combat_concluded(TerritoryId::new(HOME_B)));
+    assert_eq!(state.owner(HOME_B).map(|p| p.id), Some(RED));
+    assert!(state.turn_history.has_combat_concluded(HOME_B));
 }
 
 #[test]
@@ -74,12 +74,12 @@ fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert_eq!(state.owner(TerritoryId::new(HOME_B)).map(|p| p.id.get()), Some(RED));
+    assert_eq!(state.owner(HOME_B).map(|p| p.id), Some(RED));
     assert!(
-        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().all(|s| s.unit != UnitId::new(AAA)),
+        state.board.stacks_in(HOME_B).iter().all(|s| s.unit != AAA),
         "1942 2e: AAA guns are destroyed on capture, not transferred"
     );
-    assert!(state.turn_history.has_combat_concluded(TerritoryId::new(HOME_B)));
+    assert!(state.turn_history.has_combat_concluded(HOME_B));
 }
 
 #[test]
@@ -112,8 +112,8 @@ fn transport_only_sea_auto_sinks_transports_and_cargo() {
     assert!(state.pending_battles().is_empty());
     let sea_b = state.board.stacks_in(TerritoryId::new(1));
     assert_eq!(sea_b.len(), 1);
-    assert_eq!(sea_b[0].unit, UnitId::new(DESTROYER));
-    assert_eq!(sea_b[0].power, PowerId::new(RED));
+    assert_eq!(sea_b[0].unit, DESTROYER);
+    assert_eq!(sea_b[0].power, RED);
     assert!(state.turn_history.has_combat_concluded(TerritoryId::new(1)));
 }
 
@@ -140,7 +140,7 @@ fn staying_warships_that_sink_transports_are_marked_moved() {
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     let sea_a = state.board.stacks_in(TerritoryId::new(0));
     assert_eq!(sea_a.len(), 1);
-    assert_eq!(sea_a[0].unit, UnitId::new(DESTROYER));
+    assert_eq!(sea_a[0].unit, DESTROYER);
     assert!(sea_a[0].moved);
     assert!(state.turn_history.has_combat_concluded(TerritoryId::new(0)));
 }
@@ -186,15 +186,15 @@ fn amphibious_trivial_invading_sea_still_marks_its_warship_moved() {
         "fully trivial amphibious assault (trivial sea + undefended beach) resolves in one action"
     );
     let channel = state.board.stacks_in(TerritoryId::new(0));
-    let destroyer = channel.iter().find(|s| s.unit == UnitId::new(DESTROYER)).expect("destroyer remains in the channel");
-    assert_eq!(destroyer.power, PowerId::new(RED));
+    let destroyer = channel.iter().find(|s| s.unit == DESTROYER).expect("destroyer remains in the channel");
+    assert_eq!(destroyer.power, RED);
     assert!(
         destroyer.moved,
         "the warship that fought (and auto-won) the trivial sea battle must be marked moved"
     );
-    assert!(!channel.iter().any(|s| s.power.get() == BLUE), "Blue's defenseless transport was destroyed");
+    assert!(!channel.iter().any(|s| s.power == BLUE), "Blue's defenseless transport was destroyed");
     assert_eq!(
-        state.owner(TerritoryId::new(1)).map(|p| p.id.get()),
+        state.owner(TerritoryId::new(1)).map(|p| p.id),
         Some(RED),
         "Red captures the now-undefended beach"
     );
@@ -228,7 +228,7 @@ fn amphibious_empty_beach_with_clear_seas_auto_captures() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(RED));
+    assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id), Some(RED));
     assert!(state.turn_history.has_combat_concluded(TerritoryId::new(2)));
     assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
 }
@@ -266,9 +266,9 @@ fn amphibious_transport_only_sea_auto_sinks_and_marks_concluded() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(RED));
+    assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id), Some(RED));
     assert!(
-        !state.board.stacks_in(TerritoryId::new(1)).iter().any(|s| s.power == PowerId::new(BLUE)),
+        !state.board.stacks_in(TerritoryId::new(1)).iter().any(|s| s.power == BLUE),
         "enemy transport was trivially sunk"
     );
     assert!(state.turn_history.has_combat_concluded(TerritoryId::new(1)));
@@ -315,7 +315,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
         vec![PendingBattle::new(2u16, BattleKind::Amphibious)],
         "contested sea keeps the assault non-trivial"
     );
-    assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(BLUE));
+    assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id), Some(BLUE));
 
     state.play_wire(&rules, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
     assert_eq!(
@@ -331,7 +331,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
 
     // Sea cleared; empty beach is trivial and auto-captures via amphibious chain short-circuit.
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(RED));
+    assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id), Some(RED));
     assert!(state.turn_history.has_combat_concluded(TerritoryId::new(1)));
     assert!(state.turn_history.has_combat_concluded(TerritoryId::new(2)));
 }
@@ -386,7 +386,7 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
         pending.iter().any(|b| b.territory == TerritoryId::new(3) && b.kind == BattleKind::Regular && b.trivial),
         "empty land waits behind amphibious: {pending:?}"
     );
-    assert_eq!(state.owner(TerritoryId::new(3)).map(|p| p.id.get()), Some(BLUE));
+    assert_eq!(state.owner(TerritoryId::new(3)).map(|p| p.id), Some(BLUE));
 
     state.play_wire(&rules, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
     assert_eq!(
@@ -401,8 +401,8 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
     state.play_wire(&rules, &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, 0u16, 1))), &mut rng).unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(RED));
-    assert_eq!(state.owner(TerritoryId::new(3)).map(|p| p.id.get()), Some(RED));
+    assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id), Some(RED));
+    assert_eq!(state.owner(TerritoryId::new(3)).map(|p| p.id), Some(RED));
     assert!(state.pending_battles().is_empty());
     assert!(state.turn_history.has_combat_concluded(TerritoryId::new(2)));
     assert!(state.turn_history.has_combat_concluded(TerritoryId::new(3)));

@@ -502,13 +502,13 @@ mod tests {
     use crate::domain::state::GameState;
     use crate::random::test::TestGameRng;
 
-    const SHORE: u16 = 0;
-    const SEA: u16 = 1;
-    const BEACH: u16 = 2;
-    const INF: u16 = 0;
-    const AAA: u16 = 1;
-    const TRANSPORT: u16 = 2;
-    const DESTROYER: u16 = 3;
+    const SHORE: TerritoryId = TerritoryId(0);
+    const SEA: TerritoryId = TerritoryId(1);
+    const BEACH: TerritoryId = TerritoryId(2);
+    const INF: UnitId = UnitId(0);
+    const AAA: UnitId = UnitId(1);
+    const TRANSPORT: UnitId = UnitId(2);
+    const DESTROYER: UnitId = UnitId(3);
 
     /// 1942-shaped hold: one infantry-only slot + one infantry/AAA slot.
     fn transport_1942_inf_aaa() -> Unit {
@@ -525,12 +525,12 @@ mod tests {
                         CargoSlot {
                             min: 0,
                             max: 1,
-                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INF] }),
+                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INF.0] }),
                         },
                         CargoSlot {
                             min: 0,
                             max: 1,
-                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INF, AAA] }),
+                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INF.0, AAA.0] }),
                         },
                     ],
                 }]),
@@ -539,7 +539,9 @@ mod tests {
     }
 
     /// Shore (RED) — sea — beach (BLUE), with optional starting stacks.
-    fn amph_config(stacks: impl IntoIterator<Item = (u16, crate::domain::api::openapi_gen::UnitStack)>) -> crate::domain::api::openapi_gen::GameConfig {
+    fn amph_config(
+        stacks: impl IntoIterator<Item = (impl Into<TerritoryId>, crate::domain::api::openapi_gen::UnitStack)>,
+    ) -> crate::domain::api::openapi_gen::GameConfig {
         GameConfigBuilder::new("aaa-cargo-amph")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -581,10 +583,7 @@ mod tests {
             )
             .unwrap_err();
 
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::CarrierGroupCannotLoad { unit: UnitId::new(TRANSPORT) })
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::CarrierGroupCannotLoad { unit: TRANSPORT }));
         assert_eq!(state.board, before.board, "rejected load must not touch the board");
     }
 
@@ -608,10 +607,7 @@ mod tests {
             )
             .unwrap_err();
 
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::CarrierGroupCannotLoad { unit: UnitId::new(TRANSPORT) })
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::CarrierGroupCannotLoad { unit: TRANSPORT }));
     }
 
     #[test]
@@ -692,7 +688,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(err, NextPhaseError::MovementError(MovementError::NoCombatMovement { unit: UnitId::new(AAA) }));
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::NoCombatMovement { unit: AAA }));
     }
 
     #[test]
@@ -717,7 +713,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(err, NextPhaseError::MovementError(MovementError::NoCombatMovement { unit: UnitId::new(AAA) }));
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::NoCombatMovement { unit: AAA }));
     }
 
     #[test]
@@ -740,7 +736,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(err, NextPhaseError::MovementError(MovementError::NoCombatMovement { unit: UnitId::new(AAA) }));
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::NoCombatMovement { unit: AAA }));
     }
 
     #[test]
@@ -773,9 +769,8 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-        let hold =
-            state.board.stacks_in(TerritoryId::new(1)).iter().find(|s| s.unit.get() == TRANSPORT).and_then(|s| s.cargo(&rules).ok()).expect("transport cargo");
-        assert!(hold.iter().any(|s| s.unit.get() == AAA), "AAA stays aboard");
+        let hold = state.board.stacks_in(TerritoryId::new(1)).iter().find(|s| s.unit == TRANSPORT).and_then(|s| s.cargo(&rules).ok()).expect("transport cargo");
+        assert!(hold.iter().any(|s| s.unit == AAA), "AAA stays aboard");
     }
 
     #[test]
@@ -807,14 +802,8 @@ mod tests {
             )
             .unwrap();
 
-        assert!(
-            state.board.stacks_in(TerritoryId::new(BEACH)).iter().any(|s| s.unit.get() == AAA),
-            "AAA unloaded in noncombat"
-        );
-        assert!(
-            state.board.stacks_in(TerritoryId::new(SHORE)).iter().all(|s| s.unit.get() != AAA),
-            "AAA left the load shore"
-        );
+        assert!(state.board.stacks_in(BEACH).iter().any(|s| s.unit == AAA), "AAA unloaded in noncombat");
+        assert!(state.board.stacks_in(SHORE).iter().all(|s| s.unit != AAA), "AAA left the load shore");
     }
 
     #[test]
@@ -829,9 +818,9 @@ mod tests {
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
         let carrier = UnitStack::from_wire(&rules, &wire_stack_carrier(RED, TRANSPORT, Vec::new())).expect("carrier");
-        let cargo = legal_load_cargo(&state, TerritoryId::new(SEA), TerritoryId::new(SHORE), &carrier);
-        assert!(cargo.iter().all(|s| s.unit.get() != AAA), "AAA omitted from combat load candidates: {cargo:?}");
-        assert!(cargo.iter().any(|s| s.unit.get() == INF), "infantry still loadable");
+        let cargo = legal_load_cargo(&state, SEA, SHORE, &carrier);
+        assert!(cargo.iter().all(|s| s.unit != AAA), "AAA omitted from combat load candidates: {cargo:?}");
+        assert!(cargo.iter().any(|s| s.unit == INF), "infantry still loadable");
     }
 
     #[test]
@@ -844,7 +833,7 @@ mod tests {
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
         let carrier = UnitStack::from_wire(&rules, &wire_stack_carrier(RED, TRANSPORT, unit_stacks_single(wire_stack_new(RED, AAA, 1)))).expect("carrier");
-        let lands = legal_unload_destinations(&state, TerritoryId::new(SEA), &carrier);
+        let lands = legal_unload_destinations(&state, SEA, &carrier);
         assert!(lands.is_empty(), "no combat unload lands with AAA aboard: {lands:?}");
     }
 }

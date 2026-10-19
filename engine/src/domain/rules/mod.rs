@@ -280,12 +280,12 @@ mod tests {
     use crate::domain::catalog::test::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
     use crate::domain::rules::test::GameConfigBuilder;
 
-    const RED: u16 = 0;
-    const INFANTRY: u16 = 0;
-    const FIGHTER: u16 = 0;
-    const TRANSPORT: u16 = 0;
+    const RED: PowerId = PowerId(0);
+    const INFANTRY: UnitId = UnitId(0);
+    const FIGHTER: UnitId = UnitId(0);
+    const TRANSPORT: UnitId = UnitId(0);
     const HOME: u16 = 0;
-    const SEA: u16 = 1;
+    const SEA: TerritoryId = TerritoryId(1);
 
     #[test]
     fn example_tiny_is_valid() {
@@ -454,8 +454,8 @@ mod tests {
             .sea()
             .sea()
             .land(1, RED)
-            .edges([(0, 2), (1, 2)])
-            .canal("Gap", (0, 1), [2])
+            .edges([(0u16, 2u16), (1u16, 2u16)])
+            .canal("Gap", (0u16, 1u16), [2u16])
             .build()
             .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::CanalEndpointsNotAdjacent { .. })));
@@ -470,8 +470,8 @@ mod tests {
             .land(1, RED)
             .sea()
             .land(1, RED)
-            .edges([(0, 1), (0, 2), (1, 2)])
-            .canal("Wrong", (0, 1), [2])
+            .edges([(0u16, 1u16), (0u16, 2u16), (1u16, 2u16)])
+            .canal("Wrong", (0u16, 1u16), [2u16])
             .build()
             .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::CanalEndpointNotSea { .. })));
@@ -486,8 +486,8 @@ mod tests {
             .sea()
             .sea()
             .sea()
-            .edges([(0, 1), (0, 2), (1, 2)])
-            .canal("Wrong", (0, 1), [2])
+            .edges([(0u16, 1u16), (0u16, 2u16), (1u16, 2u16)])
+            .canal("Wrong", (0u16, 1u16), [2u16])
             .build()
             .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::CanalControllerNotLand { .. })));
@@ -502,9 +502,9 @@ mod tests {
             .sea()
             .sea()
             .land(1, RED)
-            .edges([(0, 1), (0, 2), (1, 2)])
-            .canal("One", (0, 1), [2])
-            .canal("Two", (1, 0), [2])
+            .edges([(0u16, 1u16), (0u16, 2u16), (1u16, 2u16)])
+            .canal("One", (0u16, 1u16), [2u16])
+            .canal("Two", (1u16, 0u16), [2u16])
             .build()
             .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateCanal { .. })));

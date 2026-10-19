@@ -27,19 +27,19 @@ fn full_turn_purchase_skip_moves_mobilize() {
     state
         .play_wire(
             &rules,
-            &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))),
+            &mobilization_on(EASTLAND, unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))),
             &mut rng,
         )
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::Purchase);
-    assert_eq!(state.current_power().id, PowerId::new(BLUE));
+    assert_eq!(state.current_power().id, BLUE);
     assert!(state.mobilization_zone.is_empty());
     // 20 - 3 purchase + 3 Eastland income
-    assert_eq!(state.ipc_of(PowerId::new(RED)), 20);
+    assert_eq!(state.ipc_of(RED), 20);
 
-    let east = state.board.stacks_in(TerritoryId::new(EASTLAND));
-    let infantry = east.iter().find(|s| s.power == PowerId::new(RED) && s.unit == UnitId::new(INFANTRY)).expect("red infantry on eastland");
+    let east = state.board.stacks_in(EASTLAND);
+    let infantry = east.iter().find(|s| s.power == RED && s.unit == INFANTRY).expect("red infantry on eastland");
     assert_eq!(infantry.count, 4);
 }
 
@@ -49,7 +49,7 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     let ic = StructureId::new(0);
-    let eastland = TerritoryId::new(EASTLAND).resolve(&rules).clone();
+    let eastland = EASTLAND.resolve(&rules).clone();
     state.structures = PlacedStructures::new();
 
     let purchase = axis_engine::action::PurchaseAction::new(Purchases {

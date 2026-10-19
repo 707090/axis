@@ -19,7 +19,7 @@ use axis_engine::domain::api::openapi_gen::{Territory, TerritoryKind, Unit};
 use axis_engine::domain::catalog::test::{
     BLUE, HIT, MISS, RED, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue,
 };
-use axis_engine::domain::catalog::{Resolve, TerritoryId};
+use axis_engine::domain::catalog::{Resolve, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
@@ -29,10 +29,10 @@ use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestGameRng;
 
-const INFANTRY: u16 = 0;
-const TRANSPORT: u16 = 1;
-const DESTROYER: u16 = 2;
-const BATTLESHIP: u16 = 3;
+const INFANTRY: UnitId = UnitId::new(0);
+const TRANSPORT: UnitId = UnitId::new(1);
+const DESTROYER: UnitId = UnitId::new(2);
+const BATTLESHIP: UnitId = UnitId::new(3);
 
 fn catalog_units() -> Vec<Unit> {
     vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone(), UNIT_BATTLESHIP.clone()]
@@ -75,7 +75,7 @@ fn answer_defender_casualties(state: &mut GameState, rules: &Rules, rng: &mut Te
     } else {
         INFANTRY
     };
-    let available = state.board.stacks_in(territory).iter().filter(|s| s.power.get() == BLUE && s.unit.get() == defender_unit).map(|s| s.count).sum::<u16>();
+    let available = state.board.stacks_in(territory).iter().filter(|s| s.power == BLUE && s.unit == defender_unit).map(|s| s.count).sum::<u16>();
     state
         .play_wire(
             &rules,
@@ -175,11 +175,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert_eq!(
-        state.owner(TerritoryId::new(2)).unwrap().id.get(),
-        RED,
-        "attacker captures the now-undefended land"
-    );
+    assert_eq!(state.owner(TerritoryId::new(2)).unwrap().id, RED, "attacker captures the now-undefended land");
 }
 
 #[test]

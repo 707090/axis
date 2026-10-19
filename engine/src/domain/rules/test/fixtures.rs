@@ -4,6 +4,7 @@ use crate::domain::catalog::test::{
     BLUE, BOMBER, HOME_A, HOME_B, HOME_C, INFANTRY, RED, UNIT_BOMBER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies,
     carrier_for_fighter, powers_red, powers_red_blue,
 };
+use crate::domain::catalog::{TerritoryId, UnitId};
 use crate::domain::structure::test::industrial_complex;
 
 use super::{GameConfigBuilder, red_blue, red_blue_channel, red_land_sea, red_solo};
@@ -40,8 +41,8 @@ pub fn air_fuel_config() -> GameConfig {
 }
 
 pub fn air_assault_linear_config(fuel: u16) -> GameConfig {
-    const AIR_FIGHTER: u16 = 0;
-    const BLUE_INFANTRY: u16 = 1;
+    const AIR_FIGHTER: UnitId = UnitId(0);
+    const BLUE_INFANTRY: UnitId = UnitId(1);
     red_blue_channel()
         .name("air-assault-linear")
         .units([&UNIT_FIGHTER, &UNIT_INFANTRY])
@@ -51,20 +52,20 @@ pub fn air_assault_linear_config(fuel: u16) -> GameConfig {
 }
 
 pub fn air_sea_landing_config() -> GameConfig {
-    const AIR_FIGHTER: u16 = 0;
-    const CARRIER: u16 = 1;
+    const AIR_FIGHTER: UnitId = UnitId(0);
+    const CARRIER: UnitId = UnitId(1);
     const HOSTILE_TRANSPORT: u16 = 2;
-    const BLUE_INFANTRY: u16 = 3;
+    const BLUE_INFANTRY: UnitId = UnitId(3);
     red_blue_channel()
         .name("air-sea-landing")
         .unit(&UNIT_FIGHTER)
-        .unit(carrier_for_fighter(0))
+        .unit(carrier_for_fighter(0u16))
         .unit(&UNIT_TRANSPORT)
         .unit(&UNIT_INFANTRY)
         .stacks([
             (HOME_A, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)),
-            (1, wire_stack_carrier(RED, CARRIER, Vec::new())),
-            (1, wire_stack_carrier(BLUE, HOSTILE_TRANSPORT, Vec::new())),
+            (TerritoryId(1), wire_stack_carrier(RED, CARRIER, Vec::new())),
+            (TerritoryId(1), wire_stack_carrier(BLUE, HOSTILE_TRANSPORT, Vec::new())),
             (HOME_C, wire_stack_new(BLUE, BLUE_INFANTRY, 1)),
         ])
         .expect_build("air-sea-landing ruleset")
@@ -74,8 +75,8 @@ pub fn acc_range_landing_config() -> GameConfig {
     const SEA_A: u16 = 0;
     const SEA_B: u16 = 1;
     const SEA_C: u16 = 2;
-    const AIR_FIGHTER: u16 = 0;
-    const CARRIER: u16 = 1;
+    const AIR_FIGHTER: UnitId = UnitId(0);
+    const CARRIER: UnitId = UnitId(1);
     GameConfigBuilder::new("acc-range-landing")
         .alliances(alliances_axis())
         .powers(powers_red())
@@ -106,13 +107,13 @@ fn red_blue_with_ic_ipc() -> GameConfigBuilder {
 }
 
 pub fn sbr_config() -> GameConfig {
-    red_blue_with_ic_ipc().name("sbr").unit(&UNIT_BOMBER).stack(HOME_A, wire_stack_new(RED, BOMBER, 1)).structure_at(HOME_B, 0).expect_build("sbr ruleset")
+    red_blue_with_ic_ipc().name("sbr").unit(&UNIT_BOMBER).stack(HOME_A, wire_stack_new(RED, BOMBER, 1)).structure_at(HOME_B, 0u16).expect_build("sbr ruleset")
 }
 
 /// Bomber (id 1) + fighter escort/interceptor (id 2) on adjacent homes with an IC on B.
 pub fn sbr_escorts_config() -> GameConfig {
     const SBR_BOMBER: u16 = 1;
-    const SBR_FIGHTER: u16 = 2;
+    const SBR_FIGHTER: UnitId = UnitId(2);
     red_blue_with_ic_ipc()
         .name("sbr-escorts")
         .units([UNIT_BOMBER.clone(), UNIT_FIGHTER.clone()])
@@ -121,7 +122,7 @@ pub fn sbr_escorts_config() -> GameConfig {
             (HOME_A, wire_stack_new(RED, SBR_FIGHTER, 1)),
             (HOME_B, wire_stack_new(BLUE, SBR_FIGHTER, 2)),
         ])
-        .structure_at(HOME_B, 0)
+        .structure_at(HOME_B, 0u16)
         .expect_build("sbr escorts ruleset")
 }
 
@@ -130,7 +131,7 @@ pub fn split_bomber_config() -> GameConfig {
         .name("split-bomber")
         .unit(&UNIT_BOMBER)
         .stacks([(HOME_A, wire_stack_new(RED, BOMBER, 2)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))])
-        .structure_at(HOME_B, 0)
+        .structure_at(HOME_B, 0u16)
         .expect_build("split bomber ruleset")
 }
 
@@ -142,20 +143,23 @@ pub fn transport_config() -> GameConfig {
         .sea()
         .land(1, RED)
         .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
-        .edges([(HOME_A, 1), (1, HOME_C)])
-        .stacks([(HOME_A, wire_stack_new(RED, 0u16, 1)), (1, wire_stack_carrier(RED, 1u16, Vec::new()))])
+        .edges([(HOME_A, TerritoryId(1)), (TerritoryId(1), HOME_C)])
+        .stacks([
+            (HOME_A, wire_stack_new(RED, 0u16, 1)),
+            (TerritoryId(1), wire_stack_carrier(RED, 1u16, Vec::new())),
+        ])
         .expect_build("transport ruleset")
 }
 
 pub fn carrier_sea_setup_with_fighter_in_cargo(fuel: u16) -> GameConfig {
-    const AIR_FIGHTER: u16 = 0;
-    const CARRIER: u16 = 1;
+    const AIR_FIGHTER: UnitId = UnitId(0);
+    const CARRIER: UnitId = UnitId(1);
     red_land_sea()
         .name("carrier-fighter-cargo")
         .unit(&UNIT_FIGHTER)
         .unit(carrier_for_fighter(AIR_FIGHTER))
         .stack(
-            1,
+            1u16,
             wire_stack_carrier(RED, CARRIER, unit_stacks_single(wire_stack_aircraft(RED, AIR_FIGHTER, 1, fuel))),
         )
         .expect_build("carrier-fighter-cargo ruleset")

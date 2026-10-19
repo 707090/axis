@@ -710,9 +710,9 @@ mod combat_roll_query_tests {
         let game_config = support_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let land = TerritoryId::new(HOME_A).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let land = HOME_A.resolve(&rules).clone();
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let infantry = UnitId::new(0).resolve(&rules);
         let artillery = UnitId::new(1).resolve(&rules);
         state.board.add_stack(&rules, land, UnitStack::new(red, infantry.clone(), 3)).unwrap();
@@ -743,8 +743,8 @@ mod combat_roll_query_tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         let sea = TerritoryId::new(0).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let destroyer = UnitId::new(0).resolve(&rules);
         let sub = UnitId::new(1).resolve(&rules);
         state.board.add_stack(&rules, sea, UnitStack::new(red, destroyer.clone(), 1)).unwrap();
@@ -781,11 +781,11 @@ mod bombard_selection_query_tests {
     use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves};
     use crate::domain::state::GameState;
 
-    const CHANNEL: u16 = 0;
-    const BEACH: u16 = 1;
-    const BATTLESHIP: u16 = 1;
-    const CRUISER: u16 = 2;
-    const TRANSPORT: u16 = 3;
+    const CHANNEL: TerritoryId = TerritoryId(0);
+    const BEACH: TerritoryId = TerritoryId(1);
+    const BATTLESHIP: UnitId = UnitId(1);
+    const CRUISER: UnitId = UnitId(2);
+    const TRANSPORT: UnitId = UnitId(3);
 
     fn bombard_query_config() -> GameConfig {
         GameConfigBuilder::new("bombard-query")
@@ -817,27 +817,20 @@ mod bombard_selection_query_tests {
         let game_config = bombard_query_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let channel = TerritoryId::new(CHANNEL).resolve(&rules).clone();
-        let beach = TerritoryId::new(BEACH).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let channel = CHANNEL.resolve(&rules).clone();
+        let beach = BEACH.resolve(&rules).clone();
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let infantry = UnitId::new(0).resolve(&rules);
-        let bb = UnitId::new(BATTLESHIP).resolve(&rules);
-        let ca = UnitId::new(CRUISER).resolve(&rules);
+        let bb = BATTLESHIP.resolve(&rules);
+        let ca = CRUISER.resolve(&rules);
         state.board.layer_mut(BoardLayer::Default).merge(&rules, beach, UnitStack::new(red, infantry.clone(), 2).with_moved(&rules, false)).unwrap();
         state.board.layer_mut(BoardLayer::Default).merge(&rules, beach, UnitStack::new(blue, infantry.clone(), 1).with_moved(&rules, false)).unwrap();
         state.board.layer_mut(BoardLayer::Default).merge(&rules, channel, UnitStack::new(red, bb.clone(), 1).with_moved(&rules, true)).unwrap();
         state.board.layer_mut(BoardLayer::Default).merge(&rules, channel, UnitStack::new(red, ca.clone(), 1).with_moved(&rules, false)).unwrap();
-        let mut carrier = UnitStack::new(red, UnitId::new(TRANSPORT).resolve(&rules).clone(), 1);
+        let mut carrier = UnitStack::new(red, TRANSPORT.resolve(&rules).clone(), 1);
         carrier.cargo_mut(&rules).unwrap().merge(UnitStack::new(red, infantry.clone(), 2));
-        let tail = UnitMove::new(
-            TerritoryId::new(CHANNEL),
-            vec![MoveAction::Unload(TerritoryId::new(BEACH))],
-            carrier,
-            BoardLayer::Default,
-            &rules,
-        )
-        .expect("tail move");
+        let tail = UnitMove::new(CHANNEL, vec![MoveAction::Unload(BEACH)], carrier, BoardLayer::Default, &rules).expect("tail move");
         state.turn_history.combat_unloads = UnitMoves::new(vec![tail]);
         state.phase = TurnPhase::Combat {
             step: CombatStep::SelectBombardment,
@@ -846,14 +839,14 @@ mod bombard_selection_query_tests {
         let state_json = serde_json::to_string(&game_state_to_openapi(&rules, &state).unwrap()).unwrap();
 
         let query = bombard_selection_json(&game_config, &state_json).unwrap();
-        assert_eq!(query.land, BEACH);
+        assert_eq!(query.land, BEACH.0);
         assert_eq!(query.seas.len(), 1);
         let sea = &query.seas[0];
-        assert_eq!(sea.sea, CHANNEL);
+        assert_eq!(sea.sea, CHANNEL.0);
         assert_eq!(sea.unload_cap, 2);
         assert_eq!(sea.min_arrived, 1);
         assert_eq!(sea.eligible.len(), 2);
-        assert!(sea.eligible.iter().any(|stack| stack.unit == BATTLESHIP && stack.moved == Some(true) && stack.count == 1));
-        assert!(sea.eligible.iter().any(|stack| stack.unit == CRUISER && stack.moved != Some(true) && stack.count == 1));
+        assert!(sea.eligible.iter().any(|stack| stack.unit == BATTLESHIP.0 && stack.moved == Some(true) && stack.count == 1));
+        assert!(sea.eligible.iter().any(|stack| stack.unit == CRUISER.0 && stack.moved != Some(true) && stack.count == 1));
     }
 }

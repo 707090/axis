@@ -161,14 +161,10 @@ mod tests {
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
-        assert_eq!(state.ipc_of(PowerId::new(RED)), 17);
+        assert_eq!(state.ipc_of(RED), 17);
         assert_eq!(
             state.mobilization_zone.units,
-            UnitStacks::single(UnitStack::new(
-                *PowerId::new(RED).resolve(&rules),
-                UnitId::new(INFANTRY).resolve(&rules).clone(),
-                1,
-            ))
+            UnitStacks::single(UnitStack::new(*RED.resolve(&rules), INFANTRY.resolve(&rules).clone(), 1,))
         );
     }
 
@@ -179,7 +175,7 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let eastland = TerritoryId::new(EASTLAND).resolve(&rules).clone();
+        let eastland = EASTLAND.resolve(&rules).clone();
         let ic = StructureId::new(0).resolve(&rules).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
@@ -200,7 +196,7 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let eastland = TerritoryId::new(EASTLAND).resolve(&rules).clone();
+        let eastland = EASTLAND.resolve(&rules).clone();
         let ic = StructureId::new(0).resolve(&rules).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 1;
 
@@ -278,16 +274,16 @@ mod tests {
             .land(3, RED)
             .land(2, RED)
             .sea()
-            .edge(0, 1)
-            .edge(1, 2)
+            .edge(0u16, 1u16)
+            .edge(1u16, 2u16)
             .structure(industrial_complex())
-            .structure_at(0, 0)
-            .structure_at(1, 0)
+            .structure_at(0u16, 0u16)
+            .structure_at(1u16, 0u16)
             .expect_build("purchase-sea-cap");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-        let err = state.play_wire(&rules, &purchase_stack(RED, 1, 3), &mut rng).unwrap_err();
+        let err = state.play_wire(&rules, &purchase_stack(RED, 1u16, 3), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsSeaDeployCapacity { count: 3, cap: 2 }));
     }
 
@@ -310,15 +306,15 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let eastland = TerritoryId::new(EASTLAND).resolve(&rules).clone();
+        let eastland = EASTLAND.resolve(&rules).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         let err = state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 2), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 2, cap: 1 }));
 
         let ic = StructureId::new(0).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
-        let infantry = UnitId::new(INFANTRY).resolve(&rules).clone();
+        let red = *RED.resolve(&rules);
+        let infantry = INFANTRY.resolve(&rules).clone();
         let purchase = PurchaseAction::new(Purchases {
             units: UnitStacks::single(UnitStack::new(red, infantry, 2)),
             structures: Default::default(),
@@ -336,7 +332,7 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let eastland = TerritoryId::new(EASTLAND).resolve(&rules).clone();
+        let eastland = EASTLAND.resolve(&rules).clone();
         let ic = StructureId::new(0).resolve(&rules).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
@@ -363,9 +359,9 @@ mod tests {
             .units([&UNIT_DESTROYER])
             .land(3, RED)
             .sea()
-            .edge(0, 1)
+            .edge(0u16, 1u16)
             .structure(industrial_complex())
-            .structure_at(0, 0)
+            .structure_at(0u16, 0u16)
             .expect_build("shipyards purchase");
         game_config.rules.techs = openapi_gen::RulesOverlayTechs {
             additional_properties: BTreeMap::from([(ids::IMPROVED_SHIPYARDS.get().to_string(), openapi_gen::Tech {})]),
@@ -399,10 +395,10 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let research = ResearchRules::expect_from_wire(&rules, game_config.rules.options.as_ref().unwrap().research.as_ref().unwrap());
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        state.techs.insert(PowerId::new(RED), BTreeSet::from([ids::IMPROVED_SHIPYARDS]));
-        let starting_ipc = state.ipc_of(PowerId::new(RED));
+        state.techs.insert(RED, BTreeSet::from([ids::IMPROVED_SHIPYARDS]));
+        let starting_ipc = state.ipc_of(RED);
         let destroyer_cost = rules.expect_unit(UnitId::new(0)).stats.cost;
-        let red = *PowerId::new(RED).resolve(&rules);
+        let red = *RED.resolve(&rules);
         let destroyer = UnitId::new(0).resolve(&rules).clone();
         let purchase = PurchaseAction::new(Purchases {
             units: UnitStacks::single(UnitStack::new(red, destroyer, 1)),
@@ -410,7 +406,7 @@ mod tests {
             repairs: StructureRepairs::new(),
         });
         apply(&mut state, purchase, Some(&research)).unwrap();
-        assert_eq!(state.ipc_of(PowerId::new(RED)), starting_ipc - (destroyer_cost - 2));
+        assert_eq!(state.ipc_of(RED), starting_ipc - (destroyer_cost - 2));
     }
 
     #[test]
@@ -422,9 +418,9 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let research = ResearchRules::expect_from_wire(&rules, game_config.rules.options.as_ref().unwrap().research.as_ref().unwrap());
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let starting_ipc = state.ipc_of(PowerId::new(RED));
+        let starting_ipc = state.ipc_of(RED);
         let destroyer_cost = rules.expect_unit(UnitId::new(0)).stats.cost;
-        let red = *PowerId::new(RED).resolve(&rules);
+        let red = *RED.resolve(&rules);
         let destroyer = UnitId::new(0).resolve(&rules).clone();
         let purchase = PurchaseAction::new(Purchases {
             units: UnitStacks::single(UnitStack::new(red, destroyer, 1)),
@@ -432,6 +428,6 @@ mod tests {
             repairs: StructureRepairs::new(),
         });
         apply(&mut state, purchase, Some(&research)).unwrap();
-        assert_eq!(state.ipc_of(PowerId::new(RED)), starting_ipc - destroyer_cost);
+        assert_eq!(state.ipc_of(RED), starting_ipc - destroyer_cost);
     }
 }

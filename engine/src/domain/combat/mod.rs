@@ -264,10 +264,10 @@ mod tests {
     use crate::domain::tech::ids;
     use crate::random::test::TestGameRng;
 
-    const RED: u16 = 0;
-    const BLUE: u16 = 1;
-    const DESTROYER: u16 = 0;
-    const TRANSPORT: u16 = 1;
+    const RED: PowerId = PowerId(0);
+    const BLUE: PowerId = PowerId(1);
+    const DESTROYER: UnitId = UnitId(0);
+    const TRANSPORT: UnitId = UnitId(1);
     const NAV_TRANSPORT: u16 = 0;
     const NAV_CARRIER: u16 = 1;
 
@@ -297,10 +297,10 @@ mod tests {
 
     fn mixed_sea_stacks(game_config: &GameConfig, red_destroyers: u16, red_transports: u16, blue_destroyers: u16, blue_transports: u16) -> Vec<UnitStack> {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let destroyer = UnitId::new(DESTROYER).resolve(&rules);
-        let transport = UnitId::new(TRANSPORT).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let destroyer = DESTROYER.resolve(&rules);
+        let transport = TRANSPORT.resolve(&rules);
         let mut stacks = Vec::new();
         if red_destroyers > 0 {
             stacks.push(UnitStack::new(red, destroyer.clone(), red_destroyers));
@@ -319,7 +319,7 @@ mod tests {
 
     fn hits_any(count: u16) -> CombatHits {
         let mut hits = CombatHits::default();
-        add_unit_hits(&mut hits, UnitId::new(DESTROYER), count);
+        add_unit_hits(&mut hits, DESTROYER, count);
         hits
     }
 
@@ -340,9 +340,9 @@ mod tests {
         let game_config = sea_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 1, 1);
-        let attacker = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let transport = game_config.try_rules().expect("validated").expect_unit(UnitId::new(TRANSPORT)).clone();
+        let attacker = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let transport = game_config.try_rules().expect("validated").expect_unit(TRANSPORT).clone();
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, transport.clone(), 1)]),
@@ -357,9 +357,9 @@ mod tests {
         let game_config = sea_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 1, 1);
-        let attacker = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let destroyer = game_config.try_rules().expect("validated").expect_unit(UnitId::new(DESTROYER)).clone();
+        let attacker = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let destroyer = game_config.try_rules().expect("validated").expect_unit(DESTROYER).clone();
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer.clone(), 1)]),
@@ -373,10 +373,10 @@ mod tests {
         let game_config = sea_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 1, 1);
-        let attacker = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let destroyer = game_config.try_rules().expect("validated").expect_unit(UnitId::new(DESTROYER)).clone();
-        let transport = game_config.try_rules().expect("validated").expect_unit(UnitId::new(TRANSPORT)).clone();
+        let attacker = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let destroyer = game_config.try_rules().expect("validated").expect_unit(DESTROYER).clone();
+        let transport = game_config.try_rules().expect("validated").expect_unit(TRANSPORT).clone();
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer.clone(), 1), UnitStack::new(blue, transport.clone(), 1)]),
@@ -390,10 +390,10 @@ mod tests {
         let game_config = sea_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 2, 1);
-        let attacker = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let destroyer = game_config.try_rules().expect("validated").expect_unit(UnitId::new(DESTROYER)).clone();
-        let transport = game_config.try_rules().expect("validated").expect_unit(UnitId::new(TRANSPORT)).clone();
+        let attacker = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let destroyer = game_config.try_rules().expect("validated").expect_unit(DESTROYER).clone();
+        let transport = game_config.try_rules().expect("validated").expect_unit(TRANSPORT).clone();
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer.clone(), 1), UnitStack::new(blue, transport.clone(), 1)]),
@@ -408,9 +408,9 @@ mod tests {
         let game_config = sea_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = mixed_sea_stacks(&game_config, 1, 1, 1, 0);
-        let attacker = *PowerId::new(RED).resolve(&rules);
-        let red = *PowerId::new(RED).resolve(&rules);
-        let transport = game_config.try_rules().expect("validated").expect_unit(UnitId::new(TRANSPORT)).clone();
+        let attacker = *RED.resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let transport = game_config.try_rules().expect("validated").expect_unit(TRANSPORT).clone();
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(red, transport.clone(), 1)]),
@@ -425,9 +425,9 @@ mod tests {
         let game_config = sea_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 1, 0);
-        let attacker = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let destroyer = game_config.try_rules().expect("validated").expect_unit(UnitId::new(DESTROYER)).clone();
+        let attacker = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let destroyer = game_config.try_rules().expect("validated").expect_unit(DESTROYER).clone();
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer.clone(), 1)]),
@@ -441,9 +441,9 @@ mod tests {
         let game_config = sea_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 2, 0);
-        let attacker = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let destroyer = game_config.try_rules().expect("validated").expect_unit(UnitId::new(DESTROYER)).clone();
+        let attacker = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let destroyer = game_config.try_rules().expect("validated").expect_unit(DESTROYER).clone();
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer.clone(), 1)]),
@@ -458,7 +458,7 @@ mod tests {
         let game_config = sea_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 0, 0);
-        let attacker = *PowerId::new(RED).resolve(&rules);
+        let attacker = *RED.resolve(&rules);
 
         validate(
             &rules,
@@ -480,8 +480,8 @@ mod tests {
             .catalog_territories(vec![Territory::land(2, BLUE)])
             .expect_build("air ruleset");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let infantry = UnitId::new(0).resolve(&rules);
         let fighter = UnitId::new(1).resolve(&rules);
         let stacks = vec![UnitStack::new(red, fighter.clone(), 1), UnitStack::new(blue, infantry.clone(), 2)];
@@ -495,8 +495,8 @@ mod tests {
         validate_aaa(&rules, &stacks, red.id, &hits, &casualties).unwrap();
     }
 
-    const SUB: u16 = 1;
-    const FIGHTER: u16 = 2;
+    const SUB: UnitId = UnitId(1);
+    const FIGHTER: UnitId = UnitId(2);
     const STRIKE_BOAT: u16 = 3;
 
     fn submarine_unit() -> Unit {
@@ -508,7 +508,7 @@ mod tests {
                 UnitAbility::named(UnitAbilityTag::Submersible).suppressed(UnitAbilityTag::AntiSubmarine),
                 UnitAbility::named(UnitAbilityTag::FirstStrike).suppressed(UnitAbilityTag::AntiSubmarine),
                 UnitAbility::named(UnitAbilityTag::Passive),
-                UnitAbility::immunity(UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![FIGHTER] })).suppressed(UnitAbilityTag::AntiSubmarine),
+                UnitAbility::immunity(UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![FIGHTER.0] })).suppressed(UnitAbilityTag::AntiSubmarine),
                 UnitAbility::named(UnitAbilityTag::SubnauticalMovement).suppressed(UnitAbilityTag::AntiSubmarine),
             ],
         )
@@ -536,10 +536,10 @@ mod tests {
     fn active_submersible_without_enemy_asw() {
         let game_config = asw_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let sub = UnitId::new(SUB).resolve(&rules);
-        let fighter = UnitId::new(FIGHTER).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let sub = SUB.resolve(&rules);
+        let fighter = FIGHTER.resolve(&rules);
         let stacks = vec![UnitStack::new(red, fighter.clone(), 1), UnitStack::new(blue, sub.clone(), 1)];
 
         assert!(with_active_submersible(&stacks, red.id).matches(&rules, &stacks[1]));
@@ -549,10 +549,10 @@ mod tests {
     fn active_submersible_blocked_by_enemy_asw() {
         let game_config = asw_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let destroyer = UnitId::new(DESTROYER).resolve(&rules);
-        let sub = UnitId::new(SUB).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let destroyer = DESTROYER.resolve(&rules);
+        let sub = SUB.resolve(&rules);
         let stacks = vec![UnitStack::new(red, destroyer.clone(), 1), UnitStack::new(blue, sub.clone(), 1)];
 
         assert!(!with_active_submersible(&stacks, red.id).matches(&rules, &stacks[1]));
@@ -562,10 +562,10 @@ mod tests {
     fn suppressed_first_strike_excluded_from_first_strike_filter() {
         let game_config = asw_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let destroyer = UnitId::new(DESTROYER).resolve(&rules);
-        let sub = UnitId::new(SUB).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let destroyer = DESTROYER.resolve(&rules);
+        let sub = SUB.resolve(&rules);
         let stacks = vec![UnitStack::new(red, destroyer.clone(), 1), UnitStack::new(blue, sub.clone(), 1)];
 
         assert!(!with_active_first_strike(&stacks, red.id).matches(&rules, &stacks[1]));
@@ -576,10 +576,10 @@ mod tests {
     fn active_first_strike_without_enemy_asw() {
         let game_config = asw_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let fighter = UnitId::new(FIGHTER).resolve(&rules);
-        let sub = UnitId::new(SUB).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let fighter = FIGHTER.resolve(&rules);
+        let sub = SUB.resolve(&rules);
         let stacks = vec![UnitStack::new(red, fighter.clone(), 1), UnitStack::new(blue, sub.clone(), 1)];
 
         assert!(with_active_first_strike(&stacks, red.id).matches(&rules, &stacks[1]));
@@ -590,9 +590,9 @@ mod tests {
     fn ungated_first_strike_unaffected_by_enemy_asw() {
         let game_config = asw_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let destroyer = UnitId::new(DESTROYER).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let destroyer = DESTROYER.resolve(&rules);
         let strike = UnitId::new(STRIKE_BOAT).resolve(&rules);
         let stacks = vec![UnitStack::new(red, destroyer.clone(), 1), UnitStack::new(blue, strike.clone(), 1)];
 
@@ -604,13 +604,13 @@ mod tests {
     fn air_hits_blocked_by_sub_immunity_without_asw() {
         let game_config = asw_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let fighter = UnitId::new(FIGHTER).resolve(&rules);
-        let sub = UnitId::new(SUB).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let fighter = FIGHTER.resolve(&rules);
+        let sub = SUB.resolve(&rules);
         let stacks = vec![UnitStack::new(red, fighter.clone(), 1), UnitStack::new(blue, sub.clone(), 1)];
         let mut hits = CombatHits::default();
-        add_unit_hits(&mut hits, UnitId::new(FIGHTER), 1);
+        add_unit_hits(&mut hits, FIGHTER, 1);
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, sub.clone(), 1)]),
@@ -627,18 +627,18 @@ mod tests {
     fn air_hits_assign_to_sub_when_enemy_asw_present() {
         let game_config = asw_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let destroyer = UnitId::new(DESTROYER).resolve(&rules);
-        let fighter = UnitId::new(FIGHTER).resolve(&rules);
-        let sub = UnitId::new(SUB).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let destroyer = DESTROYER.resolve(&rules);
+        let fighter = FIGHTER.resolve(&rules);
+        let sub = SUB.resolve(&rules);
         let stacks = vec![
             UnitStack::new(red, destroyer.clone(), 1),
             UnitStack::new(red, fighter.clone(), 1),
             UnitStack::new(blue, sub.clone(), 1),
         ];
         let mut hits = CombatHits::default();
-        add_unit_hits(&mut hits, UnitId::new(FIGHTER), 1);
+        add_unit_hits(&mut hits, FIGHTER, 1);
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, sub.clone(), 1)]),
@@ -651,10 +651,10 @@ mod tests {
     fn surface_hits_assign_to_sub_without_asw() {
         let game_config = asw_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let strike = UnitId::new(STRIKE_BOAT).resolve(&rules);
-        let sub = UnitId::new(SUB).resolve(&rules);
+        let sub = SUB.resolve(&rules);
         let stacks = vec![UnitStack::new(red, strike.clone(), 1), UnitStack::new(blue, sub.clone(), 1)];
         let mut hits = CombatHits::default();
         add_unit_hits(&mut hits, UnitId::new(STRIKE_BOAT), 1);
@@ -666,7 +666,7 @@ mod tests {
         validate(&rules, &stacks, red.id, &hits, &casualties, BattleSide::Defender).unwrap();
     }
 
-    const INFANTRY: u16 = 0;
+    const INFANTRY: UnitId = UnitId(0);
     const ARTILLERY: u16 = 1;
 
     fn support_battle_config() -> GameConfig {
@@ -682,9 +682,9 @@ mod tests {
     fn artillery_supports_one_infantry_on_attack() {
         let game_config = support_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let infantry = UnitId::new(INFANTRY).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let infantry = INFANTRY.resolve(&rules);
         let artillery = UnitId::new(ARTILLERY).resolve(&rules);
         let stacks = vec![
             UnitStack::new(red, infantry.clone(), 3),
@@ -702,9 +702,9 @@ mod tests {
     fn support_does_not_apply_on_defense() {
         let game_config = support_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let infantry = UnitId::new(INFANTRY).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let infantry = INFANTRY.resolve(&rules);
         let artillery = UnitId::new(ARTILLERY).resolve(&rules);
         let stacks = vec![
             UnitStack::new(red, infantry.clone(), 1),
@@ -721,9 +721,9 @@ mod tests {
     fn two_artillery_support_two_infantry() {
         let game_config = support_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let infantry = UnitId::new(INFANTRY).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let infantry = INFANTRY.resolve(&rules);
         let artillery = UnitId::new(ARTILLERY).resolve(&rules);
         let stacks = vec![
             UnitStack::new(red, infantry.clone(), 5),
@@ -745,7 +745,7 @@ mod tests {
             crate::domain::api::openapi_gen::UnitAbilitySupportStat::Attack,
             1,
             1,
-            UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
+            UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY.0] }),
         )));
     }
 
@@ -762,8 +762,8 @@ mod tests {
     fn damage_intent_accepts_one_hit_on_undamaged_battleship() {
         let game_config = sustain_sea_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let battleship = UnitId::new(0).resolve(&rules);
         let stacks = vec![UnitStack::new(red, battleship.clone(), 1), UnitStack::new(blue, battleship.clone(), 1)];
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
@@ -777,8 +777,8 @@ mod tests {
     fn damage_intent_rejects_when_second_hit_still_absorbable() {
         let game_config = sustain_sea_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let battleship = UnitId::new(0).resolve(&rules);
         let stacks = vec![UnitStack::new(red, battleship.clone(), 1), UnitStack::new(blue, battleship.clone(), 1)];
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
@@ -793,8 +793,8 @@ mod tests {
     fn destroy_undamaged_intent_costs_two_hits() {
         let game_config = sustain_sea_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let battleship = UnitId::new(0).resolve(&rules);
         let stacks = vec![UnitStack::new(red, battleship.clone(), 1), UnitStack::new(blue, battleship.clone(), 1)];
         let mut damaged_battleship = UnitStack::new(blue, battleship.clone(), 1);
@@ -808,8 +808,8 @@ mod tests {
     fn destroy_damaged_battleship_costs_one_hit() {
         let game_config = sustain_sea_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let battleship = UnitId::new(0).resolve(&rules);
         let mut damaged_battleship = UnitStack::new(blue, battleship.clone(), 1);
         *damaged_battleship.sustain_damage_mut(&rules).expect("battleship sustains damage") = true;
@@ -823,7 +823,7 @@ mod tests {
     fn undamaged_battleship_absorb_capacity_is_two() {
         let game_config = sustain_sea_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let battleship = UnitId::new(0).resolve(&rules);
         let undamaged = UnitStack::new(blue, battleship.clone(), 1);
         let mut damaged = undamaged.clone();
@@ -856,8 +856,8 @@ mod tests {
         let game_config = sustain_sea_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let battleship = UnitId::new(0).resolve(&rules);
         let sea = TerritoryId::new(0).resolve(&rules).clone();
 
@@ -905,8 +905,8 @@ mod tests {
             .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
             .expect_build("tech jets ruleset");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let fighter = UnitId::new(0).resolve(&rules);
         let infantry = UnitId::new(1).resolve(&rules);
         let stacks = vec![UnitStack::new(red, fighter.clone(), 1), UnitStack::new(blue, infantry.clone(), 1)];
@@ -935,8 +935,8 @@ mod tests {
             .catalog_territories(vec![Territory::sea()])
             .expect_build("tech subs ruleset");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let sub = UnitId::new(0).resolve(&rules);
         let destroyer = UnitId::new(1).resolve(&rules);
         let stacks = vec![UnitStack::new(red, sub.clone(), 1), UnitStack::new(blue, destroyer.clone(), 1)];
@@ -965,8 +965,8 @@ mod tests {
             .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
             .expect_build("tech heavy bombers ruleset");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let bomber = UnitId::new(0).resolve(&rules);
         let infantry = UnitId::new(1).resolve(&rules);
         let stacks = vec![UnitStack::new(red, bomber.clone(), 1), UnitStack::new(blue, infantry.clone(), 1)];
@@ -995,8 +995,8 @@ mod tests {
             .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
             .expect_build("tech radar aaa ruleset");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let fighter = UnitId::new(0).resolve(&rules);
         let aaa = UnitId::new(1).resolve(&rules);
         let stacks = vec![UnitStack::new(red, fighter.clone(), 1), UnitStack::new(blue, aaa.clone(), 1)];

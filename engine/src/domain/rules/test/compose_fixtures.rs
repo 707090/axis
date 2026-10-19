@@ -12,12 +12,13 @@ use crate::domain::api::openapi_gen::{
     GameConfigLayerReference, GameConfigProfile, GameConfigProfileLayer, GameConfigProfileLayerSlot, GameConfigProfileOption, GameConfigProfileOptionChoice,
     GameConfigProfileOptionChoices, GameConfigProfileOptions,
 };
-use crate::domain::catalog::{AllianceId, CatalogStrings};
+use crate::domain::catalog::test::{BLUE, FIGHTER, INFANTRY, RED, TRANSPORT, WESTLAND};
+use crate::domain::catalog::{AllianceId, CatalogStrings, StructureId, TerritoryId};
 use crate::domain::rules::Rules;
 
-const EASTLAND: u16 = 0;
-const NARROW_SEA: u16 = 2;
-const OUTER_SEA: u16 = 3;
+const EASTLAND: TerritoryId = TerritoryId(0);
+const NARROW_SEA: TerritoryId = TerritoryId(2);
+const OUTER_SEA: TerritoryId = TerritoryId(3);
 
 fn ref_choice(component: &str) -> GameConfigProfileOptionChoice {
     GameConfigProfileOptionChoice::GameConfigLayerReference(GameConfigLayerReference { component: component.into() })
@@ -105,8 +106,8 @@ pub fn edition_fixture_library() -> ComponentLibrary {
                         "canals": {
                             "fixture_straits": {
                                 "name": "Fixture Straits",
-                                "endpoints": [NARROW_SEA, OUTER_SEA],
-                                "controllers": [EASTLAND]
+                                "endpoints": [NARROW_SEA.0, OUTER_SEA.0],
+                                "controllers": [EASTLAND.0]
                             }
                         }
                     }
@@ -278,14 +279,14 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
     };
     use crate::domain::catalog::{PowerId, StructureId, TerritoryId, UnitId};
 
-    const AXIS: u16 = 0;
-    const ALLIES: u16 = 1;
-    const RED: u16 = 0;
-    const BLUE: u16 = 1;
-    const INFANTRY: u16 = 0;
-    const FIGHTER: u16 = 1;
-    const TRANSPORT: u16 = 2;
-    const WESTLAND: u16 = 1;
+    const AXIS: AllianceId = AllianceId(0);
+    const ALLIES: AllianceId = AllianceId(1);
+    const RED: PowerId = PowerId(0);
+    const BLUE: PowerId = PowerId(1);
+    const INFANTRY: UnitId = UnitId(0);
+    const FIGHTER: UnitId = UnitId(1);
+    const TRANSPORT: UnitId = UnitId(2);
+    const WESTLAND: TerritoryId = TerritoryId(1);
 
     let alliances: BTreeMap<_, _> = [Alliance::new(), Alliance::new()]
         .into_iter()
@@ -318,12 +319,12 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
                         CargoSlot {
                             min: 0,
                             max: 1,
-                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
+                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY.0] }),
                         },
                         CargoSlot {
                             min: 0,
                             max: 1,
-                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
+                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY.0] }),
                         },
                     ],
                 }]),
@@ -385,40 +386,36 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
     let mut unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks> = BTreeMap::new();
     for (territory, stack) in stacks {
         if wire_stack_count(&stack) > 0 {
-            unit_setup.entry(TerritoryId::new(territory)).or_default().push(Box::new(stack));
+            unit_setup.entry(territory).or_default().push(Box::new(stack));
         }
     }
 
     let mut strings = CatalogStrings::default();
-    strings.insert_alliance(0, "Axis");
-    strings.insert_alliance(1, "Allies");
-    strings.insert_power(0, "Red Empire");
-    strings.insert_power(1, "Blue Republic");
-    strings.insert_unit(0, "Infantry");
-    strings.insert_unit(1, "Fighter");
-    strings.insert_unit(2, "Transport");
-    strings.insert_unit(3, "Destroyer");
-    strings.insert_territory(0, "Eastland");
-    strings.insert_territory(1, "Westland");
-    strings.insert_territory(2, "Narrow Sea");
-    strings.insert_territory(3, "Outer Sea");
-    strings.insert_structure(0, "Industrial Complex");
+    strings.insert_alliance(0u16, "Axis");
+    strings.insert_alliance(1u16, "Allies");
+    strings.insert_power(0u16, "Red Empire");
+    strings.insert_power(1u16, "Blue Republic");
+    strings.insert_unit(0u16, "Infantry");
+    strings.insert_unit(1u16, "Fighter");
+    strings.insert_unit(2u16, "Transport");
+    strings.insert_unit(3u16, "Destroyer");
+    strings.insert_territory(0u16, "Eastland");
+    strings.insert_territory(1u16, "Westland");
+    strings.insert_territory(2u16, "Narrow Sea");
+    strings.insert_territory(3u16, "Outer Sea");
+    strings.insert_structure(0u16, "Industrial Complex");
 
     let structure_setup = BTreeMap::from([(
-        TerritoryId::new(EASTLAND),
+        EASTLAND,
         openapi_gen::StructurePlacement {
             structure: StructureId::new(0).get(),
             damage: 0,
         },
     )]);
-    let land_ids = [TerritoryId::new(EASTLAND), TerritoryId::new(WESTLAND)];
+    let land_ids = [EASTLAND, WESTLAND];
     let thresholds = BTreeMap::from([(AllianceId::from_index(0), 1), (AllianceId::from_index(1), 1)]);
     let victory = crate::domain::rules::Victory::control_thresholds(&land_ids, &thresholds);
-    let edges = [
-        (TerritoryId::new(EASTLAND), TerritoryId::new(NARROW_SEA)),
-        (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
-        (TerritoryId::new(NARROW_SEA), TerritoryId::new(OUTER_SEA)),
-    ];
+    let edges = [(EASTLAND, NARROW_SEA), (WESTLAND, NARROW_SEA), (NARROW_SEA, OUTER_SEA)];
     let document = crate::domain::api::game_config::test::assemble_game_config(&rules, "Edition Fixture", edges, &[], &unit_setup, &structure_setup, &victory);
     let mut document = document;
     // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en

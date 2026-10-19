@@ -17,20 +17,20 @@ impl crate::domain::api::openapi_gen::Tech {
 }
 
 impl Power {
-    pub fn new(alliance: impl Into<crate::domain::api::openapi_gen::AllianceId>, starting_ipc: u16) -> Self {
+    pub fn new(alliance: impl Into<crate::domain::catalog::AllianceId>, starting_ipc: u16) -> Self {
         Self {
-            alliance: alliance.into(),
+            alliance: alliance.into().0,
             starting_ipc,
         }
     }
 }
 
 impl Territory {
-    pub fn land(ipc_value: u16, original_owner: impl Into<crate::domain::api::openapi_gen::PowerId>) -> Self {
+    pub fn land(ipc_value: u16, original_owner: impl Into<crate::domain::catalog::PowerId>) -> Self {
         Self::TerritoryLand(TerritoryLand {
             land: LandTerritory {
                 ipc_value,
-                original_owner: Some(original_owner.into()),
+                original_owner: Some(original_owner.into().0),
                 traits: Vec::new(),
             },
         })

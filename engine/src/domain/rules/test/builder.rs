@@ -6,7 +6,7 @@ use crate::domain::board::CanalSpec;
 use crate::domain::catalog::test::{
     BLUE, HOME_A, HOME_B, HOME_C, RED, UNIT_INFANTRY, alliances_axis, alliances_axis_allies, catalog_unit, powers_red, powers_red_blue,
 };
-use crate::domain::catalog::{AllianceId, PowerId};
+use crate::domain::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
 use crate::domain::rules::{Rules, ValidateError, Victory};
 
 /// Fluent builder for a validated [`GameConfig`] used in tests.
@@ -18,9 +18,9 @@ pub struct GameConfigBuilder {
     units: Vec<Unit>,
     territories: Vec<Territory>,
     structures: Vec<Structure>,
-    edges: Vec<(u16, u16)>,
-    stacks: Vec<(u16, UnitStack)>,
-    structure_setup: Vec<(u16, u16)>,
+    edges: Vec<(TerritoryId, TerritoryId)>,
+    stacks: Vec<(TerritoryId, UnitStack)>,
+    structure_setup: Vec<(TerritoryId, StructureId)>,
     canals: Vec<CanalSpec>,
     /// Per-alliance `control.at_least` over VictoryCity territories (built at `build`).
     victory_cities_to_win: Option<BTreeMap<AllianceId, u16>>,
@@ -39,7 +39,6 @@ impl GameConfigBuilder {
     pub fn build(self) -> Result<GameConfig, Vec<ValidateError>> {
         use crate::domain::api::convert::wire_stack_count;
         use crate::domain::api::openapi_gen::StructurePlacement;
-        use crate::domain::catalog::{StructureId, TerritoryId, UnitId};
 
         let units: BTreeMap<_, _> =
             self.units.into_iter().enumerate().map(|(i, v)| (UnitId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v)).collect();
@@ -55,22 +54,33 @@ impl GameConfigBuilder {
             &territories,
             &structures,
             crate::domain::rules::empty_techs(),
-            [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+            [] as [(TerritoryId, TerritoryId); 0],
             &[],
             crate::domain::rules::Victory::default(),
             None,
         )?;
-        let edges: Vec<(TerritoryId, TerritoryId)> = self.edges.into_iter().map(|(a, b)| (TerritoryId::new(a), TerritoryId::new(b))).collect();
+        let edges = self.edges;
 
         let mut unit_setup: BTreeMap<TerritoryId, crate::domain::api::openapi_gen::UnitStacks> = BTreeMap::new();
         for (territory, stack) in self.stacks {
             if wire_stack_count(&stack) > 0 {
-                unit_setup.entry(TerritoryId::new(territory)).or_default().push(Box::new(stack));
+                unit_setup.entry(territory).or_default().push(Box::new(stack));
             }
         }
 
-        let structure_setup =
-            self.structure_setup.into_iter().map(|(territory, structure)| (TerritoryId::new(territory), StructurePlacement { structure, damage: 0 })).collect();
+        let structure_setup = self
+            .structure_setup
+            .into_iter()
+            .map(|(territory, structure)| {
+                (
+                    territory,
+                    StructurePlacement {
+                        structure: structure.0,
+                        damage: 0,
+                    },
+                )
+            })
+            .collect();
 
         let victory = if let Some(victory) = self.victory {
             victory
@@ -99,23 +109,23 @@ impl GameConfigBuilder {
         let mut game_config = assemble_game_config(&rules, self.name, edges, &self.canals, &unit_setup, &structure_setup, &victory);
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         let mut stub = crate::domain::catalog::CatalogStrings::default();
-        for id in rules.alliances.keys() {
-            stub.insert_alliance(id.get(), format!("alliance-{}", id.get()));
+        for &id in rules.alliances.keys() {
+            stub.insert_alliance(id, format!("alliance-{}", id.0));
         }
-        for id in rules.powers.keys() {
-            stub.insert_power(id.get(), format!("power-{}", id.get()));
+        for &id in rules.powers.keys() {
+            stub.insert_power(id, format!("power-{}", id.0));
         }
-        for id in rules.units.keys() {
-            stub.insert_unit(id.get(), format!("unit-{}", id.get()));
+        for &id in rules.units.keys() {
+            stub.insert_unit(id, format!("unit-{}", id.0));
         }
-        for id in rules.board.territories.keys() {
-            stub.insert_territory(id.get(), format!("territory-{}", id.get()));
+        for &id in rules.board.territories.keys() {
+            stub.insert_territory(id, format!("territory-{}", id.0));
         }
-        for id in rules.structures.keys() {
-            stub.insert_structure(id.get(), format!("structure-{}", id.get()));
+        for &id in rules.structures.keys() {
+            stub.insert_structure(id, format!("structure-{}", id.0));
         }
-        for id in rules.techs.keys() {
-            stub.insert_tech(id.get(), format!("tech-{}", id.get()));
+        for &id in rules.techs.keys() {
+            stub.insert_tech(id, format!("tech-{}", id.0));
         }
         game_config.strings = Some(crate::domain::api::openapi_gen::GameConfigStrings {
             additional_properties: std::collections::BTreeMap::from([("en".to_string(), stub)]),
@@ -145,7 +155,7 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn power(mut self, alliance: u16, ipc: u16) -> Self {
+    pub fn power(mut self, alliance: impl Into<AllianceId>, ipc: u16) -> Self {
         let id = PowerId::from_index(self.powers.len());
         self.powers.insert(id, Power::new(alliance, ipc));
         self
@@ -177,7 +187,7 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn land(mut self, ipc: u16, owner: u16) -> Self {
+    pub fn land(mut self, ipc: u16, owner: impl Into<PowerId>) -> Self {
         self.territories.push(Territory::land(ipc, owner));
         self
     }
@@ -193,7 +203,7 @@ impl GameConfigBuilder {
     }
 
     /// Two adjacent land territories at [`HOME_A`] and [`HOME_B`].
-    pub fn two_land_home_ab(mut self, home_a_owner: u16, home_b_owner: u16) -> Self {
+    pub fn two_land_home_ab(mut self, home_a_owner: impl Into<PowerId>, home_b_owner: impl Into<PowerId>) -> Self {
         self.territories.push(Territory::land(2, home_a_owner));
         self.territories.push(Territory::land(2, home_b_owner));
         self
@@ -212,8 +222,8 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn structure_at(mut self, territory: u16, structure_id: u16) -> Self {
-        self.structure_setup.push((territory, structure_id));
+    pub fn structure_at(mut self, territory: impl Into<TerritoryId>, structure_id: impl Into<StructureId>) -> Self {
+        self.structure_setup.push((territory.into(), structure_id.into()));
         self
     }
 
@@ -229,28 +239,28 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn structure_placements(mut self, placements: impl IntoIterator<Item = (u16, u16)>) -> Self {
-        self.structure_setup.extend(placements);
+    pub fn structure_placements(mut self, placements: impl IntoIterator<Item = (impl Into<TerritoryId>, impl Into<StructureId>)>) -> Self {
+        self.structure_setup.extend(placements.into_iter().map(|(t, s)| (t.into(), s.into())));
         self
     }
 
-    pub fn edge(mut self, a: u16, b: u16) -> Self {
-        self.edges.push((a, b));
+    pub fn edge(mut self, a: impl Into<TerritoryId>, b: impl Into<TerritoryId>) -> Self {
+        self.edges.push((a.into(), b.into()));
         self
     }
 
-    pub fn edges(mut self, pairs: impl IntoIterator<Item = (u16, u16)>) -> Self {
-        self.edges.extend(pairs);
+    pub fn edges(mut self, pairs: impl IntoIterator<Item = (impl Into<TerritoryId>, impl Into<TerritoryId>)>) -> Self {
+        self.edges.extend(pairs.into_iter().map(|(a, b)| (a.into(), b.into())));
         self
     }
 
-    pub fn stack(mut self, territory: u16, stack: UnitStack) -> Self {
-        self.stacks.push((territory, stack));
+    pub fn stack(mut self, territory: impl Into<TerritoryId>, stack: UnitStack) -> Self {
+        self.stacks.push((territory.into(), stack));
         self
     }
 
-    pub fn stacks(mut self, entries: impl IntoIterator<Item = (u16, UnitStack)>) -> Self {
-        self.stacks.extend(entries);
+    pub fn stacks(mut self, entries: impl IntoIterator<Item = (impl Into<TerritoryId>, UnitStack)>) -> Self {
+        self.stacks.extend(entries.into_iter().map(|(t, s)| (t.into(), s)));
         self
     }
 
@@ -267,14 +277,19 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn canal(mut self, name: impl Into<String>, endpoints: (u16, u16), controllers: impl IntoIterator<Item = u16>) -> Self {
+    pub fn canal(
+        mut self,
+        name: impl Into<String>,
+        endpoints: (impl Into<TerritoryId>, impl Into<TerritoryId>),
+        controllers: impl IntoIterator<Item = impl Into<TerritoryId>>,
+    ) -> Self {
         self.canals.push(CanalSpec::new(name, endpoints.0, endpoints.1, controllers));
         self
     }
 
     /// Set per-alliance `control.at_least` over territories tagged `VictoryCity` (or all territories if none).
-    pub fn victory_cities_to_win(mut self, thresholds: impl IntoIterator<Item = (u16, u16)>) -> Self {
-        self.victory_cities_to_win = Some(thresholds.into_iter().map(|(alliance, n)| (AllianceId::new(alliance), n)).collect());
+    pub fn victory_cities_to_win(mut self, thresholds: impl IntoIterator<Item = (impl Into<AllianceId>, u16)>) -> Self {
+        self.victory_cities_to_win = Some(thresholds.into_iter().map(|(alliance, n)| (alliance.into(), n)).collect());
         self
     }
 
@@ -283,7 +298,7 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn land_with_trait(mut self, ipc: u16, owner: u16, trait_: TerritoryTrait) -> Self {
+    pub fn land_with_trait(mut self, ipc: u16, owner: impl Into<PowerId>, trait_: TerritoryTrait) -> Self {
         self.territories.push(Territory::land(ipc, owner).with_trait(trait_));
         self
     }
@@ -301,7 +316,7 @@ pub fn red_blue() -> GameConfigBuilder {
 
 /// Single-axis power with red home land and adjacent sea (territory ids 0/1).
 pub fn red_land_sea() -> GameConfigBuilder {
-    GameConfigBuilder::new("red-land-sea").alliances(alliances_axis()).powers(powers_red()).land(2, RED).sea().edge(HOME_A, 1)
+    GameConfigBuilder::new("red-land-sea").alliances(alliances_axis()).powers(powers_red()).land(2, RED).sea().edge(HOME_A, 1u16)
 }
 
 /// Single-axis power on two adjacent red land territories; catalog includes infantry.
@@ -315,7 +330,7 @@ pub fn red_blue_channel() -> GameConfigBuilder {
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .linear_land_sea_land()
-        .edges([(HOME_A, 1), (1, HOME_C)])
+        .edges([(HOME_A, TerritoryId(1)), (TerritoryId(1), HOME_C)])
 }
 
 /// Accepts a catalog [`Unit`] or a catalog unit id (e.g. [`crate::domain::catalog::test::DESTROYER`]).
@@ -341,8 +356,14 @@ impl IntoRulesetUnit for &std::sync::LazyLock<Unit> {
     }
 }
 
-impl IntoRulesetUnit for u16 {
+impl IntoRulesetUnit for UnitId {
     fn into_unit(self) -> Unit {
         catalog_unit(self)
+    }
+}
+
+impl IntoRulesetUnit for u16 {
+    fn into_unit(self) -> Unit {
+        catalog_unit(UnitId::new(self))
     }
 }

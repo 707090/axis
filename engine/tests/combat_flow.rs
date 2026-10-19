@@ -56,7 +56,7 @@ fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(HOME_A), &mut rng).unwrap();
 
     // Infantry has no FirstStrike; forced 6s miss at attack 1 / defense 2, so both sides survive.
     assert_eq!(
@@ -66,7 +66,7 @@ fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
         }
     );
     assert!(state.active_battle.is_some());
-    assert_eq!(state.active_battle.as_ref().unwrap().territory, TerritoryId::new(HOME_A));
+    assert_eq!(state.active_battle.as_ref().unwrap().territory, HOME_A);
 }
 
 #[test]
@@ -78,10 +78,10 @@ fn resolve_combat_marks_attacking_stacks_moved() {
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(HOME_A), &mut rng).unwrap();
 
-    for stack in state.board.stacks_in(TerritoryId::new(HOME_A)) {
-        if stack.power == PowerId::new(RED) {
+    for stack in state.board.stacks_in(HOME_A) {
+        if stack.power == RED {
             assert!(stack.moved, "attacking stacks that fight must be marked moved");
         } else {
             assert!(!stack.moved, "defending stacks must not be marked moved");
@@ -109,11 +109,11 @@ fn resolve_combat_does_not_mark_aircraft_moved() {
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(HOME_A), &mut rng).unwrap();
 
-    let stacks = state.board.stacks_in(TerritoryId::new(HOME_A));
-    let infantry = stacks.iter().find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&rules).domain == UnitDomain::Land).unwrap();
-    let fighter = stacks.iter().find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&rules).domain == UnitDomain::Air).unwrap();
+    let stacks = state.board.stacks_in(HOME_A);
+    let infantry = stacks.iter().find(|s| s.power == RED && s.unit.resolve(&rules).domain == UnitDomain::Land).unwrap();
+    let fighter = stacks.iter().find(|s| s.power == RED && s.unit.resolve(&rules).domain == UnitDomain::Air).unwrap();
     assert!(infantry.moved);
     assert!(!fighter.moved);
 }
@@ -122,10 +122,10 @@ fn resolve_combat_does_not_mark_aircraft_moved() {
 fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
     let mut rng = TestGameRng::new();
     rng.constant(HIT);
-    const AAA: u16 = 0;
-    const FIGHTER: u16 = 1;
-    const INFANTRY: u16 = 2;
-    const LAND: u16 = 0;
+    const AAA: UnitId = UnitId::new(0);
+    const FIGHTER: UnitId = UnitId::new(1);
+    const INFANTRY: UnitId = UnitId::new(2);
+    const LAND: TerritoryId = TerritoryId::new(0);
 
     let game_config = GameConfigBuilder::new("aaa")
         .alliances(alliances_axis_allies())
@@ -146,7 +146,7 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
     // AAA opening fire: 1 gun × up to 3, capped by the 2 air units. Forced 1s hit both aircraft.
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatSelectBattle;
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(LAND)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(LAND), &mut rng).unwrap();
 
     assert_eq!(
         state.phase,
@@ -161,7 +161,7 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
 
     state.play_wire(&rules, &select_aaa_casualty(RED, FIGHTER, 2), &mut rng).unwrap();
 
-    let fighters: u16 = state.board.stacks_in(TerritoryId::new(LAND)).iter().filter(|s| s.unit == UnitId::new(FIGHTER)).map(|s| s.count).sum();
+    let fighters: u16 = state.board.stacks_in(LAND).iter().filter(|s| s.unit == FIGHTER).map(|s| s.count).sum();
     assert_eq!(fighters, 0);
     // Vanilla AAA is 0/0, so it does not add general-combat hits. Remaining fight is 2 infantry
     // (atk 1) vs 1 infantry (def 2); forced 1s hit, so the defender must assign 2 hits and the
@@ -183,10 +183,10 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
 fn aaa_skipped_on_later_rounds() {
     let mut rng = TestGameRng::new();
     rng.constant(MISS);
-    const AAA: u16 = 0;
-    const FIGHTER: u16 = 1;
-    const INFANTRY: u16 = 2;
-    const LAND: u16 = 0;
+    const AAA: UnitId = UnitId::new(0);
+    const FIGHTER: UnitId = UnitId::new(1);
+    const INFANTRY: UnitId = UnitId::new(2);
+    const LAND: TerritoryId = TerritoryId::new(0);
 
     let game_config = GameConfigBuilder::new("aaa-round2")
         .alliances(alliances_axis_allies())
@@ -203,7 +203,7 @@ fn aaa_skipped_on_later_rounds() {
 
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatSelectBattle;
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(LAND)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(LAND), &mut rng).unwrap();
 
     // Forced 6s: AAA opening fire (threshold 1) misses, then general combat (fighter 3 / infantry 2)
     // misses. Vanilla AAA is 0/0 and does not roll a general-combat hit.
@@ -297,7 +297,7 @@ fn attacker_win_captures_territory_and_capital_wallet() {
 
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatSelectBattle;
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(HOME_A), &mut rng).unwrap();
 
     // Force a decisive general round by clearing to attacker decision with known hits.
     // Walk the pipeline: no FS on infantry → general roll.
@@ -359,18 +359,18 @@ fn attacker_win_captures_territory_and_capital_wallet() {
         }
     }
 
-    assert_eq!(state.owner(TerritoryId::new(HOME_A)).unwrap().id, PowerId::new(RED));
-    assert_eq!(state.ipc_of(PowerId::new(BLUE)), 0);
-    assert!(state.ipc_of(PowerId::new(RED)) >= 35); // 20 + 15 stolen
+    assert_eq!(state.owner(HOME_A).unwrap().id, RED);
+    assert_eq!(state.ipc_of(BLUE), 0);
+    assert!(state.ipc_of(RED) >= 35); // 20 + 15 stolen
 }
 
 #[test]
 fn air_only_win_does_not_capture_territory() {
     let mut rng = TestGameRng::new();
     rng.force_rolls_cycling([HIT, MISS]);
-    const FIGHTER: u16 = 0;
-    const INFANTRY: u16 = 1;
-    const FIELD: u16 = 0;
+    const FIGHTER: UnitId = UnitId::new(0);
+    const INFANTRY: UnitId = UnitId::new(1);
+    const FIELD: TerritoryId = TerritoryId::new(0);
 
     let game_config = GameConfigBuilder::new("air-only-no-capture")
         .alliances(alliances_axis_allies())
@@ -383,18 +383,13 @@ fn air_only_win_does_not_capture_territory() {
 
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatSelectBattle;
-    resolve_regular_battle_to_noncombat(&mut state, &rules, TerritoryId::new(FIELD), FIGHTER, INFANTRY, &mut rng);
+    resolve_regular_battle_to_noncombat(&mut state, &rules, FIELD, FIGHTER, INFANTRY, &mut rng);
 
-    assert_eq!(state.owner(TerritoryId::new(FIELD)).unwrap().id, PowerId::new(BLUE));
-    let fighters: u16 = state
-        .board
-        .stacks_in(TerritoryId::new(FIELD))
-        .iter()
-        .filter(|s| s.power == PowerId::new(RED) && s.unit.resolve(&rules).domain == UnitDomain::Air)
-        .map(|s| s.count)
-        .sum();
+    assert_eq!(state.owner(FIELD).unwrap().id, BLUE);
+    let fighters: u16 =
+        state.board.stacks_in(FIELD).iter().filter(|s| s.power == RED && s.unit.resolve(&rules).domain == UnitDomain::Air).map(|s| s.count).sum();
     assert_eq!(fighters, 1);
-    let defenders: u16 = state.board.stacks_in(TerritoryId::new(FIELD)).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum();
+    let defenders: u16 = state.board.stacks_in(FIELD).iter().filter(|s| s.power == BLUE).map(|s| s.count).sum();
     assert_eq!(defenders, 0);
 }
 
@@ -420,7 +415,7 @@ fn retreat_moves_attackers_to_adjacent_territory() {
             &mut rng,
         )
         .unwrap();
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(HOME_B), &mut rng).unwrap();
 
     assert_eq!(
         state.phase,
@@ -428,11 +423,11 @@ fn retreat_moves_attackers_to_adjacent_territory() {
             step: CombatStep::AttackerDecision
         }
     );
-    state.play_wire(&rules, &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state.play_wire(&rules, &retreat(HOME_A), &mut rng).unwrap();
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    let red_in_a: u16 = state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum();
+    let red_in_a: u16 = state.board.stacks_in(HOME_A).iter().filter(|s| s.power == RED).map(|s| s.count).sum();
     assert!(red_in_a > 0);
 }
 
@@ -440,7 +435,7 @@ fn retreat_moves_attackers_to_adjacent_territory() {
 fn retreat_leaves_air_in_battle_territory() {
     let mut rng = TestGameRng::new();
     rng.constant(MISS);
-    const FIGHTER: u16 = 1;
+    const FIGHTER: UnitId = UnitId::new(1);
     let game_config = GameConfigBuilder::new("retreat-leaves-air")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -466,7 +461,7 @@ fn retreat_leaves_air_in_battle_territory() {
             &mut rng,
         )
         .unwrap();
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(HOME_B), &mut rng).unwrap();
     assert_eq!(
         state.phase,
         TurnPhase::Combat {
@@ -474,40 +469,25 @@ fn retreat_leaves_air_in_battle_territory() {
         }
     );
 
-    state.play_wire(&rules, &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state.play_wire(&rules, &retreat(HOME_A), &mut rng).unwrap();
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert!(
-        state.board.stacks_in_layer(axis_engine::domain::stack::BoardLayer::Retreated, TerritoryId::new(HOME_B)).is_empty(),
+        state.board.stacks_in_layer(axis_engine::domain::stack::BoardLayer::Retreated, HOME_B).is_empty(),
         "retreated overlay flattens before Noncombat Move"
     );
 
-    let red_infantry_in_a: u16 = state
-        .board
-        .stacks_in(TerritoryId::new(HOME_A))
-        .iter()
-        .filter(|s| s.power == PowerId::new(RED) && s.unit.resolve(&rules).domain == UnitDomain::Land)
-        .map(|s| s.count)
-        .sum();
+    let red_infantry_in_a: u16 =
+        state.board.stacks_in(HOME_A).iter().filter(|s| s.power == RED && s.unit.resolve(&rules).domain == UnitDomain::Land).map(|s| s.count).sum();
     assert!(red_infantry_in_a > 0, "land units retreat to the attack source");
 
-    let red_air_in_b: u16 = state
-        .board
-        .stacks_in(TerritoryId::new(HOME_B))
-        .iter()
-        .filter(|s| s.power == PowerId::new(RED) && s.unit.resolve(&rules).domain == UnitDomain::Air)
-        .map(|s| s.count)
-        .sum();
+    let red_air_in_b: u16 =
+        state.board.stacks_in(HOME_B).iter().filter(|s| s.power == RED && s.unit.resolve(&rules).domain == UnitDomain::Air).map(|s| s.count).sum();
     assert_eq!(red_air_in_b, 1, "air remains in the contested territory after flatten");
 
-    let red_air_in_a: u16 = state
-        .board
-        .stacks_in(TerritoryId::new(HOME_A))
-        .iter()
-        .filter(|s| s.power == PowerId::new(RED) && s.unit.resolve(&rules).domain == UnitDomain::Air)
-        .map(|s| s.count)
-        .sum();
+    let red_air_in_a: u16 =
+        state.board.stacks_in(HOME_A).iter().filter(|s| s.power == RED && s.unit.resolve(&rules).domain == UnitDomain::Air).map(|s| s.count).sum();
     assert_eq!(red_air_in_a, 0, "air must not move with the land retreat");
 }
 
@@ -515,7 +495,7 @@ fn retreat_leaves_air_in_battle_territory() {
 fn air_only_retreat_in_place_without_destination() {
     let mut rng = TestGameRng::new();
     rng.constant(MISS);
-    const FIGHTER: u16 = 1;
+    const FIGHTER: UnitId = UnitId::new(1);
     let game_config = GameConfigBuilder::new("air-only-retreat")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -534,7 +514,7 @@ fn air_only_retreat_in_place_without_destination() {
             &mut rng,
         )
         .unwrap();
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(HOME_B), &mut rng).unwrap();
     assert_eq!(
         state.phase,
         TurnPhase::Combat {
@@ -543,20 +523,15 @@ fn air_only_retreat_in_place_without_destination() {
     );
     assert_eq!(axis_engine::action::legal_retreat_destinations(&state), vec![None]);
 
-    let err = state.play_wire(&rules, &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap_err();
-    assert_eq!(err, NextPhaseError::Combat(CombatError::NoUnitsToRetreat(Some(TerritoryId::new(HOME_A)))));
+    let err = state.play_wire(&rules, &retreat(HOME_A), &mut rng).unwrap_err();
+    assert_eq!(err, NextPhaseError::Combat(CombatError::NoUnitsToRetreat(Some(HOME_A))));
 
     state.play_wire(&rules, &retreat_in_place(), &mut rng).unwrap();
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
 
-    let red_air_in_b: u16 = state
-        .board
-        .stacks_in(TerritoryId::new(HOME_B))
-        .iter()
-        .filter(|s| s.power == PowerId::new(RED) && s.unit.resolve(&rules).domain == UnitDomain::Air)
-        .map(|s| s.count)
-        .sum();
+    let red_air_in_b: u16 =
+        state.board.stacks_in(HOME_B).iter().filter(|s| s.power == RED && s.unit.resolve(&rules).domain == UnitDomain::Air).map(|s| s.count).sum();
     assert_eq!(red_air_in_b, 1, "air-only retreat leaves aircraft in the battle territory");
 }
 
@@ -582,7 +557,7 @@ fn land_retreat_rejects_omitted_destination() {
             &mut rng,
         )
         .unwrap();
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(HOME_B), &mut rng).unwrap();
     assert_eq!(
         state.phase,
         TurnPhase::Combat {
@@ -616,7 +591,7 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
             &mut rng,
         )
         .unwrap();
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(HOME_B), &mut rng).unwrap();
 
     assert_eq!(
         state.phase,
@@ -671,7 +646,7 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
             step: CombatStep::AttackerDecision
         }
     );
-    assert_eq!(state.owner(TerritoryId::new(HOME_B)).unwrap().id, PowerId::new(RED));
+    assert_eq!(state.owner(HOME_B).unwrap().id, RED);
 }
 
 #[test]
@@ -686,16 +661,10 @@ fn same_master_seed_replays_the_same_combat() {
         };
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatSelectBattle;
-        state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+        state.play_wire(&rules, &resolve_combat(HOME_A), &mut rng).unwrap();
         // Real dice, so hits vary run to run; each side gives up as many infantry as it has left.
-        let infantry_left = |state: &GameState, power: u16| -> u16 {
-            state
-                .board
-                .stacks_in(TerritoryId::new(HOME_A))
-                .iter()
-                .filter(|s| s.power == PowerId::new(power) && s.unit == UnitId::new(INFANTRY))
-                .map(|s| s.count)
-                .sum()
+        let infantry_left = |state: &GameState, power: PowerId| -> u16 {
+            state.board.stacks_in(HOME_A).iter().filter(|s| s.power == power && s.unit == INFANTRY).map(|s| s.count).sum()
         };
         while state.active_battle.is_some() {
             match state.phase {

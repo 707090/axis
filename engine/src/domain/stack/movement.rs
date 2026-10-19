@@ -362,7 +362,7 @@ mod tests {
         .expect("travel then unload");
         assert_eq!(
             mv.unloads_with_location().map(|(at, land)| (at, land)).collect::<Vec<_>>(),
-            vec![(TerritoryId::new(NARROW_SEA), TerritoryId::new(WESTLAND))]
+            vec![(NARROW_SEA, WESTLAND)]
         );
     }
 
@@ -381,7 +381,7 @@ mod tests {
         .expect("load then unload");
         assert_eq!(
             mv.unloads_with_location().map(|(at, land)| (at, land)).collect::<Vec<_>>(),
-            vec![(TerritoryId::new(NARROW_SEA), TerritoryId::new(WESTLAND))]
+            vec![(NARROW_SEA, WESTLAND)]
         );
     }
 
@@ -435,10 +435,7 @@ mod tests {
         let movement = UnitMoves::new(vec![first, second]);
         assert_eq!(
             movement.unloads_with_location().map(|(at, land)| (at, land)).collect::<Vec<_>>(),
-            vec![
-                (TerritoryId::new(NARROW_SEA), TerritoryId::new(EASTLAND)),
-                (TerritoryId::new(NARROW_SEA), TerritoryId::new(WESTLAND)),
-            ]
+            vec![(NARROW_SEA, EASTLAND), (NARROW_SEA, WESTLAND),]
         );
     }
 }

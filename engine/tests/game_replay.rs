@@ -29,14 +29,14 @@ fn pitched_battle_config() -> GameConfig {
         .expect_build("pitched battle ruleset")
 }
 
-fn infantry_left(state: &GameState, power: u16) -> u16 {
-    state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power == PowerId::new(power) && s.unit == UnitId::new(INFANTRY)).map(|s| s.count).sum()
+fn infantry_left(state: &GameState, power: PowerId) -> u16 {
+    state.board.stacks_in(HOME_A).iter().filter(|s| s.power == power && s.unit == INFANTRY).map(|s| s.count).sum()
 }
 
 /// Fight HOME_A to a finish, each side giving up as many infantry as it has left, and return the
 /// wire actions that were played. Every roll comes from `game`'s own secret master seed.
 fn fight_out_home_a(game: &mut Game) -> Vec<openapi_gen::PhaseAction> {
-    let mut played = vec![purchase_stack(RED, INFANTRY, 0), empty_combat_move(), resolve_combat(TerritoryId::new(HOME_A))];
+    let mut played = vec![purchase_stack(RED, INFANTRY, 0), empty_combat_move(), resolve_combat(HOME_A)];
     for action in &played {
         game.play_wire(action.clone()).unwrap();
     }
@@ -73,7 +73,7 @@ fn fight_out_home_a(game: &mut Game) -> Vec<openapi_gen::PhaseAction> {
     played
 }
 
-fn casualty_stacks(power: u16, hits: u16) -> openapi_gen::UnitStacks {
+fn casualty_stacks(power: PowerId, hits: u16) -> openapi_gen::UnitStacks {
     if hits == 0 {
         Vec::new()
     } else {
@@ -103,7 +103,7 @@ fn a_press_prompt_publishes_no_seed_for_the_round_it_is_deciding() {
     let mut rng = TestGameRng::new();
     rng.constant(MISS);
     let mut game = Game::with_rng(&game_config, rng.into());
-    for action in [purchase_stack(RED, INFANTRY, 0), empty_combat_move(), resolve_combat(TerritoryId::new(HOME_A))] {
+    for action in [purchase_stack(RED, INFANTRY, 0), empty_combat_move(), resolve_combat(HOME_A)] {
         game.play_wire(action).unwrap();
     }
 

@@ -9,6 +9,7 @@ use axis_engine::domain::api::convert::test::{wire_load, wire_move_new, wire_mov
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::TerritoryId;
+use axis_engine::domain::catalog::UnitId;
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::TurnPhase;
@@ -101,10 +102,7 @@ fn sbr_pending_survives_wire_round_trip() {
         )
         .unwrap();
 
-    assert_eq!(
-        state.pending_battles(),
-        vec![PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)]
-    );
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(HOME_B, BattleKind::StrategicBombing)]);
     assert_pending_battles_parity(&rules, &state);
 }
 
@@ -129,8 +127,8 @@ fn split_sbr_and_regular_pending_survives_wire_round_trip() {
     assert_eq!(
         pending,
         vec![
-            PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
-            PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::Regular),
+            PendingBattle::new(HOME_B, BattleKind::StrategicBombing),
+            PendingBattle::new(HOME_B, BattleKind::Regular),
         ]
     );
     assert_pending_battles_parity(&rules, &state);
@@ -147,14 +145,14 @@ fn split_sbr_and_regular_pending_survives_wire_round_trip() {
 #[test]
 fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
     let mut rng = TestGameRng::new();
-    const RED_SHORE: u16 = 0;
-    const CHANNEL: u16 = 1;
-    const GREEN_ISLE: u16 = 2;
-    const BLUE_BEACH: u16 = 3;
-    const PICKUP: u16 = 4;
-    const INFANTRY: u16 = 0;
-    const TRANSPORT: u16 = 1;
-    const DESTROYER: u16 = 2;
+    const RED_SHORE: TerritoryId = TerritoryId::new(0);
+    const CHANNEL: TerritoryId = TerritoryId::new(1);
+    const GREEN_ISLE: TerritoryId = TerritoryId::new(2);
+    const BLUE_BEACH: TerritoryId = TerritoryId::new(3);
+    const PICKUP: TerritoryId = TerritoryId::new(4);
+    const INFANTRY: UnitId = UnitId::new(0);
+    const TRANSPORT: UnitId = UnitId::new(1);
+    const DESTROYER: UnitId = UnitId::new(2);
 
     let game_config = GameConfigBuilder::new("cross-contamination-parity")
         .alliances(alliances_axis_allies())
@@ -209,15 +207,15 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
 
     let pending = state.pending_battles();
     assert!(
-        pending.iter().any(|b| b.territory == TerritoryId::new(GREEN_ISLE) && b.kind == BattleKind::Amphibious),
+        pending.iter().any(|b| b.territory == GREEN_ISLE && b.kind == BattleKind::Amphibious),
         "Green Isle must be the genuinely amphibious battle, keyed by the invaded land"
     );
     assert!(
-        pending.iter().any(|b| b.territory == TerritoryId::new(BLUE_BEACH) && b.kind == BattleKind::Regular),
+        pending.iter().any(|b| b.territory == BLUE_BEACH && b.kind == BattleKind::Regular),
         "Blue Beach's own ordinary battle must not be deferred by Green Isle's unrelated amphibious assault"
     );
     assert!(
-        !pending.iter().any(|b| b.territory == TerritoryId::new(CHANNEL)),
+        !pending.iter().any(|b| b.territory == CHANNEL),
         "Channel is subsumed into Green Isle's pending battle, not listed separately"
     );
     assert_pending_battles_parity(&rules, &state);
@@ -226,11 +224,11 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
 #[test]
 fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip() {
     let mut rng = TestGameRng::new();
-    const RED_SHORE: u16 = 0;
-    const BLUE_BEACH: u16 = 1;
-    const CHANNEL: u16 = 2;
-    const INFANTRY: u16 = 0;
-    const TRANSPORT: u16 = 1;
+    const RED_SHORE: TerritoryId = TerritoryId::new(0);
+    const BLUE_BEACH: TerritoryId = TerritoryId::new(1);
+    const CHANNEL: TerritoryId = TerritoryId::new(2);
+    const INFANTRY: UnitId = UnitId::new(0);
+    const TRANSPORT: UnitId = UnitId::new(1);
 
     let game_config = GameConfigBuilder::new("land-not-amphibious-parity")
         .alliances(alliances_axis_allies())
@@ -256,7 +254,7 @@ fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip
         .unwrap();
 
     let pending = state.pending_battles();
-    assert!(pending.iter().any(|b| b.territory == TerritoryId::new(BLUE_BEACH) && b.kind == BattleKind::Regular));
+    assert!(pending.iter().any(|b| b.territory == BLUE_BEACH && b.kind == BattleKind::Regular));
     assert!(!pending.iter().any(|b| b.kind == BattleKind::Amphibious));
     assert_pending_battles_parity(&rules, &state);
 }
