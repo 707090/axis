@@ -127,6 +127,7 @@ fn turn_history_wire_round_trips() {
         combat_attack_sources: sources,
         concluded_combats: BTreeSet::from([sea.id]),
         disengaged_territories: BTreeSet::new(),
+        rockets_resolved: BTreeSet::new(),
     };
     let wire = game_state_to_openapi(&rules, &{
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -163,6 +164,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
         },
         concluded_combats: Vec::new(),
         disengaged_territories: Vec::new(),
+        rockets_resolved: Vec::new(),
     };
     let err = turn_history_from_openapi(&game_config.try_rules().expect("validated"), &wire).unwrap_err();
     assert!(matches!(
@@ -229,7 +231,7 @@ fn tiny_ruleset_json_deserializes_as_openapi_file() {
     assert_eq!(file.rules.alliances.additional_properties.len(), 2);
     assert_eq!(file.rules.powers.additional_properties.len(), 2);
     assert_eq!(file.rules.units.additional_properties.len(), 6);
-    assert_eq!(file.rules.techs.additional_properties.len(), 6);
+    assert_eq!(file.rules.techs.additional_properties.len(), 7);
     assert_eq!(file.rules.board.territories.additional_properties.len(), 3);
     assert_eq!(file.setup.units.additional_properties.len(), 3);
     let stack_count: usize = file.setup.units.additional_properties.values().map(|stacks| stacks.len()).sum();

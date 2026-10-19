@@ -64,7 +64,7 @@ pub(super) fn validate_strategic_bombing_destination(state: &GameState, unit_mov
     let Some(placement) = state.structure_at(dest_id) else {
         return Err(MovementError::NotBombingTarget(dest_id));
     };
-    if !placement.is_bombing_target(&state.rules) {
+    if !placement.accepts_bombing_source(&state.rules, crate::domain::api::openapi_gen::BombingTargetSource::StrategicBombing) {
         return Err(MovementError::NotBombingTarget(dest_id));
     }
     Ok(())

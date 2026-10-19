@@ -1,10 +1,16 @@
+use std::collections::{HashSet, VecDeque};
+
 use super::catalog::{Territory, TerritoryId};
 use super::state::GameState;
-use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{BombingTargetSource, TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
-use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
+use crate::domain::combat::{BattleKind, priority};
 use crate::domain::stack::{BattleSide, BoardLayer, MoveAction, UnitStackSlice};
+use crate::domain::tech::{ids as tech_ids, power_owns};
+
+/// Max hops for a rocket attack (G40).
+pub const ROCKET_RANGE: u16 = 4;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct PendingBattle {
@@ -66,6 +72,26 @@ impl GameState {
         for (territory, stacks) in self.board.layer(BoardLayer::StructureAirspace).iter() {
             if stacks.filter_units(&self.rules, BattleSide::attacking(self.current_power)).has_any() {
                 battles.push(PendingBattle::new(territory.id, BattleKind::StrategicBombing));
+            }
+        }
+        if power_owns(&self.techs, self.current_power, tech_ids::ROCKETS) {
+            for (&territory_id, placement) in self.structures.iter() {
+                let territory = *territory_id.resolve(&self.rules);
+                if territory.kind != TerritoryKind::Land {
+                    continue;
+                }
+                if self.owner(territory_id).map(|p| p.id) != Some(self.current_power) {
+                    continue;
+                }
+                if self.turn_history.has_rocket_resolved(territory_id) {
+                    continue;
+                }
+                if !placement.is_rocket_operational(&self.rules, territory.ipc_value) {
+                    continue;
+                }
+                if self.has_eligible_rocket_target(territory_id) {
+                    battles.push(PendingBattle::new(territory_id, BattleKind::Rockets));
+                }
             }
         }
         let mut seen_land_or_sea = std::collections::BTreeSet::new();
@@ -130,12 +156,75 @@ impl GameState {
     }
 
     /// Pending battles that may be resolved now (same membership set action validation uses).
+    ///
+    /// Uses [`priority`]: StrategicBombing and Rockets share a band and are both resolvable
+    /// while either remains.
     pub fn resolvable_battles(&self) -> Vec<PendingBattle> {
         let pending = self.pending_battles();
-        let Some(current_kind) = pending.iter().min().map(|battle| battle.kind) else {
+        let Some(current_priority) = pending.iter().map(|battle| priority(battle.kind)).min() else {
             return Vec::new();
         };
-        pending.iter().copied().filter(|battle| battle.kind == current_kind).collect()
+        pending.iter().copied().filter(|battle| priority(battle.kind) == current_priority).collect()
+    }
+
+    /// Whether `land` has no controller (true neutral). Sea is never neutral for rocket paths.
+    pub(crate) fn is_neutral_land(&self, territory: Territory) -> bool {
+        territory.kind == TerritoryKind::Land && self.owner(territory.id).is_none()
+    }
+
+    /// Territories within `ROCKET_RANGE` of `origin` reachable without entering neutral land.
+    pub fn territories_within_rocket_range(&self, origin: TerritoryId) -> Vec<(Territory, u16)> {
+        let mut out = Vec::new();
+        let mut visited = HashSet::from([origin]);
+        let mut queue = VecDeque::from([(origin, 0u16)]);
+        while let Some((current, distance)) = queue.pop_front() {
+            let territory = *self.rules.board.expect_territory(current);
+            out.push((territory, distance));
+            if distance >= ROCKET_RANGE {
+                continue;
+            }
+            for &neighbor in self.rules.board.neighbors(current) {
+                if !visited.insert(neighbor) {
+                    continue;
+                }
+                let neighbor_territory = *neighbor.resolve(&self.rules);
+                if self.is_neutral_land(neighbor_territory) {
+                    continue;
+                }
+                queue.push_back((neighbor, distance + 1));
+            }
+        }
+        out
+    }
+
+    /// Hostile BombingTarget that lists Rockets in `source` and is in rocket range of `airbase`.
+    pub fn is_eligible_rocket_target(&self, airbase: TerritoryId, target: TerritoryId) -> bool {
+        if airbase == target {
+            return false;
+        }
+        let Some((_, distance)) = self.territories_within_rocket_range(airbase).into_iter().find(|(t, _)| t.id == target) else {
+            return false;
+        };
+        if distance < 1 || distance > ROCKET_RANGE {
+            return false;
+        }
+        let territory = *target.resolve(&self.rules);
+        if territory.kind != TerritoryKind::Land {
+            return false;
+        }
+        if !self.is_territory_hostile(territory, self.current_power()) {
+            return false;
+        }
+        let Some(placement) = self.structure_at(target) else {
+            return false;
+        };
+        placement.accepts_bombing_source(&self.rules, BombingTargetSource::Rockets)
+    }
+
+    pub fn has_eligible_rocket_target(&self, airbase: TerritoryId) -> bool {
+        self.territories_within_rocket_range(airbase)
+            .into_iter()
+            .any(|(territory, distance)| distance >= 1 && self.is_eligible_rocket_target(airbase, territory.id))
     }
 
     /// Hostile land with attacking land units and no real fight (empty or AAA-only, no air).
@@ -203,7 +292,7 @@ pub fn validate_battle_order(pending: &[PendingBattle], chosen: &PendingBattle) 
     let Some(required) = pending.iter().min().map(|battle| battle.kind) else {
         return Ok(());
     };
-    if chosen.kind == required {
+    if priority(chosen.kind) == priority(required) {
         return Ok(());
     }
     Err(CombatError::MustResolveFirst {
@@ -227,6 +316,7 @@ mod tests {
             PendingBattle::new(1u16, BattleKind::Regular),
             PendingBattle::new(0u16, BattleKind::Regular),
             PendingBattle::new(2u16, BattleKind::Amphibious),
+            PendingBattle::new(1u16, BattleKind::Rockets),
             PendingBattle::new(1u16, BattleKind::StrategicBombing),
         ];
         battles.sort();
@@ -234,6 +324,7 @@ mod tests {
             battles,
             vec![
                 PendingBattle::new(1u16, BattleKind::StrategicBombing),
+                PendingBattle::new(1u16, BattleKind::Rockets),
                 PendingBattle::new(2u16, BattleKind::Amphibious),
                 PendingBattle::new(0u16, BattleKind::Regular),
                 PendingBattle::new(1u16, BattleKind::Regular),
@@ -242,13 +333,15 @@ mod tests {
     }
 
     #[test]
-    fn sbr_must_resolve_before_amphibious_and_regular() {
+    fn rockets_interleave_with_sbr_before_amphibious_and_regular() {
         let pending = vec![
             PendingBattle::new(2u16, BattleKind::Regular),
             PendingBattle::new(1u16, BattleKind::Amphibious),
+            PendingBattle::new(3u16, BattleKind::Rockets),
             PendingBattle::new(0u16, BattleKind::StrategicBombing),
         ];
         assert!(validate_battle_order(&pending, &pending[2]).is_ok());
+        assert!(validate_battle_order(&pending, &pending[3]).is_ok());
         assert_eq!(
             validate_battle_order(&pending, &pending[1]).unwrap_err(),
             CombatError::MustResolveFirst {

@@ -1,0 +1,21 @@
+type: object
+required: [kind, SelectRocketTarget]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [SelectRocketTarget]
+  SelectRocketTarget:
+    type: object
+    required: [target]
+    additionalProperties: false
+    properties:
+      target:
+        description: >
+          Enemy BombingTarget territory to strike (must list Rockets in source
+          and lie within range 4 on a non-neutral path), or null to decline
+          without dealing damage. Either choice consumes this airbase's rocket
+          for the turn.
+        oneOf:
+          - type: 'null'
+          - $ref: '../game_config/catalogs/TerritoryId.yaml'

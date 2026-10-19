@@ -175,6 +175,7 @@ impl GameConfig {
                 StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
                     ability: StructureAbilityBombingTargetAbility::BombingTarget,
                     max_damage: StructureCap::double_territory_ipc(),
+                    source: crate::domain::structure::test::strategic_bombing_source(),
                 }),
             ],
         )]
@@ -182,7 +183,7 @@ impl GameConfig {
         .enumerate()
         .map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
         .collect();
-        let techs: BTreeMap<_, _> = [0, 1, 2, 3, 4, 7u16].into_iter().map(|id| (crate::domain::catalog::TechId::new(id), openapi_gen::Tech {})).collect();
+        let techs: BTreeMap<_, _> = [0, 1, 2, 3, 4, 7, 8u16].into_iter().map(|id| (crate::domain::catalog::TechId::new(id), openapi_gen::Tech {})).collect();
 
         let rules = Rules::from_maps(
             &alliances,
@@ -256,6 +257,7 @@ impl GameConfig {
         strings.insert_tech(3u16, "Improved Shipyards");
         strings.insert_tech(4u16, "Heavy Bombers");
         strings.insert_tech(7u16, "Increased Factory Production");
+        strings.insert_tech(8u16, "Rockets");
         strings
     }
 }

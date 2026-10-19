@@ -169,7 +169,10 @@
           },
           {
             "ability": "BombingTarget",
-            "max_damage": "DoubleTerritoryIpc"
+            "max_damage": "DoubleTerritoryIpc",
+            "source": [
+              "StrategicBombing"
+            ]
           }
         ]
       }
@@ -180,7 +183,8 @@
       "2": {},
       "3": {},
       "4": {},
-      "7": {}
+      "7": {},
+      "8": {}
     },
     "board": {
       "territories": {
@@ -348,6 +352,9 @@
           "7": {
             "name": "Increased Factory Production",
             "abbrev": "IFP"
+          },
+          "8": {
+            "name": "Rockets"
           }
         }
       }

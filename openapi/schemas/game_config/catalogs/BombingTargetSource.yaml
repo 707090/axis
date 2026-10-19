@@ -1,0 +1,9 @@
+type: string
+enum:
+  - StrategicBombing
+  - TacticalBombing
+  - Rockets
+description: >
+  Which attack kinds may damage this structure. Industrial complexes typically
+  list StrategicBombing (and Rockets when the edition allows). Air bases and
+  naval bases list all three once those structures exist.

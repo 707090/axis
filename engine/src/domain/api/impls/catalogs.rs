@@ -164,6 +164,7 @@ fn structure_ability_label(ability: &StructureAbility) -> &'static str {
     match ability {
         StructureAbility::StructureAbilityMobilize(_) => "Mobilize",
         StructureAbility::StructureAbilityBombingTarget(_) => "BombingTarget",
+        StructureAbility::StructureAbilityRocketLaunch(_) => "RocketLaunch",
     }
 }
 
@@ -293,6 +294,7 @@ mod tests {
                 StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
                     ability: StructureAbilityBombingTargetAbility::BombingTarget,
                     max_damage: StructureCap::double_territory_ipc(),
+                    source: crate::domain::structure::test::strategic_bombing_source(),
                 }),
             ],
         };

@@ -185,6 +185,20 @@ impl Structure {
         })
     }
 
+    /// Whether this structure accepts damage from the given bombing source kind.
+    pub fn accepts_bombing_source(&self, source: crate::domain::api::openapi_gen::BombingTargetSource) -> bool {
+        self.abilities.iter().any(|ability| {
+            matches!(
+                ability,
+                StructureAbility::StructureAbilityBombingTarget(target) if target.source.contains(&source)
+            )
+        })
+    }
+
+    pub fn has_rocket_launch(&self) -> bool {
+        self.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityRocketLaunch(_)))
+    }
+
     pub fn has_mobilize_ability(&self) -> bool {
         self.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityMobilize(_)))
     }

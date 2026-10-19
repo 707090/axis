@@ -30,6 +30,22 @@ impl StructureStack {
         self.structure.resolve(&rules).bombing_target_max_damage(territory_ipc)
     }
 
+    pub fn accepts_bombing_source(&self, rules: &Rules, source: crate::domain::api::openapi_gen::BombingTargetSource) -> bool {
+        self.structure.resolve(&rules).accepts_bombing_source(source)
+    }
+
+    pub fn has_rocket_launch(&self, rules: &Rules) -> bool {
+        self.structure.resolve(&rules).has_rocket_launch()
+    }
+
+    /// Rocket-capable airbase is operational while damage is strictly below half the bombing cap.
+    pub fn is_rocket_operational(&self, rules: &Rules, territory_ipc: u16) -> bool {
+        let Some(cap) = self.bombing_damage_cap(rules, territory_ipc) else {
+            return false;
+        };
+        self.has_rocket_launch(rules) && self.damage < cap / 2
+    }
+
     pub fn mobilize_capacity(&self, rules: &Rules, territory_ipc: u16, owned: &BTreeSet<TechId>) -> Option<u16> {
         // Max units mobilizable at this IC: boosted cap minus bombing damage (0 if damage exceeds cap).
         self.structure.resolve(&rules).mobilize_max_capacity().map(|cap| boosted_mobilize_cap(cap, territory_ipc, owned).saturating_sub(self.damage))

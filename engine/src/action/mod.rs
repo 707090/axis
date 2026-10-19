@@ -35,6 +35,10 @@ pub enum PhaseAction {
         territory: TerritoryId,
         kind: BattleKind,
     },
+    /// Fire or decline the active Rockets battle (`target: None` declines).
+    SelectRocketTarget {
+        target: Option<TerritoryId>,
+    },
     SelectBombardment(Vec<BombardSelection>),
     /// Stack selection for any stack-shaped combat pause (casualties, bombard/AAA, SBR).
     /// Semantics come from [`TurnPhase`], not from this action. Submerge uses [`Self::Move`].
@@ -64,6 +68,7 @@ impl PhaseAction {
             | (Self::Purchase(_), TurnPhase::Purchase)
             | (Self::CombatMove(_), TurnPhase::CombatMove)
             | (Self::ResolveCombat { .. }, TurnPhase::CombatSelectBattle)
+            | (Self::SelectRocketTarget { .. }, TurnPhase::SelectRocketTarget)
             | (
                 Self::SelectBombardment(_),
                 TurnPhase::Combat {

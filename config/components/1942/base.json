@@ -354,7 +354,10 @@
           },
           {
             "ability": "BombingTarget",
-            "max_damage": "DoubleTerritoryIpc"
+            "max_damage": "DoubleTerritoryIpc",
+            "source": [
+              "StrategicBombing"
+            ]
           }
         ]
       }

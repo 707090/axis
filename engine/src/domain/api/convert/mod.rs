@@ -90,6 +90,8 @@ fn turn_history_to_openapi(rules: &Rules, history: &TurnHistory) -> openapi_gen:
     sea_friendly_at_turn_start.sort_unstable();
     let mut disengaged_territories: Vec<u16> = history.disengaged_territories.iter().map(|id| id.get()).collect();
     disengaged_territories.sort_unstable();
+    let mut rockets_resolved: Vec<u16> = history.rockets_resolved.iter().map(|id| id.get()).collect();
+    rockets_resolved.sort_unstable();
     openapi_gen::TurnHistory {
         control_at_turn_start: openapi_gen::TurnHistoryControlAtTurnStart {
             additional_properties: control_to_openapi(&history.control_at_turn_start).additional_properties,
@@ -101,6 +103,7 @@ fn turn_history_to_openapi(rules: &Rules, history: &TurnHistory) -> openapi_gen:
         },
         concluded_combats: history.concluded_combats.iter().map(|id| id.get()).collect(),
         disengaged_territories,
+        rockets_resolved,
     }
 }
 
@@ -158,6 +161,13 @@ pub fn turn_history_from_openapi(rules: &Rules, wire: &openapi_gen::TurnHistory)
         disengaged_territories.insert(territory_id);
     }
 
+    let mut rockets_resolved = BTreeSet::new();
+    for &territory in &wire.rockets_resolved {
+        let territory_id = TerritoryId::new(territory);
+        rules.try_territory(territory_id).map(|t| t.clone()).map_err(ConvertError::from_validate)?;
+        rockets_resolved.insert(territory_id);
+    }
+
     Ok(TurnHistory {
         control_at_turn_start,
         sea_friendly_at_turn_start,
@@ -165,6 +175,7 @@ pub fn turn_history_from_openapi(rules: &Rules, wire: &openapi_gen::TurnHistory)
         combat_attack_sources,
         concluded_combats,
         disengaged_territories,
+        rockets_resolved,
     })
 }
 
@@ -729,6 +740,17 @@ pub fn phase_action_from_openapi(rules: &Rules, action: &openapi_gen::PhaseActio
                 territory,
                 kind: action.resolve_combat.kind.clone().into(),
             }
+        }
+        openapi_gen::PhaseAction::PhaseActionSelectRocketTarget(action) => {
+            let target = match action.select_rocket_target.target {
+                None => None,
+                Some(territory) => {
+                    let territory = TerritoryId::new(territory);
+                    rules.try_territory(territory).map_err(ConvertError::from_validate)?;
+                    Some(territory)
+                }
+            };
+            PhaseAction::SelectRocketTarget { target }
         }
         openapi_gen::PhaseAction::PhaseActionSelectBombardment(action) => {
             let mut selections = Vec::with_capacity(action.select_bombardment.len());

@@ -368,6 +368,18 @@ pub fn resolve_combat_kind(territory: impl Into<TerritoryId>, kind: BattleKind) 
     phase_action_resolve_combat(territory.into(), kind)
 }
 
+pub fn select_rocket_target(target: Option<impl Into<TerritoryId>>) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionSelectRocketTarget(openapi_gen::PhaseActionSelectRocketTarget {
+        select_rocket_target: openapi_gen::PhaseActionSelectRocketTargetSelectRocketTarget {
+            target: target.map(|t| t.into().get()),
+        },
+    })
+}
+
+pub fn decline_rocket_target() -> openapi_gen::PhaseAction {
+    select_rocket_target(None::<TerritoryId>)
+}
+
 pub fn select_bombardment(selections: Vec<openapi_gen::BombardSelection>) -> openapi_gen::PhaseAction {
     phase_action_select_bombardment(selections)
 }

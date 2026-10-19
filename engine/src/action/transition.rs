@@ -47,6 +47,10 @@ impl GameState {
             PhaseAction::Purchase(action) => self.attempt_purchase(action, research.as_ref())?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(movement, rng)?,
             PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(*territory.resolve(rules), kind, rng)?,
+            PhaseAction::SelectRocketTarget { target } => {
+                combat::rockets::select_rocket_target(self, target, rng)?;
+                self.after_pending_resolved(rng)?
+            }
             PhaseAction::SelectBombardment(commitments) => self.attempt_select_bombardment(&commitments, rng)?,
             PhaseAction::SelectStacks(stacks) => match self.phase {
                 TurnPhase::Combat {
@@ -259,7 +263,13 @@ impl GameState {
         let land_step = opened.kind == BattleKind::Amphibious && opened.amphibious_target.is_none();
         let land = opened.territory;
         let battle_territory = opened.territory;
+        let opened_kind = opened.kind;
         self.active_battle = Some(opened);
+
+        if opened_kind == BattleKind::Rockets {
+            return Ok(TurnPhase::SelectRocketTarget);
+        }
+
         let power = self.current_power();
         combat::mark_participating_stacks_moved(&self.rules, &mut self.board, power, battle_territory);
 

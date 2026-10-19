@@ -15,7 +15,10 @@
             "ability": "BombingTarget",
             "max_damage": {
               "constant": 6
-            }
+            },
+            "source": [
+              "StrategicBombing"
+            ]
           }
         ]
       },
@@ -32,7 +35,10 @@
             "ability": "BombingTarget",
             "max_damage": {
               "constant": 20
-            }
+            },
+            "source": [
+              "StrategicBombing"
+            ]
           }
         ]
       }

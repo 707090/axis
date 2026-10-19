@@ -32,6 +32,8 @@ pub struct TurnHistory {
     pub concluded_combats: BTreeSet<TerritoryId>,
     /// Territories the attacker opted out of Air-only combat during Combat Move.
     pub disengaged_territories: BTreeSet<TerritoryId>,
+    /// Airbase territories whose Rockets attack was fired or declined this turn.
+    pub rockets_resolved: BTreeSet<TerritoryId>,
 }
 
 impl TurnHistory {
@@ -56,7 +58,16 @@ impl TurnHistory {
             combat_attack_sources: BTreeMap::new(),
             concluded_combats: BTreeSet::new(),
             disengaged_territories: BTreeSet::new(),
+            rockets_resolved: BTreeSet::new(),
         }
+    }
+
+    pub fn has_rocket_resolved(&self, airbase: TerritoryId) -> bool {
+        self.rockets_resolved.contains(&airbase)
+    }
+
+    pub fn record_rocket_resolved(&mut self, airbase: TerritoryId) {
+        self.rockets_resolved.insert(airbase);
     }
 
     /// Whether `sea` was friendly to the active power at the start of this turn.

@@ -284,6 +284,10 @@ components:
       $ref: './schemas/game_config/catalogs/StructureAbilityMobilize.yaml'
     StructureAbilityBombingTarget:
       $ref: './schemas/game_config/catalogs/StructureAbilityBombingTarget.yaml'
+    StructureAbilityRocketLaunch:
+      $ref: './schemas/game_config/catalogs/StructureAbilityRocketLaunch.yaml'
+    BombingTargetSource:
+      $ref: './schemas/game_config/catalogs/BombingTargetSource.yaml'
     StructureCap:
       $ref: './schemas/game_config/catalogs/StructureCap.yaml'
     StructureCapIpc:

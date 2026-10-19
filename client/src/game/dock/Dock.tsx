@@ -6,6 +6,7 @@ import { CombatCasualtiesSubview } from '../combat/CombatCasualtiesSubview'
 import { CombatSelectBattleSubview } from '../combat/CombatSelectBattleSubview'
 import { CombatSubmergeSubview } from '../combat/CombatSubmergeSubview'
 import { CommitInterceptorsSubview } from '../combat/CommitInterceptorsSubview'
+import { SelectRocketTargetSubview } from '../combat/SelectRocketTargetSubview'
 import { MobilizationSubview, type MobilizationBoardChrome } from '../mobilization/MobilizationSubview'
 import {
   MovementSubview,
@@ -149,6 +150,21 @@ export function Dock({
           onExpandedChange={setExpanded}
           onSelectTerritory={onSelectTerritory}
           onResolveCombat={onAction}
+        />
+      )
+      break
+    case 'select-rocket-target':
+      content = (
+        <SelectRocketTargetSubview
+          state={state}
+          selectedTerritoryId={selectedTerritoryId}
+          busy={busy}
+          canAct={canAct}
+          compact={isMobile}
+          collapsed={collapsed}
+          onExpandedChange={setExpanded}
+          onSelectTerritory={onSelectTerritory}
+          onAction={onAction}
         />
       )
       break

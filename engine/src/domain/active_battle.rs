@@ -76,41 +76,58 @@ impl ActiveBattle {
     /// uniformly whether this step needed a preceding sea battle or not.
     pub fn create(state: &mut GameState, territory: Territory, kind: BattleKind) -> Result<Self, CombatError> {
         Self::validate(state, territory.id, kind)?;
-        if kind == BattleKind::StrategicBombing {
-            debug_assert!(
-                state.active_battle.is_none(),
-                "Strategic bombing raids are never automatically chained together, so there should never be an active battle when starting one"
-            );
-            if territory.kind != TerritoryKind::Land {
-                return Err(CombatError::InvalidBombingTarget(territory.id));
-            }
-            let defender = state.owner(territory.id).ok_or(CombatError::NoDefenderActor)?;
-            Ok(Self::new(territory.id, kind, defender.id, None))
-        } else if kind == BattleKind::Amphibious {
-            debug_assert!(
-                territory.kind == TerritoryKind::Land,
-                "Amphibious battle kind is only valid for land territories. Sea territories will be automatically resolved as a part of resolving the land battle, and regular battles are never automatically chained together."
-            );
-            if let Some(next_sea_territory) = state.next_contested_invading_sea(territory.id) {
-                let defender_actor = choose_defender_actor_from_stacks(&state.rules, state.board.stacks_in(next_sea_territory.id), state.current_power().id)?;
-                Ok(Self::new(next_sea_territory.id, kind, defender_actor, Some(territory.id)))
-            } else {
-                // If all sea battles are resolved, we can move to the land battle
+        match kind {
+            BattleKind::StrategicBombing => {
+                debug_assert!(
+                    state.active_battle.is_none(),
+                    "Strategic bombing raids are never automatically chained together, so there should never be an active battle when starting one"
+                );
+                if territory.kind != TerritoryKind::Land {
+                    return Err(CombatError::InvalidBombingTarget(territory.id));
+                }
                 let defender = state.owner(territory.id).ok_or(CombatError::NoDefenderActor)?;
                 Ok(Self::new(territory.id, kind, defender.id, None))
             }
-        } else {
-            debug_assert!(
-                state.active_battle.is_none(),
-                "Reglular and sea battles are never automatically chained together, so there should never be an active battle when starting one"
-            );
-            // Todo: move this outside of the resolve logic, and to the actual battle procedures.
-            let attacker = state.current_power;
-            air_carrier::launch_defender_aircraft_from_carriers(&state.rules, &mut state.board, attacker, territory.id);
-            let defender_from_stacks = choose_defender_actor_from_stacks(&state.rules, state.board.stacks_in(territory.id), attacker);
-            let defender_from_territory_control = state.control.get(&territory.id).copied().ok_or(CombatError::NoDefenderActor);
-            let defender_actor = defender_from_stacks.or(defender_from_territory_control)?;
-            Ok(Self::new(territory.id, kind, defender_actor, None))
+            BattleKind::Rockets => {
+                debug_assert!(
+                    state.active_battle.is_none(),
+                    "Rocket attacks are never automatically chained together, so there should never be an active battle when starting one"
+                );
+                if territory.kind != TerritoryKind::Land {
+                    return Err(CombatError::InvalidRocketTarget(territory.id));
+                }
+                // `defender_actor` is unused for rockets (damage resolves immediately on target select);
+                // placeholder satisfies the required wire field.
+                Ok(Self::new(territory.id, kind, state.current_power, None))
+            }
+            BattleKind::Amphibious => {
+                debug_assert!(
+                    territory.kind == TerritoryKind::Land,
+                    "Amphibious battle kind is only valid for land territories. Sea territories will be automatically resolved as a part of resolving the land battle, and regular battles are never automatically chained together."
+                );
+                if let Some(next_sea_territory) = state.next_contested_invading_sea(territory.id) {
+                    let defender_actor =
+                        choose_defender_actor_from_stacks(&state.rules, state.board.stacks_in(next_sea_territory.id), state.current_power().id)?;
+                    Ok(Self::new(next_sea_territory.id, kind, defender_actor, Some(territory.id)))
+                } else {
+                    // If all sea battles are resolved, we can move to the land battle
+                    let defender = state.owner(territory.id).ok_or(CombatError::NoDefenderActor)?;
+                    Ok(Self::new(territory.id, kind, defender.id, None))
+                }
+            }
+            BattleKind::Regular => {
+                debug_assert!(
+                    state.active_battle.is_none(),
+                    "Reglular and sea battles are never automatically chained together, so there should never be an active battle when starting one"
+                );
+                // Todo: move this outside of the resolve logic, and to the actual battle procedures.
+                let attacker = state.current_power;
+                air_carrier::launch_defender_aircraft_from_carriers(&state.rules, &mut state.board, attacker, territory.id);
+                let defender_from_stacks = choose_defender_actor_from_stacks(&state.rules, state.board.stacks_in(territory.id), attacker);
+                let defender_from_territory_control = state.control.get(&territory.id).copied().ok_or(CombatError::NoDefenderActor);
+                let defender_actor = defender_from_stacks.or(defender_from_territory_control)?;
+                Ok(Self::new(territory.id, kind, defender_actor, None))
+            }
         }
     }
 }

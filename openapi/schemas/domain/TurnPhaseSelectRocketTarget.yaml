@@ -1,0 +1,11 @@
+type: object
+required: [kind]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [SelectRocketTarget]
+description: >
+  Choose a rocket bombing target for the active Rockets pending battle
+  (ActiveBattle.territory is the launching airbase), or decline. Wire:
+  {"kind":"SelectRocketTarget"}.

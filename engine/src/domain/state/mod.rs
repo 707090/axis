@@ -243,21 +243,21 @@ impl GameState {
 
     pub fn active_battle_stacks(&self) -> Option<&[UnitStack]> {
         let battle = self.active_battle.as_ref()?;
-        Some(if battle.kind == BattleKind::StrategicBombing {
-            self.board.stacks_in_airspace(battle.territory)
-        } else {
+        Some(match battle.kind {
+            BattleKind::StrategicBombing => self.board.stacks_in_airspace(battle.territory),
+            BattleKind::Rockets => &[],
             // Prefer owned merge via active_battle_stacks_owned for Default∪Beaches.
             // Borrowed view is Default-only; callers that need beaches must use owned.
-            self.board.stacks_in(battle.territory)
+            BattleKind::Amphibious | BattleKind::Regular => self.board.stacks_in(battle.territory),
         })
     }
 
     pub(crate) fn active_battle_stacks_owned(&self) -> Result<Vec<UnitStack>, CombatError> {
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-        Ok(if battle.kind == BattleKind::StrategicBombing {
-            self.board.stacks_in_airspace(battle.territory).to_vec()
-        } else {
-            self.board.fighting_stacks_at(battle.territory)
+        Ok(match battle.kind {
+            BattleKind::StrategicBombing => self.board.stacks_in_airspace(battle.territory).to_vec(),
+            BattleKind::Rockets => Vec::new(),
+            BattleKind::Amphibious | BattleKind::Regular => self.board.fighting_stacks_at(battle.territory),
         })
     }
 
