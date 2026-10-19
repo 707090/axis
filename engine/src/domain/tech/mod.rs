@@ -27,8 +27,9 @@ pub mod ids {
     pub const RADAR: TechId = TechId::new(5);
     /// Chart 1 — War Bonds (Collect Income bonus die).
     pub const WAR_BONDS: TechId = TechId::new(6);
-    /// Increased Factory Production (G40 Chart 1). Constant (minor/major) caps gain +2;
-    /// IPC-scaled caps gain 25% rounded up.
+    /// Increased Factory Production (G40 Chart 1). Minor mobilize 3→4, major 10→12;
+    /// IPC-scaled mobilize caps gain 25% rounded up; structure repairs are half price.
+    /// Bombing damage caps are unchanged.
     pub const INCREASED_FACTORY_PRODUCTION: TechId = TechId::new(7);
 }
 
@@ -118,19 +119,36 @@ pub fn effective_cost(unit: &Unit, owned: &BTreeSet<TechId>, research: Option<&R
     base.saturating_sub(discount)
 }
 
-/// Mobilize / bombing-damage cap after Increased Factory Production.
+/// Mobilize capacity after Increased Factory Production (damage caps are not boosted).
 ///
-/// G40 constant caps (minor 3 / major 10 production, 6 / 20 damage): +2.
-/// IPC-scaled caps (`TerritoryIpc` / `DoubleTerritoryIpc`): +25% of the resolved
-/// value, rounding up (`n + n.div_ceil(4)`).
-pub fn boosted_structure_cap(cap: &StructureCap, territory_ipc: u16, owned: &BTreeSet<TechId>) -> u16 {
+/// G40: minor constant 3 → 4, major constant 10 → 12. Other constant values are
+/// unchanged. IPC-scaled caps (`TerritoryIpc` / `DoubleTerritoryIpc`): +25% of the
+/// resolved value, rounding up (`n + n.div_ceil(4)`).
+pub fn boosted_mobilize_cap(cap: &StructureCap, territory_ipc: u16, owned: &BTreeSet<TechId>) -> u16 {
     let base = cap.resolve(territory_ipc);
     if !owned.contains(&ids::INCREASED_FACTORY_PRODUCTION) {
         return base;
     }
     match cap {
-        StructureCap::StructureCapConstant(_) => base.saturating_add(2),
+        StructureCap::StructureCapConstant(_) => match base {
+            3 => 4,
+            10 => 12,
+            _ => base,
+        },
         StructureCap::StructureCapIpc(_) => base.saturating_add(base.div_ceil(4)),
+    }
+}
+
+/// IPC cost to repair `points` of structure damage. Increased Factory Production
+/// is half price: 2 damage per 1 IPC (`points.div_ceil(2)`).
+pub fn structure_repair_ipc_cost(points: u16, owned: &BTreeSet<TechId>) -> u16 {
+    if points == 0 {
+        return 0;
+    }
+    if owned.contains(&ids::INCREASED_FACTORY_PRODUCTION) {
+        points.div_ceil(2)
+    } else {
+        points
     }
 }
 
@@ -261,24 +279,37 @@ mod tests {
     }
 
     #[test]
-    fn increased_factory_production_adds_two_to_constant_caps() {
+    fn increased_factory_production_raises_minor_and_major_mobilize_caps() {
         let owned = BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]);
-        assert_eq!(boosted_structure_cap(&StructureCap::constant(3), 8, &owned), 5);
-        assert_eq!(boosted_structure_cap(&StructureCap::constant(10), 2, &owned), 12);
-        assert_eq!(boosted_structure_cap(&StructureCap::constant(6), 8, &owned), 8);
-        assert_eq!(boosted_structure_cap(&StructureCap::constant(20), 2, &owned), 22);
-        assert_eq!(boosted_structure_cap(&StructureCap::constant(3), 8, &BTreeSet::new()), 3);
+        assert_eq!(boosted_mobilize_cap(&StructureCap::constant(3), 8, &owned), 4);
+        assert_eq!(boosted_mobilize_cap(&StructureCap::constant(10), 2, &owned), 12);
+        // Damage-cap constants and other values are not remapped.
+        assert_eq!(boosted_mobilize_cap(&StructureCap::constant(6), 8, &owned), 6);
+        assert_eq!(boosted_mobilize_cap(&StructureCap::constant(20), 2, &owned), 20);
+        assert_eq!(boosted_mobilize_cap(&StructureCap::constant(3), 8, &BTreeSet::new()), 3);
     }
 
     #[test]
-    fn increased_factory_production_boosts_ipc_caps_twenty_five_percent_rounding_up() {
+    fn increased_factory_production_boosts_ipc_mobilize_caps_twenty_five_percent_rounding_up() {
         let owned = BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]);
-        assert_eq!(boosted_structure_cap(&StructureCap::territory_ipc(), 1, &owned), 2);
-        assert_eq!(boosted_structure_cap(&StructureCap::territory_ipc(), 3, &owned), 4);
-        assert_eq!(boosted_structure_cap(&StructureCap::territory_ipc(), 4, &owned), 5);
-        assert_eq!(boosted_structure_cap(&StructureCap::territory_ipc(), 8, &owned), 10);
-        assert_eq!(boosted_structure_cap(&StructureCap::double_territory_ipc(), 4, &owned), 10);
-        assert_eq!(boosted_structure_cap(&StructureCap::territory_ipc(), 3, &BTreeSet::new()), 3);
+        assert_eq!(boosted_mobilize_cap(&StructureCap::territory_ipc(), 1, &owned), 2);
+        assert_eq!(boosted_mobilize_cap(&StructureCap::territory_ipc(), 3, &owned), 4);
+        assert_eq!(boosted_mobilize_cap(&StructureCap::territory_ipc(), 4, &owned), 5);
+        assert_eq!(boosted_mobilize_cap(&StructureCap::territory_ipc(), 8, &owned), 10);
+        assert_eq!(boosted_mobilize_cap(&StructureCap::double_territory_ipc(), 4, &owned), 10);
+        assert_eq!(boosted_mobilize_cap(&StructureCap::territory_ipc(), 3, &BTreeSet::new()), 3);
+    }
+
+    #[test]
+    fn increased_factory_production_halves_structure_repair_ipc() {
+        let owned = BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]);
+        assert_eq!(structure_repair_ipc_cost(0, &owned), 0);
+        assert_eq!(structure_repair_ipc_cost(1, &owned), 1);
+        assert_eq!(structure_repair_ipc_cost(2, &owned), 1);
+        assert_eq!(structure_repair_ipc_cost(3, &owned), 2);
+        assert_eq!(structure_repair_ipc_cost(4, &owned), 2);
+        assert_eq!(structure_repair_ipc_cost(5, &BTreeSet::new()), 5);
+        assert_eq!(structure_repair_ipc_cost(2, &BTreeSet::new()), 2);
     }
 
     #[test]

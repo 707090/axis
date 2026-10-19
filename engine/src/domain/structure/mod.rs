@@ -12,7 +12,7 @@ use crate::action::MobilizationError;
 use crate::domain::api::openapi_gen::{StructureAbility, StructurePlacement, StructureRepairReason as ApiStructureRepairReason, TerritoryKind};
 use crate::domain::rules::Rules;
 use crate::domain::state::GameState;
-use crate::domain::tech::{boosted_structure_cap, owned_techs};
+use crate::domain::tech::{boosted_mobilize_cap, owned_techs};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StructureStack {
@@ -26,10 +26,12 @@ impl StructureStack {
     }
 
     /// Maximum accumulated damage a bombing target structure may hold. None if the structure is not a bombing target.
-    pub fn bombing_damage_cap(&self, rules: &Rules, territory_ipc: u16, owned: &BTreeSet<TechId>) -> Option<u16> {
+    ///
+    /// Increased Factory Production does not raise this cap (G40).
+    pub fn bombing_damage_cap(&self, rules: &Rules, territory_ipc: u16) -> Option<u16> {
         self.structure.resolve(&rules).abilities.iter().find_map(|ability| {
             if let StructureAbility::StructureAbilityBombingTarget(target) = ability {
-                Some(boosted_structure_cap(&target.max_damage, territory_ipc, owned))
+                Some(target.max_damage.resolve(territory_ipc))
             } else {
                 None
             }
@@ -39,9 +41,7 @@ impl StructureStack {
     pub fn mobilize_capacity(&self, rules: &Rules, territory_ipc: u16, owned: &BTreeSet<TechId>) -> Option<u16> {
         // Max units mobilizable at this IC: boosted cap minus bombing damage (0 if damage exceeds cap).
         self.structure.resolve(&rules).abilities.iter().find_map(|ability| match ability {
-            StructureAbility::StructureAbilityMobilize(mobilize) => {
-                Some(boosted_structure_cap(&mobilize.cap, territory_ipc, owned).saturating_sub(self.damage))
-            }
+            StructureAbility::StructureAbilityMobilize(mobilize) => Some(boosted_mobilize_cap(&mobilize.cap, territory_ipc, owned).saturating_sub(self.damage)),
             _ => None,
         })
     }
@@ -294,7 +294,7 @@ mod tests {
             structure: StructureId::new(0),
             damage: 0,
         };
-        let cap = placement.bombing_damage_cap(&rules, 3, &BTreeSet::new()).expect("IC supports bombing");
+        let cap = placement.bombing_damage_cap(&rules, 3).expect("IC supports bombing");
         assert_eq!(cap, 6);
         placement.apply_bombing_damage(5, cap);
         assert_eq!(placement.damage, 5);
@@ -332,7 +332,7 @@ mod tests {
         };
         let none = BTreeSet::new();
         assert_eq!(minor.mobilize_capacity(&rules, 8, &none), Some(3));
-        assert_eq!(minor.bombing_damage_cap(&rules, 8, &none), Some(6));
+        assert_eq!(minor.bombing_damage_cap(&rules, 8), Some(6));
         let damaged_minor = StructureStack {
             structure: StructureId::new(0),
             damage: 2,
@@ -344,7 +344,7 @@ mod tests {
             damage: 0,
         };
         assert_eq!(major.mobilize_capacity(&rules, 2, &none), Some(10));
-        assert_eq!(major.bombing_damage_cap(&rules, 2, &none), Some(20));
+        assert_eq!(major.bombing_damage_cap(&rules, 2), Some(20));
         let over_damaged = StructureStack {
             structure: StructureId::new(1),
             damage: 12,
@@ -352,15 +352,16 @@ mod tests {
         assert_eq!(over_damaged.mobilize_capacity(&rules, 2, &none), Some(0));
 
         let boosted = BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]);
-        assert_eq!(minor.mobilize_capacity(&rules, 8, &boosted), Some(5));
-        assert_eq!(minor.bombing_damage_cap(&rules, 8, &boosted), Some(8));
-        assert_eq!(damaged_minor.mobilize_capacity(&rules, 8, &boosted), Some(3));
+        // G40: minor 3→4, major 10→12; damage caps unchanged.
+        assert_eq!(minor.mobilize_capacity(&rules, 8, &boosted), Some(4));
+        assert_eq!(minor.bombing_damage_cap(&rules, 8), Some(6));
+        assert_eq!(damaged_minor.mobilize_capacity(&rules, 8, &boosted), Some(2));
         assert_eq!(major.mobilize_capacity(&rules, 2, &boosted), Some(12));
-        assert_eq!(major.bombing_damage_cap(&rules, 2, &boosted), Some(22));
+        assert_eq!(major.bombing_damage_cap(&rules, 2), Some(20));
     }
 
     #[test]
-    fn increased_factory_production_boosts_ipc_industrial_complex() {
+    fn increased_factory_production_boosts_ipc_mobilize_not_damage() {
         let alliances = alliances_axis();
         let powers = powers_red();
         let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
@@ -385,7 +386,7 @@ mod tests {
         };
         let boosted = BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]);
         assert_eq!(ic.mobilize_capacity(&rules, 3, &boosted), Some(4));
-        assert_eq!(ic.bombing_damage_cap(&rules, 3, &boosted), Some(8));
+        assert_eq!(ic.bombing_damage_cap(&rules, 3), Some(6));
     }
 }
 

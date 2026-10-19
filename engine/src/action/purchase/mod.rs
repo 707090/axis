@@ -312,9 +312,40 @@ mod tests {
         let mut rng = TestGameRng::new();
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.techs.insert(PowerId::new(RED), BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]));
-        // Minor constant 3 → 5 with G40 +2.
-        state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 5), &mut rng).unwrap();
-        assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(5));
+        // G40 minor mobilize 3 → 4.
+        state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 4), &mut rng).unwrap();
+        assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(4));
+
+        let mut over = GameState::from_game_config(rules.clone(), &game_config.setup);
+        over.techs.insert(PowerId::new(RED), BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]));
+        let err = over.play_wire(&rules, &purchase_stack(RED, INFANTRY, 5), &mut rng).unwrap_err();
+        assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 5, cap: 4 }));
+    }
+
+    #[test]
+    fn increased_factory_production_halves_structure_repair_cost() {
+        use std::collections::BTreeSet;
+
+        use crate::domain::catalog::StructureId;
+        use crate::domain::tech::ids;
+
+        let game_config = GameConfig::example_tiny();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let eastland = TerritoryId::new(EASTLAND).resolve(&rules).clone();
+        let ic = StructureId::new(0).resolve(&rules).clone();
+        state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 4;
+        state.techs.insert(PowerId::new(RED), BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]));
+
+        let purchase = PurchaseAction::new(Purchases {
+            units: UnitStacks::new(),
+            structures: Default::default(),
+            repairs: StructureRepairs::single(eastland.id, ic.id, 4),
+        });
+        apply(&mut state, purchase, None).unwrap();
+        // Half price: 4 damage for 2 IPC (starting wallet 20).
+        assert_eq!(state.ipc_of(state.current_power), 18);
+        assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 0);
     }
 
     #[test]
