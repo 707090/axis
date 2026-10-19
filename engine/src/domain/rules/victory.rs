@@ -58,6 +58,27 @@ pub enum VictoryRequirement {
     },
 }
 
+impl Victory {
+    /// Alliance whose goal is met under `controlled`, if any.
+    ///
+    /// Real configs use mutually exclusive goals, so at most one alliance should
+    /// qualify. A multi-victor case `debug_assert!`s and awards the lowest alliance id.
+    pub fn victor(&self, controlled: &BTreeMap<AllianceId, BTreeSet<TerritoryId>>) -> Option<AllianceId> {
+        let empty = BTreeSet::new();
+        let mut winners = Vec::new();
+        for (&alliance, goal) in &self.alliances {
+            if goal.satisfied(controlled.get(&alliance).unwrap_or(&empty)) {
+                winners.push(alliance);
+            }
+        }
+        debug_assert!(
+            winners.len() <= 1,
+            "multiple alliances met victory goals ({winners:?}); configs should be mutually exclusive"
+        );
+        winners.into_iter().min()
+    }
+}
+
 impl AllianceVictory {
     /// Whether every requirement in at least one alternative is satisfied.
     pub fn satisfied(&self, controlled: &BTreeSet<TerritoryId>) -> bool {

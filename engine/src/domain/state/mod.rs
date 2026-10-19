@@ -370,9 +370,6 @@ impl GameState {
     }
 
     /// Alliance that meets its victory goals after a round wraps, if any.
-    ///
-    /// Real configs use mutually exclusive goals, so at most one alliance should
-    /// qualify. A multi-victor case `debug_assert!`s and awards the lowest alliance id.
     pub(crate) fn concluding_victor(&self) -> Option<AllianceId> {
         if self.rules.victory.when != openapi_gen::VictoryWhen::EndOfRound {
             return None;
@@ -381,18 +378,7 @@ impl GameState {
         for (&territory, &owner) in &self.control {
             controlled_by_alliance.entry(owner.resolve(&self.rules).alliance).or_default().insert(territory);
         }
-        let mut winners = Vec::new();
-        for (&alliance, goal) in &self.rules.victory.alliances {
-            let controlled = controlled_by_alliance.get(&alliance).cloned().unwrap_or_default();
-            if goal.satisfied(&controlled) {
-                winners.push(alliance);
-            }
-        }
-        debug_assert!(
-            winners.len() <= 1,
-            "multiple alliances met victory goals ({winners:?}); configs should be mutually exclusive"
-        );
-        winners.into_iter().min()
+        self.rules.victory.victor(&controlled_by_alliance)
     }
 }
 
