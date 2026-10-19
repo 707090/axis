@@ -327,8 +327,8 @@ impl BoardPlacements {
                 need,
                 have,
             }),
-            Err(StackError::AbilityNotPresent { .. } | StackError::StackedCarrierCargo { .. } | StackError::WouldEmptyStack { .. }) => {
-                unreachable!("take() only compares identity; it never asks for an ability, and never splits off a whole match")
+            Err(StackError::AbilityNotPresent { .. } | StackError::StackedCarrierCargo { .. }) => {
+                unreachable!("take() only compares identity; it never asks for an ability")
             }
         }
     }
@@ -368,8 +368,8 @@ fn stack_to_movement(territory: TerritoryId, unit: UnitId, err: StackError) -> M
     match err {
         StackError::Insufficient { have, need } => MovementError::InsufficientUnits { territory, unit, need, have },
         StackError::Incompatible => MovementError::NonGenericStack,
-        StackError::AbilityNotPresent { .. } | StackError::StackedCarrierCargo { .. } | StackError::WouldEmptyStack { .. } => {
-            unreachable!("take_unit only compares identity (never asks for an ability), and split() here only ever runs after confirming `have > remaining`")
+        StackError::AbilityNotPresent { .. } | StackError::StackedCarrierCargo { .. } => {
+            unreachable!("take_unit and split only compare/change identity-matched stacks; they never ask for an ability")
         }
     }
 }

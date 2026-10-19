@@ -161,8 +161,7 @@ fn split_stacked_cargo_units(rules: &Rules, stacks: &mut UnitStacks) {
             stack.cargo(rules).is_ok_and(|cargo| cargo.is_empty()),
             "cargo-bearing stack reached count>1 while carrying cargo"
         );
-        while stack.count > 1 {
-            let hull = stack.split(1).expect("count > 1, so splitting a single hull off always succeeds");
+        while let Ok(hull) = stack.split(1) {
             expanded.push(hull);
         }
         expanded.push(stack);

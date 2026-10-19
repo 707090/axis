@@ -70,7 +70,7 @@ impl UnitStacks {
                 Err(StackError::Insufficient { .. }) => {
                     unreachable!("You cannot have an insufficient stack when merging. Those errors are only for subtracting.")
                 }
-                Err(StackError::AbilityNotPresent { .. } | StackError::StackedCarrierCargo { .. } | StackError::WouldEmptyStack { .. }) => {
+                Err(StackError::AbilityNotPresent { .. } | StackError::StackedCarrierCargo { .. }) => {
                     unreachable!("Add never asks for an ability; it only compares identity")
                 }
             }

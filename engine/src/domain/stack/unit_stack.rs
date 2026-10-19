@@ -255,15 +255,13 @@ impl UnitStack {
     }
 
     /// Split `count` units off this stack, leaving the rest in `self`. Errors
-    /// `StackError::WouldEmptyStack` if `count >= self.count` -- splitting off the whole stack
-    /// (or more) would leave nothing behind; remove the whole stack through its container
-    /// instead of splitting it.
+    /// `StackError::Insufficient` if `count >= self.count` -- splitting off the whole stack
+    /// (or more) would leave nothing behind, which for a split counts as insufficient even when
+    /// `count == self.count` exactly (that's a take, not a split); remove the whole stack
+    /// through its container instead of splitting it.
     pub fn split(&mut self, count: u16) -> Result<Self, StackError> {
         if self.count <= count {
-            return Err(StackError::WouldEmptyStack {
-                have: self.count,
-                split: count,
-            });
+            return Err(StackError::Insufficient { have: self.count, need: count });
         }
         let split_off = self.with_count(count);
         self.count -= count;
@@ -421,8 +419,8 @@ mod tests {
 
         // Splitting off everything that's left (or more) is rejected -- it would leave nothing
         // behind; remove the whole stack through its container instead.
-        assert_eq!(stack.split(3), Err(StackError::WouldEmptyStack { have: 3, split: 3 }));
-        assert_eq!(stack.split(4), Err(StackError::WouldEmptyStack { have: 3, split: 4 }));
+        assert_eq!(stack.split(3), Err(StackError::Insufficient { have: 3, need: 3 }));
+        assert_eq!(stack.split(4), Err(StackError::Insufficient { have: 3, need: 4 }));
         assert_eq!(stack.count, 3, "a rejected split must not mutate the stack");
     }
 

@@ -15,10 +15,6 @@ pub enum StackError {
     /// A cargo hold was asked for on a carrier stack with `count != 1`. The hold belongs to one
     /// hull, so a merged group of carriers can't say which physical hull it would belong to.
     StackedCarrierCargo { unit: UnitId },
-    /// A split would take the whole stack (or more), leaving nothing behind. Unlike
-    /// `Insufficient`, this can trigger even when `have == split` -- remove the whole stack
-    /// through its container instead of splitting it.
-    WouldEmptyStack { have: u16, split: u16 },
 }
 
 impl fmt::Display for StackError {
@@ -30,9 +26,6 @@ impl fmt::Display for StackError {
             }
             Self::AbilityNotPresent { unit } => write!(f, "unit `{unit}` has no catalog ability matching the accessor asked for it"),
             Self::StackedCarrierCargo { unit } => write!(f, "carrier `{unit}` must move alone (count 1) to access its cargo hold"),
-            Self::WouldEmptyStack { have, split } => {
-                write!(f, "cannot split {split} off a stack of {have}: nothing would be left behind")
-            }
         }
     }
 }
