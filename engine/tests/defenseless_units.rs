@@ -15,7 +15,7 @@ use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestGameRng;
 
-const AAA: u16 = 2;
+const AAA: UnitId = UnitId::new(2);
 
 /// Checkpoint 1 (`begin_combat_round`, right after AAA's opening fire): a mixed land+air attacker
 /// against an AAA-only defense destroys the AAA unconditionally and captures the territory,
@@ -57,7 +57,7 @@ fn mixed_land_air_vs_aaa_only_auto_destroys() {
     );
 
     rng.constant(MISS); // AAA opening fire misses every die (hits only on "1")
-    state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::Regular), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(HOME_B, BattleKind::Regular), &mut rng).unwrap();
 
     assert_eq!(
         state.phase,
@@ -65,15 +65,15 @@ fn mixed_land_air_vs_aaa_only_auto_destroys() {
         "AAA-only defense must conclude immediately, not open a round or offer a retreat"
     );
     assert!(
-        !state.board.stacks_in(TerritoryId::new(HOME_B)).iter().any(|s| s.unit == UnitId::new(AAA)),
+        !state.board.stacks_in(HOME_B).iter().any(|s| s.unit == AAA),
         "AAA is destroyed unconditionally once the attacker includes land, regardless of its own opening-fire result"
     );
-    assert_eq!(state.owner(TerritoryId::new(HOME_B)).map(|p| p.id.get()), Some(RED));
+    assert_eq!(state.owner(HOME_B).map(|p| p.id), Some(RED));
 }
 
-const DESTROYER: u16 = 0;
-const TRANSPORT: u16 = 1;
-const SEA: u16 = 0;
+const DESTROYER: UnitId = UnitId::new(0);
+const TRANSPORT: UnitId = UnitId::new(1);
+const SEA: TerritoryId = TerritoryId::new(0);
 
 /// Checkpoint 3 (`enter_attacker_order_or_end`, the round-boundary check): a destroyer attacking a
 /// destroyer+transport, with round 1 reducing the defender to transport-only, must conclude right
@@ -98,7 +98,7 @@ fn destroyer_vs_destroyer_and_transport_auto_concludes_after_round_1() {
     state.phase = TurnPhase::CombatSelectBattle;
 
     rng.force_rolls_cycling([HIT, MISS]); // attacking destroyer hits, defending destroyer misses
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(SEA), &mut rng).unwrap();
     assert_eq!(
         state.phase,
         TurnPhase::Combat {
@@ -118,19 +118,19 @@ fn destroyer_vs_destroyer_and_transport_auto_concludes_after_round_1() {
         "defender reduced to transport-only must conclude at the round boundary, not offer AttackerDecision"
     );
     assert!(
-        !state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit == UnitId::new(TRANSPORT)),
+        !state.board.stacks_in(SEA).iter().any(|s| s.unit == TRANSPORT),
         "defenseless transport is destroyed"
     );
     assert!(
-        state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit == UnitId::new(DESTROYER) && s.power.get() == RED),
+        state.board.stacks_in(SEA).iter().any(|s| s.unit == DESTROYER && s.power == RED),
         "attacker survives"
     );
 }
 
-const SUB: u16 = 0;
-const CRUISER: u16 = 1;
+const SUB: UnitId = UnitId::new(0);
+const CRUISER: UnitId = UnitId::new(1);
 const SUB_TRANSPORT: u16 = 2;
-const SUB_SEA: u16 = 0;
+const SUB_SEA: TerritoryId = TerritoryId::new(0);
 
 /// Checkpoint 2 (`execute_general_combat`, entered right after first-strike casualties resolve): a
 /// submarine's first-strike hit that kills the only warship present leaves nothing but a
@@ -159,7 +159,7 @@ fn submarine_first_strike_kills_only_warship_then_auto_sinks_transport() {
     state.phase = TurnPhase::CombatSelectBattle;
 
     rng.constant(HIT); // sub's first-strike attack hits
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(SUB_SEA)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(SUB_SEA), &mut rng).unwrap();
     assert_eq!(
         state.phase,
         TurnPhase::Combat {
@@ -168,7 +168,7 @@ fn submarine_first_strike_kills_only_warship_then_auto_sinks_transport() {
             },
         }
     );
-    state.play_wire(&rules, &select_attacker_submerge(TerritoryId::new(SUB_SEA), Vec::new()), &mut rng).unwrap();
+    state.play_wire(&rules, &select_attacker_submerge(SUB_SEA, Vec::new()), &mut rng).unwrap();
     assert_eq!(
         state.phase,
         TurnPhase::Combat {
@@ -188,11 +188,11 @@ fn submarine_first_strike_kills_only_warship_then_auto_sinks_transport() {
         "defender reduced to a defenseless transport by first strike must conclude before general combat opens"
     );
     assert!(
-        !state.board.stacks_in(TerritoryId::new(SUB_SEA)).iter().any(|s| s.unit == UnitId::new(SUB_TRANSPORT)),
+        !state.board.stacks_in(SUB_SEA).iter().any(|s| s.unit == UnitId::new(SUB_TRANSPORT)),
         "defenseless transport is destroyed"
     );
     assert!(
-        state.board.stacks_in(TerritoryId::new(SUB_SEA)).iter().any(|s| s.unit == UnitId::new(SUB) && s.power.get() == RED),
+        state.board.stacks_in(SUB_SEA).iter().any(|s| s.unit == SUB && s.power == RED),
         "attacker's submarine survives"
     );
 }

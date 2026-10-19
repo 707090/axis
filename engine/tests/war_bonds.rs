@@ -31,7 +31,7 @@ fn war_bonds_adds_forced_die_to_collect_income() {
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-    let red = PowerId::new(RED);
+    let red = RED;
     let territory = territory_income(&state, red);
     assert_eq!(territory, 3, "example_tiny Red owns Eastland (3 IPC)");
     let before = state.ipc_of(red);
@@ -41,7 +41,7 @@ fn war_bonds_adds_forced_die_to_collect_income() {
     rng.constant(u8::try_from(face).unwrap());
     finish_empty_turn(&mut state, &rules, &mut rng);
 
-    assert_eq!(state.current_power().id, PowerId::new(BLUE));
+    assert_eq!(state.current_power().id, BLUE);
     assert_eq!(state.phase, TurnPhase::Purchase);
     assert_eq!(state.ipc_of(red), before.saturating_add(territory).saturating_add(face));
 }
@@ -53,7 +53,7 @@ fn without_war_bonds_income_is_territory_sum_only() {
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-    let red = PowerId::new(RED);
+    let red = RED;
     let territory = territory_income(&state, red);
     let before = state.ipc_of(red);
 

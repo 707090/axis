@@ -183,7 +183,7 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        state.turn_history.record_attack_source(TerritoryId::new(WESTLAND), TerritoryId::new(EASTLAND));
+        state.turn_history.record_attack_source(WESTLAND, EASTLAND);
 
         state.turn_history = TurnHistory::begin_turn(
             &state.control,
@@ -193,11 +193,11 @@ mod tests {
             &rules,
         );
 
-        assert!(state.turn_history.controlled_at_turn_start(TerritoryId::new(EASTLAND), PowerId::new(RED)));
+        assert!(state.turn_history.controlled_at_turn_start(EASTLAND, RED));
         assert!(state.turn_history.combat_unloads.moves.is_empty());
         assert!(state.turn_history.combat_attack_sources.is_empty());
         // example_tiny's Narrow Sea has only a Blue transport (Passive) → friendly to Red.
-        assert!(state.turn_history.sea_was_friendly_at_turn_start(TerritoryId::new(NARROW_SEA)));
+        assert!(state.turn_history.sea_was_friendly_at_turn_start(NARROW_SEA));
     }
 
     #[test]
@@ -210,9 +210,9 @@ mod tests {
             .expect_build("ruleset");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let red = *PowerId::new(RED).resolve(&rules);
-        let east = TerritoryId::new(EASTLAND).resolve(&rules).clone();
-        let west = TerritoryId::new(WESTLAND).resolve(&rules).clone();
+        let red = *RED.resolve(&rules);
+        let east = EASTLAND.resolve(&rules).clone();
+        let west = WESTLAND.resolve(&rules).clone();
 
         assert!(state.turn_history.controlled_at_turn_start(east.id, red.id));
         assert!(!state.turn_history.controlled_at_turn_start(west.id, red.id));
@@ -227,8 +227,8 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let east = TerritoryId::new(EASTLAND).resolve(&rules).clone();
-        let west = TerritoryId::new(WESTLAND).resolve(&rules).clone();
+        let east = EASTLAND.resolve(&rules).clone();
+        let west = WESTLAND.resolve(&rules).clone();
         let stack = state.board.stacks_in(east.id)[0].clone();
         let unit_move = UnitMove::new(east.id, vec![MoveAction::Travel(west.id)], stack, Default::default(), &rules).expect("move");
 
@@ -242,6 +242,6 @@ mod tests {
         history.record_combat_unit_move(&rules, &unit_move);
 
         assert!(history.valid_retreat_destination(west.id, east.id));
-        assert!(!history.valid_retreat_destination(west.id, TerritoryId::new(NARROW_SEA)));
+        assert!(!history.valid_retreat_destination(west.id, NARROW_SEA));
     }
 }

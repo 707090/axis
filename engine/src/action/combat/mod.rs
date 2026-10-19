@@ -57,7 +57,7 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         let sea = TerritoryId::new(0u16).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
+        let red = *RED.resolve(&rules);
         let sub = UnitId::new(0u16).resolve(&rules).clone();
         state.board.add_stack_to_layer(&rules, BoardLayer::Retreated, sea, UnitStack::new(red, sub, 1)).unwrap();
 

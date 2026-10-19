@@ -4,7 +4,7 @@ use crate::action::movement::BombardSelection;
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{DiceMode, UnitAbilityTag};
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Power, PowerId, TechId};
+use crate::domain::catalog::{Power, PowerId, TechId, TerritoryId};
 use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
 use crate::domain::rules::Rules;
 use crate::domain::stack::{UnitStack, UnitStackSlice};
@@ -125,19 +125,15 @@ mod tests {
     use crate::domain::structure::test::industrial_complex;
     use crate::random::test::TestGameRng;
 
-    const RED: u16 = 0;
-    const BLUE: u16 = 1;
-    const BOMBER: u16 = 0;
-    const HOME_A: u16 = 0;
-    const HOME_B: u16 = 1;
+    const RED: PowerId = PowerId(0);
+    const BLUE: PowerId = PowerId(1);
+    const BOMBER: UnitId = UnitId(0);
+    const HOME_A: TerritoryId = TerritoryId(0);
+    const HOME_B: TerritoryId = TerritoryId(1);
 
     fn bomber_stack(game_config: &GameConfig, count: u16) -> UnitStack {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        UnitStack::new(
-            *crate::domain::catalog::PowerId::new(RED).resolve(&rules),
-            UnitId::new(BOMBER).resolve(&rules).clone(),
-            count,
-        )
+        UnitStack::new(*RED.resolve(&rules), BOMBER.resolve(&rules).clone(), count)
     }
 
     fn sbr_config() -> GameConfig {
@@ -158,8 +154,8 @@ mod tests {
         let game_config = sbr_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = vec![bomber_stack(&game_config, 5)];
-        let attacker = crate::domain::catalog::PowerId::new(RED);
-        let defender = crate::domain::catalog::PowerId::new(BLUE);
+        let attacker = RED;
+        let defender = BLUE;
         let mut rng = TestGameRng::new();
         rng.begin_batch();
 
@@ -183,8 +179,8 @@ mod tests {
         let game_config = sbr_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = vec![bomber_stack(&game_config, 1)];
-        let attacker = crate::domain::catalog::PowerId::new(RED);
-        let defender = crate::domain::catalog::PowerId::new(BLUE);
+        let attacker = RED;
+        let defender = BLUE;
         let defender_radar = BTreeMap::from([(defender, BTreeSet::from([ids::RADAR]))]);
         let attacker_radar = BTreeMap::from([(attacker, BTreeSet::from([ids::RADAR]))]);
         let mut rng = TestGameRng::new();
@@ -219,7 +215,7 @@ mod tests {
         let game_config = sbr_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = vec![bomber_stack(&game_config, 3)];
-        let attacker = crate::domain::catalog::PowerId::new(RED);
+        let attacker = RED;
         let mut rng = TestGameRng::new();
         rng.begin_batch();
 
@@ -237,7 +233,7 @@ mod tests {
         let game_config = sbr_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let stacks = vec![bomber_stack(&game_config, 1)];
-        let attacker = crate::domain::catalog::PowerId::new(RED);
+        let attacker = RED;
         let techs = BTreeMap::from([(attacker, BTreeSet::from([ids::HEAVY_BOMBERS]))]);
         let mut rng = TestGameRng::new();
         rng.begin_batch();

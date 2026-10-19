@@ -4,7 +4,7 @@ macro_rules! int_id {
     ($name:ident) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
         #[serde(transparent)]
-        pub struct $name(u16);
+        pub struct $name(pub(crate) u16);
 
         impl $name {
             pub const fn new(id: u16) -> Self {

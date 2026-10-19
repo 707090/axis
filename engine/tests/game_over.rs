@@ -21,7 +21,7 @@ fn skip_turn(game: &mut Game) {
     game.play_wire(empty_mobilization()).unwrap();
 }
 
-fn uniform_thresholds(threshold: u16) -> [(u16, u16); 2] {
+fn uniform_thresholds(threshold: u16) -> [(AllianceId, u16); 2] {
     [(AXIS, threshold), (ALLIES, threshold)]
 }
 
@@ -73,22 +73,18 @@ fn wrap_concludes_for_the_alliance_holding_the_city() {
 
     skip_turn(&mut game);
     assert_eq!(game.state.phase, TurnPhase::Purchase);
-    assert_eq!(game.state.current_power().id, PowerId::new(BLUE));
+    assert_eq!(game.state.current_power().id, BLUE);
 
     skip_turn(&mut game);
-    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: AllianceId::new(AXIS) });
-    assert_eq!(
-        game.state.current_power().id,
-        PowerId::new(BLUE),
-        "current power stays the last power of the completed round"
-    );
+    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: AXIS });
+    assert_eq!(game.state.current_power().id, BLUE, "current power stays the last power of the completed round");
 }
 
 #[test]
 fn unmet_control_goal_keeps_wrapping_to_purchase() {
     // Both alliances must control both homes — neither starts with a win.
-    let territories = [TerritoryId::new(HOME_A), TerritoryId::new(HOME_B)];
-    let thresholds = BTreeMap::from([(AllianceId::new(AXIS), 2), (AllianceId::new(ALLIES), 2)]);
+    let territories = [HOME_A, HOME_B];
+    let thresholds = BTreeMap::from([(AXIS, 2), (ALLIES, 2)]);
     let game_config = GameConfigBuilder::new("unmet-control")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -102,7 +98,7 @@ fn unmet_control_goal_keeps_wrapping_to_purchase() {
 
     play_full_round(&mut game);
     assert_eq!(game.state.phase, TurnPhase::Purchase);
-    assert_eq!(game.state.current_power().id, PowerId::new(RED));
+    assert_eq!(game.state.current_power().id, RED);
 }
 
 #[test]
@@ -112,7 +108,7 @@ fn enough_cities_after_first_power_does_not_conclude_until_wrap() {
 
     skip_turn(&mut game);
     assert_eq!(game.state.phase, TurnPhase::Purchase);
-    assert_eq!(game.state.current_power().id, PowerId::new(BLUE));
+    assert_eq!(game.state.current_power().id, BLUE);
     assert!(!matches!(game.state.phase, TurnPhase::GameOver { .. }));
 }
 
@@ -122,7 +118,7 @@ fn axis_with_nine_wins_under_1942_standard_thresholds() {
     let mut game = Game::from_game_config(&game_config);
 
     play_full_round(&mut game);
-    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: AllianceId::new(AXIS) });
+    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: AXIS });
 }
 
 #[test]
@@ -132,7 +128,7 @@ fn allies_with_nine_does_not_win_under_1942_standard_thresholds() {
 
     play_full_round(&mut game);
     assert_eq!(game.state.phase, TurnPhase::Purchase);
-    assert_eq!(game.state.current_power().id, PowerId::new(RED));
+    assert_eq!(game.state.current_power().id, RED);
 }
 
 #[test]
@@ -141,12 +137,7 @@ fn allies_with_ten_wins_under_1942_standard_thresholds() {
     let mut game = Game::from_game_config(&game_config);
 
     play_full_round(&mut game);
-    assert_eq!(
-        game.state.phase,
-        TurnPhase::GameOver {
-            victor: AllianceId::new(ALLIES)
-        }
-    );
+    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: ALLIES });
 }
 
 #[test]
@@ -156,7 +147,7 @@ fn play_after_conclusion_is_game_over() {
     play_full_round(&mut game);
 
     let err = game.play_wire(empty_purchase()).unwrap_err();
-    assert_eq!(err, NextPhaseError::GameOver { victor: AllianceId::new(AXIS) });
+    assert_eq!(err, NextPhaseError::GameOver { victor: AXIS });
     assert_eq!(game.history.len(), 8, "rejected play must not append");
 }
 

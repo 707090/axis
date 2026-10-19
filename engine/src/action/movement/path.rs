@@ -423,7 +423,7 @@ mod tests {
     #[test]
     fn rejects_combat_air_over_impassable_intermediate() {
         let mut rng = TestGameRng::new();
-        const AIR_FIGHTER: u16 = 0;
+        const AIR_FIGHTER: UnitId = UnitId(0);
         let game_config = GameConfigBuilder::new("impassable-air-combat")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -450,7 +450,7 @@ mod tests {
     }
 
     fn three_land_enemy_middle() -> GameConfig {
-        const TANK: u16 = 0;
+        const TANK: UnitId = UnitId(0);
         GameConfigBuilder::new("blitz-enemy-middle")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -465,7 +465,7 @@ mod tests {
     }
 
     fn three_land_friendly_end() -> GameConfig {
-        const TANK: u16 = 0;
+        const TANK: UnitId = UnitId(0);
         GameConfigBuilder::new("blitz-friendly-end")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -482,7 +482,7 @@ mod tests {
     #[test]
     fn allows_tank_blitz_through_empty_enemy_intermediate() {
         let mut rng = TestGameRng::new();
-        const TANK: u16 = 0;
+        const TANK: UnitId = UnitId(0);
         let game_config = three_land_enemy_middle();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -498,7 +498,7 @@ mod tests {
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
         let middle = TerritoryId::new(1).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
+        let red = *RED.resolve(&rules);
         assert_eq!(state.owner(middle.id), Some(red), "blitz intermediate is captured on commit");
         assert!(
             !state.pending_battles().iter().any(|b| b.territory == TerritoryId::new(1)),
@@ -509,13 +509,13 @@ mod tests {
     #[test]
     fn allows_tank_blitz_ending_in_friendly_territory() {
         let mut rng = TestGameRng::new();
-        const TANK: u16 = 0;
+        const TANK: UnitId = UnitId(0);
         let game_config = three_land_friendly_end();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         let middle = TerritoryId::new(1).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         assert_eq!(state.owner(middle.id), Some(blue));
         state.phase = TurnPhase::CombatMove;
 
@@ -536,12 +536,12 @@ mod tests {
     #[test]
     fn allows_tank_blitz_ending_back_at_origin() {
         let mut rng = TestGameRng::new();
-        const TANK: u16 = 0;
+        const TANK: UnitId = UnitId(0);
         let game_config = three_land_friendly_end();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         let middle = TerritoryId::new(1).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
+        let red = *RED.resolve(&rules);
         state.phase = TurnPhase::CombatMove;
 
         state
@@ -560,7 +560,7 @@ mod tests {
     #[test]
     fn rejects_infantry_blitz_path_to_friendly_in_combat_move() {
         let mut rng = TestGameRng::new();
-        const INFANTRY: u16 = 1;
+        const INFANTRY: UnitId = UnitId(1);
         let game_config = GameConfigBuilder::new("infantry-no-blitz-friendly")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -589,7 +589,7 @@ mod tests {
     #[test]
     fn rejects_tank_blitz_during_noncombat_move() {
         let mut rng = TestGameRng::new();
-        const TANK: u16 = 0;
+        const TANK: UnitId = UnitId(0);
         let game_config = three_land_enemy_middle();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -610,7 +610,7 @@ mod tests {
     #[test]
     fn rejects_tank_blitz_to_friendly_during_noncombat_move() {
         let mut rng = TestGameRng::new();
-        const TANK: u16 = 0;
+        const TANK: UnitId = UnitId(0);
         let game_config = three_land_friendly_end();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -631,7 +631,7 @@ mod tests {
     #[test]
     fn rejects_infantry_through_empty_enemy_intermediate() {
         let mut rng = TestGameRng::new();
-        const INFANTRY: u16 = 1;
+        const INFANTRY: UnitId = UnitId(1);
         let game_config = three_land_enemy_middle();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -652,8 +652,8 @@ mod tests {
     #[test]
     fn rejects_tank_blitz_through_enemy_with_units() {
         let mut rng = TestGameRng::new();
-        const TANK: u16 = 0;
-        const INFANTRY: u16 = 1;
+        const TANK: UnitId = UnitId(0);
+        const INFANTRY: UnitId = UnitId(1);
         let game_config = GameConfigBuilder::new("blitz-enemy-occupied")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -682,7 +682,7 @@ mod tests {
     #[test]
     fn allows_tank_blitz_through_two_empty_enemy_intermediates() {
         let mut rng = TestGameRng::new();
-        const TANK: u16 = 0;
+        const TANK: UnitId = UnitId(0);
         let game_config = GameConfigBuilder::new("double-blitz")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -714,13 +714,14 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(3))[0].count, 1);
-        let red = *PowerId::new(RED).resolve(&rules);
+        let red = *RED.resolve(&rules);
         assert_eq!(state.owner(TerritoryId::new(1)), Some(red));
         assert_eq!(state.owner(TerritoryId::new(2)), Some(red));
     }
 
     /// Three seas in a line. Unit 0 = submarine, unit 1 = cruiser (no ASW), unit 2 = destroyer.
-    fn three_sea_subnautical(middle_blue_unit: u16, dest_blue_unit: Option<u16>) -> GameConfig {
+    fn three_sea_subnautical(middle_blue_unit: impl Into<UnitId>, dest_blue_unit: Option<UnitId>) -> GameConfig {
+        let middle_blue_unit = middle_blue_unit.into();
         let mut stacks = vec![(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_new(BLUE, middle_blue_unit, 1))];
         if let Some(dest_unit) = dest_blue_unit {
             stacks.push((2u16, wire_stack_new(BLUE, dest_unit, 1)));
@@ -738,8 +739,8 @@ mod tests {
     #[test]
     fn allows_sub_combat_through_hostile_sea_without_destroyer() {
         let mut rng = TestGameRng::new();
-        const SUB: u16 = 0;
-        const CRUISER: u16 = 1;
+        const SUB: UnitId = UnitId(0);
+        const CRUISER: UnitId = UnitId(1);
         let game_config = three_sea_subnautical(CRUISER, Some(CRUISER));
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -753,18 +754,15 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(
-            state.board.stacks_in(TerritoryId::new(2)).iter().find(|s| s.power == PowerId::new(RED)).unwrap().count,
-            1
-        );
+        assert_eq!(state.board.stacks_in(TerritoryId::new(2)).iter().find(|s| s.power == RED).unwrap().count, 1);
     }
 
     #[test]
     fn rejects_sub_combat_through_hostile_sea_with_destroyer() {
         let mut rng = TestGameRng::new();
-        const SUB: u16 = 0;
-        const CRUISER: u16 = 1;
-        const DESTROYER: u16 = 2;
+        const SUB: UnitId = UnitId(0);
+        const CRUISER: UnitId = UnitId(1);
+        const DESTROYER: UnitId = UnitId(2);
         let game_config = three_sea_subnautical(DESTROYER, Some(CRUISER));
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -783,8 +781,8 @@ mod tests {
     #[test]
     fn allows_sub_noncombat_through_hostile_without_destroyer() {
         let mut rng = TestGameRng::new();
-        const SUB: u16 = 0;
-        const CRUISER: u16 = 1;
+        const SUB: UnitId = UnitId(0);
+        const CRUISER: UnitId = UnitId(1);
         let game_config = three_sea_subnautical(CRUISER, None);
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -801,14 +799,14 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
-        assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].power, PowerId::new(RED));
+        assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].power, RED);
     }
 
     #[test]
     fn allows_sub_noncombat_into_hostile_without_destroyer() {
         let mut rng = TestGameRng::new();
-        const SUB: u16 = 0;
-        const CRUISER: u16 = 1;
+        const SUB: UnitId = UnitId(0);
+        const CRUISER: UnitId = UnitId(1);
         let game_config = three_sea_subnautical(CRUISER, None);
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -824,14 +822,14 @@ mod tests {
             )
             .unwrap();
 
-        assert!(state.board.stacks_in(TerritoryId::new(1)).iter().any(|s| s.power == PowerId::new(RED) && s.unit == UnitId::new(SUB)));
+        assert!(state.board.stacks_in(TerritoryId::new(1)).iter().any(|s| s.power == RED && s.unit == SUB));
     }
 
     #[test]
     fn allows_sub_noncombat_into_hostile_with_destroyer() {
         let mut rng = TestGameRng::new();
-        const SUB: u16 = 0;
-        const DESTROYER: u16 = 2;
+        const SUB: UnitId = UnitId(0);
+        const DESTROYER: UnitId = UnitId(2);
         let game_config = three_sea_subnautical(DESTROYER, None);
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -847,14 +845,14 @@ mod tests {
             )
             .unwrap();
 
-        assert!(state.board.stacks_in(TerritoryId::new(1)).iter().any(|s| s.power == PowerId::new(RED) && s.unit == UnitId::new(SUB)));
+        assert!(state.board.stacks_in(TerritoryId::new(1)).iter().any(|s| s.power == RED && s.unit == SUB));
     }
 
     #[test]
     fn rejects_sub_noncombat_through_hostile_with_destroyer() {
         let mut rng = TestGameRng::new();
-        const SUB: u16 = 0;
-        const DESTROYER: u16 = 2;
+        const SUB: UnitId = UnitId(0);
+        const DESTROYER: UnitId = UnitId(2);
         let game_config = three_sea_subnautical(DESTROYER, None);
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -875,7 +873,7 @@ mod tests {
     #[test]
     fn rejects_destroyer_noncombat_through_hostile_cruiser() {
         let mut rng = TestGameRng::new();
-        const CRUISER: u16 = 1;
+        const CRUISER: UnitId = UnitId(1);
         let game_config = GameConfigBuilder::new("surface-no-subnautical")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -900,17 +898,17 @@ mod tests {
         assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
     }
 
-    fn two_sea_canal(controller_owner: Option<u16>) -> GameConfig {
+    fn two_sea_canal(controller_owner: Option<PowerId>) -> GameConfig {
         let builder = crate::domain::rules::test::GameConfigBuilder::new("canal").alliances(alliances_axis_allies()).powers(powers_red_blue()).sea().sea();
         let builder = match controller_owner {
             Some(owner) => builder.land(1, owner),
             None => builder.land_neutral(1),
         };
         builder
-            .edges([(0, 1), (0, 2), (1, 2)])
+            .edges([(0u16, 1u16), (0u16, 2u16), (1u16, 2u16)])
             .unit(&crate::domain::catalog::test::UNIT_DESTROYER)
-            .stack(0, wire_stack_new(RED, 0u16, 1))
-            .canal("Test Canal", (0, 1), [2])
+            .stack(0u16, wire_stack_new(RED, 0u16, 1))
+            .canal("Test Canal", (0u16, 1u16), [2u16])
             .expect_build("canal")
     }
 
@@ -993,10 +991,10 @@ mod tests {
             .sea()
             .land(1, RED)
             .land(1, BLUE)
-            .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3)])
+            .edges([(0u16, 1u16), (0u16, 2u16), (1u16, 2u16), (0u16, 3u16), (1u16, 3u16)])
             .unit(&crate::domain::catalog::test::UNIT_DESTROYER)
-            .stack(0, wire_stack_new(RED, 0u16, 1))
-            .canal("Suez", (0, 1), [2, 3])
+            .stack(0u16, wire_stack_new(RED, 0u16, 1))
+            .canal("Suez", (0u16, 1u16), [2u16, 3u16])
             .expect_build("suez");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -1024,10 +1022,10 @@ mod tests {
             .sea()
             .land(1, BLUE)
             .land(1, RED)
-            .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3)])
+            .edges([(0u16, 1u16), (0u16, 2u16), (1u16, 2u16), (0u16, 3u16), (1u16, 3u16)])
             .unit(&crate::domain::catalog::test::UNIT_FIGHTER)
-            .stack(3, wire_stack_aircraft(RED, 0u16, 1, 4))
-            .canal("Test Canal", (0, 1), [2])
+            .stack(3u16, wire_stack_aircraft(RED, 0u16, 1, 4))
+            .canal("Test Canal", (0u16, 1u16), [2u16])
             .expect_build("air-canal");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -1054,7 +1052,7 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         let bank = TerritoryId::new(2);
-        let red = PowerId::new(RED);
+        let red = RED;
         state.control.insert(bank, red);
 
         state.phase = TurnPhase::CombatMove;
@@ -1083,13 +1081,13 @@ mod tests {
             .land_neutral(1)
             .land(1, RED)
             .land(1, RED)
-            .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3), (0, 4), (1, 4)])
+            .edges([(0u16, 1u16), (0u16, 2u16), (1u16, 2u16), (0u16, 3u16), (1u16, 3u16), (0u16, 4u16), (1u16, 4u16)])
             .unit(&crate::domain::catalog::test::UNIT_DESTROYER)
             .unit(&crate::domain::catalog::test::UNIT_BATTLESHIP)
             .unit(&crate::domain::catalog::test::UNIT_FIGHTER)
-            .stack(0, wire_stack_new(RED, 1u16, 1)) // battleship in West Sea
-            .stack(3, wire_stack_aircraft(RED, 2u16, 1, 4)) // fighter on Red West
-            .canal("Neutral Straits", (0, 1), [2])
+            .stack(0u16, wire_stack_new(RED, 1u16, 1)) // battleship in West Sea
+            .stack(3u16, wire_stack_aircraft(RED, 2u16, 1, 4)) // fighter on Red West
+            .canal("Neutral Straits", (0u16, 1u16), [2u16])
             .expect_build("neutral-canal");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut rng = TestGameRng::new();
@@ -1117,7 +1115,7 @@ mod tests {
 
         let destroyer = UnitId::new(0).resolve(&rules).clone();
         let east_sea = TerritoryId::new(1).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
+        let red = *RED.resolve(&rules);
         state.board.stacks_mut().merge(&rules, east_sea, UnitStack::new(red, destroyer, 1)).unwrap();
 
         let east_to_west = state
@@ -1148,7 +1146,7 @@ mod tests {
             .board
             .stacks_in(TerritoryId::new(4))
             .iter()
-            .find(|stack| stack.power == PowerId::new(RED) && stack.unit == UnitId::new(2))
+            .find(|stack| stack.power == RED && stack.unit == UnitId::new(2))
             .expect("fighter crossed the neutral canal");
         assert_eq!(landed.count, 1);
         assert_eq!(landed.fuel(&rules), Ok(1));

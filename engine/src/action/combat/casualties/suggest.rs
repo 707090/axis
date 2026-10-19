@@ -280,7 +280,7 @@ mod tests {
         let mut battle = ActiveBattle::new(territory.id, BattleKind::Regular, defender, None);
         battle.attacker_hits = hits;
         state.active_battle = Some(battle);
-        state.current_power = PowerId::new(RED);
+        state.current_power = RED;
         state
     }
 
@@ -288,8 +288,8 @@ mod tests {
     fn suggests_cheapest_units_first() {
         let game_config = land_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let infantry = UnitId::new(0).resolve(&rules);
         let tank = UnitId::new(1).resolve(&rules);
         assert!(infantry.stats.cost < tank.stats.cost);
@@ -307,7 +307,7 @@ mod tests {
         validate(
             &rules,
             state.board.stacks_in(TerritoryId::new(0)),
-            PowerId::new(RED),
+            RED,
             &hits_from(0, 2),
             &suggested,
             BattleSide::Defender,
@@ -319,8 +319,8 @@ mod tests {
     fn defers_last_casualty_until_warships_gone() {
         let game_config = sea_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let destroyer = UnitId::new(0).resolve(&rules);
         let transport = UnitId::new(1).resolve(&rules);
         assert!(transport.has_ability(UnitAbilityTag::LastCasualty));
@@ -338,7 +338,7 @@ mod tests {
         validate(
             &rules,
             state.board.stacks_in(TerritoryId::new(0)),
-            PowerId::new(RED),
+            RED,
             &hits_from(0, 1),
             &suggested,
             BattleSide::Defender,
@@ -350,8 +350,8 @@ mod tests {
     fn suggests_transport_after_warship_slots_exhausted() {
         let game_config = sea_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let destroyer = UnitId::new(0).resolve(&rules);
         let transport = UnitId::new(1).resolve(&rules);
 
@@ -369,7 +369,7 @@ mod tests {
         validate(
             &rules,
             state.board.stacks_in(TerritoryId::new(0)),
-            PowerId::new(RED),
+            RED,
             &hits_from(0, 2),
             &suggested,
             BattleSide::Defender,

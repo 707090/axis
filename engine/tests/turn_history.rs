@@ -7,7 +7,7 @@ use axis_engine::domain::api::convert::test::{empty_purchases, unit_stacks_singl
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{PowerId, Resolve, StructureId, TerritoryId};
+use axis_engine::domain::catalog::{PowerId, Resolve, StructureId, TerritoryId, UnitId};
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::rules::Rules;
@@ -23,7 +23,7 @@ fn mobilization_rejects_ic_not_controlled_since_turn_start() {
     let game_config = GameConfig::example_tiny();
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-    let westland = TerritoryId::new(WESTLAND).resolve(&rules).clone();
+    let westland = WESTLAND.resolve(&rules).clone();
     let ic = StructureId::new(0);
 
     state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
@@ -48,7 +48,7 @@ fn air_landing_rejects_ally_territory_lost_since_turn_start() {
     let mut rng = TestGameRng::new();
     const RED_HOME: u16 = 0;
     const BLUE_HOME: u16 = 1;
-    const FIGHTER: u16 = 0;
+    const FIGHTER: UnitId = UnitId::new(0);
     let game_config = GameConfigBuilder::new("ally-landing-turn-history")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -79,11 +79,11 @@ fn air_landing_rejects_ally_territory_lost_since_turn_start() {
 #[test]
 fn land_combat_without_combat_unload_is_not_amphibious_sea_battle() {
     let mut rng = TestGameRng::new();
-    const RED_SHORE: u16 = 0;
-    const BLUE_BEACH: u16 = 1;
-    const CHANNEL: u16 = 2;
-    const INFANTRY: u16 = 0;
-    const TRANSPORT: u16 = 1;
+    const RED_SHORE: TerritoryId = TerritoryId::new(0);
+    const BLUE_BEACH: TerritoryId = TerritoryId::new(1);
+    const CHANNEL: TerritoryId = TerritoryId::new(2);
+    const INFANTRY: UnitId = UnitId::new(0);
+    const TRANSPORT: UnitId = UnitId::new(1);
     let game_config = GameConfigBuilder::new("walked-not-amphibious")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -109,8 +109,8 @@ fn land_combat_without_combat_unload_is_not_amphibious_sea_battle() {
         .unwrap();
 
     let pending = state.pending_battles();
-    assert!(pending.iter().any(|battle| battle.territory == TerritoryId::new(BLUE_BEACH)));
-    assert!(!pending.iter().any(|battle| battle.territory == TerritoryId::new(CHANNEL)));
+    assert!(pending.iter().any(|battle| battle.territory == BLUE_BEACH));
+    assert!(!pending.iter().any(|battle| battle.territory == CHANNEL));
 }
 
 #[test]
@@ -172,7 +172,7 @@ fn retreat_allows_destination_matching_combat_move_origin() {
             &mut rng,
         )
         .unwrap();
-    state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat(HOME_B), &mut rng).unwrap();
     assert_eq!(
         state.phase,
         TurnPhase::Combat {
@@ -180,12 +180,11 @@ fn retreat_allows_destination_matching_combat_move_origin() {
         }
     );
 
-    state.play_wire(&rules, &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+    state.play_wire(&rules, &retreat(HOME_A), &mut rng).unwrap();
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    let red_in_a: u16 =
-        state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power == axis_engine::domain::catalog::PowerId::new(RED)).map(|s| s.count).sum();
+    let red_in_a: u16 = state.board.stacks_in(HOME_A).iter().filter(|s| s.power == RED).map(|s| s.count).sum();
     assert!(red_in_a > 0);
 }
 
@@ -196,7 +195,7 @@ fn retreat_rejects_air_only_attack_source() {
     const LAND_A: u16 = 0;
     const LAND_B: u16 = 1;
     const LAND_C: u16 = 2;
-    const FIGHTER: u16 = 1;
+    const FIGHTER: UnitId = UnitId::new(1);
     let game_config = GameConfigBuilder::new("retreat-air-source")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -257,7 +256,7 @@ fn sea_retreat_rejects_origin_that_was_hostile_at_turn_start() {
     let mut rng = TestGameRng::new();
     const SEA_A: u16 = 0;
     const SEA_B: u16 = 1;
-    const DESTROYER: u16 = 0;
+    const DESTROYER: UnitId = UnitId::new(0);
     let game_config = GameConfigBuilder::new("sea-retreat-hostile-origin")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -301,7 +300,7 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
     const SEA_A: u16 = 0;
     const SEA_B: u16 = 1;
     const SEA_C: u16 = 2;
-    const DESTROYER: u16 = 0;
+    const DESTROYER: UnitId = UnitId::new(0);
     let game_config = GameConfigBuilder::new("sea-retreat-cleared-earlier")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -344,7 +343,7 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
-                let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum();
+                let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power == BLUE).map(|s| s.count).sum();
                 state.play_wire(&rules, &select_defender_casualty(BLUE, DESTROYER, hits.min(available)), &mut rng).unwrap();
             }
             TurnPhase::Combat {
@@ -354,7 +353,7 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
-                let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum();
+                let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power == RED).map(|s| s.count).sum();
                 state.play_wire(&rules, &select_attacker_casualty(RED, DESTROYER, hits.min(available)), &mut rng).unwrap();
             }
             other => panic!("unexpected phase while clearing Sea B: {other:?}"),
@@ -377,7 +376,7 @@ fn sea_retreat_allows_empty_friendly_route_established_from_hostile_start() {
     let mut rng = TestGameRng::new();
     const SEA_HOSTILE: u16 = 0;
     const SEA_ROUTE: u16 = 1;
-    const DESTROYER: u16 = 0;
+    const DESTROYER: UnitId = UnitId::new(0);
     let game_config = GameConfigBuilder::new("sea-retreat-establish-route")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -409,7 +408,7 @@ fn sea_retreat_allows_empty_friendly_route_established_from_hostile_start() {
     assert!(legal_retreat_destinations(&state).contains(&Some(TerritoryId::new(SEA_ROUTE))));
     state.play_wire(&rules, &retreat(TerritoryId::new(SEA_ROUTE)), &mut rng).unwrap();
     assert!(state.active_battle.is_none());
-    let red_in_route: u16 = state.board.stacks_in(TerritoryId::new(SEA_ROUTE)).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum();
+    let red_in_route: u16 = state.board.stacks_in(TerritoryId::new(SEA_ROUTE)).iter().filter(|s| s.power == RED).map(|s| s.count).sum();
     assert_eq!(red_in_route, 1);
 }
 
@@ -418,7 +417,7 @@ fn sea_retreat_allows_origin_with_only_enemy_passive_at_turn_start() {
     let mut rng = TestGameRng::new();
     const SEA_A: u16 = 0;
     const SEA_B: u16 = 1;
-    const DESTROYER: u16 = 0;
+    const DESTROYER: UnitId = UnitId::new(0);
     const SUBMARINE: u16 = 1;
     let game_config = GameConfigBuilder::new("sea-retreat-passive-origin")
         .alliances(alliances_axis_allies())

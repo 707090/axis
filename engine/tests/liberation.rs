@@ -6,7 +6,7 @@ use axis_engine::domain::api::convert::test::{wire_move_new, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{Power as ApiPower, Territory as ApiTerritory, TerritoryTrait};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{PowerId, Resolve, TerritoryId};
+use axis_engine::domain::catalog::{PowerId, Resolve, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::rules::Rules;
 use axis_engine::domain::rules::test::GameConfigBuilder;
@@ -24,7 +24,7 @@ const MOSCOW: u16 = 0;
 const UKRAINE: u16 = 1;
 const BRITAIN: u16 = 2;
 
-const TANK: u16 = 1;
+const TANK: UnitId = UnitId::new(1);
 
 fn power_soviet(starting_ipc: u16) -> ApiPower {
     ApiPower::new(ALLIES, starting_ipc)
@@ -38,12 +38,12 @@ fn powers_germany_uk_soviet() -> BTreeMap<PowerId, ApiPower> {
     ])
 }
 
-fn set_control(state: &mut GameState, territory: u16, power: u16) {
-    state.control.insert(TerritoryId::new(territory), PowerId::new(power));
+fn set_control(state: &mut GameState, territory: impl Into<TerritoryId>, power: impl Into<PowerId>) {
+    state.control.insert(territory.into(), power.into());
 }
 
-fn ipc(state: &GameState, _catalogs: &Rules, power: u16) -> u16 {
-    state.ipc_of(PowerId::new(power))
+fn ipc(state: &GameState, _catalogs: &Rules, power: impl Into<PowerId>) -> u16 {
+    state.ipc_of(power.into())
 }
 
 /// Moscow (Soviet capital), Ukraine (Soviet original), Britain (UK home / capital). Britain–Ukraine adjacent.
@@ -262,7 +262,7 @@ fn capital_held_skips_purchase_mobilization_and_income() {
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     // UK holds Berlin; Germany still controls Western Europe but cannot collect.
-    set_control(&mut state, 0, UK);
+    set_control(&mut state, 0u16, UK);
     assert!(!state.capital_controlled_by_original_owner(*PowerId::new(GERMANY).resolve(&rules)));
 
     // Finish UK's turn so Germany becomes active with capital held → skip Purchase.

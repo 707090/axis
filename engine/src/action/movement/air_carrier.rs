@@ -1,6 +1,6 @@
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Power, PowerId, TerritoryId};
+use crate::domain::catalog::{Power, PowerId, TerritoryId, UnitId};
 use crate::domain::combat::BattleSide;
 use crate::domain::rules::Rules;
 use crate::domain::stack::UnitPred;
@@ -228,8 +228,8 @@ mod tests {
     use crate::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, purchase_orders, resolve_combat_kind};
     use crate::domain::api::convert::test::{empty_purchases, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
-    use crate::domain::catalog::TerritoryId;
     use crate::domain::catalog::test::*;
+    use crate::domain::catalog::{TerritoryId, UnitId};
     use crate::domain::combat::BattleKind;
     use crate::domain::phase::TurnPhase;
     use crate::domain::rules::test::carrier_sea_setup_with_fighter_in_cargo;
@@ -244,23 +244,23 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-        assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(4));
-        assert_eq!(air_fuel_on_map(&state, 1), None);
+        assert_eq!(air_fuel_in_carrier_cargo(&state, 1u16), Some(4));
+        assert_eq!(air_fuel_on_map(&state, 1u16), None);
 
         state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
 
         assert_eq!(state.phase, TurnPhase::CombatMove);
-        assert_eq!(air_fuel_in_carrier_cargo(&state, 1), None);
-        assert_eq!(air_fuel_on_map(&state, 1), Some(4));
+        assert_eq!(air_fuel_in_carrier_cargo(&state, 1u16), None);
+        assert_eq!(air_fuel_on_map(&state, 1u16), Some(4));
     }
 
     #[test]
     fn defender_aircraft_take_off_at_combat_start_with_one_fuel() {
         let mut rng = TestGameRng::new();
-        const CHANNEL: u16 = 0;
-        const SUB: u16 = 0;
-        const AIR_FIGHTER: u16 = 1;
-        const CARRIER: u16 = 2;
+        const CHANNEL: TerritoryId = TerritoryId(0);
+        const SUB: UnitId = UnitId(0);
+        const AIR_FIGHTER: UnitId = UnitId(1);
+        const CARRIER: UnitId = UnitId(2);
         let game_config = GameConfigBuilder::new("defender-carrier-fighter")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -290,7 +290,7 @@ mod tests {
         state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
         assert_eq!(air_fuel_in_carrier_cargo(&state, CHANNEL), Some(4));
 
-        state.play_wire(&rules, &resolve_combat_kind(TerritoryId::new(CHANNEL), BattleKind::Regular), &mut rng).unwrap();
+        state.play_wire(&rules, &resolve_combat_kind(CHANNEL, BattleKind::Regular), &mut rng).unwrap();
 
         assert_eq!(air_fuel_in_carrier_cargo(&state, CHANNEL), None);
         assert_eq!(air_fuel_on_map(&state, CHANNEL), Some(1));
@@ -304,26 +304,26 @@ mod tests {
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
         state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
-        assert_eq!(air_fuel_on_map(&state, 1), Some(4));
+        assert_eq!(air_fuel_on_map(&state, 1u16), Some(4));
 
         state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
         state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
 
-        assert_eq!(air_fuel_on_map(&state, 1), None);
-        assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(4));
+        assert_eq!(air_fuel_on_map(&state, 1u16), None);
+        assert_eq!(air_fuel_in_carrier_cargo(&state, 1u16), Some(4));
     }
 
     #[test]
     fn restows_fighters_after_noncombat_move_across_two_merged_carrier_hulls() {
-        const AIR_FIGHTER: u16 = 0;
-        const CARRIER: u16 = 1;
+        const AIR_FIGHTER: UnitId = UnitId(0);
+        const CARRIER: UnitId = UnitId(1);
         let mut rng = TestGameRng::new();
         let game_config = GameConfigBuilder::new("restow-multi-hull-carrier")
             .alliances(alliances_axis())
             .powers(powers_red())
             .land(2, RED)
             .sea()
-            .edge(HOME_A, 1)
+            .edge(HOME_A, 1u16)
             .unit(&UNIT_FIGHTER)
             .unit(carrier_for_fighter(AIR_FIGHTER))
             .stacks([
@@ -344,7 +344,7 @@ mod tests {
         state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
         state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
 
-        assert_eq!(air_fuel_on_map(&state, 1), None, "all three fighters should have found a carrier slot");
+        assert_eq!(air_fuel_on_map(&state, 1u16), None, "all three fighters should have found a carrier slot");
         let stowed: u16 = state
             .board
             .stacks_in(TerritoryId::new(1))

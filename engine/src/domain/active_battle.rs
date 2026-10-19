@@ -162,8 +162,8 @@ mod tests {
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatSelectBattle;
 
-        let err = state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap_err();
-        assert_eq!(err, NextPhaseError::Combat(CombatError::NotContested(TerritoryId::new(HOME_B))));
+        let err = state.play_wire(&rules, &resolve_combat(HOME_B), &mut rng).unwrap_err();
+        assert_eq!(err, NextPhaseError::Combat(CombatError::NotContested(HOME_B)));
     }
 
     #[test]
@@ -175,9 +175,9 @@ mod tests {
         state.phase = TurnPhase::Combat {
             step: CombatStep::AttackerDecision,
         };
-        state.active_battle = Some(ActiveBattle::new(TerritoryId::new(HOME_A), BattleKind::Regular, PowerId::new(BLUE), None));
+        state.active_battle = Some(ActiveBattle::new(HOME_A, BattleKind::Regular, BLUE, None));
 
-        let err = state.play_wire(&rules, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap_err();
+        let err = state.play_wire(&rules, &resolve_combat(HOME_A), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {
@@ -192,8 +192,8 @@ mod tests {
     fn choose_defender_actor_picks_lowest_power_id_among_defenders() {
         let game_config = sea_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let destroyer = UnitId::new(0).resolve(&rules);
         let stacks = vec![UnitStack::new(red, destroyer.clone(), 1), UnitStack::new(blue, destroyer.clone(), 2)];
         let actor = choose_defender_actor_from_stacks(&rules, &stacks, red.id).unwrap();
@@ -204,7 +204,7 @@ mod tests {
     fn choose_defender_actor_errors_when_no_defenders() {
         let game_config = sea_battle_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let red = *PowerId::new(RED).resolve(&rules);
+        let red = *RED.resolve(&rules);
         let destroyer = UnitId::new(0).resolve(&rules);
         let stacks = vec![UnitStack::new(red, destroyer.clone(), 1)];
         assert_eq!(

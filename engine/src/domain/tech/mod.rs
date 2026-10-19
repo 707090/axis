@@ -19,18 +19,18 @@ use crate::random::GameRng;
 pub mod ids {
     use super::TechId;
 
-    pub const JET_FIGHTERS: TechId = TechId::new(0);
-    pub const SUPER_SUBMARINES: TechId = TechId::new(1);
-    pub const LONG_RANGE_AIRCRAFT: TechId = TechId::new(2);
-    pub const IMPROVED_SHIPYARDS: TechId = TechId::new(3);
-    pub const HEAVY_BOMBERS: TechId = TechId::new(4);
-    pub const RADAR: TechId = TechId::new(5);
+    pub const JET_FIGHTERS: TechId = TechId(0);
+    pub const SUPER_SUBMARINES: TechId = TechId(1);
+    pub const LONG_RANGE_AIRCRAFT: TechId = TechId(2);
+    pub const IMPROVED_SHIPYARDS: TechId = TechId(3);
+    pub const HEAVY_BOMBERS: TechId = TechId(4);
+    pub const RADAR: TechId = TechId(5);
     /// Chart 1 — War Bonds (Collect Income bonus die).
-    pub const WAR_BONDS: TechId = TechId::new(6);
+    pub const WAR_BONDS: TechId = TechId(6);
     /// Increased Factory Production (G40 Chart 1). Minor mobilize 3→4, major 10→12;
     /// IPC-scaled mobilize caps gain 25% rounded up; structure repairs are half price.
     /// Bombing damage caps are unchanged.
-    pub const INCREASED_FACTORY_PRODUCTION: TechId = TechId::new(7);
+    pub const INCREASED_FACTORY_PRODUCTION: TechId = TechId(7);
 }
 
 /// How many dice feed a single hit/damage outcome.
@@ -172,7 +172,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn catalogs_with(units: impl IntoIterator<Item = WireUnit>) -> openapi_gen::GameConfig {
-        GameConfigBuilder::new("tech-facade").alliance().power(0, 40).units(units).land(2, 0).expect_build("tech-facade")
+        GameConfigBuilder::new("tech-facade").alliance().power(0u16, 40).units(units).land(2, 0u16).expect_build("tech-facade")
     }
 
     fn unit<'a>(rules: &'a Rules, id: u16) -> &'a Unit {
@@ -236,12 +236,12 @@ mod tests {
         use crate::domain::catalog::test::{UNIT_DESTROYER, UNIT_TRANSPORT};
 
         let mut game_config =
-            GameConfigBuilder::new("shipyards").alliance().power(0, 40).units([&UNIT_DESTROYER, &UNIT_TRANSPORT]).land(2, 0).expect_build("shipyards");
+            GameConfigBuilder::new("shipyards").alliance().power(0u16, 40).units([&UNIT_DESTROYER, &UNIT_TRANSPORT]).land(2, 0u16).expect_build("shipyards");
         game_config.rules.techs = openapi_gen::RulesOverlayTechs {
             additional_properties: BTreeMap::from([("3".into(), openapi_gen::Tech {})]),
         };
         if let Some(en) = game_config.strings.as_mut().and_then(|s| s.additional_properties.get_mut("en")) {
-            en.insert_tech(3, "Improved Shipyards");
+            en.insert_tech(3u16, "Improved Shipyards");
         }
         game_config.rules.options = Some(Options {
             research: Some(WireResearchRules {

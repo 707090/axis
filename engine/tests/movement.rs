@@ -25,8 +25,8 @@ fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
-    const FIGHTER: u16 = 0;
-    const BLUE_INFANTRY: u16 = 1;
+    const FIGHTER: UnitId = UnitId::new(0);
+    const BLUE_INFANTRY: UnitId = UnitId::new(1);
 
     state
         .play_wire(
@@ -36,7 +36,7 @@ fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
         )
         .unwrap();
     assert_eq!(red_fighter_fuel(&state, HOME_B), Some(3));
-    resolve_regular_battle_to_noncombat(&mut state, &rules, TerritoryId::new(HOME_B), FIGHTER, BLUE_INFANTRY, &mut rng);
+    resolve_regular_battle_to_noncombat(&mut state, &rules, HOME_B, FIGHTER, BLUE_INFANTRY, &mut rng);
 
     let err = state
         .play_wire(
@@ -48,7 +48,7 @@ fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
     assert_eq!(
         err,
         NextPhaseError::MovementError(MovementError::ExceedsFuel {
-            unit: UnitId::new(FIGHTER),
+            unit: FIGHTER,
             need: 2,
             have: 1,
         })
@@ -94,12 +94,12 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
         )
         .unwrap();
 
-    assert!(state.board.stacks_in(TerritoryId::new(HOME_A)).is_empty());
-    let b = state.board.stacks_in(TerritoryId::new(HOME_B));
+    assert!(state.board.stacks_in(HOME_A).is_empty());
+    let b = state.board.stacks_in(HOME_B);
     assert_eq!(b.len(), 1);
     assert_eq!(b[0].count, 2);
     assert!(!b[0].moved);
-    let c = state.board.stacks_in(TerritoryId::new(HOME_C));
+    let c = state.board.stacks_in(HOME_C);
     assert_eq!(c.len(), 1);
     assert_eq!(c[0].count, 1);
     assert!(!c[0].moved);
@@ -111,9 +111,9 @@ fn retreated_attackers_stay_split_from_unmoved_until_noncombat_merge_up() {
     let game_config = two_land_config();
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-    let red = *PowerId::new(RED).resolve(&rules);
-    let infantry = UnitId::new(INFANTRY).resolve(&rules);
-    let home_a = TerritoryId::new(HOME_A);
+    let red = *RED.resolve(&rules);
+    let infantry = INFANTRY.resolve(&rules);
+    let home_a = HOME_A;
     let home_a_territory = home_a.resolve(&rules).clone();
 
     // Simulate: 2 attacked and retreated (moved), 1 never left (unmoved).
@@ -188,7 +188,7 @@ fn combat_move_merges_infantry_from_different_origins() {
         )
         .unwrap();
 
-    let attackers: Vec<_> = state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.power == PowerId::new(RED)).collect();
+    let attackers: Vec<_> = state.board.stacks_in(HOME_B).iter().filter(|s| s.power == RED).collect();
     assert_eq!(attackers.len(), 1);
     assert_eq!(attackers[0].count, 5);
     assert!(attackers[0].moved);
@@ -224,7 +224,7 @@ fn noncombat_move_merges_infantry_from_different_origins() {
         )
         .unwrap();
 
-    let b = state.board.stacks_in(TerritoryId::new(HOME_B));
+    let b = state.board.stacks_in(HOME_B);
     assert_eq!(b.len(), 1);
     assert_eq!(b[0].count, 6);
     assert!(!b[0].moved);
@@ -264,7 +264,7 @@ fn allows_contested_sea_escape() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert!(state.board.stacks_in(TerritoryId::new(0)).iter().all(|s| s.power != PowerId::new(RED)));
+    assert!(state.board.stacks_in(TerritoryId::new(0)).iter().all(|s| s.power != RED));
     assert_eq!(state.board.stacks_in(TerritoryId::new(1))[0].count, 1);
 }
 
@@ -353,14 +353,14 @@ fn allows_hostile_sea_leave_and_return_to_fight() {
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     assert_eq!(state.pending_battles(), vec![PendingBattle::new(TerritoryId::new(0), BattleKind::Regular)]);
-    assert!(state.board.stacks_in(TerritoryId::new(0)).iter().any(|s| s.power == PowerId::new(RED)));
+    assert!(state.board.stacks_in(TerritoryId::new(0)).iter().any(|s| s.power == RED));
 }
 
 #[test]
 fn allows_combat_load_unload_in_friendly_passive_only_sea() {
     let mut rng = TestGameRng::new();
-    const INFANTRY: u16 = 0;
-    const TRANSPORT: u16 = 1;
+    const INFANTRY: UnitId = UnitId::new(0);
+    const TRANSPORT: UnitId = UnitId::new(1);
     const SUBMARINE: u16 = 2;
     let game_config = GameConfigBuilder::new("friendly-sub-sea-load")
         .alliances(alliances_axis_allies())
@@ -378,7 +378,7 @@ fn allows_combat_load_unload_in_friendly_passive_only_sea() {
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     let channel = TerritoryId::new(1).resolve(&rules).clone();
-    let red = *PowerId::new(RED).resolve(&rules);
+    let red = *RED.resolve(&rules);
     assert!(state.is_territory_friendly(channel, red), "Passive-only sea stays friendly");
     state.phase = TurnPhase::CombatMove;
 
@@ -400,9 +400,9 @@ fn allows_combat_load_unload_in_friendly_passive_only_sea() {
 #[test]
 fn rejects_combat_load_in_hostile_sea() {
     let mut rng = TestGameRng::new();
-    const INFANTRY: u16 = 0;
-    const TRANSPORT: u16 = 1;
-    const DESTROYER: u16 = 2;
+    const INFANTRY: UnitId = UnitId::new(0);
+    const TRANSPORT: UnitId = UnitId::new(1);
+    const DESTROYER: UnitId = UnitId::new(2);
     let game_config = GameConfigBuilder::new("hostile-sea-load")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -442,8 +442,8 @@ fn rejects_combat_load_in_hostile_sea() {
 #[test]
 fn rejects_surface_combat_escape_through_hostile_intermediate() {
     let mut rng = TestGameRng::new();
-    const DESTROYER: u16 = 0;
-    const CRUISER: u16 = 1;
+    const DESTROYER: UnitId = UnitId::new(0);
+    const CRUISER: UnitId = UnitId::new(1);
     let game_config = GameConfigBuilder::new("escape-hostile-intermediate")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -473,7 +473,7 @@ fn rejects_surface_combat_escape_through_hostile_intermediate() {
 #[test]
 fn rejects_passive_only_sea_escape_to_empty_friendly() {
     let mut rng = TestGameRng::new();
-    const DESTROYER: u16 = 0;
+    const DESTROYER: UnitId = UnitId::new(0);
     const SUBMARINE: u16 = 1;
     let game_config = GameConfigBuilder::new("passive-only-no-escape")
         .alliances(alliances_axis_allies())
@@ -486,7 +486,7 @@ fn rejects_passive_only_sea_escape_to_empty_friendly() {
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     let sea_a = TerritoryId::new(0).resolve(&rules).clone();
-    let red = *PowerId::new(RED).resolve(&rules);
+    let red = *RED.resolve(&rules);
     assert!(!state.is_territory_hostile(sea_a, red));
     state.phase = TurnPhase::CombatMove;
 

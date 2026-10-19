@@ -75,15 +75,15 @@ mod tests {
             )
             .unwrap();
 
-        let a = state.board.stacks_in(TerritoryId::new(HOME_A));
+        let a = state.board.stacks_in(HOME_A);
         assert_eq!(a.len(), 1);
         assert_eq!(a[0].count, 1);
         assert!(!a[0].moved);
-        let b = state.board.stacks_in(TerritoryId::new(HOME_B));
+        let b = state.board.stacks_in(HOME_B);
         assert_eq!(b.len(), 1);
         assert_eq!(b[0].count, 2);
         assert!(!b[0].moved);
-        assert_eq!(b[0].power, PowerId::new(RED));
+        assert_eq!(b[0].power, RED);
     }
 
     #[test]
@@ -101,19 +101,16 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(WESTLAND)))
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::InvalidMovementDestination(WESTLAND)));
     }
 
     #[test]
     fn allows_noncombat_air_move_through_enemy_land() {
         let mut rng = TestGameRng::new();
-        const RED_SHORE: u16 = 0;
-        const ENEMY: u16 = 1;
-        const RED_INLAND: u16 = 2;
-        const AIR_FIGHTER: u16 = 0;
+        const RED_SHORE: TerritoryId = TerritoryId(0);
+        const ENEMY: TerritoryId = TerritoryId(1);
+        const RED_INLAND: TerritoryId = TerritoryId(2);
+        const AIR_FIGHTER: UnitId = UnitId(0);
         let game_config = GameConfigBuilder::new("air-through-enemy")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -140,7 +137,7 @@ mod tests {
     #[test]
     fn allows_noncombat_air_landing_at_sea_with_friendly_carrier_despite_hostile_warships() {
         let mut rng = TestGameRng::new();
-        const AIR_FIGHTER: u16 = 0;
+        const AIR_FIGHTER: UnitId = UnitId(0);
         let game_config = air_sea_landing_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -154,15 +151,15 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(3));
-        assert!(air_fuel_on_map(&state, 1).is_none());
+        assert_eq!(air_fuel_in_carrier_cargo(&state, 1u16), Some(3));
+        assert!(air_fuel_on_map(&state, 1u16).is_none());
     }
 
     #[test]
     fn rejects_noncombat_air_landing_at_sea_without_actual_carrier() {
         let mut rng = TestGameRng::new();
-        const AIR_FIGHTER: u16 = 0;
-        const CARRIER: u16 = 1;
+        const AIR_FIGHTER: UnitId = UnitId(0);
+        const CARRIER: UnitId = UnitId(1);
         const HOME: u16 = 0;
         const SEA_A: u16 = 1;
         const SEA_B: u16 = 2;
@@ -189,7 +186,7 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::NoAircraftLandingReachable {
-                unit: UnitId::new(AIR_FIGHTER),
+                unit: AIR_FIGHTER,
                 destination: TerritoryId::new(SEA_C),
                 remaining: 1,
             })
@@ -199,8 +196,8 @@ mod tests {
     #[test]
     fn noncombat_air_mid_path_needs_landing_when_carrier_still_in_range() {
         let mut rng = TestGameRng::new();
-        const AIR_FIGHTER: u16 = 0;
-        const CARRIER: u16 = 1;
+        const AIR_FIGHTER: UnitId = UnitId(0);
+        const CARRIER: UnitId = UnitId(1);
         const HOME: u16 = 0;
         const SEA_A: u16 = 1;
         const SEA_B: u16 = 2;
@@ -226,7 +223,7 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::AircraftLanding {
-                unit: UnitId::new(AIR_FIGHTER),
+                unit: AIR_FIGHTER,
                 destination: TerritoryId::new(SEA_B),
                 remaining: 2,
             }))
@@ -236,8 +233,8 @@ mod tests {
     #[test]
     fn allows_noncombat_air_landing_with_incoming_carrier_in_same_batch() {
         let mut rng = TestGameRng::new();
-        const AIR_FIGHTER: u16 = 0;
-        const CARRIER: u16 = 1;
+        const AIR_FIGHTER: UnitId = UnitId(0);
+        const CARRIER: UnitId = UnitId(1);
         const HOME: u16 = 0;
         const SEA_A: u16 = 1;
         const SEA_B: u16 = 2;
@@ -270,9 +267,9 @@ mod tests {
     #[test]
     fn rejects_unlanded_aircraft_on_sea_after_noncombat_move() {
         let mut rng = TestGameRng::new();
-        const SEA: u16 = 0;
+        const SEA: TerritoryId = TerritoryId(0);
         const HOME: u16 = 1;
-        const AIR_FIGHTER: u16 = 0;
+        const AIR_FIGHTER: UnitId = UnitId(0);
         let game_config = GameConfigBuilder::new("sea-fighter")
             .alliances(alliances_axis())
             .powers(powers_red())
@@ -291,8 +288,8 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AirNotLanded {
-                unit: UnitId::new(AIR_FIGHTER),
-                territory: TerritoryId::new(SEA),
+                unit: AIR_FIGHTER,
+                territory: SEA,
             })
         );
     }
@@ -304,8 +301,8 @@ mod tests {
         let game_config = air_fuel_red_vs_blue_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        const AIR_FIGHTER: u16 = 0;
-        const BLUE_INFANTRY: u16 = 1;
+        const AIR_FIGHTER: UnitId = UnitId(0);
+        const BLUE_INFANTRY: UnitId = UnitId(1);
 
         state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
         state
@@ -315,14 +312,14 @@ mod tests {
                 &mut rng,
             )
             .unwrap();
-        resolve_regular_battle_to_noncombat(&mut state, &rules, TerritoryId::new(HOME_B), AIR_FIGHTER, BLUE_INFANTRY, &mut rng);
+        resolve_regular_battle_to_noncombat(&mut state, &rules, HOME_B, AIR_FIGHTER, BLUE_INFANTRY, &mut rng);
 
         let err = state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AirNotLanded {
-                unit: UnitId::new(AIR_FIGHTER),
-                territory: TerritoryId::new(HOME_B),
+                unit: AIR_FIGHTER,
+                territory: HOME_B,
             })
         );
     }
@@ -331,8 +328,8 @@ mod tests {
     fn rejects_unmoved_aircraft_on_captured_land_after_noncombat() {
         let mut rng = TestGameRng::new();
         rng.force_rolls_cycling([HIT, HIT, MISS]);
-        const AIR_FIGHTER: u16 = 0;
-        const INFANTRY: u16 = 1;
+        const AIR_FIGHTER: UnitId = UnitId(0);
+        const INFANTRY: UnitId = UnitId(1);
         let game_config = GameConfigBuilder::new("ncm-air-on-captured-land")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -359,14 +356,14 @@ mod tests {
                 &mut rng,
             )
             .unwrap();
-        resolve_regular_battle_to_noncombat(&mut state, &rules, TerritoryId::new(HOME_B), INFANTRY, INFANTRY, &mut rng);
+        resolve_regular_battle_to_noncombat(&mut state, &rules, HOME_B, INFANTRY, INFANTRY, &mut rng);
 
         let err = state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AirNotLanded {
-                unit: UnitId::new(AIR_FIGHTER),
-                territory: TerritoryId::new(HOME_B),
+                unit: AIR_FIGHTER,
+                territory: HOME_B,
             })
         );
     }
@@ -378,8 +375,8 @@ mod tests {
         let game_config = air_fuel_red_vs_blue_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        const AIR_FIGHTER: u16 = 0;
-        const BLUE_INFANTRY: u16 = 1;
+        const AIR_FIGHTER: UnitId = UnitId(0);
+        const BLUE_INFANTRY: UnitId = UnitId(1);
 
         state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
         state
@@ -389,7 +386,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap();
-        resolve_regular_battle_to_noncombat(&mut state, &rules, TerritoryId::new(HOME_B), AIR_FIGHTER, BLUE_INFANTRY, &mut rng);
+        resolve_regular_battle_to_noncombat(&mut state, &rules, HOME_B, AIR_FIGHTER, BLUE_INFANTRY, &mut rng);
         state
             .play_wire(
                 &rules,
@@ -427,8 +424,8 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AlreadyMoved {
-                territory: TerritoryId::new(HOME_B),
-                unit: UnitId::new(INFANTRY),
+                territory: HOME_B,
+                unit: INFANTRY,
             })
         );
     }
@@ -454,11 +451,11 @@ mod tests {
         state.phase = TurnPhase::CombatMove;
         state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
         assert!(
-            state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power == PowerId::new(RED)).all(|s| !s.moved),
+            state.board.stacks_in(HOME_A).iter().filter(|s| s.power == RED).all(|s| !s.moved),
             "staying to fight must not set moved until combat resolves"
         );
 
-        resolve_regular_battle_to_noncombat(&mut state, &rules, TerritoryId::new(HOME_A), INFANTRY, INFANTRY, &mut rng);
+        resolve_regular_battle_to_noncombat(&mut state, &rules, HOME_A, INFANTRY, INFANTRY, &mut rng);
 
         let err = state
             .play_wire(
@@ -470,8 +467,8 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AlreadyMoved {
-                territory: TerritoryId::new(HOME_A),
-                unit: UnitId::new(INFANTRY),
+                territory: HOME_A,
+                unit: INFANTRY,
             })
         );
 
@@ -507,8 +504,8 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AlreadyMoved {
-                territory: TerritoryId::new(HOME_B),
-                unit: UnitId::new(INFANTRY),
+                territory: HOME_B,
+                unit: INFANTRY,
             })
         );
     }
@@ -615,10 +612,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(HOME_B)))
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::InvalidMovementDestination(HOME_B)));
     }
 
     #[test]
@@ -652,12 +646,12 @@ mod tests {
     #[test]
     fn errored_noncombat_orders_leave_board_unchanged() {
         let mut rng = TestGameRng::new();
-        const INF: u16 = 0;
-        const TRANSPORT: u16 = 1;
-        const LAND_A: u16 = 0;
-        const LAND_C: u16 = 1;
-        const SEA: u16 = 2;
-        const ENEMY: u16 = 3;
+        const INF: UnitId = UnitId(0);
+        const TRANSPORT: UnitId = UnitId(1);
+        const LAND_A: TerritoryId = TerritoryId(0);
+        const LAND_C: TerritoryId = TerritoryId(1);
+        const SEA: TerritoryId = TerritoryId(2);
+        const ENEMY: TerritoryId = TerritoryId(3);
         let game_config = GameConfigBuilder::new("atomic-ncm-orders")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -694,9 +688,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::UnloadToNonFriendlyInNoncombat {
-                territory: TerritoryId::new(ENEMY)
-            })
+            NextPhaseError::MovementError(MovementError::UnloadToNonFriendlyInNoncombat { territory: ENEMY })
         );
         assert_eq!(state.board, before.board, "failed noncombat orders must not relocate any stacks");
         assert_eq!(state.phase, TurnPhase::NoncombatMove);

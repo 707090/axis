@@ -287,8 +287,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(red_fighter_fuel(&state, WESTLAND), Some(2));
-        let fighter =
-            state.board.stacks_in(TerritoryId::new(WESTLAND)).iter().find(|s| s.unit == UnitId::new(FIGHTER)).expect("fighter at assault destination");
+        let fighter = state.board.stacks_in(WESTLAND).iter().find(|s| s.unit == FIGHTER).expect("fighter at assault destination");
         assert!(!fighter.moved);
     }
 
@@ -310,7 +309,7 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::ExceedsFuel {
-                unit: UnitId::new(FIGHTER),
+                unit: FIGHTER,
                 need: 2,
                 have: 1,
             })
@@ -329,7 +328,7 @@ mod tests {
         let base_movement = rules.expect_unit(UnitId::new(0)).stats.movement;
         assert_eq!(red_fighter_fuel(&state, HOME_A), Some(base_movement));
 
-        state.techs.insert(PowerId::new(RED), BTreeSet::from([ids::LONG_RANGE_AIRCRAFT]));
+        state.techs.insert(RED, BTreeSet::from([ids::LONG_RANGE_AIRCRAFT]));
         state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(red_fighter_fuel(&state, HOME_A), Some(base_movement + 1));
@@ -341,7 +340,7 @@ mod tests {
         let game_config = air_fuel_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        const FIGHTER: u16 = 0;
+        const FIGHTER: UnitId = UnitId(0);
 
         state.play_wire(&rules, &purchase_orders(empty_purchases()), &mut rng).unwrap();
         state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
@@ -357,7 +356,7 @@ mod tests {
         state.play_wire(&rules, &empty_mobilization(), &mut rng).unwrap();
 
         // Turn start (Purchase) does not refresh fuel — that waits until Combat Move entry.
-        assert_eq!(state.current_power().id, PowerId::new(RED));
+        assert_eq!(state.current_power().id, RED);
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert_eq!(red_fighter_fuel(&state, HOME_B), Some(3));
 
@@ -368,12 +367,12 @@ mod tests {
 
     #[test]
     fn acc_landing_allowed_with_hostile_surface_warship_present() {
-        const AIR_FIGHTER: u16 = 0;
+        const AIR_FIGHTER: UnitId = UnitId(0);
         let game_config = air_sea_landing_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let power = *PowerId::new(RED).resolve(&rules);
-        let fighter = UnitId::new(AIR_FIGHTER);
+        let power = *RED.resolve(&rules);
+        let fighter = AIR_FIGHTER;
         let channel = TerritoryId::new(1).resolve(&rules).clone();
 
         assert!(is_acc_landing_zone(&rules, &state.board, power, fighter, channel, 1));
@@ -381,13 +380,13 @@ mod tests {
 
     #[test]
     fn potential_acc_landing_capacity_includes_unmoved_carrier_sea_range() {
-        const AIR_FIGHTER: u16 = 0;
+        const AIR_FIGHTER: UnitId = UnitId(0);
         const SEA_C: u16 = 2;
         let game_config = acc_range_landing_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let power = *PowerId::new(RED).resolve(&rules);
-        let fighter = UnitId::new(AIR_FIGHTER);
+        let power = *RED.resolve(&rules);
+        let fighter = AIR_FIGHTER;
 
         let capacity = compute_potential_acc_landing_capacity(&state, power, fighter, &UnitMoves::new(vec![]));
         assert!(capacity.covers(TerritoryId::new(SEA_C), 1));
@@ -396,15 +395,15 @@ mod tests {
 
     #[test]
     fn potential_acc_landing_capacity_combat_moved_carrier_destination_only() {
-        const AIR_FIGHTER: u16 = 0;
+        const AIR_FIGHTER: UnitId = UnitId(0);
         const SEA_A: u16 = 0;
         const SEA_B: u16 = 1;
         const SEA_C: u16 = 2;
         let game_config = acc_range_landing_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let power = *PowerId::new(RED).resolve(&rules);
-        let fighter = UnitId::new(AIR_FIGHTER);
+        let power = *RED.resolve(&rules);
+        let fighter = AIR_FIGHTER;
         let carrier_stack = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
         let sea_a = TerritoryId::new(SEA_A).resolve(&rules).clone();
         let sea_b = TerritoryId::new(SEA_B).resolve(&rules).clone();
@@ -418,8 +417,8 @@ mod tests {
 
     #[test]
     fn potential_acc_landing_capacity_partial_carrier_stack_move() {
-        const AIR_FIGHTER: u16 = 0;
-        const CARRIER: u16 = 1;
+        const AIR_FIGHTER: UnitId = UnitId(0);
+        const CARRIER: UnitId = UnitId(1);
         const SEA_A: u16 = 0;
         const SEA_B: u16 = 1;
         const SEA_C: u16 = 2;
@@ -433,8 +432,8 @@ mod tests {
             .expect_build("acc-partial-carrier-move ruleset");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let power = *PowerId::new(RED).resolve(&rules);
-        let fighter = UnitId::new(AIR_FIGHTER);
+        let power = *RED.resolve(&rules);
+        let fighter = AIR_FIGHTER;
         let mut moving = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
         moving.count = 1;
         let sea_a = TerritoryId::new(SEA_A).resolve(&rules).clone();
@@ -449,14 +448,14 @@ mod tests {
 
     #[test]
     fn actual_acc_landing_from_incoming_noncombat_carrier_move() {
-        const AIR_FIGHTER: u16 = 0;
+        const AIR_FIGHTER: UnitId = UnitId(0);
         const SEA_A: u16 = 0;
         const SEA_B: u16 = 1;
         let game_config = acc_range_landing_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let power = *PowerId::new(RED).resolve(&rules);
-        let fighter = UnitId::new(AIR_FIGHTER);
+        let power = *RED.resolve(&rules);
+        let fighter = AIR_FIGHTER;
         let carrier_stack = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
         let sea_a = TerritoryId::new(SEA_A).resolve(&rules).clone();
         let sea_b = TerritoryId::new(SEA_B).resolve(&rules).clone();
@@ -469,13 +468,13 @@ mod tests {
 
     #[test]
     fn actual_acc_landing_from_present_carrier() {
-        const AIR_FIGHTER: u16 = 0;
+        const AIR_FIGHTER: UnitId = UnitId(0);
         const SEA_A: u16 = 0;
         let game_config = acc_range_landing_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let power = *PowerId::new(RED).resolve(&rules);
-        let fighter = UnitId::new(AIR_FIGHTER);
+        let power = *RED.resolve(&rules);
+        let fighter = AIR_FIGHTER;
         let sea_a = TerritoryId::new(SEA_A).resolve(&rules).clone();
 
         assert!(is_actual_acc_landing_zone(&state, power, fighter, sea_a, 1, &UnitMoves::new(vec![])));

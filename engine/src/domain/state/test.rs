@@ -3,7 +3,7 @@ use crate::domain::rules::Rules;
 use crate::domain::state::GameState;
 
 /// Switch the active power and enter their turn via [`GameState::begin_turn_state`].
-pub fn begin_as_power(state: &mut GameState, rules: &Rules, power: u16) {
-    state.current_power = PowerId::new(power);
+pub fn begin_as_power(state: &mut GameState, rules: &Rules, power: impl Into<PowerId>) {
+    state.current_power = power.into();
     state.phase = state.begin_turn_state(rules);
 }

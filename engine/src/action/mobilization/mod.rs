@@ -237,7 +237,7 @@ mod tests {
         let err = state
             .play_wire(
                 &rules,
-                &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(BLUE, INFANTRY, 1))),
+                &mobilization_on(EASTLAND, unit_stacks_single(wire_stack_new(BLUE, INFANTRY, 1))),
                 &mut rng,
             )
             .unwrap_err();
@@ -259,25 +259,21 @@ mod tests {
         state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
         // Inject over-cap mobilization-zone units (purchase validation would reject this order).
         state.mobilization_zone = Purchases {
-            units: UnitStacks::single(UnitStack::new(
-                *PowerId::new(RED).resolve(&rules),
-                UnitId::new(INFANTRY).resolve(&rules).clone(),
-                4,
-            )),
+            units: UnitStacks::single(UnitStack::new(*RED.resolve(&rules), INFANTRY.resolve(&rules).clone(), 4)),
             structures: Default::default(),
             repairs: Default::default(),
         };
         let err = state
             .play_wire(
                 &rules,
-                &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 4))),
+                &mobilization_on(EASTLAND, unit_stacks_single(wire_stack_new(RED, INFANTRY, 4))),
                 &mut rng,
             )
             .unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::Mobilization(MobilizationError::ExceedsMobilizeCapacity {
-                territory: TerritoryId::new(EASTLAND),
+                territory: EASTLAND,
                 count: 4,
                 cap: 3,
             })
@@ -294,32 +290,28 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let eastland = TerritoryId::new(EASTLAND).resolve(&rules).clone();
+        let eastland = EASTLAND.resolve(&rules).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         state.play_wire(&rules, &empty_purchase(), &mut rng).unwrap();
         state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
         state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
         state.mobilization_zone = Purchases {
-            units: UnitStacks::single(UnitStack::new(
-                *PowerId::new(RED).resolve(&rules),
-                UnitId::new(INFANTRY).resolve(&rules).clone(),
-                2,
-            )),
+            units: UnitStacks::single(UnitStack::new(*RED.resolve(&rules), INFANTRY.resolve(&rules).clone(), 2)),
             structures: Default::default(),
             repairs: Default::default(),
         };
         let err = state
             .play_wire(
                 &rules,
-                &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 2))),
+                &mobilization_on(EASTLAND, unit_stacks_single(wire_stack_new(RED, INFANTRY, 2))),
                 &mut rng,
             )
             .unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::Mobilization(MobilizationError::ExceedsMobilizeCapacity {
-                territory: TerritoryId::new(EASTLAND),
+                territory: EASTLAND,
                 count: 2,
                 cap: 1,
             })
@@ -338,17 +330,13 @@ mod tests {
         state
             .play_wire(
                 &rules,
-                &mobilization_from(
-                    TerritoryId::new(EASTLAND),
-                    TerritoryId::new(NARROW_SEA),
-                    unit_stacks_single(wire_stack_new(RED, DESTROYER, 1)),
-                ),
+                &mobilization_from(EASTLAND, NARROW_SEA, unit_stacks_single(wire_stack_new(RED, DESTROYER, 1))),
                 &mut rng,
             )
             .unwrap();
 
-        let sea = state.board.stacks_in(TerritoryId::new(NARROW_SEA));
-        let destroyer = sea.iter().find(|s| s.power == PowerId::new(RED) && s.unit == UnitId::new(DESTROYER)).expect("red destroyer in Narrow Sea");
+        let sea = state.board.stacks_in(NARROW_SEA);
+        let destroyer = sea.iter().find(|s| s.power == RED && s.unit == DESTROYER).expect("red destroyer in Narrow Sea");
         assert_eq!(destroyer.count, 1);
     }
 
@@ -365,9 +353,9 @@ mod tests {
         state.play_wire(&rules, &empty_purchase(), &mut rng).unwrap();
         state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
         state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
-        let red = *PowerId::new(RED).resolve(&rules);
-        let mut pending = UnitStacks::single(UnitStack::new(red, UnitId::new(INFANTRY).resolve(&rules).clone(), 3));
-        pending.merge(UnitStack::new(red, UnitId::new(DESTROYER).resolve(&rules).clone(), 1));
+        let red = *RED.resolve(&rules);
+        let mut pending = UnitStacks::single(UnitStack::new(red, INFANTRY.resolve(&rules).clone(), 3));
+        pending.merge(UnitStack::new(red, DESTROYER.resolve(&rules).clone(), 1));
         state.mobilization_zone = Purchases {
             units: pending,
             structures: Default::default(),
@@ -377,10 +365,10 @@ mod tests {
             .play_wire(
                 &rules,
                 &mobilization(BTreeMap::from([(
-                    TerritoryId::new(EASTLAND),
+                    EASTLAND,
                     BTreeMap::from([
-                        (TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 3))),
-                        (TerritoryId::new(NARROW_SEA), unit_stacks_single(wire_stack_new(RED, DESTROYER, 1))),
+                        (EASTLAND, unit_stacks_single(wire_stack_new(RED, INFANTRY, 3))),
+                        (NARROW_SEA, unit_stacks_single(wire_stack_new(RED, DESTROYER, 1))),
                     ]),
                 )])),
                 &mut rng,
@@ -389,7 +377,7 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::Mobilization(MobilizationError::ExceedsMobilizeCapacity {
-                territory: TerritoryId::new(EASTLAND),
+                territory: EASTLAND,
                 count: 4,
                 cap: 3,
             })
@@ -397,15 +385,15 @@ mod tests {
     }
 
     fn sea_mobilize_config() -> GameConfig {
-        const FIGHTER: u16 = 0;
-        const CARRIER: u16 = 1;
+        const FIGHTER: UnitId = UnitId(0);
+        const CARRIER: UnitId = UnitId(1);
         red_land_sea()
             .name("sea-mobilize-carrier")
             .structure(industrial_complex())
-            .structure_at(HOME_A, 0)
+            .structure_at(HOME_A, 0u16)
             .unit(&UNIT_FIGHTER)
             .unit(carrier_for_fighter(FIGHTER))
-            .stack(1, wire_stack_carrier(RED, CARRIER, Vec::new()))
+            .stack(1u16, wire_stack_carrier(RED, CARRIER, Vec::new()))
             .expect_build("sea-mobilize-carrier ruleset")
     }
 
@@ -437,17 +425,17 @@ mod tests {
 
     #[test]
     fn mobilizes_fighters_across_two_merged_carrier_hulls() {
-        const FIGHTER: u16 = 0;
-        const CARRIER: u16 = 1;
+        const FIGHTER: UnitId = UnitId(0);
+        const CARRIER: UnitId = UnitId(1);
         let mut rng = TestGameRng::new();
         let game_config = GameConfigBuilder::new("sea-mobilize-multi-hull-carrier")
             .alliances(alliances_axis())
             .powers(powers_red())
             .land(5, RED)
             .sea()
-            .edge(HOME_A, 1)
+            .edge(HOME_A, 1u16)
             .structure(industrial_complex())
-            .structure_at(HOME_A, 0)
+            .structure_at(HOME_A, 0u16)
             .unit(&UNIT_FIGHTER)
             .unit(carrier_for_fighter(FIGHTER))
             .stack(
@@ -462,7 +450,7 @@ mod tests {
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.ipc.insert(PowerId::new(0), 40);
         assert_eq!(
-            state.board.stacks_in(TerritoryId::new(1)).iter().find(|s| s.unit.get() == CARRIER).map(|s| s.count),
+            state.board.stacks_in(TerritoryId::new(1)).iter().find(|s| s.unit == CARRIER).map(|s| s.count),
             Some(2),
             "setup should have merged the two empty carriers into one count=2 entry"
         );
@@ -472,11 +460,7 @@ mod tests {
         state
             .play_wire(
                 &rules,
-                &mobilization_from(
-                    TerritoryId::new(HOME_A),
-                    TerritoryId::new(1),
-                    unit_stacks_single(wire_stack_aircraft(RED, FIGHTER, 3, 4)),
-                ),
+                &mobilization_from(HOME_A, TerritoryId::new(1), unit_stacks_single(wire_stack_aircraft(RED, FIGHTER, 3, 4))),
                 &mut rng,
             )
             .unwrap();
@@ -498,7 +482,7 @@ mod tests {
         let game_config = red_land_sea()
             .name("sea-mobilize-no-carrier")
             .structure(industrial_complex())
-            .structure_at(HOME_A, 0)
+            .structure_at(HOME_A, 0u16)
             .unit(&UNIT_FIGHTER)
             .expect_build("sea-mobilize-no-carrier ruleset");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
@@ -526,9 +510,9 @@ mod tests {
         let game_config = red_land_sea()
             .name("sea-mobilize-new-carrier")
             .structure(industrial_complex())
-            .structure_at(HOME_A, 0)
+            .structure_at(HOME_A, 0u16)
             .unit(&UNIT_FIGHTER)
-            .unit(carrier_for_fighter(0))
+            .unit(carrier_for_fighter(0u16))
             .expect_build("sea-mobilize-new-carrier ruleset");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -546,7 +530,7 @@ mod tests {
             .play_wire(
                 &rules,
                 &mobilization_from(
-                    TerritoryId::new(HOME_A),
+                    HOME_A,
                     TerritoryId::new(1),
                     unit_stacks_from_wire([wire_stack_carrier(RED, 1u16, Vec::new()), wire_stack_aircraft(RED, 0u16, 1, 4)]),
                 ),
@@ -559,9 +543,9 @@ mod tests {
     }
 
     fn sea_mobilize_ally_setup(name: &str, red_carrier: Option<crate::domain::api::openapi_gen::UnitStacks>) -> GameConfig {
-        const FIGHTER: u16 = 0;
-        const CARRIER: u16 = 1;
-        const GREEN: u16 = 1;
+        const FIGHTER: UnitId = UnitId(0);
+        const CARRIER: UnitId = UnitId(1);
+        const GREEN: PowerId = PowerId(1);
         let mut stacks = Vec::new();
         if let Some(cargo) = red_carrier {
             stacks.push((1u16, wire_stack_carrier(RED, CARRIER, cargo)));
@@ -571,7 +555,7 @@ mod tests {
             .name(name)
             .power(AXIS, 20)
             .structure(industrial_complex())
-            .structure_at(HOME_A, 0)
+            .structure_at(HOME_A, 0u16)
             .unit(&UNIT_FIGHTER)
             .unit(carrier_for_fighter(FIGHTER))
             .stacks(stacks)
@@ -590,11 +574,7 @@ mod tests {
         let err = state
             .play_wire(
                 &rules,
-                &mobilization_from(
-                    TerritoryId::new(HOME_A),
-                    TerritoryId::new(1),
-                    unit_stacks_single(wire_stack_aircraft(RED, 0u16, 1, 4)),
-                ),
+                &mobilization_from(HOME_A, TerritoryId::new(1), unit_stacks_single(wire_stack_aircraft(RED, 0u16, 1, 4))),
                 &mut rng,
             )
             .unwrap_err();
@@ -620,7 +600,7 @@ mod tests {
 
         // Fill Red's carrier to capacity; Green still has free slots.
         let sea = TerritoryId::new(1);
-        let red = *PowerId::new(RED).resolve(&rules);
+        let red = *RED.resolve(&rules);
         let fighter = UnitId::new(0).resolve(&rules);
         let carrier = state
             .board
@@ -628,7 +608,7 @@ mod tests {
             .get_mut(&sea)
             .expect("sea stacks")
             .iter_mut()
-            .find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&rules).cargo_profile().is_some())
+            .find(|s| s.power == RED && s.unit.resolve(&rules).cargo_profile().is_some())
             .expect("red carrier");
         *carrier.cargo_mut(&rules).expect("cargo") = UnitStacks::single(UnitStack::new(red, fighter.clone(), 2));
 
@@ -640,11 +620,7 @@ mod tests {
         let err = state
             .play_wire(
                 &rules,
-                &mobilization_from(
-                    TerritoryId::new(HOME_A),
-                    TerritoryId::new(1),
-                    unit_stacks_single(wire_stack_aircraft(RED, 0u16, 1, 4)),
-                ),
+                &mobilization_from(HOME_A, TerritoryId::new(1), unit_stacks_single(wire_stack_aircraft(RED, 0u16, 1, 4))),
                 &mut rng,
             )
             .unwrap_err();
@@ -663,17 +639,13 @@ mod tests {
         state
             .play_wire(
                 &rules,
-                &mobilization_from(
-                    TerritoryId::new(HOME_A),
-                    TerritoryId::new(1),
-                    unit_stacks_single(wire_stack_aircraft(RED, 0u16, 1, 4)),
-                ),
+                &mobilization_from(HOME_A, TerritoryId::new(1), unit_stacks_single(wire_stack_aircraft(RED, 0u16, 1, 4))),
                 &mut rng,
             )
             .unwrap();
 
         let sea = state.board.stacks_in(TerritoryId::new(1));
-        let red_carrier = sea.iter().find(|s| s.power == PowerId::new(RED) && s.unit.resolve(&rules).cargo_profile().is_some()).expect("red carrier");
+        let red_carrier = sea.iter().find(|s| s.power == RED && s.unit.resolve(&rules).cargo_profile().is_some()).expect("red carrier");
         let green_carrier = sea.iter().find(|s| s.power == PowerId::new(1) && s.unit.resolve(&rules).cargo_profile().is_some()).expect("green carrier");
         let red_cargo = red_carrier.cargo(&rules).expect("red cargo");
         assert!(red_cargo.iter().any(|unit| unit.unit.resolve(&rules).domain == UnitDomain::Air && unit.count == 1));
@@ -693,19 +665,15 @@ mod tests {
         let err = state
             .play_wire(
                 &rules,
-                &mobilization_from(
-                    TerritoryId::new(EASTLAND),
-                    TerritoryId::new(WESTLAND),
-                    unit_stacks_single(wire_stack_new(RED, INFANTRY, 1)),
-                ),
+                &mobilization_from(EASTLAND, WESTLAND, unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))),
                 &mut rng,
             )
             .unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::Mobilization(MobilizationError::InvalidMobilizeDestination {
-                factory: TerritoryId::new(EASTLAND),
-                destination: TerritoryId::new(WESTLAND),
+                factory: EASTLAND,
+                destination: WESTLAND,
             })
         );
     }
@@ -716,7 +684,7 @@ mod tests {
         let game_config = red_land_sea()
             .name("far-sea-mobilize")
             .structure(industrial_complex())
-            .structure_at(HOME_A, 0)
+            .structure_at(HOME_A, 0u16)
             .sea()
             .unit(&UNIT_DESTROYER)
             .expect_build("far-sea-mobilize ruleset");
@@ -729,14 +697,14 @@ mod tests {
         let err = state
             .play_wire(
                 &rules,
-                &mobilization_from(TerritoryId::new(HOME_A), far_sea, unit_stacks_single(wire_stack_new(RED, 0u16, 1))),
+                &mobilization_from(HOME_A, far_sea, unit_stacks_single(wire_stack_new(RED, 0u16, 1))),
                 &mut rng,
             )
             .unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::Mobilization(MobilizationError::InvalidMobilizeDestination {
-                factory: TerritoryId::new(HOME_A),
+                factory: HOME_A,
                 destination: far_sea,
             })
         );

@@ -281,9 +281,9 @@ mod tests {
         let game_config = support_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let land = crate::domain::catalog::TerritoryId::new(HOME_A).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let land = HOME_A.resolve(&rules).clone();
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let infantry = UnitId::new(0).resolve(&rules);
         let artillery = UnitId::new(1).resolve(&rules);
         state.board.add_stack(&rules, land, UnitStack::new(red, infantry.clone(), 3)).unwrap();
@@ -332,8 +332,8 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         let sea = crate::domain::catalog::TerritoryId::new(0).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let destroyer = UnitId::new(0).resolve(&rules);
         let sub = UnitId::new(1).resolve(&rules);
         state.board.add_stack(&rules, sea, UnitStack::new(red, destroyer.clone(), 1)).unwrap();
@@ -379,9 +379,9 @@ mod tests {
             .expect_build("readout-radar-aaa");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let land = crate::domain::catalog::TerritoryId::new(HOME_A).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let land = HOME_A.resolve(&rules).clone();
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let fighter = UnitId::new(0).resolve(&rules);
         let aaa = UnitId::new(1).resolve(&rules);
         state.board.add_stack(&rules, land, UnitStack::new(red, fighter.clone(), 1)).unwrap();
@@ -421,8 +421,8 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         let land = crate::domain::catalog::TerritoryId::new(1).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let bomber = UnitId::new(0).resolve(&rules);
         state.board.add_stack_to_layer(&rules, BoardLayer::StructureAirspace, land.clone(), UnitStack::new(red, bomber.clone(), 1)).unwrap();
         state.phase = TurnPhase::StrategicBombing {
@@ -455,8 +455,8 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         let sea = crate::domain::catalog::TerritoryId::new(0).resolve(&rules).clone();
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
         let transport = UnitId::new(0).resolve(&rules);
         let battleship = UnitId::new(1).resolve(&rules);
         let destroyer = UnitId::new(2).resolve(&rules);

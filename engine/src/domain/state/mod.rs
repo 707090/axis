@@ -412,31 +412,31 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-        assert_eq!(state.owner(TerritoryId::new(EASTLAND)).unwrap().id, PowerId::new(RED));
-        assert_eq!(state.owner(TerritoryId::new(WESTLAND)).unwrap().id, PowerId::new(BLUE));
-        assert_eq!(state.owner(TerritoryId::new(NARROW_SEA)), None);
+        assert_eq!(state.owner(EASTLAND).unwrap().id, RED);
+        assert_eq!(state.owner(WESTLAND).unwrap().id, BLUE);
+        assert_eq!(state.owner(NARROW_SEA), None);
 
-        let east = state.board.stacks_in(TerritoryId::new(EASTLAND));
+        let east = state.board.stacks_in(EASTLAND);
         assert_eq!(east.len(), 2);
-        assert!(east.iter().any(|s| { s.power == PowerId::new(RED) && s.unit == UnitId::new(INFANTRY) && s.count == 3 }));
-        assert!(east.iter().any(|s| { s.power == PowerId::new(RED) && s.unit == UnitId::new(FIGHTER) && s.count == 1 }));
+        assert!(east.iter().any(|s| { s.power == RED && s.unit == INFANTRY && s.count == 3 }));
+        assert!(east.iter().any(|s| { s.power == RED && s.unit == FIGHTER && s.count == 1 }));
 
-        let west = state.board.stacks_in(TerritoryId::new(WESTLAND));
+        let west = state.board.stacks_in(WESTLAND);
         assert_eq!(west.len(), 1);
-        assert_eq!(west[0].power, PowerId::new(BLUE));
-        assert_eq!(west[0].unit, UnitId::new(INFANTRY));
+        assert_eq!(west[0].power, BLUE);
+        assert_eq!(west[0].unit, INFANTRY);
         assert_eq!(west[0].count, 2);
         assert!(!west[0].has_fuel_ability(&rules));
 
-        let sea = state.board.stacks_in(TerritoryId::new(NARROW_SEA));
+        let sea = state.board.stacks_in(NARROW_SEA);
         assert_eq!(sea.len(), 1);
-        assert_eq!(sea[0].power, PowerId::new(BLUE));
-        assert_eq!(sea[0].unit, UnitId::new(TRANSPORT));
+        assert_eq!(sea[0].power, BLUE);
+        assert_eq!(sea[0].unit, TRANSPORT);
         assert_eq!(sea[0].count, 1);
 
-        assert_eq!(state.ipc_of(PowerId::new(RED)), 20);
-        assert_eq!(state.ipc_of(PowerId::new(BLUE)), 18);
-        assert_eq!(state.current_power().id, PowerId::new(RED));
+        assert_eq!(state.ipc_of(RED), 20);
+        assert_eq!(state.ipc_of(BLUE), 18);
+        assert_eq!(state.current_power().id, RED);
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert!(state.mobilization_zone.is_empty());
     }
@@ -446,11 +446,11 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let eastland = TerritoryId::new(EASTLAND).resolve(&rules).clone();
-        let westland = TerritoryId::new(WESTLAND).resolve(&rules).clone();
-        let narrow_sea = TerritoryId::new(NARROW_SEA).resolve(&rules).clone();
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let eastland = EASTLAND.resolve(&rules).clone();
+        let westland = WESTLAND.resolve(&rules).clone();
+        let narrow_sea = NARROW_SEA.resolve(&rules).clone();
 
         assert!(!state.is_territory_hostile(eastland, red));
         assert!(state.is_territory_hostile(westland, red));
@@ -460,7 +460,7 @@ mod tests {
         assert!(!state.is_territory_hostile(westland, blue));
         assert!(!state.is_territory_hostile(narrow_sea, blue));
 
-        let destroyer = UnitId::new(DESTROYER).resolve(&rules);
+        let destroyer = DESTROYER.resolve(&rules);
         state.board.add_stack(&rules, narrow_sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
         assert!(state.is_territory_hostile(narrow_sea, red));
         assert!(state.is_territory_attackable(narrow_sea, red.id));
@@ -473,11 +473,11 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
-        let eastland = TerritoryId::new(EASTLAND).resolve(&rules).clone();
-        let westland = TerritoryId::new(WESTLAND).resolve(&rules).clone();
-        let narrow_sea = TerritoryId::new(NARROW_SEA).resolve(&rules).clone();
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let eastland = EASTLAND.resolve(&rules).clone();
+        let westland = WESTLAND.resolve(&rules).clone();
+        let narrow_sea = NARROW_SEA.resolve(&rules).clone();
 
         assert!(state.is_territory_friendly(eastland, red));
         assert!(!state.is_territory_friendly(westland, red));
@@ -492,7 +492,7 @@ mod tests {
         assert!(state.is_territory_friendly(narrow_sea, red));
         assert!(state.is_territory_friendly(narrow_sea, blue));
 
-        let destroyer = UnitId::new(DESTROYER).resolve(&rules);
+        let destroyer = DESTROYER.resolve(&rules);
         state.board.add_stack(&rules, narrow_sea, UnitStack::new(blue, destroyer.clone(), 1)).unwrap();
         assert!(!state.is_territory_friendly(narrow_sea, red));
         assert!(state.is_territory_friendly(narrow_sea, blue));
@@ -503,14 +503,14 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let red = *PowerId::new(RED).resolve(&rules);
-        let blue = *PowerId::new(BLUE).resolve(&rules);
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
 
-        assert!(state.is_territory_owned_by(TerritoryId::new(EASTLAND), red.id));
-        assert!(!state.is_territory_owned_by(TerritoryId::new(EASTLAND), blue.id));
-        assert!(!state.is_territory_owned_by(TerritoryId::new(WESTLAND), red.id));
-        assert!(state.is_territory_owned_by(TerritoryId::new(WESTLAND), blue.id));
-        assert!(!state.is_territory_owned_by(TerritoryId::new(NARROW_SEA), red.id));
+        assert!(state.is_territory_owned_by(EASTLAND, red.id));
+        assert!(!state.is_territory_owned_by(EASTLAND, blue.id));
+        assert!(!state.is_territory_owned_by(WESTLAND, red.id));
+        assert!(state.is_territory_owned_by(WESTLAND, blue.id));
+        assert!(!state.is_territory_owned_by(NARROW_SEA, red.id));
     }
 
     #[test]
@@ -530,7 +530,7 @@ mod tests {
             .expect_build("passive-enemy-attackable ruleset");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let red = *PowerId::new(RED).resolve(&rules);
+        let red = *RED.resolve(&rules);
         let sea = TerritoryId::new(0).resolve(&rules).clone();
 
         assert!(!state.is_territory_hostile(sea, red));
@@ -581,7 +581,7 @@ mod tests {
             .expect_build("repair-bb ruleset");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
-        let red = *PowerId::new(RED).resolve(&rules);
+        let red = *RED.resolve(&rules);
         let battleship = UnitId::new(0).resolve(&rules);
         let sea = TerritoryId::new(0).resolve(&rules).clone();
 

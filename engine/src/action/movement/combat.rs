@@ -296,7 +296,7 @@ mod tests {
     #[test]
     fn rejects_aaa_combat_move() {
         let mut rng = TestGameRng::new();
-        const AAA: u16 = 0;
+        const AAA: UnitId = UnitId(0);
         let game_config = crate::domain::rules::test::GameConfigBuilder::new("aaa-combat-move")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -317,7 +317,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(err, NextPhaseError::MovementError(MovementError::NoCombatMovement { unit: UnitId::new(AAA) }));
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::NoCombatMovement { unit: AAA }));
     }
 
     #[test]
@@ -379,7 +379,7 @@ mod tests {
     #[test]
     fn allows_aaa_noncombat_move() {
         let mut rng = TestGameRng::new();
-        const AAA: u16 = 0;
+        const AAA: UnitId = UnitId(0);
         let game_config = GameConfigBuilder::new("aaa-noncombat-move")
             .alliances(alliances_axis())
             .powers(powers_red())
@@ -420,10 +420,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(HOME_B)))
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::InvalidMovementDestination(HOME_B)));
     }
 
     /// Friendly A–B–C with hostile C: tank ending on B still has a hop to C → Incomplete.
@@ -453,7 +450,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(TerritoryId::new(HOME_B))))
+            NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::Incomplete(HOME_B)))
         );
     }
 
@@ -482,10 +479,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(HOME_B)))
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::InvalidMovementDestination(HOME_B)));
     }
 
     #[test]
@@ -495,7 +489,7 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatMove;
-        const FIGHTER: u16 = 0;
+        const FIGHTER: UnitId = UnitId(0);
 
         let err = state
             .play_wire(
@@ -504,10 +498,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(HOME_B)))
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::InvalidMovementDestination(HOME_B)));
     }
 
     #[test]
@@ -528,7 +519,7 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::ExceedsFuel {
-                unit: UnitId::new(FIGHTER),
+                unit: FIGHTER,
                 need: 2,
                 have: 1,
             })
@@ -556,8 +547,8 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::InsufficientUnits {
-                territory: TerritoryId::new(EASTLAND),
-                unit: UnitId::new(FIGHTER),
+                territory: EASTLAND,
+                unit: FIGHTER,
                 need: 1,
                 have: 0,
             })
@@ -567,7 +558,7 @@ mod tests {
     #[test]
     fn rejects_combat_air_move_with_no_landing_reserve() {
         let mut rng = TestGameRng::new();
-        const AIR_FIGHTER: u16 = 0;
+        const AIR_FIGHTER: UnitId = UnitId(0);
         let game_config = air_assault_linear_config(2);
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -576,14 +567,14 @@ mod tests {
         let err = state
             .play_wire(
                 &rules,
-                &combat_move(vec![wire_move_new([0u16, 1, 2], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 2))]),
+                &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 2))]),
                 &mut rng,
             )
             .unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::NoAircraftLandingReachable {
-                unit: UnitId::new(AIR_FIGHTER),
+                unit: AIR_FIGHTER,
                 destination: TerritoryId::new(2),
                 remaining: 0,
             })
@@ -593,7 +584,7 @@ mod tests {
     #[test]
     fn rejects_combat_air_move_when_landing_beyond_remaining_fuel() {
         let mut rng = TestGameRng::new();
-        const AIR_FIGHTER: u16 = 0;
+        const AIR_FIGHTER: UnitId = UnitId(0);
         let game_config = air_assault_linear_config(3);
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -602,14 +593,14 @@ mod tests {
         let err = state
             .play_wire(
                 &rules,
-                &combat_move(vec![wire_move_new([0u16, 1, 2], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 3))]),
+                &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 3))]),
                 &mut rng,
             )
             .unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::NoAircraftLandingReachable {
-                unit: UnitId::new(AIR_FIGHTER),
+                unit: AIR_FIGHTER,
                 destination: TerritoryId::new(2),
                 remaining: 1,
             })
@@ -619,7 +610,7 @@ mod tests {
     #[test]
     fn allows_combat_air_move_with_potential_acc_in_hostile_sea() {
         let mut rng = TestGameRng::new();
-        const AIR_FIGHTER: u16 = 0;
+        const AIR_FIGHTER: UnitId = UnitId(0);
         let game_config = air_sea_landing_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
@@ -628,12 +619,12 @@ mod tests {
         state
             .play_wire(
                 &rules,
-                &combat_move(vec![wire_move_new([0u16, 1, 2], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
+                &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
                 &mut rng,
             )
             .unwrap();
 
-        assert_eq!(red_fighter_fuel(&state, 2), Some(2));
+        assert_eq!(red_fighter_fuel(&state, 2u16), Some(2));
     }
 
     #[test]
@@ -661,7 +652,7 @@ mod tests {
         let NextPhaseError::MovementError(MovementError::ExceedsMovement { unit, hops, movement_limit }) = err else {
             panic!("expected exceeds movement")
         };
-        assert_eq!(unit, UnitId::new(INFANTRY));
+        assert_eq!(unit, INFANTRY);
         assert_eq!(hops, 2);
         assert_eq!(movement_limit, 1);
     }
@@ -760,17 +751,17 @@ mod tests {
         assert_eq!(state.pending_battles(), vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]);
     }
 
-    const SHORE: u16 = 0;
-    const CHANNEL: u16 = 1;
-    const BEACH: u16 = 2;
-    const RED_SEA: u16 = 3;
+    const SHORE: TerritoryId = TerritoryId(0);
+    const CHANNEL: TerritoryId = TerritoryId(1);
+    const BEACH: TerritoryId = TerritoryId(2);
+    const RED_SEA: TerritoryId = TerritoryId(3);
     const ARRIVAL_INFANTRY: u16 = 0;
     const ARRIVAL_TRANSPORT: u16 = 1;
     const ARRIVAL_BATTLESHIP: u16 = 2;
     const ARRIVAL_DESTROYER: u16 = 3;
     const ARRIVAL_CARRIER: u16 = 4;
 
-    fn bombard_arrival_config(setup: Vec<(u16, crate::domain::api::openapi_gen::UnitStack)>) -> GameConfig {
+    fn bombard_arrival_config(setup: Vec<(TerritoryId, crate::domain::api::openapi_gen::UnitStack)>) -> GameConfig {
         GameConfigBuilder::new("bombard-arrival")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -824,17 +815,12 @@ mod tests {
             )
             .unwrap();
 
-        let land = TerritoryId::new(BEACH);
+        let land = BEACH;
         assert!(
             state.pending_battles().iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious),
             "unload onto hostile land creates an amphibious pending battle"
         );
-        let transport = state
-            .board
-            .stacks_in(TerritoryId::new(CHANNEL))
-            .iter()
-            .find(|s| s.unit == UnitId::new(ARRIVAL_TRANSPORT))
-            .expect("transport ends in the assault sea");
+        let transport = state.board.stacks_in(CHANNEL).iter().find(|s| s.unit == UnitId::new(ARRIVAL_TRANSPORT)).expect("transport ends in the assault sea");
         assert!(transport.moved);
         // Cargo stays aboard until the land battle is actually resolved (`attempt_resolve_combat`
         // materializes it then), not at Combat Move commit time.
@@ -868,9 +854,9 @@ mod tests {
             )
             .unwrap();
 
-        let land = TerritoryId::new(BEACH);
+        let land = BEACH;
         assert!(state.pending_battles().iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
-        assert!(state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().any(|s| s.unit == UnitId::new(ARRIVAL_TRANSPORT) && s.moved));
+        assert!(state.board.stacks_in(CHANNEL).iter().any(|s| s.unit == UnitId::new(ARRIVAL_TRANSPORT) && s.moved));
     }
 
     #[test]
@@ -894,10 +880,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(CHANNEL)))
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::InvalidMovementDestination(CHANNEL)));
     }
 
     #[test]
@@ -923,7 +906,7 @@ mod tests {
             )
             .unwrap();
 
-        let arrived: Vec<_> = state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().filter(|s| s.unit == UnitId::new(ARRIVAL_BATTLESHIP)).collect();
+        let arrived: Vec<_> = state.board.stacks_in(CHANNEL).iter().filter(|s| s.unit == UnitId::new(ARRIVAL_BATTLESHIP)).collect();
         assert_eq!(arrived.len(), 1);
         assert_eq!(arrived[0].count, 1);
         assert!(arrived[0].moved, "arrivals are ordinary Combat Move Travels");
@@ -958,19 +941,10 @@ mod tests {
             )
             .unwrap();
 
-        let staying = state
-            .board
-            .stacks_in(TerritoryId::new(CHANNEL))
-            .iter()
-            .find(|s| s.unit == UnitId::new(ARRIVAL_BATTLESHIP) && !s.moved)
-            .expect("staying battleships remain unmoved");
+        let staying =
+            state.board.stacks_in(CHANNEL).iter().find(|s| s.unit == UnitId::new(ARRIVAL_BATTLESHIP) && !s.moved).expect("staying battleships remain unmoved");
         assert_eq!(staying.count, 3);
-        let arrived = state
-            .board
-            .stacks_in(TerritoryId::new(CHANNEL))
-            .iter()
-            .find(|s| s.unit == UnitId::new(ARRIVAL_BATTLESHIP) && s.moved)
-            .expect("arrivals are marked moved");
+        let arrived = state.board.stacks_in(CHANNEL).iter().find(|s| s.unit == UnitId::new(ARRIVAL_BATTLESHIP) && s.moved).expect("arrivals are marked moved");
         assert_eq!(arrived.count, 2);
     }
 
@@ -1000,7 +974,7 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::NeedsCompanion(NeedsCompanion::TransportUnloadForBombard {
-                sea: TerritoryId::new(CHANNEL),
+                sea: CHANNEL,
                 arriving: 2,
                 cap: 1,
             }))
@@ -1028,7 +1002,7 @@ mod tests {
             )
             .expect("Passive-only sea is ordinary combat, not bombard-arrival");
         assert!(
-            state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().any(|s| s.unit == UnitId::new(ARRIVAL_BATTLESHIP) && s.moved),
+            state.board.stacks_in(CHANNEL).iter().any(|s| s.unit == UnitId::new(ARRIVAL_BATTLESHIP) && s.moved),
             "battleship arrives marked moved"
         );
     }
@@ -1059,9 +1033,9 @@ mod tests {
             )
             .unwrap();
 
-        assert!(state.turn_history.is_disengaged(TerritoryId::new(CHANNEL)));
+        assert!(state.turn_history.is_disengaged(CHANNEL));
         assert!(
-            state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().any(|s| s.unit == UnitId::new(ARRIVAL_BATTLESHIP) && s.moved),
+            state.board.stacks_in(CHANNEL).iter().any(|s| s.unit == UnitId::new(ARRIVAL_BATTLESHIP) && s.moved),
             "battleship arrives for shore bombardment after ignoring Passive defenders"
         );
     }
@@ -1093,7 +1067,7 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::NeedsCompanion(NeedsCompanion::TransportUnloadForBombard {
-                sea: TerritoryId::new(CHANNEL),
+                sea: CHANNEL,
                 arriving: 2,
                 cap: 1,
             }))
@@ -1135,14 +1109,14 @@ mod tests {
             )
             .unwrap();
 
-        assert!(state.turn_history.is_disengaged(TerritoryId::new(CHANNEL)));
-        let land = TerritoryId::new(BEACH);
+        assert!(state.turn_history.is_disengaged(CHANNEL));
+        let land = BEACH;
         assert!(
             state.pending_battles().iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious),
             "unload onto hostile land creates an amphibious pending battle"
         );
         assert!(
-            state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().any(|s| s.unit == UnitId::new(ARRIVAL_TRANSPORT) && s.power.get() == RED && s.moved),
+            state.board.stacks_in(CHANNEL).iter().any(|s| s.unit == UnitId::new(ARRIVAL_TRANSPORT) && s.power == RED && s.moved),
             "attacking transport ends in the disengaged assault sea"
         );
     }
@@ -1169,10 +1143,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(CHANNEL)))
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::InvalidMovementDestination(CHANNEL)));
     }
 
     #[test]
@@ -1197,10 +1168,7 @@ mod tests {
                 &mut rng,
             )
             .unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(CHANNEL)))
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::InvalidMovementDestination(CHANNEL)));
     }
 
     #[test]
@@ -1226,7 +1194,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(state.phase, TurnPhase::NoncombatMove, "empty beach auto-captures so NCM is reachable");
-        let arrived = state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().find(|s| s.unit == UnitId::new(ARRIVAL_BATTLESHIP)).unwrap();
+        let arrived = state.board.stacks_in(CHANNEL).iter().find(|s| s.unit == UnitId::new(ARRIVAL_BATTLESHIP)).unwrap();
         assert!(arrived.moved);
 
         let err = state
@@ -1239,7 +1207,7 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AlreadyMoved {
-                territory: TerritoryId::new(CHANNEL),
+                territory: CHANNEL,
                 unit: UnitId::new(ARRIVAL_BATTLESHIP),
             })
         );
@@ -1268,8 +1236,8 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::InsufficientUnits {
-                territory: TerritoryId::new(EASTLAND),
-                unit: UnitId::new(FIGHTER),
+                territory: EASTLAND,
+                unit: FIGHTER,
                 need: 1,
                 have: 0,
             })

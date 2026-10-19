@@ -52,13 +52,13 @@ fn power_green(starting_ipc: u16) -> Power {
     Power::new(AXIS, starting_ipc)
 }
 
-fn set_control(state: &mut GameState, territory: u16, power: u16) {
-    state.control.insert(TerritoryId::new(territory), PowerId::new(power));
+fn set_control(state: &mut GameState, territory: impl Into<TerritoryId>, power: impl Into<PowerId>) {
+    state.control.insert(territory.into(), power.into());
 }
 
 /// Red shore + sea + Green (ally) beach + Blue (enemy) beach + unowned coast, all adjacent to the sea.
 fn noncombat_unload_control_config() -> GameConfig {
-    const GREEN: u16 = 2;
+    const GREEN: PowerId = PowerId::new(2);
     GameConfigBuilder::new("noncombat-unload-control")
         .alliances(alliances_axis_allies())
         .powers(BTreeMap::from([
@@ -102,7 +102,7 @@ fn noncombat_unload_onto_ally_land_succeeds() {
     let beach = state.board.stacks_in(TerritoryId::new(2));
     assert_eq!(beach.len(), 1);
     assert_eq!(beach[0].count, 1);
-    assert_eq!(beach[0].power.get(), RED);
+    assert_eq!(beach[0].power, RED);
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn noncombat_unload_onto_land_captured_this_turn_succeeds() {
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     // Simulate capture earlier this turn: Blue Beach is now Red-controlled.
-    set_control(&mut state, 3, RED);
+    set_control(&mut state, 3u16, RED);
     state.phase = TurnPhase::NoncombatMove;
 
     state
@@ -321,7 +321,7 @@ fn combat_unload_places_cargo_on_beaches() {
     // means that happens as soon as the amphibious assault is resolved.
     state.play_wire(&rules, &resolve_combat_kind(land, BattleKind::Amphibious), &mut rng).unwrap();
 
-    assert!(state.board.stacks_in(land).iter().all(|s| s.power.get() == BLUE));
+    assert!(state.board.stacks_in(land).iter().all(|s| s.power == BLUE));
     assert_eq!(state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>(), 2);
 }
 
@@ -474,7 +474,7 @@ fn play_to_attacker_decision_on_land(state: &mut GameState, rules: &Rules, land:
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
-                let blue_left = state.board.stacks_in(land).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
+                let blue_left = state.board.stacks_in(land).iter().filter(|s| s.power == BLUE).map(|s| s.count).sum::<u16>();
                 state
                     .play_wire(
                         &rules,
@@ -494,7 +494,7 @@ fn play_to_attacker_decision_on_land(state: &mut GameState, rules: &Rules, land:
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
-                let overland = state.board.stacks_in(land).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
+                let overland = state.board.stacks_in(land).iter().filter(|s| s.power == RED).map(|s| s.count).sum::<u16>();
                 let beached = state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>();
                 // Prefer leaving ≥1 overland and ≥1 beach when both layers are present (mixed retreat tests).
                 let mut from_default = if overland > 0 && beached > 0 {
@@ -601,12 +601,12 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
     let land = TerritoryId::new(2);
     // The overland attacker (direct move, no transport) arrives immediately; the amphibious
     // cargo stays aboard until the land step is entered below.
-    assert!(state.board.stacks_in(land).iter().any(|s| s.power.get() == RED));
+    assert!(state.board.stacks_in(land).iter().any(|s| s.power == RED));
 
     play_to_attacker_decision_on_land(&mut state, &rules, land, &mut rng);
     // Casualties already assigned in CombatAttackerCasualties; decision is order-only.
     // Ensure survivors remain on both overland and beach for a continuing battle after retreat.
-    let overland = state.board.stacks_in(land).iter().filter(|s| s.power.get() == RED).map(|s| s.count).sum::<u16>();
+    let overland = state.board.stacks_in(land).iter().filter(|s| s.power == RED).map(|s| s.count).sum::<u16>();
     let beached = state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>();
     assert!(overland >= 1, "need surviving overland attackers to retreat");
     assert!(beached >= 1, "need surviving beach attackers after casualties");
@@ -619,7 +619,7 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
         .unwrap();
 
     assert!(state.active_battle.is_some(), "beach attackers keep the battle open");
-    assert!(state.board.stacks_in(land).iter().all(|s| s.power.get() != RED), "overland attackers retreated");
+    assert!(state.board.stacks_in(land).iter().all(|s| s.power != RED), "overland attackers retreated");
     assert!(!state.board.stacks_in_beaches(land).is_empty(), "beached attackers remain");
     assert!(matches!(
         state.phase,

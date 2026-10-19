@@ -1,15 +1,24 @@
 use crate::domain::api::convert::test::{press, resolve_combat, select_attacker_casualties, select_defender_casualties};
 use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
-use crate::domain::catalog::{PowerId, TerritoryId};
+use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
 use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::rules::Rules;
 use crate::domain::stack::BattleSide;
 use crate::domain::state::GameState;
 use crate::random::GameRng;
 
-pub fn resolve_regular_battle_to_noncombat(state: &mut GameState, rules: &Rules, territory: TerritoryId, red_unit: u16, blue_unit: u16, rng: &mut dyn GameRng) {
-    const BLUE: u16 = 1;
-    const RED: u16 = 0;
+pub fn resolve_regular_battle_to_noncombat(
+    state: &mut GameState,
+    rules: &Rules,
+    territory: TerritoryId,
+    red_unit: impl Into<UnitId>,
+    blue_unit: impl Into<UnitId>,
+    rng: &mut dyn GameRng,
+) {
+    let red_unit = red_unit.into();
+    let blue_unit = blue_unit.into();
+    const BLUE: PowerId = PowerId(1);
+    const RED: PowerId = PowerId(0);
 
     if state.phase != TurnPhase::CombatSelectBattle {
         return;
@@ -24,7 +33,7 @@ pub fn resolve_regular_battle_to_noncombat(state: &mut GameState, rules: &Rules,
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
-                let blue_left = state.board.stacks_in(territory).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
+                let blue_left = state.board.stacks_in(territory).iter().filter(|s| s.power == BLUE).map(|s| s.count).sum::<u16>();
                 state
                     .play_wire(
                         &rules,
@@ -44,7 +53,7 @@ pub fn resolve_regular_battle_to_noncombat(state: &mut GameState, rules: &Rules,
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
-                let red_left = state.board.stacks_in(territory).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
+                let red_left = state.board.stacks_in(territory).iter().filter(|s| s.power == RED).map(|s| s.count).sum::<u16>();
                 state
                     .play_wire(
                         &rules,

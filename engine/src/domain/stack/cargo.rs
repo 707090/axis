@@ -149,10 +149,10 @@ mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitAbilityCargo, UnitAbilityCargoAbility, UnitFilterInclude};
 
-    const INF: u16 = 0;
-    const ART: u16 = 1;
-    const TANK: u16 = 2;
-    const AAA: u16 = 3;
+    const INF: UnitId = UnitId(0);
+    const ART: UnitId = UnitId(1);
+    const TANK: UnitId = UnitId(2);
+    const AAA: UnitId = UnitId(3);
 
     fn transport_profile() -> UnitAbilityCargo {
         UnitAbilityCargo {
@@ -162,13 +162,13 @@ mod tests {
                     CargoSlot {
                         min: 0,
                         max: 1,
-                        filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INF] }),
+                        filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INF.0] }),
                     },
                     CargoSlot {
                         min: 0,
                         max: 1,
                         filter: UnitFilter::UnitFilterInclude(UnitFilterInclude {
-                            include: vec![INF, ART, TANK, AAA],
+                            include: vec![INF.0, ART.0, TANK.0, AAA.0],
                         }),
                     },
                 ],
@@ -192,28 +192,28 @@ mod tests {
     #[test]
     fn accepts_two_infantry_on_transport_layout() {
         let profile = transport_profile();
-        let counts = BTreeMap::from([(UnitId::new(INF), 2)]);
+        let counts = BTreeMap::from([(INF, 2)]);
         assert!(profile.layouts.iter().any(|l| layout_matches(l, &counts)));
     }
 
     #[test]
     fn accepts_infantry_plus_tank() {
         let profile = transport_profile();
-        let counts = BTreeMap::from([(UnitId::new(INF), 1), (UnitId::new(TANK), 1)]);
+        let counts = BTreeMap::from([(INF, 1), (TANK, 1)]);
         assert!(profile.layouts.iter().any(|l| layout_matches(l, &counts)));
     }
 
     #[test]
     fn accepts_single_infantry_partial_load() {
         let profile = transport_profile();
-        let counts = BTreeMap::from([(UnitId::new(INF), 1)]);
+        let counts = BTreeMap::from([(INF, 1)]);
         assert!(profile.layouts.iter().any(|l| layout_matches(l, &counts)));
     }
 
     #[test]
     fn rejects_two_tanks() {
         let profile = transport_profile();
-        let counts = BTreeMap::from([(UnitId::new(TANK), 2)]);
+        let counts = BTreeMap::from([(TANK, 2)]);
         assert!(!profile.layouts.iter().any(|l| layout_matches(l, &counts)));
     }
 
@@ -235,7 +235,7 @@ mod tests {
                 filter: UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude: vec![] }),
             }],
         };
-        let counts = BTreeMap::from([(UnitId::new(TANK), 2)]);
+        let counts = BTreeMap::from([(TANK, 2)]);
         assert!(layout_matches(&layout, &counts));
     }
 
@@ -248,7 +248,7 @@ mod tests {
                 filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![] }),
             }],
         };
-        let counts = BTreeMap::from([(UnitId::new(INF), 1)]);
+        let counts = BTreeMap::from([(INF, 1)]);
         assert!(!layout_matches(&layout, &counts));
     }
 
