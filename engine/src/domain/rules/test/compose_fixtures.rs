@@ -119,7 +119,13 @@ pub fn edition_fixture_library() -> ComponentLibrary {
             "edition/total_victory",
             json!({
                 "rules": {
-                    "victory_cities_to_win": { "0": 13, "1": 13 }
+                    "victory": {
+                      "when": "EndOfRound",
+                      "alliances": {
+                        "0": { "any": [{ "all": [{ "control": { "territories": [0, 1], "at_least": 2 } }] }] },
+                        "1": { "any": [{ "all": [{ "control": { "territories": [0, 1], "at_least": 2 } }] }] }
+                      }
+                    }
                 }
             }),
         )
@@ -365,7 +371,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         crate::domain::rules::empty_techs(),
         [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
         &[],
-        &std::collections::BTreeMap::new(),
+        crate::domain::rules::Victory::default(),
         None,
     )
     .expect("edition rules must be valid");
@@ -405,21 +411,15 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
             damage: 0,
         },
     )]);
-    let victory_cities_to_win = BTreeMap::from([(AllianceId::from_index(0), 9), (AllianceId::from_index(1), 10)]);
+    let land_ids = [TerritoryId::new(EASTLAND), TerritoryId::new(WESTLAND)];
+    let thresholds = BTreeMap::from([(AllianceId::from_index(0), 1), (AllianceId::from_index(1), 1)]);
+    let victory = crate::domain::rules::Victory::control_thresholds(&land_ids, &thresholds);
     let edges = [
         (TerritoryId::new(EASTLAND), TerritoryId::new(NARROW_SEA)),
         (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
         (TerritoryId::new(NARROW_SEA), TerritoryId::new(OUTER_SEA)),
     ];
-    let document = crate::domain::api::game_config::test::assemble_game_config(
-        &rules,
-        "Edition Fixture",
-        edges,
-        &[],
-        &unit_setup,
-        &structure_setup,
-        &victory_cities_to_win,
-    );
+    let document = crate::domain::api::game_config::test::assemble_game_config(&rules, "Edition Fixture", edges, &[], &unit_setup, &structure_setup, &victory);
     let mut document = document;
     // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
     document.strings = Some(crate::domain::api::openapi_gen::GameConfigStrings {

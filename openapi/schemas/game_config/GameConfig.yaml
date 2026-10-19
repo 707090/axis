@@ -13,7 +13,7 @@ allOf:
         $ref: './setup/Setup.yaml'
 description: >
   Composed game-config document: display `name`, scenario `rules` (catalogs,
-  board, victory thresholds, optional behavioral flags), starting `setup`,
+  board, victory goals, optional behavioral flags), starting `setup`,
   optional flattened board geometry, and locale-keyed display strings under
   `strings` (merged from component layers). Compose keeps every locale
   contributed by layers; HTTP may project `strings` to a single locale.

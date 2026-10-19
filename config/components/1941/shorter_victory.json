@@ -1,8 +1,43 @@
 {
   "rules": {
-    "victory_cities_to_win": {
-      "0": 3,
-      "1": 4
+    "victory": {
+      "when": "EndOfRound",
+      "alliances": {
+        "0": {
+          "any": [
+            {
+              "all": [
+                {
+                  "control": {
+                    "territories": [
+                      68,
+                      112
+                    ],
+                    "at_least": 1
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "1": {
+          "any": [
+            {
+              "all": [
+                {
+                  "control": {
+                    "territories": [
+                      73,
+                      82
+                    ],
+                    "at_least": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
     }
   }
 }

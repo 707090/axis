@@ -4,7 +4,7 @@ use crate::domain::api::convert::wire_stack_count;
 use crate::domain::api::openapi_gen::{self, Alliance, GameConfig, GameConfigStrings, Power, Structure, Territory, Unit};
 use crate::domain::board::CanalSpec;
 use crate::domain::catalog::{AllianceId, CatalogStrings, PowerId, StructureId, TerritoryId, UnitId};
-use crate::domain::rules::Rules;
+use crate::domain::rules::{Rules, Victory};
 
 /// Build an OpenAPI game-config document from already-parsed catalog maps and board pieces.
 ///
@@ -17,7 +17,7 @@ pub(crate) fn assemble_game_config(
     canals: &[CanalSpec],
     unit_setup: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     structure_setup: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
-    victory_cities_to_win: &BTreeMap<AllianceId, u16>,
+    victory: &openapi_gen::Victory,
 ) -> GameConfig {
     let wire_edges = edges
         .into_iter()
@@ -59,9 +59,7 @@ pub(crate) fn assemble_game_config(
                 edges: wire_edges,
                 canals,
             },
-            victory_cities_to_win: openapi_gen::RulesOverlayVictoryCitiesToWin {
-                additional_properties: victory_cities_to_win.iter().map(|(alliance, threshold)| (alliance.get().to_string(), *threshold)).collect(),
-            },
+            victory: victory.clone(),
             options: None,
         },
         setup: openapi_gen::Setup {
@@ -195,7 +193,7 @@ impl GameConfig {
             &techs,
             [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
             &[],
-            &std::collections::BTreeMap::new(),
+            Victory::default(),
             None,
         )
         .expect("example rules must be valid");
@@ -213,7 +211,10 @@ impl GameConfig {
             }
         }
 
-        let victory_cities_to_win = (0..rules.alliances.len()).map(|index| (AllianceId::from_index(index), u16::MAX)).collect();
+        // Require both land territories — neither side starts with a win.
+        let land_ids = [TerritoryId::new(EASTLAND), TerritoryId::new(WESTLAND)];
+        let thresholds: BTreeMap<_, _> = rules.alliances.keys().map(|&alliance| (alliance, 2)).collect();
+        let victory = Victory::control_thresholds(&land_ids, &thresholds);
         let structure_setup = BTreeMap::from([(
             TerritoryId::new(EASTLAND),
             openapi_gen::StructurePlacement {
@@ -225,7 +226,7 @@ impl GameConfig {
             (TerritoryId::new(EASTLAND), TerritoryId::new(NARROW_SEA)),
             (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
         ];
-        let mut game_config = assemble_game_config(&rules, "tiny", edges, &[], &unit_setup, &structure_setup, &victory_cities_to_win);
+        let mut game_config = assemble_game_config(&rules, "tiny", edges, &[], &unit_setup, &structure_setup, &victory);
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         game_config.strings = Some(GameConfigStrings {
             additional_properties: BTreeMap::from([("en".to_string(), Self::example_tiny_strings())]),

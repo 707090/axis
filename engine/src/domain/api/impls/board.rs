@@ -126,43 +126,78 @@ impl openapi_gen::Board {
 }
 
 impl openapi_gen::Rules {
-    /// Validate board topology and victory thresholds against `rules`.
+    /// Validate board topology and victory goals against `rules`.
     pub fn validate(&self, rules: &Rules) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
         errors.extend(self.board.validate(rules));
-        errors.extend(self.validate_victory_cities(rules));
+        errors.extend(self.validate_victory(rules));
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
-    fn validate_victory_cities(&self, rules: &Rules) -> Vec<ValidateError> {
+    fn validate_victory(&self, rules: &Rules) -> Vec<ValidateError> {
         let mut errors = Vec::new();
-        let mut thresholds = BTreeMap::new();
-        for (key, &threshold) in &self.victory_cities_to_win.additional_properties {
+        let mut goals = BTreeSet::new();
+        for (key, goal) in &self.victory.alliances.additional_properties {
             let Ok(id) = key.parse::<u16>() else {
-                errors.push(ValidateError::InvalidVictoryCitiesKey(key.clone()));
+                errors.push(ValidateError::InvalidVictoryAllianceKey(key.clone()));
                 continue;
             };
-            thresholds.insert(AllianceId::new(id), threshold);
-        }
-        if thresholds.is_empty() {
-            errors.push(ValidateError::EmptyVictoryCitiesToWin);
-            return errors;
-        }
-        for (&alliance, &threshold) in &thresholds {
+            let alliance = AllianceId::new(id);
             if rules.alliances.get(&alliance).is_none() {
                 errors.push(ValidateError::UnknownAllianceId(alliance));
             }
-            if threshold == 0 {
-                errors.push(ValidateError::ZeroVictoryCitiesToWin { alliance });
+            if goal.any.is_empty() {
+                errors.push(ValidateError::EmptyVictoryAny { alliance });
             }
+            for alt in &goal.any {
+                if alt.all.is_empty() {
+                    errors.push(ValidateError::EmptyVictoryAll { alliance });
+                }
+                for req in &alt.all {
+                    errors.extend(validate_control_requirement(alliance, req, rules));
+                }
+            }
+            goals.insert(alliance);
+        }
+        if goals.is_empty() {
+            errors.push(ValidateError::EmptyVictory);
+            return errors;
         }
         for alliance in rules.iter_alliances() {
-            if !thresholds.contains_key(&alliance) {
-                errors.push(ValidateError::MissingVictoryCitiesThreshold { alliance });
+            if !goals.contains(&alliance) {
+                errors.push(ValidateError::MissingVictoryGoal { alliance });
             }
         }
         errors
     }
+}
+
+fn validate_control_requirement(alliance: AllianceId, req: &openapi_gen::VictoryRequirement, rules: &Rules) -> Vec<ValidateError> {
+    let mut errors = Vec::new();
+    let control = &req.control;
+    if control.territories.is_empty() {
+        errors.push(ValidateError::EmptyVictoryControlTerritories { alliance });
+        return errors;
+    }
+    let mut seen = BTreeSet::new();
+    for &raw in &control.territories {
+        let territory = TerritoryId::new(raw);
+        if !seen.insert(territory) {
+            errors.push(ValidateError::DuplicateVictoryControlTerritory { alliance, territory });
+        }
+        if rules.territory(territory).is_none() {
+            errors.push(ValidateError::UnknownTerritory(territory));
+        }
+    }
+    let Ok(at_least) = u16::try_from(control.at_least) else {
+        errors.push(ValidateError::InvalidVictoryControlAtLeast(control.at_least));
+        return errors;
+    };
+    if at_least == 0 {
+        errors.push(ValidateError::ZeroVictoryControlAtLeast { alliance });
+    }
+    // `at_least` may exceed `territories.len()` (never satisfiable) — useful for test fixtures.
+    errors
 }
 
 impl openapi_gen::Setup {

@@ -1,0 +1,5 @@
+oneOf:
+  - $ref: './VictoryRequirementControl.yaml'
+description: >
+  Externally tagged victory requirement (e.g. `{"control": {"territories": [90, 96],
+  "at_least": 9}}`). Additional kinds (e.g. alliance income) may be added later.

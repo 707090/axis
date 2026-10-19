@@ -162,9 +162,13 @@ fn merge_rules_json(rules: &mut Value, patch: &Value) -> Result<(), Vec<Validate
 
     for (key, value) in patch_obj {
         match key.as_str() {
-            "alliances" | "powers" | "units" | "structures" | "techs" | "victory_cities_to_win" => {
+            "alliances" | "powers" | "units" | "structures" | "techs" => {
                 let target = rules_obj.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
                 deep_merge_objects(target, value)?;
+            }
+            "victory" => {
+                let target = rules_obj.entry("victory".to_string()).or_insert_with(|| Value::Object(Map::new()));
+                merge_victory_json(target, value)?;
             }
             "board" => {
                 let board = rules_obj.entry("board".to_string()).or_insert_with(|| Value::Object(Map::new()));
@@ -352,6 +356,32 @@ fn deep_merge_objects(target: &mut Value, patch: &Value) -> Result<(), Vec<Valid
     Ok(())
 }
 
+/// Merge `rules.victory`: `when` replaces; `alliances` deep-merges by alliance id.
+fn merge_victory_json(target: &mut Value, patch: &Value) -> Result<(), Vec<ValidateError>> {
+    let Some(patch_obj) = patch.as_object() else {
+        return Err(vec![ValidateError::InvalidOptionalRulesJson("victory must be an object".into())]);
+    };
+    let target_obj = match target {
+        Value::Object(map) => map,
+        _ => {
+            *target = Value::Object(Map::new());
+            target.as_object_mut().expect("object")
+        }
+    };
+    for (key, value) in patch_obj {
+        match key.as_str() {
+            "alliances" => {
+                let entry = target_obj.entry("alliances".to_string()).or_insert_with(|| Value::Object(Map::new()));
+                deep_merge_objects(entry, value)?;
+            }
+            _ => {
+                target_obj.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Merge `rules.options`: scalars replace by key; `research` is replaced wholesale.
 fn merge_options_json(target: &mut Value, patch: &Value) -> Result<(), Vec<ValidateError>> {
     let Some(patch_obj) = patch.as_object() else {
@@ -471,7 +501,12 @@ mod tests {
                     "edges": [[0, 1]],
                     "canals": { "panama": { "name": "Panama Canal", "endpoints": [17, 18], "controllers": [82] } }
                 },
-                "victory_cities_to_win": { "0": 9 }
+                "victory": {
+                    "when": "EndOfRound",
+                    "alliances": {
+                        "0": { "any": [{ "all": [{ "control": { "territories": [0], "at_least": 1 } }] }] }
+                    }
+                }
             },
             "setup": {
                 "units": { "4": [{ "power": 0, "unit": 1, "count": 1, "abilities": {} }] },
@@ -511,21 +546,33 @@ mod tests {
     }
 
     #[test]
-    fn victory_cities_to_win_merges_by_alliance_id() {
+    fn victory_alliances_merge_by_alliance_id() {
         let mut doc = json!({
             "rules": {
-                "victory_cities_to_win": { "0": 9, "1": 9 }
+                "victory": {
+                    "when": "EndOfRound",
+                    "alliances": {
+                        "0": { "any": [{ "all": [{ "control": { "territories": [1, 2, 3], "at_least": 9 } }] }] },
+                        "1": { "any": [{ "all": [{ "control": { "territories": [1, 2, 3], "at_least": 9 } }] }] }
+                    }
+                }
             }
         });
         merge_component_json(
             &mut doc,
             &json!({
-                "rules": { "victory_cities_to_win": { "0": 13 } }
+                "rules": {
+                    "victory": {
+                        "alliances": {
+                            "0": { "any": [{ "all": [{ "control": { "territories": [1, 2, 3], "at_least": 13 } }] }] }
+                        }
+                    }
+                }
             }),
         )
         .expect("merge");
-        assert_eq!(doc["rules"]["victory_cities_to_win"]["0"], 13);
-        assert_eq!(doc["rules"]["victory_cities_to_win"]["1"], 9);
+        assert_eq!(doc["rules"]["victory"]["alliances"]["0"]["any"][0]["all"][0]["control"]["at_least"], 13);
+        assert_eq!(doc["rules"]["victory"]["alliances"]["1"]["any"][0]["all"][0]["control"]["at_least"], 9);
     }
 
     #[test]

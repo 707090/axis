@@ -40,25 +40,13 @@ properties:
       the edition does not use tech breakthroughs.
   board:
     $ref: './BoardOverlay.yaml'
-  victory_cities_to_win:
-    type: object
-    additionalProperties:
-      type: integer
-      format: uint16
-      minimum: 1
-    propertyNames:
-      type: string
-      pattern: '^[0-9]+$'
-    description: >
-      After a complete round of play (when turn order wraps to the first catalog
-      power), each alliance’s VictoryCity count is compared to its own threshold
-      (keyed by alliance catalog id). Component layers deep-merge by
-      alliance id (a later layer that sets only `"0"` leaves `"1"` alone).
+  victory:
+    $ref: './Victory.yaml'
   options:
     $ref: './Options.yaml'
 description: >
   Partial Rules (`Partial<Rules>`): every Rules field, all optional. Property
   definitions live here; [`Rules`](./Rules.yaml) is this schema plus required
   fields (with full Board). Merge rules are defined by the engine (deep-merge for
-  catalog maps, board.territories/canals, and victory_cities_to_win by id;
-  replace for scalars and board.edges; options merge by key).
+  catalog maps, board.territories/canals, and victory.alliances by alliance id;
+  replace for scalars, board.edges, and victory.when; options merge by key).

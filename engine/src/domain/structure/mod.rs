@@ -271,7 +271,7 @@ mod tests {
             crate::domain::rules::empty_techs(),
             [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
             &[],
-            &std::collections::BTreeMap::new(),
+            crate::domain::rules::Victory::default(),
             None,
         )
         .expect("cap-test catalogs");

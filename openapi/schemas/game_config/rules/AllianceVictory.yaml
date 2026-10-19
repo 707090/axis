@@ -1,0 +1,13 @@
+type: object
+required:
+  - any
+additionalProperties: false
+properties:
+  any:
+    type: array
+    items:
+      $ref: './VictoryConjunction.yaml'
+    minItems: 1
+description: >
+  Disjunction of conjunctions — the alliance wins if any alternative is fully
+  satisfied (OR of ANDs). Classic Axis capitals-or-income uses two alternatives.

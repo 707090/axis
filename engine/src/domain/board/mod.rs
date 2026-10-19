@@ -112,7 +112,7 @@ mod tests {
             empty_techs(),
             edge_ids,
             &[],
-            &BTreeMap::new(),
+            crate::domain::rules::Victory::default(),
             None,
         )
         .expect("rules")

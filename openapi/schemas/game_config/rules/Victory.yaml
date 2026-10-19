@@ -1,0 +1,25 @@
+type: object
+required:
+  - when
+  - alliances
+additionalProperties: false
+properties:
+  when:
+    $ref: './VictoryWhen.yaml'
+  alliances:
+    type: object
+    additionalProperties:
+      $ref: './AllianceVictory.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+    minProperties: 1
+    description: >
+      Per-alliance win goals keyed by alliance catalog id. Component layers
+      deep-merge by alliance id (a later layer that sets only `"0"` leaves `"1"`
+      alone). Each alliance in `rules.alliances` must have a goal.
+description: >
+  Flexible victory rules under `GameConfig.rules.victory`. Goals are evaluated
+  according to `when` (today: end of a complete round). Each alliance has
+  OR-of-AND requirements; the only near-term requirement kind is `control`
+  (territory list + minimum count).
