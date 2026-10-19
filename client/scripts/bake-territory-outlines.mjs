@@ -8,48 +8,62 @@
  * geometry root) and wrapped as a component: `{ "geometry": { ... } }`.
  *
  * Run via `npm run bake:territory-paths` (also hooked from predev / prebuild).
- *
- *   src/data/unbaked_aa_1942.json              → editor / authoring source
- *   config/components/1942/geometry.json → baked geometry component
- *   src/data/*.svg                             → unit and structure symbol sources
- *
- * Authoring files live in `client/src/data`. Catalog ids come from the
- * `1942/base` component. Bake writes only the geometry component under
- * `config/`.
+ * Discovers every `src/data/unbaked_aa_{edition}.json` and writes
+ * `config/components/{edition}/geometry.json` (catalog ids from that edition's
+ * `base.json`). Symbol SVGs are resolved by catalog display name so unit id
+ * layouts can differ across editions.
  *
  * Bake space (territories):
  *   1. offset so (minX, minY) → (0, 0)
  *   2. uniform scale so maxY → NORMALIZED_HEIGHT (width → 0–N)
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dataDir = join(root, 'src/data')
-const unbakedPath = join(dataDir, 'unbaked_aa_1942.json')
-const baseComponentPath = join(root, '../config/components/1942/base.json')
-const geometryComponentPath = join(root, '../config/components/1942/geometry.json')
+const componentsDir = join(root, '../config/components')
 
-/** Catalog unit id → source SVG and chip slot aspect (2 = naval). */
-const UNIT_SYMBOLS = {
-  0: { file: 'infantry.svg', aspect: 1 },
-  1: { file: 'artillery.svg', aspect: 1 },
-  2: { file: 'tank.svg', aspect: 1 },
-  3: { file: 'antiaircraft-artillery.svg', aspect: 1 },
-  4: { file: 'fighter.svg', aspect: 1 },
-  5: { file: 'heavy-bomber.svg', aspect: 1 },
-  6: { file: 'submarine.svg', aspect: 2 },
-  7: { file: 'destroyer.svg', aspect: 2 },
-  8: { file: 'cruiser.svg', aspect: 2 },
-  9: { file: 'aircraft-carrier.svg', aspect: 2 },
-  10: { file: 'battleship.svg', aspect: 2 },
-  11: { file: 'transport.svg', aspect: 2 },
+/** Catalog unit display name → source SVG and chip slot aspect (2 = naval). */
+const UNIT_SYMBOL_BY_NAME = {
+  Infantry: { file: 'infantry.svg', aspect: 1 },
+  Artillery: { file: 'artillery.svg', aspect: 1 },
+  Tank: { file: 'tank.svg', aspect: 1 },
+  'Antiaircraft Artillery': { file: 'antiaircraft-artillery.svg', aspect: 1 },
+  Fighter: { file: 'fighter.svg', aspect: 1 },
+  Bomber: { file: 'heavy-bomber.svg', aspect: 1 },
+  Submarine: { file: 'submarine.svg', aspect: 2 },
+  Destroyer: { file: 'destroyer.svg', aspect: 2 },
+  Cruiser: { file: 'cruiser.svg', aspect: 2 },
+  'Aircraft Carrier': { file: 'aircraft-carrier.svg', aspect: 2 },
+  Battleship: { file: 'battleship.svg', aspect: 2 },
+  Transport: { file: 'transport.svg', aspect: 2 },
 }
 
-/** Catalog structure id → source SVG. Mechanized/tactical icons stay unwired. */
-const STRUCTURE_SYMBOLS = {
-  0: { file: 'factory.svg', aspect: 1 },
+/** Catalog structure display name → source SVG. */
+const STRUCTURE_SYMBOL_BY_NAME = {
+  'Industrial Complex': { file: 'factory.svg', aspect: 1 },
+}
+
+const UNBAKED_RE = /^unbaked_aa_(.+)\.json$/
+
+function discoverEditions() {
+  return readdirSync(dataDir)
+    .flatMap((file) => {
+      const match = UNBAKED_RE.exec(file)
+      if (!match) return []
+      const id = match[1]
+      return [
+        {
+          id,
+          unbakedPath: join(dataDir, file),
+          baseComponentPath: join(componentsDir, id, 'base.json'),
+          geometryComponentPath: join(componentsDir, id, 'geometry.json'),
+        },
+      ]
+    })
+    .sort((a, b) => a.id.localeCompare(b.id))
 }
 
 /**
@@ -283,7 +297,7 @@ function stubHexPath(cx, cy) {
 
 /**
  * One path per labeled territory: authored rings when present, otherwise a hex
- * stub at the label centroid.
+ * stub at the label centroid. Unlabeled catalog ids are skipped.
  */
 function territoryPathsWithStubs(overlays, labels) {
   const byId = new Map(overlays.map((p) => [p.id, p.d]))
@@ -455,12 +469,16 @@ function sortIdKeys(record) {
   return out
 }
 
-function symbolsFor(collection, specs, iconsDir, label) {
+function symbolsFor(collection, nameById, specsByName, iconsDir, label) {
   const out = {}
   for (const id of Object.keys(collection ?? {})) {
-    const spec = specs[Number(id)] ?? specs[id]
+    const name = nameById[id]?.name
+    const spec = name ? specsByName[name] : undefined
     if (!spec) {
-      throw new Error(`bake refused: no ${label} presentation for catalog id ${id}`)
+      throw new Error(
+        `bake refused: no ${label} presentation for catalog id ${id}` +
+          (name ? ` (name "${name}")` : ' (missing strings name)'),
+      )
     }
     const file = join(iconsDir, spec.file)
     const parsed = parseSymbolSvg(readFileSync(file, 'utf8'), spec.file)
@@ -511,8 +529,8 @@ function normalizeHitzones(raw, transform) {
   return byId
 }
 
-function bake() {
-  const payload = JSON.parse(readFileSync(unbakedPath, 'utf8'))
+function bakeEdition(edition) {
+  const payload = JSON.parse(readFileSync(edition.unbakedPath, 'utf8'))
   const bounds = dotsBounds(payload.dots)
   const transform = normalizeTransform(bounds)
   const overlays = buildTerritoryOutlines(payload)
@@ -525,13 +543,13 @@ function bake() {
   // An empty bake used to succeed silently and hide every unit on the board.
   if (placedLabels === 0) {
     throw new Error(
-      `bake refused: unbaked geometry has no label positions (got ${labels.length} slots). ` +
+      `bake refused (${edition.id}): unbaked geometry has no label positions (got ${labels.length} slots). ` +
         'Unit chips render at label centroids — restore labels before baking.',
     )
   }
   if (labels.length < paths.length) {
     throw new Error(
-      `bake refused: labels length ${labels.length} < paths length ${paths.length}`,
+      `bake refused (${edition.id}): labels length ${labels.length} < paths length ${paths.length}`,
     )
   }
 
@@ -539,26 +557,43 @@ function bake() {
   const authored = paths.filter((p) => overlayIds.has(p.id)).length
   const stubs = paths.length - authored
 
-  const base = JSON.parse(readFileSync(baseComponentPath, 'utf8'))
+  const base = JSON.parse(readFileSync(edition.baseComponentPath, 'utf8'))
   const rules = base.rules ?? {}
+  const catalogs = base.strings?.en?.catalogs ?? {}
   const geometry = {
     width: transform.width,
     height: transform.height,
     powers: powerColors(rules.powers),
-    units: symbolsFor(rules.units, UNIT_SYMBOLS, dataDir, 'unit'),
+    units: symbolsFor(rules.units, catalogs.units ?? {}, UNIT_SYMBOL_BY_NAME, dataDir, 'unit'),
     territories: territoryCatalog(paths, labels, hitzonesById),
-    structures: symbolsFor(rules.structures, STRUCTURE_SYMBOLS, dataDir, 'structure'),
+    structures: symbolsFor(
+      rules.structures,
+      catalogs.structures ?? {},
+      STRUCTURE_SYMBOL_BY_NAME,
+      dataDir,
+      'structure',
+    ),
   }
   const output = { geometry }
-  mkdirSync(dirname(geometryComponentPath), { recursive: true })
-  writeFileSync(geometryComponentPath, `${JSON.stringify(output, null, 2)}\n`)
+  mkdirSync(dirname(edition.geometryComponentPath), { recursive: true })
+  writeFileSync(edition.geometryComponentPath, `${JSON.stringify(output, null, 2)}\n`)
 
   console.log(
-    `baked ${paths.length} territory paths (${authored} from geometry rings, ${stubs} hex stubs), ` +
+    `[${edition.id}] baked ${paths.length} territory paths (${authored} from geometry rings, ${stubs} hex stubs), ` +
       `${Object.keys(geometry.units).length} units, ${Object.keys(geometry.structures).length} structures, ` +
-      `${Object.keys(geometry.powers).length} powers → ${geometryComponentPath} [${transform.width}×${transform.height}]` +
+      `${Object.keys(geometry.powers).length} powers → ${edition.geometryComponentPath} [${transform.width}×${transform.height}]` +
       ` (dots offset ${fmt(transform.offsetX)},${fmt(transform.offsetY)}; scale ${fmt(transform.scale)}; ${placedLabels} labels)`,
   )
+}
+
+function bake() {
+  const editions = discoverEditions()
+  if (editions.length === 0) {
+    throw new Error(`no unbaked_aa_*.json files under ${dataDir}`)
+  }
+  for (const edition of editions) {
+    bakeEdition(edition)
+  }
 }
 
 export {

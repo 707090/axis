@@ -180,17 +180,7 @@ export function TerritoryPanel({
         )}
       </p>
 
-      <p className="muted territory-hint">
-        Ring 0 is the outer boundary. Extra rings are islands (land) or holes
-        cut out of a sea zone. New Create-mode dots append to the active ring.
-        A territory is complete when every ring is closed.
-      </p>
-
       <h4 className="territory-dots-heading">Hitzone</h4>
-      <p className="muted territory-hint">
-        Optional pick outline (not drawn as fill). Click the map to place
-        waypoints, then Finish. Enter finishes, Esc cancels.
-      </p>
       <p className="muted territory-hint">
         Status:{' '}
         {hitzoneDrafting

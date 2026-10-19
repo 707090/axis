@@ -1387,7 +1387,7 @@
           26
         ],
         [
-          25,
+          24,
           52
         ],
         [
@@ -3013,7 +3013,7 @@
             "name": "Australia"
           },
           "55": {
-            "name": "Belgian Congo Kenya"
+            "name": "Belgian Congo/Kenya"
           },
           "56": {
             "name": "Borneo"
@@ -3031,13 +3031,13 @@
             "name": "Central America"
           },
           "61": {
-            "name": "Chile Argentina"
+            "name": "Chile/Argentina"
           },
           "62": {
             "name": "Coastal China"
           },
           "63": {
-            "name": "Colombia Venezuela"
+            "name": "Colombia/Venezuela"
           },
           "64": {
             "name": "East Indies"

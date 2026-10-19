@@ -1214,10 +1214,10 @@ function BoardEditorInner({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'unbaked_aa_1942.json'
+    a.download = `unbaked_aa_${configId}.json`
     a.click()
     URL.revokeObjectURL(url)
-  }, [dots, territoryDots, borderSections, labels, hitzones, viewBox])
+  }, [configId, dots, territoryDots, borderSections, labels, hitzones, viewBox])
 
   const handleImportFile = useCallback(async (file: File) => {
     const text = await file.text()

@@ -6,6 +6,9 @@
       "component": "1941/base"
     },
     {
+      "component": "1941/geometry"
+    },
+    {
       "slot": "victory"
     }
   ],
