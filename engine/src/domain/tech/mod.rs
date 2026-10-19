@@ -142,9 +142,6 @@ pub fn boosted_mobilize_cap(cap: &StructureCap, territory_ipc: u16, owned: &BTre
 /// IPC cost to repair `points` of structure damage. Increased Factory Production
 /// is half price: 2 damage per 1 IPC (`points.div_ceil(2)`).
 pub fn structure_repair_ipc_cost(points: u16, owned: &BTreeSet<TechId>) -> u16 {
-    if points == 0 {
-        return 0;
-    }
     if owned.contains(&ids::INCREASED_FACTORY_PRODUCTION) {
         points.div_ceil(2)
     } else {

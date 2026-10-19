@@ -26,24 +26,13 @@ impl StructureStack {
     }
 
     /// Maximum accumulated damage a bombing target structure may hold. None if the structure is not a bombing target.
-    ///
-    /// Increased Factory Production does not raise this cap (G40).
     pub fn bombing_damage_cap(&self, rules: &Rules, territory_ipc: u16) -> Option<u16> {
-        self.structure.resolve(&rules).abilities.iter().find_map(|ability| {
-            if let StructureAbility::StructureAbilityBombingTarget(target) = ability {
-                Some(target.max_damage.resolve(territory_ipc))
-            } else {
-                None
-            }
-        })
+        self.structure.resolve(&rules).bombing_target_max_damage(territory_ipc)
     }
 
     pub fn mobilize_capacity(&self, rules: &Rules, territory_ipc: u16, owned: &BTreeSet<TechId>) -> Option<u16> {
         // Max units mobilizable at this IC: boosted cap minus bombing damage (0 if damage exceeds cap).
-        self.structure.resolve(&rules).abilities.iter().find_map(|ability| match ability {
-            StructureAbility::StructureAbilityMobilize(mobilize) => Some(boosted_mobilize_cap(&mobilize.cap, territory_ipc, owned).saturating_sub(self.damage)),
-            _ => None,
-        })
+        self.structure.resolve(&rules).mobilize_max_capacity().map(|cap| boosted_mobilize_cap(cap, territory_ipc, owned).saturating_sub(self.damage))
     }
 
     /// Apply raid hits to structure damage, ignoring excess above the cap.

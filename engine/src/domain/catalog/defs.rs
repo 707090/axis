@@ -4,8 +4,8 @@ use educe::Educe;
 
 use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use crate::domain::api::openapi_gen::{
-    CombatStats, HitConstraint, Structure as ApiStructure, StructureAbility, Tech as ApiTech, Territory as ApiTerritory, TerritoryKind, TerritoryTrait,
-    Unit as ApiUnit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
+    CombatStats, HitConstraint, Structure as ApiStructure, StructureAbility, StructureCap, Tech as ApiTech, Territory as ApiTerritory, TerritoryKind,
+    TerritoryTrait, Unit as ApiUnit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
 };
 use crate::domain::rules::ValidateError;
 use crate::domain::stack::unit_matches_filter;
@@ -189,10 +189,10 @@ impl Structure {
         self.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityMobilize(_)))
     }
 
-    pub fn mobilize_max_capacity(&self, territory_ipc: u16) -> Option<u16> {
-        // Max units mobilizable at this IC: resolved cap minus bombing damage (0 if damage exceeds cap).
+    /// Mobilize production cap from the structure catalog, if this structure can mobilize.
+    pub fn mobilize_max_capacity(&self) -> Option<&StructureCap> {
         self.abilities.iter().find_map(|ability| match ability {
-            StructureAbility::StructureAbilityMobilize(mobilize) => Some(mobilize.cap.resolve(territory_ipc)),
+            StructureAbility::StructureAbilityMobilize(mobilize) => Some(&mobilize.cap),
             _ => None,
         })
     }
