@@ -341,7 +341,7 @@ mod tests {
         assert_eq!(over_damaged.mobilize_capacity(&rules, 2, &none), Some(0));
 
         let boosted = BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]);
-        // G40: minor 3→4, major 10→12; damage caps unchanged.
+        // +20% ceil: minor 3→4, major 10→12; damage caps unchanged.
         assert_eq!(minor.mobilize_capacity(&rules, 8, &boosted), Some(4));
         assert_eq!(minor.bombing_damage_cap(&rules, 8), Some(6));
         assert_eq!(damaged_minor.mobilize_capacity(&rules, 8, &boosted), Some(2));

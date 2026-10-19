@@ -270,7 +270,7 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.techs.insert(RED, BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]));
-        // Eastland IPC 3 → 4 after 25% round-up.
+        // Eastland IPC 3 → 4 after +20% round-up.
         state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 4), &mut rng).unwrap();
         assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(4));
 
@@ -308,7 +308,7 @@ mod tests {
         let mut rng = TestGameRng::new();
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.techs.insert(RED, BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]));
-        // G40 minor mobilize 3 → 4.
+        // Minor constant 3 → 4 (+20% ceil).
         state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 4), &mut rng).unwrap();
         assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(4));
 
