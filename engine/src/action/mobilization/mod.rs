@@ -66,7 +66,6 @@ fn validate_sea_air_landing(rules: &Rules, board: &BoardPlacements, territory: T
     for stack in rest {
         scratch.merge(stack);
     }
-    air_carrier::split_stacked_cargo_units(rules, &mut scratch);
     for aircraft in air {
         if let Some(leftover) = air_carrier::stow_aircraft_stack(rules, &mut scratch, aircraft, air_carrier::CarrierStowPolicy::OwnPower) {
             return Err(MobilizationError::NoSeaLanding {
@@ -191,7 +190,6 @@ pub fn apply(state: &mut GameState, action: MobilizationAction) -> Result<(), Mo
             continue;
         }
         let dest = state.board.stacks_mut().or_default_stacks(territory);
-        air_carrier::split_stacked_cargo_units(&state.rules, dest);
         for aircraft in air {
             if air_carrier::stow_aircraft_stack(&state.rules, dest, aircraft, air_carrier::CarrierStowPolicy::OwnPower).is_some() {
                 panic!("sea-zone air landing was validated during planning");
@@ -221,7 +219,7 @@ mod tests {
     use crate::domain::api::openapi_gen::UnitDomain;
     use crate::domain::catalog::test::*;
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
-    use crate::domain::rules::test::red_land_sea;
+    use crate::domain::rules::test::{GameConfigBuilder, red_land_sea};
     use crate::domain::state::GameState;
     use crate::domain::structure::test::industrial_complex;
     use crate::random::test::TestGameRng;
@@ -435,6 +433,63 @@ mod tests {
         let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.cargo(&rules).ok()).expect("carrier cargo");
         assert!(cargo.iter().any(|unit| unit.unit.resolve(&rules).domain == UnitDomain::Air && unit.count == 1));
         assert!(!state.board.stacks_in(TerritoryId::new(1)).iter().any(|stack| stack.unit.resolve(&rules).domain == UnitDomain::Air));
+    }
+
+    #[test]
+    fn mobilizes_fighters_across_two_merged_carrier_hulls() {
+        const FIGHTER: u16 = 0;
+        const CARRIER: u16 = 1;
+        let mut rng = TestGameRng::new();
+        let game_config = GameConfigBuilder::new("sea-mobilize-multi-hull-carrier")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .land(5, RED)
+            .sea()
+            .edge(HOME_A, 1)
+            .structure(industrial_complex())
+            .structure_at(HOME_A, 0)
+            .unit(&UNIT_FIGHTER)
+            .unit(carrier_for_fighter(FIGHTER))
+            .stack(
+                1u16,
+                crate::domain::api::openapi_gen::UnitStack {
+                    count: 2,
+                    ..wire_stack_carrier(RED, CARRIER, Vec::new())
+                },
+            )
+            .expect_build("sea-mobilize-multi-hull-carrier ruleset");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.ipc.insert(PowerId::new(0), 40);
+        assert_eq!(
+            state.board.stacks_in(TerritoryId::new(1)).iter().find(|s| s.unit.get() == CARRIER).map(|s| s.count),
+            Some(2),
+            "setup should have merged the two empty carriers into one count=2 entry"
+        );
+        state.play_wire(&rules, &purchase_stack(RED, FIGHTER, 3), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&rules, &empty_noncombat_move(), &mut rng).unwrap();
+        state
+            .play_wire(
+                &rules,
+                &mobilization_from(
+                    TerritoryId::new(HOME_A),
+                    TerritoryId::new(1),
+                    unit_stacks_single(wire_stack_aircraft(RED, FIGHTER, 3, 4)),
+                ),
+                &mut rng,
+            )
+            .unwrap();
+
+        let stowed: u16 = state
+            .board
+            .stacks_in(TerritoryId::new(1))
+            .iter()
+            .filter_map(|stack| stack.cargo(&rules).ok())
+            .flat_map(|cargo| cargo.iter())
+            .map(|stack| stack.count)
+            .sum();
+        assert_eq!(stowed, 3, "three fighters should fit across two carrier hulls (2 slots each)");
     }
 
     #[test]

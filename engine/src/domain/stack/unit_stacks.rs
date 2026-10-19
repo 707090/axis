@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::ops::{Deref, Index};
+use std::ops::{Deref, Index, IndexMut};
 
 use super::error::StackError;
 use super::unit_stack::UnitStack;
@@ -55,14 +55,6 @@ impl UnitStacks {
         self.inner.remove(index)
     }
 
-    pub fn replace(&mut self, index: usize, stack: UnitStack) {
-        if Self::is_nonzero(&stack) {
-            self.inner[index] = stack;
-        } else {
-            self.remove(index);
-        }
-    }
-
     pub fn merge(&mut self, incoming: UnitStack) {
         if !Self::is_nonzero(&incoming) {
             return;
@@ -78,7 +70,7 @@ impl UnitStacks {
                 Err(StackError::Insufficient { .. }) => {
                     unreachable!("You cannot have an insufficient stack when merging. Those errors are only for subtracting.")
                 }
-                Err(StackError::AbilityNotPresent { .. }) => {
+                Err(StackError::AbilityNotPresent { .. } | StackError::StackedCarrierCargo { .. }) => {
                     unreachable!("Add never asks for an ability; it only compares identity")
                 }
             }
@@ -116,10 +108,7 @@ impl UnitStacks {
             return Ok(self.inner.remove(index));
         }
 
-        let taken = self.inner[index].with_count(need);
-        let remaining = (&self.inner[index] - need)?;
-        self.replace(index, remaining);
-        Ok(taken)
+        self.inner[index].split(need)
     }
 
     /// Clear `moved` on every stack (including nested cargo).
@@ -200,6 +189,12 @@ impl Index<usize> for UnitStacks {
     }
 }
 
+impl IndexMut<usize> for UnitStacks {
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        &mut self.inner[index]
+    }
+}
+
 impl IntoIterator for UnitStacks {
     type Item = UnitStack;
     type IntoIter = std::vec::IntoIter<UnitStack>;
@@ -242,6 +237,30 @@ mod tests {
         stacks.merge(carrier);
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count, 2);
+    }
+
+    #[test]
+    fn never_merges_identically_loaded_cargo_carriers() {
+        // Two transports with the exact same cargo can't merge: the hold belongs to one hull,
+        // and a merged count=2 entry couldn't say which physical transport carries what.
+        let game_config = GameConfig::example_tiny();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let red = *PowerId::new(0).resolve(&rules);
+        let transport = UnitId::new(2).resolve(&rules).clone();
+        let infantry = UnitId::new(0).resolve(&rules).clone();
+        let cargo = UnitStacks::single(UnitStack::new(red, infantry, 1));
+        let loaded_transport = UnitStack::with_cargo(&rules, red, transport, 1, cargo);
+
+        let mut stacks = UnitStacks::new();
+        stacks.merge(loaded_transport.clone());
+        stacks.merge(loaded_transport);
+
+        assert_eq!(
+            stacks.len(),
+            2,
+            "identically-loaded transports must stay as separate hulls, not merge to count=2"
+        );
+        assert!(stacks.iter().all(|stack| stack.count == 1));
     }
 
     #[test]

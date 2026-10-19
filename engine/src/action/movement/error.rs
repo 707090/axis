@@ -2,12 +2,12 @@ use std::fmt;
 
 use crate::domain::api::openapi_gen::{
     MovementError as ApiMovementError, MovementErrorAirNotLanded, MovementErrorAllyCarrierSameTurnLoadUnload, MovementErrorAlreadyMoved,
-    MovementErrorCanalClosed, MovementErrorCargoNotPresent, MovementErrorDisengageNoAttackers, MovementErrorDisengageNoEnemies,
-    MovementErrorDisengageNotEligible, MovementErrorDomainMismatch, MovementErrorEmptyCargo, MovementErrorExceedsMovement, MovementErrorForeignCargo,
-    MovementErrorForeignCarrier, MovementErrorForeignStack, MovementErrorImpassableTerritory, MovementErrorIneligibleForStructureAirspace,
-    MovementErrorInsufficientFuel, MovementErrorInsufficientUnits, MovementErrorInvalidAirLandingDestination, MovementErrorInvalidCargoComposition,
-    MovementErrorInvalidDestinationLayer, MovementErrorInvalidLoadPhase, MovementErrorInvalidMovementDestination, MovementErrorInvalidPath,
-    MovementErrorLandNotAdjacent, MovementErrorLoadInNonFriendlySea, MovementErrorMultipleUnloadSteps, MovementErrorNeedsCompanion,
+    MovementErrorCanalClosed, MovementErrorCargoNotPresent, MovementErrorCarrierGroupCannotLoad, MovementErrorDisengageNoAttackers,
+    MovementErrorDisengageNoEnemies, MovementErrorDisengageNotEligible, MovementErrorDomainMismatch, MovementErrorEmptyCargo, MovementErrorExceedsMovement,
+    MovementErrorForeignCargo, MovementErrorForeignCarrier, MovementErrorForeignStack, MovementErrorImpassableTerritory,
+    MovementErrorIneligibleForStructureAirspace, MovementErrorInsufficientFuel, MovementErrorInsufficientUnits, MovementErrorInvalidAirLandingDestination,
+    MovementErrorInvalidCargoComposition, MovementErrorInvalidDestinationLayer, MovementErrorInvalidLoadPhase, MovementErrorInvalidMovementDestination,
+    MovementErrorInvalidPath, MovementErrorLandNotAdjacent, MovementErrorLoadInNonFriendlySea, MovementErrorMultipleUnloadSteps, MovementErrorNeedsCompanion,
     MovementErrorNeedsContinuation, MovementErrorNoAircraftLandingReachable, MovementErrorNoCombatMovement, MovementErrorNoMoveLoading,
     MovementErrorNoStrandedAircraft, MovementErrorNonCarrierUnit, MovementErrorNonGenericStack, MovementErrorNotAdjacent, MovementErrorNotBombingTarget,
     MovementErrorNotCarrierOwner, MovementErrorNotLandTerritory, MovementErrorNotStrandedOwner, MovementErrorPassedHostileTerritory,
@@ -227,6 +227,14 @@ pub enum MovementError {
         #[from(UnitId::new(unit))]
         unit: UnitId,
     },
+    /// A carrier can only load or unload cargo while moving alone (`count == 1`) -- the hold
+    /// belongs to one hull, so a merged group of carriers can't say which hull gets the cargo.
+    #[pattern(ApiMovementError::MovementErrorCarrierGroupCannotLoad(MovementErrorCarrierGroupCannotLoad { unit }))]
+    #[into(ApiMovementError::MovementErrorCarrierGroupCannotLoad(MovementErrorCarrierGroupCannotLoad { unit: unit.get() }))]
+    CarrierGroupCannotLoad {
+        #[from(UnitId::new(unit))]
+        unit: UnitId,
+    },
     #[pattern(ApiMovementError::MovementErrorLoadInNonFriendlySea(MovementErrorLoadInNonFriendlySea { territory }))]
     #[into(ApiMovementError::MovementErrorLoadInNonFriendlySea(MovementErrorLoadInNonFriendlySea { territory: territory.get() }))]
     LoadInNonFriendlySea {
@@ -421,6 +429,9 @@ impl MovementError {
             Self::NoStrandedAircraft => "no stranded defending aircraft require a landing action".to_string(),
             Self::NoMoveLoading { unit } => format!("unit `{}` cannot load or unload during movement", strings.unit_name(*unit)),
             Self::NonCarrierUnit { unit } => format!("unit `{}` is not a cargo carrier", strings.unit_name(*unit)),
+            Self::CarrierGroupCannotLoad { unit } => {
+                format!("carrier `{}` must move alone (count 1) to load or unload cargo", strings.unit_name(*unit))
+            }
             Self::LoadInNonFriendlySea { territory } => {
                 format!("cannot load in non-friendly sea zone `{}`", strings.territory_name(*territory))
             }
@@ -543,6 +554,7 @@ impl fmt::Display for MovementError {
             Self::NoStrandedAircraft => write!(f, "no stranded defending aircraft require a landing action"),
             Self::NoMoveLoading { unit } => write!(f, "unit `{unit}` cannot load or unload during movement"),
             Self::NonCarrierUnit { unit } => write!(f, "unit `{unit}` is not a cargo carrier"),
+            Self::CarrierGroupCannotLoad { unit } => write!(f, "carrier `{unit}` must move alone (count 1) to load or unload cargo"),
             Self::LoadInNonFriendlySea { territory } => write!(f, "cannot load in non-friendly sea zone `{territory}`"),
             Self::UnloadToNonHostileInCombat { territory } => write!(f, "cannot unload to non-hostile land `{territory}` during combat move"),
             Self::UnloadToNonFriendlyInNoncombat { territory } => {

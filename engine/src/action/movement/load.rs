@@ -5,7 +5,7 @@ use crate::domain::catalog::{Power, PowerId, Territory, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::rules::Board;
 use crate::domain::rules::Rules;
-use crate::domain::stack::{BoardLayer, BoardPlacements, MoveAction, UnitMove, UnitStack, UnitStackSlice, carrier_can_accept_cargoes};
+use crate::domain::stack::{BoardLayer, BoardPlacements, MoveAction, StackError, UnitMove, UnitStack, UnitStackSlice, carrier_can_accept_cargoes};
 use crate::domain::state::GameState;
 use crate::domain::{UnitStacks, territory_status};
 use std::collections::BTreeMap;
@@ -69,6 +69,17 @@ pub fn validate_in_combat_any_loads_or_unloads_must_result_in_attack(
         .ok_or(MovementError::NeedsContinuation(NeedsContinuation::HostileUnload))
 }
 
+/// Map a cargo accessor's `StackError` onto the matching `MovementError` for a Load/Unload step.
+fn cargo_access_error(err: StackError) -> MovementError {
+    match err {
+        StackError::AbilityNotPresent { unit } => MovementError::NonCarrierUnit { unit },
+        StackError::StackedCarrierCargo { unit } => MovementError::CarrierGroupCannotLoad { unit },
+        StackError::Incompatible | StackError::Insufficient { .. } => {
+            unreachable!("cargo_mut only ever returns AbilityNotPresent or StackedCarrierCargo")
+        }
+    }
+}
+
 pub fn apply_load_step(
     rules: &Rules,
     board: &mut BoardPlacements,
@@ -77,8 +88,7 @@ pub fn apply_load_step(
     cargo: &UnitStack,
 ) -> Result<(), MovementError> {
     board.take_stack(rules, land_from, cargo)?;
-    let carrier_unit = carrier.unit;
-    let hold = carrier.cargo_mut(rules).map_err(|_| MovementError::NonCarrierUnit { unit: carrier_unit })?;
+    let hold = carrier.cargo_mut(rules).map_err(cargo_access_error)?;
     hold.merge(cargo.clone());
     Ok(())
 }
@@ -91,8 +101,7 @@ pub fn apply_unload_step(
     land_to: Territory,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
-    let carrier_unit = carrier.unit;
-    let hold = carrier.cargo_mut(rules).map_err(|_| MovementError::NonCarrierUnit { unit: carrier_unit })?;
+    let hold = carrier.cargo_mut(rules).map_err(cargo_access_error)?;
     if hold.is_empty() {
         return Err(MovementError::EmptyCargo);
     }
@@ -291,6 +300,10 @@ pub fn validate_load_step(
     if carrier.unit.resolve(&rules).cargo_profile().is_none() {
         return Err(MovementError::NonCarrierUnit { unit: carrier.unit });
     }
+    // A hold belongs to one hull: a merged group can't say which carrier gets the cargo.
+    if carrier.count != 1 {
+        return Err(MovementError::CarrierGroupCannotLoad { unit: carrier.unit });
+    }
     if land_from.kind != TerritoryKind::Land {
         return Err(MovementError::NotLandTerritory { territory: land_from.id });
     }
@@ -342,6 +355,10 @@ pub fn validate_unload_step(
     }
     if carrier.unit.resolve(&rules).cargo_profile().is_none() {
         return Err(MovementError::NonCarrierUnit { unit: carrier.unit });
+    }
+    // A hold belongs to one hull: a merged group can't say which carrier gets the cargo.
+    if carrier.count != 1 {
+        return Err(MovementError::CarrierGroupCannotLoad { unit: carrier.unit });
     }
     if land_to.kind != TerritoryKind::Land {
         return Err(MovementError::NotLandTerritory { territory: land_to.id });
@@ -419,7 +436,7 @@ pub(super) fn validate_unit_move_cargo_path(state: &GameState, unit_move: &UnitM
                     state.phase,
                     &state.rules,
                 )?;
-                let hold = carrier_through_trip.cargo_mut(&state.rules).map_err(|_| MovementError::NonCarrierUnit { unit: unit_move.stack.unit })?;
+                let hold = carrier_through_trip.cargo_mut(&state.rules).map_err(cargo_access_error)?;
                 let unloading_stacks = hold.filter_units(&state.rules, state.current_power().id).collect_stacks();
                 if unloading_stacks.is_empty() {
                     return Err(MovementError::ForeignCargo);
@@ -504,6 +521,70 @@ mod tests {
             .edges([(SHORE, SEA), (SEA, BEACH)])
             .stacks(stacks)
             .expect_build("aaa-cargo-amph")
+    }
+
+    /// Without a size-1 guard, loading a merged `count=2` carrier group and not unloading the
+    /// same turn would place a board stack with `count: 2` and non-empty cargo back on the
+    /// board -- the exact invariant `UnitStack::add` exists to prevent, reached by direct cargo
+    /// mutation (`apply_load_step`) instead of a stack merge.
+    #[test]
+    fn rejects_load_onto_a_merged_multi_hull_carrier_group() {
+        let mut rng = TestGameRng::new();
+        let mut two_transports = wire_stack_carrier(RED, TRANSPORT, Vec::new());
+        two_transports.count = 2;
+        let game_config = amph_config([
+            (SHORE, wire_stack_new(RED, INF, 2)),
+            (SEA, two_transports.clone()),
+            (BEACH, wire_stack_new(BLUE, INF, 1)),
+        ]);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::NoncombatMove;
+        let before = state.clone();
+
+        let err = state
+            .play_wire(
+                &rules,
+                &noncombat_move(vec![wire_move_with_actions(
+                    SEA,
+                    [wire_load(SHORE, wire_stack_new(RED, INF, 1))],
+                    two_transports,
+                )]),
+                &mut rng,
+            )
+            .unwrap_err();
+
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::CarrierGroupCannotLoad { unit: UnitId::new(TRANSPORT) })
+        );
+        assert_eq!(state.board, before.board, "rejected load must not touch the board");
+    }
+
+    /// Mirrors the load-side guard: a merged carrier group can't unload either (though in
+    /// practice it can never carry cargo to unload once loading is blocked).
+    #[test]
+    fn rejects_unload_from_a_merged_multi_hull_carrier_group() {
+        let mut rng = TestGameRng::new();
+        let mut two_transports = wire_stack_carrier(RED, TRANSPORT, Vec::new());
+        two_transports.count = 2;
+        let game_config = amph_config([(SEA, two_transports.clone()), (BEACH, wire_stack_new(BLUE, INF, 1))]);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                &rules,
+                &combat_move(vec![wire_move_with_actions(SEA, [wire_unload(BEACH)], two_transports)]),
+                &mut rng,
+            )
+            .unwrap_err();
+
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::CarrierGroupCannotLoad { unit: UnitId::new(TRANSPORT) })
+        );
     }
 
     #[test]
