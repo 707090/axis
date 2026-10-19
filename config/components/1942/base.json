@@ -359,7 +359,9 @@
         ]
       }
     },
-    "techs": {},
+    "techs": {
+      "7": {}
+    },
     "board": {
       "territories": {
         "0": {
@@ -4798,7 +4800,12 @@
             "abbrev": "IC"
           }
         },
-        "techs": {}
+        "techs": {
+          "7": {
+            "name": "Increased Factory Production",
+            "abbrev": "IFP"
+          }
+        }
       }
     }
   }

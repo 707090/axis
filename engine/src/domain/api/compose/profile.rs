@@ -175,7 +175,7 @@ mod tests {
 
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert!(file.rules.options.as_ref().and_then(|r| r.research.as_ref()).is_none());
-        assert_eq!(file.rules.techs.additional_properties.len(), 5);
+        assert_eq!(file.rules.techs.additional_properties.len(), 6);
         assert!(file.rules.units.additional_properties.contains_key("4"));
         assert!(file.rules.units.additional_properties.contains_key("5"));
         let rules = file.try_rules().expect("validated catalogs");

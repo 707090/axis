@@ -229,7 +229,7 @@ fn tiny_ruleset_json_deserializes_as_openapi_file() {
     assert_eq!(file.rules.alliances.additional_properties.len(), 2);
     assert_eq!(file.rules.powers.additional_properties.len(), 2);
     assert_eq!(file.rules.units.additional_properties.len(), 6);
-    assert_eq!(file.rules.techs.additional_properties.len(), 5);
+    assert_eq!(file.rules.techs.additional_properties.len(), 6);
     assert_eq!(file.rules.board.territories.additional_properties.len(), 3);
     assert_eq!(file.setup.units.additional_properties.len(), 3);
     let stack_count: usize = file.setup.units.additional_properties.values().map(|stacks| stacks.len()).sum();

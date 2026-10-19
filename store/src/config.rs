@@ -139,6 +139,7 @@ mod tests {
         .expect("compose standard");
         assert_eq!(standard.rules.structures.additional_properties.len(), 1);
         assert_eq!(standard.rules.structures.additional_properties["0"].cost, 15);
+        assert!(standard.rules.techs.additional_properties.contains_key("7"));
 
         let derivation =
             axis_engine::domain::api::compose::expand_profile(&library, "1942", &BTreeMap::from([("industrial_complexes".into(), "minor_major".into())]))
@@ -169,6 +170,8 @@ mod tests {
         let en = file.strings.as_ref().expect("strings").additional_properties.get("en").expect("en");
         assert_eq!(en.catalogs.structures.additional_properties["0"].name, "Minor Industrial Complex");
         assert_eq!(en.catalogs.structures.additional_properties["1"].name, "Major Industrial Complex");
+        assert_eq!(en.catalogs.techs.additional_properties["7"].name, "Increased Factory Production");
+        assert!(file.rules.techs.additional_properties.contains_key("7"));
         assert!(file.geometry.as_ref().expect("geometry").structures.additional_properties.contains_key("1"));
     }
 }
