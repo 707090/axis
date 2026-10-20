@@ -57,6 +57,28 @@ pub fn airbase() -> Structure {
     )
 }
 
+/// RocketLaunch only — not a bombing target (undamageable; always operational for rockets).
+pub fn rocket_launch_only() -> Structure {
+    Structure::new(
+        15,
+        [StructureAbility::StructureAbilityRocketLaunch(StructureAbilityRocketLaunch {
+            ability: StructureAbilityRocketLaunchAbility::RocketLaunch,
+        })],
+    )
+}
+
+/// BombingTarget that accepts Rockets only (not StrategicBombing).
+pub fn rockets_only_bombing_target() -> Structure {
+    Structure::new(
+        15,
+        [StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
+            ability: StructureAbilityBombingTargetAbility::BombingTarget,
+            max_damage: StructureCap::constant(6),
+            source: vec![BombingTargetSource::Rockets],
+        })],
+    )
+}
+
 /// IC that accepts strategic bombing and rockets.
 pub fn industrial_complex_with_rockets() -> Structure {
     Structure::new(

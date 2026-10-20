@@ -141,7 +141,7 @@ pub fn apply_structure_damage(state: &mut GameState, rng: &mut dyn GameRng) -> R
     let Some(mut placement) = state.structure_at(territory_id) else {
         return Err(CombatError::InvalidBombingTarget(territory_id));
     };
-    if !placement.accepts_bombing_source(&state.rules, BombingTargetSource::StrategicBombing) {
+    if !placement.is_bombing_target_for_source(&state.rules, BombingTargetSource::StrategicBombing) {
         return Err(CombatError::InvalidBombingTarget(territory_id));
     }
     let Some(cap) = placement.bombing_damage_cap(&state.rules, territory.ipc_value) else {

@@ -11,7 +11,7 @@ use axis_engine::domain::pending_battle::{PendingBattle, validate_battle_order};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::rules::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
-use axis_engine::domain::structure::test::{airbase, industrial_complex, industrial_complex_with_rockets};
+use axis_engine::domain::structure::test::{airbase, industrial_complex, industrial_complex_with_rockets, rocket_launch_only};
 use axis_engine::domain::tech::ids;
 use axis_engine::random::test::TestGameRng;
 
@@ -72,6 +72,30 @@ fn no_pending_when_airbase_damage_at_or_above_half_cap() {
 }
 
 #[test]
+fn undamageable_rocket_launch_stays_operational() {
+    let game_config = GameConfigBuilder::new("rockets-undamageable")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .unit(&UNIT_INFANTRY)
+        .two_land_home_ab(RED, BLUE)
+        .edge(HOME_A, HOME_B)
+        .structure(rocket_launch_only())
+        .structure(industrial_complex_with_rockets())
+        .structure_at(HOME_A, 0u16)
+        .structure_at(HOME_B, 1u16)
+        .expect_build("rockets undamageable");
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    state.phase = TurnPhase::CombatSelectBattle;
+    grant_rockets(&mut state);
+
+    let placement = state.structure_at(HOME_A).expect("launcher");
+    assert_eq!(placement.bombing_damage_cap(&rules, 2), None);
+    assert!(placement.is_rocket_operational(&rules, 2));
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(HOME_A, BattleKind::Rockets)]);
+}
+
+#[test]
 fn no_pending_when_target_lacks_rockets_source() {
     let game_config = GameConfigBuilder::new("rockets-no-source")
         .alliances(alliances_axis_allies())
@@ -90,7 +114,7 @@ fn no_pending_when_target_lacks_rockets_source() {
     grant_rockets(&mut state);
 
     assert!(state.pending_battles().is_empty());
-    assert!(!state.structure_at(HOME_B).unwrap().accepts_bombing_source(&rules, BombingTargetSource::Rockets));
+    assert!(!state.structure_at(HOME_B).unwrap().is_bombing_target_for_source(&rules, BombingTargetSource::Rockets));
 }
 
 #[test]

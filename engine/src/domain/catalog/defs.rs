@@ -171,10 +171,6 @@ impl Structure {
         }
     }
 
-    pub fn is_bombing_target(&self) -> bool {
-        self.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityBombingTarget(_)))
-    }
-
     pub fn bombing_target_max_damage(&self, territory_ipc: u16) -> Option<u16> {
         self.abilities.iter().find_map(|ability| {
             if let StructureAbility::StructureAbilityBombingTarget(target) = ability {
@@ -185,8 +181,8 @@ impl Structure {
         })
     }
 
-    /// Whether this structure accepts damage from the given bombing source kind.
-    pub fn accepts_bombing_source(&self, source: BombingTargetSource) -> bool {
+    /// Whether this structure is a bombing target for the given source kind.
+    pub fn is_bombing_target_for_source(&self, source: BombingTargetSource) -> bool {
         self.abilities.iter().any(|ability| {
             matches!(
                 ability,

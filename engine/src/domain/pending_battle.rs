@@ -217,7 +217,7 @@ impl GameState {
         let Some(placement) = self.structure_at(target) else {
             return false;
         };
-        placement.accepts_bombing_source(&self.rules, BombingTargetSource::Rockets)
+        placement.is_bombing_target_for_source(&self.rules, BombingTargetSource::Rockets)
     }
 
     pub fn has_eligible_rocket_target(&self, airbase: TerritoryId) -> bool {
