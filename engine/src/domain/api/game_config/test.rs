@@ -109,14 +109,14 @@ impl GameConfig {
                 CombatStats::new(3, 4, 4, 10),
                 HitConstraint::Any,
                 [
-                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustmentStats {
+                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
                         attack: Some(1),
                         defense: None,
                         movement: None,
                         cost: None,
                     })
                     .requiring_tech(0),
-                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustmentStats {
+                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
                         attack: None,
                         defense: None,
                         movement: Some(1),
@@ -147,7 +147,7 @@ impl GameConfig {
                             },
                         ],
                     }]),
-                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustmentStats {
+                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
                         attack: None,
                         defense: None,
                         movement: None,
@@ -160,7 +160,7 @@ impl GameConfig {
                 UnitDomain::Sea,
                 CombatStats::new(2, 2, 2, 8),
                 HitConstraint::Any,
-                [UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustmentStats {
+                [UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
                     attack: None,
                     defense: None,
                     movement: None,
@@ -174,7 +174,7 @@ impl GameConfig {
                 HitConstraint::Any,
                 [
                     UnitAbility::named(UnitAbilityTag::StrategicBomber),
-                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustmentStats {
+                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
                         attack: None,
                         defense: None,
                         movement: Some(1),
@@ -192,14 +192,14 @@ impl GameConfig {
                     UnitAbility::named(UnitAbilityTag::FirstStrike).suppressed(UnitAbilityTag::AntiSubmarine),
                     UnitAbility::named(UnitAbilityTag::Passive),
                     UnitAbility::named(UnitAbilityTag::SubnauticalMovement).suppressed(UnitAbilityTag::AntiSubmarine),
-                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustmentStats {
+                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
                         attack: Some(1),
                         defense: None,
                         movement: None,
                         cost: None,
                     })
                     .requiring_tech(1),
-                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustmentStats {
+                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
                         attack: None,
                         defense: None,
                         movement: None,

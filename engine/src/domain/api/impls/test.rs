@@ -1,7 +1,7 @@
 use crate::domain::api::openapi_gen::{
     Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory, Structure, StructureAbility, Territory, TerritoryLand, TerritorySea,
     TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityBombard, UnitAbilityBombardAbility, UnitAbilityCargo, UnitAbilityCargoAbility,
-    UnitAbilityImmunity, UnitAbilityImmunityAbility, UnitAbilityStatAdjustment, UnitAbilityStatAdjustmentAbility, UnitAbilityStatAdjustmentStats,
+    UnitAbilityImmunity, UnitAbilityImmunityAbility, UnitAbilityStatAdjustment, UnitAbilityStatAdjustmentAbility, UnitAbilityStatAdjustments,
     UnitAbilitySupport, UnitAbilitySupportAbility, UnitAbilitySupportStat, UnitAbilityTag, UnitDomain,
 };
 
@@ -145,7 +145,7 @@ impl UnitAbility {
         }
     }
 
-    pub fn stat_adjustment(stats: UnitAbilityStatAdjustmentStats) -> Self {
+    pub fn stat_adjustment(stats: UnitAbilityStatAdjustments) -> Self {
         Self {
             ability: UnitAbilityBase::UnitAbilityStatAdjustment(UnitAbilityStatAdjustment {
                 ability: UnitAbilityStatAdjustmentAbility::UnitStatAdjustment,

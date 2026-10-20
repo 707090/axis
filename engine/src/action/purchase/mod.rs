@@ -430,7 +430,7 @@ mod tests {
     }
 
     fn shipyards_research_config() -> GameConfig {
-        use crate::domain::api::openapi_gen::{UnitAbility, UnitAbilityStatAdjustmentStats};
+        use crate::domain::api::openapi_gen::{UnitAbility, UnitAbilityStatAdjustments};
         use crate::domain::catalog::test::{UNIT_DESTROYER, alliances_axis, powers_red};
         use crate::domain::rules::test::GameConfigBuilder;
         use crate::domain::structure::test::industrial_complex;
@@ -438,7 +438,7 @@ mod tests {
 
         let mut destroyer = UNIT_DESTROYER.clone();
         destroyer.abilities.push(
-            UnitAbility::stat_adjustment(UnitAbilityStatAdjustmentStats {
+            UnitAbility::stat_adjustment(UnitAbilityStatAdjustments {
                 attack: None,
                 defense: None,
                 movement: None,

@@ -110,7 +110,7 @@ pub static UNIT_AAA: LazyLock<ApiUnit> = LazyLock::new(|| {
 });
 
 pub static UNIT_FIGHTER: LazyLock<ApiUnit> = LazyLock::new(|| {
-    use crate::domain::api::openapi_gen::UnitAbilityStatAdjustmentStats;
+    use crate::domain::api::openapi_gen::UnitAbilityStatAdjustments;
     use crate::domain::tech::ids;
     ApiUnit::new(
         UnitDomain::Air,
@@ -119,14 +119,14 @@ pub static UNIT_FIGHTER: LazyLock<ApiUnit> = LazyLock::new(|| {
         [
             UnitAbility::named(UnitAbilityTag::BomberEscort),
             UnitAbility::named(UnitAbilityTag::BomberInterceptor),
-            UnitAbility::stat_adjustment(UnitAbilityStatAdjustmentStats {
+            UnitAbility::stat_adjustment(UnitAbilityStatAdjustments {
                 attack: Some(1),
                 defense: None,
                 movement: None,
                 cost: None,
             })
             .requiring_tech(ids::JET_FIGHTERS.get()),
-            UnitAbility::stat_adjustment(UnitAbilityStatAdjustmentStats {
+            UnitAbility::stat_adjustment(UnitAbilityStatAdjustments {
                 attack: None,
                 defense: None,
                 movement: Some(1),
@@ -138,7 +138,7 @@ pub static UNIT_FIGHTER: LazyLock<ApiUnit> = LazyLock::new(|| {
 });
 
 pub static UNIT_BOMBER: LazyLock<ApiUnit> = LazyLock::new(|| {
-    use crate::domain::api::openapi_gen::UnitAbilityStatAdjustmentStats;
+    use crate::domain::api::openapi_gen::UnitAbilityStatAdjustments;
     use crate::domain::tech::ids;
     ApiUnit::new(
         UnitDomain::Air,
@@ -146,7 +146,7 @@ pub static UNIT_BOMBER: LazyLock<ApiUnit> = LazyLock::new(|| {
         HitConstraint::Any,
         [
             UnitAbilityTag::StrategicBomber.into(),
-            UnitAbility::stat_adjustment(UnitAbilityStatAdjustmentStats {
+            UnitAbility::stat_adjustment(UnitAbilityStatAdjustments {
                 attack: None,
                 defense: None,
                 movement: Some(1),
@@ -160,7 +160,7 @@ pub static UNIT_BOMBER: LazyLock<ApiUnit> = LazyLock::new(|| {
 pub static UNIT_TRANSPORT: LazyLock<ApiUnit> = LazyLock::new(transport_unit);
 
 pub static UNIT_SUBMARINE: LazyLock<ApiUnit> = LazyLock::new(|| {
-    use crate::domain::api::openapi_gen::UnitAbilityStatAdjustmentStats;
+    use crate::domain::api::openapi_gen::UnitAbilityStatAdjustments;
     use crate::domain::tech::ids;
     ApiUnit::new(
         UnitDomain::Sea,
@@ -171,7 +171,7 @@ pub static UNIT_SUBMARINE: LazyLock<ApiUnit> = LazyLock::new(|| {
             UnitAbility::named(UnitAbilityTag::FirstStrike).suppressed(UnitAbilityTag::AntiSubmarine),
             UnitAbility::named(UnitAbilityTag::Passive),
             UnitAbility::named(UnitAbilityTag::SubnauticalMovement).suppressed(UnitAbilityTag::AntiSubmarine),
-            UnitAbility::stat_adjustment(UnitAbilityStatAdjustmentStats {
+            UnitAbility::stat_adjustment(UnitAbilityStatAdjustments {
                 attack: Some(1),
                 defense: None,
                 movement: None,

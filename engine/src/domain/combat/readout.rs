@@ -13,7 +13,7 @@ use crate::domain::rules::Board;
 use crate::domain::rules::Rules;
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, BoardPlacements, UnitPred, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
-use crate::domain::tech::{aaa_threshold, effective_attack, effective_defense, owned_techs};
+use crate::domain::tech::{aaa_threshold, effective_stats, owned_techs};
 use crate::domain::turn_history::TurnHistory;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -68,9 +68,10 @@ fn active_ability_tags(rules: &Rules, stacks: &[UnitStack], attacker: PowerId, s
 
 fn segments_for_stack(rules: &Rules, stack: &UnitStack, side: BattleSide, support: &[(u16, u16)], owned: &BTreeSet<TechId>) -> Vec<CombatRollSegment> {
     let unit = stack.unit.resolve(&rules);
+    let stats = effective_stats(unit, owned);
     let base = match side {
-        BattleSide::Attacker => effective_attack(unit, owned),
-        BattleSide::Defender => effective_defense(unit, owned),
+        BattleSide::Attacker => stats.attack,
+        BattleSide::Defender => stats.defense,
     };
     let mut segments = Vec::new();
     let mut rolled = 0u16;

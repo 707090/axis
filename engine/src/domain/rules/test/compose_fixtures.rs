@@ -305,14 +305,14 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
             CombatStats::new(3, 4, 4, 10),
             HitConstraint::Any,
             [
-                UnitAbility::stat_adjustment(crate::domain::api::openapi_gen::UnitAbilityStatAdjustmentStats {
+                UnitAbility::stat_adjustment(crate::domain::api::openapi_gen::UnitAbilityStatAdjustments {
                     attack: Some(1),
                     defense: None,
                     movement: None,
                     cost: None,
                 })
                 .requiring_tech(0),
-                UnitAbility::stat_adjustment(crate::domain::api::openapi_gen::UnitAbilityStatAdjustmentStats {
+                UnitAbility::stat_adjustment(crate::domain::api::openapi_gen::UnitAbilityStatAdjustments {
                     attack: None,
                     defense: None,
                     movement: Some(1),

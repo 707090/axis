@@ -49,7 +49,7 @@ const EQ_STRUCTS: &[&str] = &[
     "UnitAbilityImmunity",
     "UnitAbilitySupport",
     "UnitAbilityStatAdjustment",
-    "UnitAbilityStatAdjustmentStats",
+    "UnitAbilityStatAdjustments",
     "UnitAbilityTagged",
     "StructureAbilityMobilize",
     "StructureAbilityBombingTarget",
@@ -69,7 +69,7 @@ const EQ_STRUCTS: &[&str] = &[
 ];
 const PARTIAL_EQ_ONLY_STRUCTS: &[&str] = &[];
 
-const COPY_EQ_STRUCTS: &[&str] = &["CombatStats", "UnitAbilityStatAdjustmentStats", "StructureCapConstant"];
+const COPY_EQ_STRUCTS: &[&str] = &["CombatStats", "UnitAbilityStatAdjustments", "StructureCapConstant"];
 
 pub fn patch_catalog_traits(types_path: &Path) {
     let source = fs::read_to_string(types_path).unwrap_or_else(|err| panic!("read {}: {err}", types_path.display()));

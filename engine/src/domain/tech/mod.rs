@@ -6,12 +6,13 @@
 //!
 //! Unit stat modifiers (Super Subs, Jet Fighters attack, Long-Range Aircraft, Improved Shipyards)
 //! are data-driven via [`UnitAbilityStatAdjustment`](crate::domain::api::openapi_gen::UnitAbilityStatAdjustment)
-//! abilities gated with `requires_tech`. The `effective_*` helpers sum those active deltas.
+//! abilities gated with `requires_tech`. [`effective_stats`] sums those active deltas onto base
+//! [`CombatStats`](crate::domain::api::openapi_gen::CombatStats).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-use super::api::openapi_gen::{StructureCap, UnitAbilityBase, UnitAbilityStatAdjustmentStats, UnitAbilityTag};
+use super::api::openapi_gen::{CombatStats, StructureCap, UnitAbilityBase, UnitAbilityStatAdjustments, UnitAbilityTag};
 use super::catalog::{PowerId, TechId, Unit};
 use super::stack::BattleSide;
 use crate::random::GameRng;
@@ -71,34 +72,50 @@ fn apply_stat_delta(base: u16, delta: i32) -> u16 {
     }
 }
 
-fn active_stat_deltas<'a>(unit: &'a Unit, owned: &'a BTreeSet<TechId>) -> impl Iterator<Item = &'a UnitAbilityStatAdjustmentStats> + 'a {
+fn i64_delta(delta: Option<i64>) -> i32 {
+    match delta {
+        None => 0,
+        Some(d) => i32::try_from(d).unwrap_or(if d < 0 { i32::MIN } else { i32::MAX }),
+    }
+}
+
+/// Apply signed [`UnitAbilityStatAdjustments`] deltas onto base [`CombatStats`].
+///
+/// Multiple adjustments are summed per field; each resulting field is floored at 0.
+pub fn adjust_stats(stats: CombatStats, adjustments: impl IntoIterator<Item = UnitAbilityStatAdjustments>) -> CombatStats {
+    let mut attack = 0i32;
+    let mut defense = 0i32;
+    let mut movement = 0i32;
+    let mut cost = 0i32;
+    for adj in adjustments {
+        attack = attack.saturating_add(i64_delta(adj.attack));
+        defense = defense.saturating_add(i64_delta(adj.defense));
+        movement = movement.saturating_add(i64_delta(adj.movement));
+        cost = cost.saturating_add(i64_delta(adj.cost));
+    }
+    CombatStats {
+        attack: apply_stat_delta(stats.attack, attack),
+        defense: apply_stat_delta(stats.defense, defense),
+        movement: apply_stat_delta(stats.movement, movement),
+        cost: apply_stat_delta(stats.cost, cost),
+    }
+}
+
+fn active_stat_adjustments<'a>(unit: &'a Unit, owned: &'a BTreeSet<TechId>) -> impl Iterator<Item = UnitAbilityStatAdjustments> + 'a {
     unit.abilities.iter().filter_map(move |entry| {
         if !entry.is_active(|_| false, owned) {
             return None;
         }
         match entry.base() {
-            UnitAbilityBase::UnitAbilityStatAdjustment(adj) => Some(&adj.stats),
+            UnitAbilityBase::UnitAbilityStatAdjustment(adj) => Some(adj.stats),
             _ => None,
         }
     })
 }
 
-fn sum_stat_field(unit: &Unit, owned: &BTreeSet<TechId>, base: u16, field: impl Fn(&UnitAbilityStatAdjustmentStats) -> Option<i64>) -> u16 {
-    let delta: i32 = active_stat_deltas(unit, owned).filter_map(|stats| field(stats)).fold(0i32, |acc, d| {
-        acc.saturating_add(i32::try_from(d).unwrap_or(if d < 0 { i32::MIN } else { i32::MAX }))
-    });
-    apply_stat_delta(base, delta)
-}
-
-/// Attack value after active [`UnitStatAdjustment`](crate::domain::api::openapi_gen::UnitAbilityStatAdjustmentAbility)
-/// deltas. Support bonuses are still added by the caller.
-pub fn effective_attack(unit: &Unit, owned: &BTreeSet<TechId>) -> u16 {
-    sum_stat_field(unit, owned, unit.stats.attack, |s| s.attack)
-}
-
-/// Defense value after active UnitStatAdjustment deltas.
-pub fn effective_defense(unit: &Unit, owned: &BTreeSet<TechId>) -> u16 {
-    sum_stat_field(unit, owned, unit.stats.defense, |s| s.defense)
+/// Combat/purchase stats after summing every active UnitStatAdjustment on `unit`.
+pub fn effective_stats(unit: &Unit, owned: &BTreeSet<TechId>) -> CombatStats {
+    adjust_stats(unit.stats, active_stat_adjustments(unit, owned))
 }
 
 /// Combat roll policy for one firer on `side`. Heavy Bombers apply only when attacking.
@@ -127,16 +144,6 @@ pub fn escort_intercept_threshold(owned: &BTreeSet<TechId>) -> u16 {
 /// Ground AAA and facility AA fire that currently uses threshold 1 becomes 2 with Radar.
 pub fn aaa_threshold(owned: &BTreeSet<TechId>) -> u16 {
     if owned.contains(&ids::RADAR) { 2 } else { 1 }
-}
-
-/// Movement / fuel budget after active UnitStatAdjustment deltas.
-pub fn effective_movement(unit: &Unit, owned: &BTreeSet<TechId>) -> u16 {
-    sum_stat_field(unit, owned, unit.stats.movement, |s| s.movement)
-}
-
-/// Purchase IPC for one unit after active UnitStatAdjustment cost deltas (floored at 0).
-pub fn effective_cost(unit: &Unit, owned: &BTreeSet<TechId>) -> u16 {
-    sum_stat_field(unit, owned, unit.stats.cost, |s| s.cost)
 }
 
 /// Mobilize capacity after Increased Factory Production (damage caps are not boosted).
@@ -178,7 +185,7 @@ pub fn war_bonds_bonus_ipc(owned: &BTreeSet<TechId>, rng: &mut dyn GameRng) -> u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::{self, Unit as WireUnit, UnitAbility, UnitAbilityStatAdjustmentStats};
+    use crate::domain::api::openapi_gen::{self, Unit as WireUnit, UnitAbility, UnitAbilityStatAdjustments};
     use crate::domain::catalog::UnitId;
     use crate::domain::catalog::test::{UNIT_BOMBER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE};
     use crate::domain::rules::Rules;
@@ -198,8 +205,9 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let fighter = unit(&rules, 0);
         let owned = BTreeSet::from([ids::JET_FIGHTERS]);
-        assert_eq!(effective_attack(fighter, &owned), 4);
-        assert_eq!(effective_defense(fighter, &owned), fighter.stats.defense);
+        let stats = effective_stats(fighter, &owned);
+        assert_eq!(stats.attack, 4);
+        assert_eq!(stats.defense, fighter.stats.defense);
     }
 
     #[test]
@@ -208,7 +216,7 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let bomber = unit(&rules, 0);
         let owned = BTreeSet::from([ids::JET_FIGHTERS]);
-        assert_eq!(effective_attack(bomber, &owned), bomber.stats.attack);
+        assert_eq!(effective_stats(bomber, &owned).attack, bomber.stats.attack);
     }
 
     #[test]
@@ -217,7 +225,7 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let sub = unit(&rules, 0);
         let owned = BTreeSet::from([ids::SUPER_SUBMARINES]);
-        assert_eq!(effective_attack(sub, &owned), 3);
+        assert_eq!(effective_stats(sub, &owned).attack, 3);
     }
 
     #[test]
@@ -227,8 +235,8 @@ mod tests {
         let fighter = unit(&rules, 0);
         let infantry = unit(&rules, 1);
         let owned = BTreeSet::from([ids::LONG_RANGE_AIRCRAFT]);
-        assert_eq!(effective_movement(fighter, &owned), fighter.stats.movement + 1);
-        assert_eq!(effective_movement(infantry, &owned), infantry.stats.movement);
+        assert_eq!(effective_stats(fighter, &owned).movement, fighter.stats.movement + 1);
+        assert_eq!(effective_stats(infantry, &owned).movement, infantry.stats.movement);
     }
 
     #[test]
@@ -249,7 +257,7 @@ mod tests {
         let destroyer = {
             let mut u = UNIT_DESTROYER.clone();
             u.abilities.push(
-                UnitAbility::stat_adjustment(UnitAbilityStatAdjustmentStats {
+                UnitAbility::stat_adjustment(UnitAbilityStatAdjustments {
                     attack: None,
                     defense: None,
                     movement: None,
@@ -262,7 +270,7 @@ mod tests {
         let transport = {
             let mut u = UNIT_TRANSPORT.clone();
             u.abilities.push(
-                UnitAbility::stat_adjustment(UnitAbilityStatAdjustmentStats {
+                UnitAbility::stat_adjustment(UnitAbilityStatAdjustments {
                     attack: None,
                     defense: None,
                     movement: None,
@@ -276,8 +284,8 @@ mod tests {
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let destroyer = unit(&rules, 0);
         let owned = BTreeSet::from([ids::IMPROVED_SHIPYARDS]);
-        assert_eq!(effective_cost(destroyer, &owned), destroyer.stats.cost - 2);
-        assert_eq!(effective_cost(destroyer, &BTreeSet::new()), destroyer.stats.cost);
+        assert_eq!(effective_stats(destroyer, &owned).cost, destroyer.stats.cost - 2);
+        assert_eq!(effective_stats(destroyer, &BTreeSet::new()).cost, destroyer.stats.cost);
     }
 
     #[test]

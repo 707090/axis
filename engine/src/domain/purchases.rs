@@ -6,7 +6,7 @@ use educe::Educe;
 use super::catalog::{CatalogResolved, StructureId, TechId, TerritoryId};
 use super::rules::ValidateError;
 use super::stack::UnitStacks;
-use super::tech::{effective_cost, structure_repair_ipc_cost};
+use super::tech::{effective_stats, structure_repair_ipc_cost};
 use crate::domain::api::openapi_gen;
 use crate::domain::rules::Rules;
 
@@ -29,13 +29,13 @@ impl Purchases {
 
     /// Combined IPC cost of units, structures, and repairs. `None` on `u16` overflow.
     ///
-    /// Unit costs use [`effective_cost`](super::tech::effective_cost) so UnitStatAdjustment
+    /// Unit costs use [`effective_stats`](super::tech::effective_stats) so UnitStatAdjustment
     /// cost deltas (e.g. Improved Shipyards) apply when their `requires_tech` is owned.
     /// Repair costs use [`structure_repair_ipc_cost`](super::tech::structure_repair_ipc_cost)
     /// so Increased Factory Production half-price repairs apply when owned.
     pub fn total_cost(&self, rules: &Rules, owned: &BTreeSet<TechId>) -> Option<u16> {
         let units = self.units.iter().try_fold(0u16, |acc, stack| {
-            let unit_cost = effective_cost(stack.unit.resolve(&rules), owned);
+            let unit_cost = effective_stats(stack.unit.resolve(&rules), owned).cost;
             acc.checked_add(unit_cost.checked_mul(stack.count)?)
         })?;
         let structures = self.structures.total_cost(rules)?;

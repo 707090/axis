@@ -6,7 +6,7 @@ properties:
     type: string
     enum: [UnitStatAdjustment]
   stats:
-    $ref: './UnitAbilityStatAdjustmentStats.yaml'
+    $ref: './UnitAbilityStatAdjustments.yaml'
 description: >
   Signed adjustments to this unit's base combat/purchase stats, typically
   gated with requires_tech on the UnitAbility wrapper (e.g. Super Subs +1
