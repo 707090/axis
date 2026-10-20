@@ -118,27 +118,19 @@ pub fn open_store(kind: StoreKind) -> Result<OpenedStore, String> {
 }
 
 /// Open via `AXIS_STORE` when set; otherwise try [`OPEN_FROM_ENV_FALLBACK`] and take the first `Ok`.
-pub fn open_from_env() -> Result<Arc<dyn GameStore>, String> {
-    Ok(open_from_env_opened()?.store)
-}
-
-/// Same as [`open_from_env`] but returns the label/kind used (for CLI / logging).
-pub fn open_from_env_opened() -> Result<OpenedStore, String> {
+///
+/// Callers log [`OpenedStore::kind`] / [`OpenedStore::label`] themselves.
+pub fn open_from_env() -> Result<OpenedStore, String> {
     if let Some(raw) = std::env::var_os("AXIS_STORE") {
         let raw = raw.to_string_lossy();
         let kind = StoreKind::parse(raw.as_ref())?;
-        let opened = open_store(kind)?;
-        tracing::info!(kind = %opened.kind, label = %opened.label, "using game store from AXIS_STORE");
-        return Ok(opened);
+        return open_store(kind);
     }
 
     let mut errors = Vec::new();
     for &kind in OPEN_FROM_ENV_FALLBACK {
         match open_store(kind) {
-            Ok(opened) => {
-                tracing::info!(kind = %opened.kind, label = %opened.label, "using game store (auto)");
-                return Ok(opened);
-            }
+            Ok(opened) => return Ok(opened),
             Err(err) => errors.push(format!("{kind}: {err}")),
         }
     }

@@ -20,7 +20,7 @@ Host-side store editor. Global `--store fs|tigris` (default `fs`). Prefer this o
 
 CLI `--store` fails hard if that backend’s env is missing (no auto-fallback). Shared opener: `axis_store::open_store` / `open_from_env` (also used by `axis-server`).
 
-**Server auto-detect** (`AXIS_STORE` unset): try construct Tigris → fs → memory; take the first `Ok`. **Pin fs for Cloud playtests:** `AXIS_STORE=fs` + `AXIS_GAME_STORE_DIR=…` on `axis-server` (same dir as `axis-cli --store fs`). Do not rely on unsetting `AWS_*` once `AXIS_STORE=fs` is set.
+**Server auto-detect** (`AXIS_STORE` unset): try construct Tigris → fs → memory; take the first `Ok`. **Pin fs for Cloud playtests:** `AXIS_STORE=fs` + `AXIS_GAME_STORE_DIR=…` on `axis-server` (same dir as `axis-cli --store fs`).
 
 **Delete vs hot cache:** `game delete` (or removing blobs under the store dir) updates durable storage only. A running `axis-server` keeps games in an in-process hot cache and will keep serving deleted ids until bounce. After out-of-band deletes (or a panic left corrupted memory state), **restart `axis-server`** — compile caches stay warm; that is the intended playtest workaround.
 

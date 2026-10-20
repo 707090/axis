@@ -9,7 +9,7 @@ pub mod lobby;
 pub use config::{load_library, resolve_config_dir};
 pub use game_store::{
     FsGameStore, GameStore, MemoryGameStore, OPEN_FROM_ENV_FALLBACK, OpenedStore, PersistedDraft, PersistedGame, S3GameStore, StoreKind, open_from_env,
-    open_from_env_opened, open_store,
+    open_store,
 };
 pub use lobby::persist::{
     GAME_SEAT_ROSTER_PREFIX, PLAYER_PREFIX, ROOM_PREFIX, SESSION_PREFIX, delete_game_seat_roster, game_seat_roster_blob_key, load_game_seat_roster,
