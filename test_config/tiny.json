@@ -39,8 +39,21 @@
         "abilities": [
           {
             "ability": {
-              "ability": "JetUpgradable"
-            }
+              "ability": "UnitStatAdjustment",
+              "stats": {
+                "attack": 1
+              }
+            },
+            "requires_tech": 0
+          },
+          {
+            "ability": {
+              "ability": "UnitStatAdjustment",
+              "stats": {
+                "movement": 1
+              }
+            },
+            "requires_tech": 2
           }
         ]
       },
@@ -97,6 +110,15 @@
                 }
               ]
             }
+          },
+          {
+            "ability": {
+              "ability": "UnitStatAdjustment",
+              "stats": {
+                "cost": -1
+              }
+            },
+            "requires_tech": 3
           }
         ]
       },
@@ -109,7 +131,17 @@
           "cost": 8
         },
         "hit_constraint": "Any",
-        "abilities": []
+        "abilities": [
+          {
+            "ability": {
+              "ability": "UnitStatAdjustment",
+              "stats": {
+                "cost": -2
+              }
+            },
+            "requires_tech": 3
+          }
+        ]
       },
       "4": {
         "domain": "Air",
@@ -125,6 +157,15 @@
             "ability": {
               "ability": "StrategicBomber"
             }
+          },
+          {
+            "ability": {
+              "ability": "UnitStatAdjustment",
+              "stats": {
+                "movement": 1
+              }
+            },
+            "requires_tech": 2
           }
         ]
       },
@@ -160,6 +201,24 @@
               "ability": "SubnauticalMovement"
             },
             "suppressed_by": "AntiSubmarine"
+          },
+          {
+            "ability": {
+              "ability": "UnitStatAdjustment",
+              "stats": {
+                "attack": 1
+              }
+            },
+            "requires_tech": 1
+          },
+          {
+            "ability": {
+              "ability": "UnitStatAdjustment",
+              "stats": {
+                "cost": -1
+              }
+            },
+            "requires_tech": 3
           }
         ]
       }

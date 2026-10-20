@@ -16,5 +16,3 @@ enum:
   - SubnauticalMovement
   # Unit cannot travel, load, or unload during Combat Move (e.g. 1942 AAA guns).
   - NoCombatMovement
-  # Eligible for Jet Fighters tech attack upgrade (fighters, not strategic bombers).
-  - JetUpgradable

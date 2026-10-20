@@ -46,8 +46,7 @@ pub fn tiny_profile_library() -> ComponentLibrary {
                         "research": {
                             "dice_cost": 5,
                             "success_threshold": 1,
-                            "charts": [[0, 1, 2, 3, 4, 8]],
-                            "shipyard_discounts": { "2": 1, "3": 2, "5": 1 }
+                            "charts": [[0, 1, 2, 3, 4, 8]]
                         }
                     }
                 }
@@ -305,7 +304,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
             UnitDomain::Air,
             CombatStats::new(3, 4, 4, 10),
             HitConstraint::Any,
-            [UnitAbility::named(UnitAbilityTag::JetUpgradable)],
+            [UnitAbility::stat_adjustment_attack(1, 0), UnitAbility::stat_adjustment_movement(1, 2)],
         ),
         Unit::new(
             UnitDomain::Sea,
@@ -365,13 +364,14 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
     .enumerate()
     .map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
     .collect();
+    let techs: BTreeMap<_, _> = [0u16, 2].into_iter().map(|id| (crate::domain::catalog::TechId::new(id), openapi_gen::Tech {})).collect();
     let rules = Rules::from_maps(
         &alliances,
         &powers,
         &units,
         &territories,
         &structures,
-        crate::domain::rules::empty_techs(),
+        &techs,
         [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
         &[],
         crate::domain::rules::Victory::default(),
@@ -406,6 +406,8 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
     strings.insert_territory(2u16, "Narrow Sea");
     strings.insert_territory(3u16, "Outer Sea");
     strings.insert_structure(0u16, "Industrial Complex");
+    strings.insert_tech(0u16, "Jet Fighters");
+    strings.insert_tech(2u16, "Long-Range Aircraft");
 
     let structure_setup = BTreeMap::from([(
         EASTLAND,

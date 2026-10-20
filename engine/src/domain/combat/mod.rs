@@ -7,7 +7,7 @@ pub mod readout;
 
 use super::catalog::{Power, PowerId, TechId, UnitId};
 use super::stack::{UnitStack, UnitStackSlice, enemy_has_suppressor};
-use super::tech::{aaa_threshold, attack_roll_policy, effective_attack, effective_defense, owned_techs};
+use super::tech::{aaa_threshold, attack_roll_policy, effective_stats, owned_techs};
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 
 use crate::domain::api::openapi_gen::DiceMode;
@@ -174,9 +174,10 @@ pub fn roll_side(
     for (stack_idx, stack) in side_stacks.iter().enumerate() {
         let unit = stack.unit.resolve(&rules);
         let owned = owned_techs(techs, stack.power);
+        let stats = effective_stats(unit, owned);
         let base = match side {
-            BattleSide::Attacker => effective_attack(unit, owned),
-            BattleSide::Defender => effective_defense(unit, owned),
+            BattleSide::Attacker => stats.attack,
+            BattleSide::Defender => stats.defense,
         };
         let policy = attack_roll_policy(unit, side, owned);
         let mut rolled = 0u16;

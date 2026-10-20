@@ -110,6 +110,7 @@ pub static UNIT_AAA: LazyLock<ApiUnit> = LazyLock::new(|| {
 });
 
 pub static UNIT_FIGHTER: LazyLock<ApiUnit> = LazyLock::new(|| {
+    use crate::domain::tech::ids;
     ApiUnit::new(
         UnitDomain::Air,
         CombatStats::new(3, 4, 4, 10),
@@ -117,23 +118,29 @@ pub static UNIT_FIGHTER: LazyLock<ApiUnit> = LazyLock::new(|| {
         [
             UnitAbility::named(UnitAbilityTag::BomberEscort),
             UnitAbility::named(UnitAbilityTag::BomberInterceptor),
-            UnitAbility::named(UnitAbilityTag::JetUpgradable),
+            UnitAbility::stat_adjustment_attack(1, ids::JET_FIGHTERS.get()),
+            UnitAbility::stat_adjustment_movement(1, ids::LONG_RANGE_AIRCRAFT.get()),
         ],
     )
 });
 
 pub static UNIT_BOMBER: LazyLock<ApiUnit> = LazyLock::new(|| {
+    use crate::domain::tech::ids;
     ApiUnit::new(
         UnitDomain::Air,
         CombatStats::new(4, 1, 6, 12),
         HitConstraint::Any,
-        [UnitAbilityTag::StrategicBomber.into()],
+        [
+            UnitAbilityTag::StrategicBomber.into(),
+            UnitAbility::stat_adjustment_movement(1, ids::LONG_RANGE_AIRCRAFT.get()),
+        ],
     )
 });
 
 pub static UNIT_TRANSPORT: LazyLock<ApiUnit> = LazyLock::new(transport_unit);
 
 pub static UNIT_SUBMARINE: LazyLock<ApiUnit> = LazyLock::new(|| {
+    use crate::domain::tech::ids;
     ApiUnit::new(
         UnitDomain::Sea,
         CombatStats::new(2, 1, 2, 6),
@@ -143,6 +150,7 @@ pub static UNIT_SUBMARINE: LazyLock<ApiUnit> = LazyLock::new(|| {
             UnitAbility::named(UnitAbilityTag::FirstStrike).suppressed(UnitAbilityTag::AntiSubmarine),
             UnitAbility::named(UnitAbilityTag::Passive),
             UnitAbility::named(UnitAbilityTag::SubnauticalMovement).suppressed(UnitAbilityTag::AntiSubmarine),
+            UnitAbility::stat_adjustment_attack(1, ids::SUPER_SUBMARINES.get()),
         ],
     )
 });

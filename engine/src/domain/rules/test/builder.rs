@@ -6,7 +6,7 @@ use crate::domain::board::CanalSpec;
 use crate::domain::catalog::test::{
     BLUE, HOME_A, HOME_B, HOME_C, RED, UNIT_INFANTRY, alliances_axis, alliances_axis_allies, catalog_unit, powers_red, powers_red_blue,
 };
-use crate::domain::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
+use crate::domain::catalog::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use crate::domain::rules::{Rules, ValidateError, Victory};
 
 /// Fluent builder for a validated [`GameConfig`] used in tests.
@@ -46,6 +46,13 @@ impl GameConfigBuilder {
             self.territories.into_iter().enumerate().map(|(i, v)| (TerritoryId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v)).collect();
         let structures: BTreeMap<_, _> =
             self.structures.into_iter().enumerate().map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v)).collect();
+        // Stub tech catalog entries referenced by unit ability `requires_tech` gates so
+        // fixtures that carry UnitStatAdjustment (etc.) validate without a separate .tech() call.
+        let techs: BTreeMap<TechId, openapi_gen::Tech> = units
+            .values()
+            .flat_map(|unit| unit.abilities.iter().filter_map(|ability| ability.requires_tech.map(TechId::new)))
+            .map(|id| (id, openapi_gen::Tech {}))
+            .collect();
 
         let rules = Rules::from_maps(
             &self.alliances,
@@ -53,7 +60,7 @@ impl GameConfigBuilder {
             &units,
             &territories,
             &structures,
-            crate::domain::rules::empty_techs(),
+            &techs,
             [] as [(TerritoryId, TerritoryId); 0],
             &[],
             crate::domain::rules::Victory::default(),

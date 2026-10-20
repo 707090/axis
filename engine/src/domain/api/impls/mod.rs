@@ -138,6 +138,7 @@ impl UnitAbility {
             (UnitAbilityBase::UnitAbilityBombard(ability), UnitAbilityBase::UnitAbilityBombard(query)) => ability == query,
             (UnitAbilityBase::UnitAbilityImmunity(ability), UnitAbilityBase::UnitAbilityImmunity(query)) => ability == query,
             (UnitAbilityBase::UnitAbilitySupport(ability), UnitAbilityBase::UnitAbilitySupport(query)) => ability == query,
+            (UnitAbilityBase::UnitAbilityStatAdjustment(ability), UnitAbilityBase::UnitAbilityStatAdjustment(query)) => ability == query,
             _ => false,
         }
     }

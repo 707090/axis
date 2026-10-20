@@ -122,7 +122,6 @@ mod tests {
                 dice_cost: 5,
                 success_threshold: 1,
                 charts: vec![vec![0, 1], vec![2]],
-                shipyard_discounts: None,
             }),
             ..Default::default()
         });

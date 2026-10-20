@@ -11,7 +11,7 @@ use crate::domain::catalog::{CatalogResolved, PowerId, TechId, UnitId};
 use crate::domain::catalog::{Power, Unit};
 use crate::domain::rules::Rules;
 use crate::domain::rules::ValidateError;
-use crate::domain::tech::effective_movement;
+use crate::domain::tech::effective_stats;
 
 /// Per-stack runtime payload for catalog abilities that carry stack-specific data.
 ///
@@ -133,7 +133,7 @@ impl UnitStack {
 
     /// Reset remaining movement fuel to the unit's effective movement (Long-Range aware).
     pub fn refresh_fuel(&mut self, rules: &Rules, owned_techs: &BTreeSet<TechId>) -> Result<(), StackError> {
-        let movement = effective_movement(self.unit.resolve(&rules), owned_techs);
+        let movement = effective_stats(self.unit.resolve(&rules), owned_techs).movement;
         self.set_fuel(rules, movement)
     }
 

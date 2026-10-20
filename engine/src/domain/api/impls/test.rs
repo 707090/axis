@@ -1,7 +1,8 @@
 use crate::domain::api::openapi_gen::{
     Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory, Structure, StructureAbility, Territory, TerritoryLand, TerritorySea,
     TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityBombard, UnitAbilityBombardAbility, UnitAbilityCargo, UnitAbilityCargoAbility,
-    UnitAbilityImmunity, UnitAbilityImmunityAbility, UnitAbilitySupport, UnitAbilitySupportAbility, UnitAbilitySupportStat, UnitAbilityTag, UnitDomain,
+    UnitAbilityImmunity, UnitAbilityImmunityAbility, UnitAbilityStatAdjustment, UnitAbilityStatAdjustmentAbility, UnitAbilityStatAdjustments,
+    UnitAbilitySupport, UnitAbilitySupportAbility, UnitAbilitySupportStat, UnitAbilityTag, UnitDomain,
 };
 
 impl Alliance {
@@ -142,6 +143,65 @@ impl UnitAbility {
             suppressed_by: None,
             requires_tech: None,
         }
+    }
+
+    fn stat_adjustment(stats: UnitAbilityStatAdjustments, requires_tech: u16) -> Self {
+        Self {
+            ability: UnitAbilityBase::UnitAbilityStatAdjustment(UnitAbilityStatAdjustment {
+                ability: UnitAbilityStatAdjustmentAbility::UnitStatAdjustment,
+                stats,
+            }),
+            suppressed_by: None,
+            requires_tech: Some(requires_tech),
+        }
+    }
+
+    pub fn stat_adjustment_attack(delta: i32, requires_tech: u16) -> Self {
+        Self::stat_adjustment(
+            UnitAbilityStatAdjustments {
+                attack: Some(i64::from(delta)),
+                defense: None,
+                movement: None,
+                cost: None,
+            },
+            requires_tech,
+        )
+    }
+
+    pub fn stat_adjustment_defense(delta: i32, requires_tech: u16) -> Self {
+        Self::stat_adjustment(
+            UnitAbilityStatAdjustments {
+                attack: None,
+                defense: Some(i64::from(delta)),
+                movement: None,
+                cost: None,
+            },
+            requires_tech,
+        )
+    }
+
+    pub fn stat_adjustment_movement(delta: i32, requires_tech: u16) -> Self {
+        Self::stat_adjustment(
+            UnitAbilityStatAdjustments {
+                attack: None,
+                defense: None,
+                movement: Some(i64::from(delta)),
+                cost: None,
+            },
+            requires_tech,
+        )
+    }
+
+    pub fn stat_adjustment_cost(delta: i32, requires_tech: u16) -> Self {
+        Self::stat_adjustment(
+            UnitAbilityStatAdjustments {
+                attack: None,
+                defense: None,
+                movement: None,
+                cost: Some(i64::from(delta)),
+            },
+            requires_tech,
+        )
     }
 
     pub fn suppressed(mut self, suppressed_by: UnitAbilityTag) -> Self {

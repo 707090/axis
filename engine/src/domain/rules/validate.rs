@@ -79,8 +79,6 @@ pub enum ValidateError {
         index: u16,
         tech: TechId,
     },
-    /// `shipyard_discounts` key is not a unit catalog id.
-    UnknownShipyardDiscountUnit(UnitId),
     StructureSetupUncontrolledTerritory {
         territory: TerritoryId,
     },
@@ -256,7 +254,6 @@ impl fmt::Display for ValidateError {
             ValidateError::UnknownResearchChartTech { chart, index, tech } => {
                 write!(f, "research chart {chart} entry {index} references unknown tech `{tech}`")
             }
-            ValidateError::UnknownShipyardDiscountUnit(id) => write!(f, "shipyard_discounts references unknown unit `{id}`"),
             ValidateError::StructureSetupUncontrolledTerritory { territory } => {
                 write!(f, "structure setup in `{territory}` has no starting controller")
             }
