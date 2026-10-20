@@ -70,24 +70,19 @@ impl ScenarioCtx {
         }
     }
 
-    /// During Research `BuyDice`, buy one die, force a breakthrough, and grant `tech` to `power`.
+    /// During Research `BuyDice`, buy one die, force a breakthrough, and grant `tech` to the
+    /// current power.
     ///
-    /// Resume-safe (`force_hit_miss`). `power` must be the current power. `tech` must be the **sole
-    /// unowned** entry on some `rules.options.research.charts` row — playtest tip: put it alone,
-    /// e.g. `"charts": [[11]]`. No-op if `power` already owns `tech`. Leaves the phase at Purchase.
+    /// Resume-safe (`force_hit_miss`). `tech` must be the **sole unowned** entry on some
+    /// `rules.options.research.charts` row — playtest tip: put it alone, e.g. `"charts": [[11]]`.
+    /// No-op if the current power already owns `tech`. Leaves the phase at Purchase.
     #[allow(dead_code)] // scenario author API
-    pub fn grant_technology(&mut self, power: u16, tech: u16) -> Result<(), String> {
-        let power_id = PowerId::new(power);
+    pub fn grant_technology(&mut self, tech: u16) -> Result<(), String> {
+        let power_id = self.game.state.current_power().id;
         let tech_id = TechId::new(tech);
 
         if !matches!(self.game.state.phase, TurnPhase::Research { step: ResearchStep::BuyDice }) {
             return Err(format!("grant_technology requires Research BuyDice (phase={:?})", self.game.state.phase));
-        }
-        if self.game.state.current_power().id != power_id {
-            return Err(format!(
-                "grant_technology power {power} is not current ({})",
-                self.game.state.current_power().id.get()
-            ));
         }
         if self.game.state.techs.get(&power_id).is_some_and(|owned| owned.contains(&tech_id)) {
             return Ok(());
@@ -118,7 +113,8 @@ impl ScenarioCtx {
 
         if !self.game.state.techs.get(&power_id).is_some_and(|owned| owned.contains(&tech_id)) {
             return Err(format!(
-                "grant_technology failed to grant tech {tech} to power {power} (phase={:?})",
+                "grant_technology failed to grant tech {tech} to power {} (phase={:?})",
+                power_id.get(),
                 self.game.state.phase
             ));
         }
@@ -201,7 +197,7 @@ mod tests {
         let game_config = research_game_config(vec![vec![11]]);
         let mut ctx = ScenarioCtx::new(&game_config, [0x11; 32]);
         assert!(matches!(ctx.game.state.phase, TurnPhase::Research { step: ResearchStep::BuyDice }));
-        ctx.grant_technology(0, 11).expect("grant");
+        ctx.grant_technology(11).expect("grant");
         assert!(ctx.game.state.techs.get(&PowerId::new(0)).unwrap().contains(&TechId::new(11)));
         assert_eq!(ctx.game.state.phase, TurnPhase::Purchase);
         assert_eq!(ctx.game.state.ipc_of(PowerId::new(0)), 35);
@@ -211,7 +207,7 @@ mod tests {
     fn grant_technology_selects_matching_chart_among_several() {
         let game_config = research_game_config(vec![vec![0, 1], vec![11]]);
         let mut ctx = ScenarioCtx::new(&game_config, [0x22; 32]);
-        ctx.grant_technology(0, 11).expect("grant from second chart");
+        ctx.grant_technology(11).expect("grant from second chart");
         let owned = ctx.game.state.techs.get(&PowerId::new(0)).unwrap();
         assert!(owned.contains(&TechId::new(11)));
         assert!(!owned.contains(&TechId::new(0)));
@@ -222,7 +218,7 @@ mod tests {
     fn grant_technology_rejects_crowded_chart() {
         let game_config = research_game_config(vec![vec![0, 11]]);
         let mut ctx = ScenarioCtx::new(&game_config, [0x33; 32]);
-        let err = ctx.grant_technology(0, 11).expect_err("crowded");
+        let err = ctx.grant_technology(11).expect_err("crowded");
         assert!(err.contains("sole unowned"), "{err}");
     }
 
@@ -231,7 +227,7 @@ mod tests {
         let game_config = research_game_config(vec![vec![11]]);
         let mut ctx = ScenarioCtx::new(&game_config, [0x45; 32]);
         ctx.game.state.techs.insert(PowerId::new(0), [TechId::new(11)].into());
-        ctx.grant_technology(0, 11).expect("already owned");
+        ctx.grant_technology(11).expect("already owned");
         assert!(matches!(ctx.game.state.phase, TurnPhase::Research { step: ResearchStep::BuyDice }));
         assert_eq!(ctx.game.state.ipc_of(PowerId::new(0)), 40, "no IPC spent when already owned");
     }

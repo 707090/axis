@@ -153,7 +153,7 @@ Optimize for **edit your copy → run binary → play**. Avoid expensive side pa
 | `cp -r cli/scenario/scratch cli/scenario/<name>` then edit that copy | Fill tracked `scratch/`’s `build` for a one-off playtest |
 | Tweak `<name>/derivation.json` for overlays | Patch shared `config/components/1942/base.json` for a temporary setup |
 | Reach positions with play + `force_hit_miss` (prefer over new layers when reachable) | Long explore loops of the whole 1942 JSON before scripting |
-| `ctx.grant_technology(power, tech)` + sole-tech research chart in derivation | Mutating `state.techs`, or reinventing ResearchBuy / chart RNG |
+| `ctx.grant_technology(tech)` + sole-tech research chart in derivation | Mutating `state.techs`, or reinventing ResearchBuy / chart RNG |
 | Dedicated fs store dir for the playtest (`AXIS_GAME_STORE_DIR=/tmp/…`); same dir for `scenario run` **and** `axis-server` | Writing to `./.game-store` then wondering why the server shows a different game |
 | `AXIS_STORE=fs` on `axis-server` in Cloud when you want fs-only | Assuming `AXIS_GAME_STORE_DIR` wins while Tigris env is also set and `AXIS_STORE` is unset |
 | Keep `axis-server` + Vite already running | Restart after game-only or player seat rewrites (game lazy-load; dev login scans the store) |
@@ -217,17 +217,17 @@ AXIS_GAME_STORE_DIR=./.game-store \
 ```rust
 // derivation.json inline layer — enable research with the target tech alone on a chart:
 // "rules": { "options": { "research": { "dice_cost": 5, "success_threshold": 1, "charts": [[11]] } } }
-ctx.grant_technology(power::SOVIET_UNION, 11)?;
-// phase is now Purchase; power owns tech 11
+ctx.grant_technology(11)?;
+// phase is now Purchase; current power owns tech 11
 ```
 
 | Requirement | Detail |
 | --- | --- |
 | Phase | Research `BuyDice` (game starts there when `options.research` is set and capital is held) |
-| `power` | Must be the current power |
+| Recipient | Current power (use `pass_until_power` first if needed) |
 | Chart shape | `tech` must be the **sole unowned** entry on some `charts` row — use `charts: [[tech]]` for playtests |
 | Dice | Buys one die (charges `dice_cost` IPC), forces a breakthrough via resume-safe `force_hit_miss` |
-| Idempotent | No-op if `power` already owns `tech` |
+| Idempotent | No-op if the current power already owns `tech` |
 | Multi-chart | Picks the chart whose unowned entries are exactly `[tech]` (SelectChart when needed) |
 
 Do **not** hand-roll `ResearchBuy` + chart pick for a guaranteed tech — call `grant_technology`. Wire helpers: `research_buy`, `research_select_chart` in `convert::test` (for skip / other scripting).
