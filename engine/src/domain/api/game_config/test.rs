@@ -108,22 +108,7 @@ impl GameConfig {
                 UnitDomain::Air,
                 CombatStats::new(3, 4, 4, 10),
                 HitConstraint::Any,
-                [
-                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
-                        attack: Some(1),
-                        defense: None,
-                        movement: None,
-                        cost: None,
-                    })
-                    .requiring_tech(0),
-                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
-                        attack: None,
-                        defense: None,
-                        movement: Some(1),
-                        cost: None,
-                    })
-                    .requiring_tech(2),
-                ],
+                [UnitAbility::stat_adjustment_attack(1, 0), UnitAbility::stat_adjustment_movement(1, 2)],
             ),
             Unit::new(
                 UnitDomain::Sea,
@@ -147,41 +132,20 @@ impl GameConfig {
                             },
                         ],
                     }]),
-                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
-                        attack: None,
-                        defense: None,
-                        movement: None,
-                        cost: Some(-1),
-                    })
-                    .requiring_tech(3),
+                    UnitAbility::stat_adjustment_cost(-1, 3),
                 ],
             ),
             Unit::new(
                 UnitDomain::Sea,
                 CombatStats::new(2, 2, 2, 8),
                 HitConstraint::Any,
-                [UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
-                    attack: None,
-                    defense: None,
-                    movement: None,
-                    cost: Some(-2),
-                })
-                .requiring_tech(3)],
+                [UnitAbility::stat_adjustment_cost(-2, 3)],
             ),
             Unit::new(
                 UnitDomain::Air,
                 CombatStats::new(4, 1, 6, 12),
                 HitConstraint::Any,
-                [
-                    UnitAbility::named(UnitAbilityTag::StrategicBomber),
-                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
-                        attack: None,
-                        defense: None,
-                        movement: Some(1),
-                        cost: None,
-                    })
-                    .requiring_tech(2),
-                ],
+                [UnitAbility::named(UnitAbilityTag::StrategicBomber), UnitAbility::stat_adjustment_movement(1, 2)],
             ),
             Unit::new(
                 UnitDomain::Sea,
@@ -192,20 +156,8 @@ impl GameConfig {
                     UnitAbility::named(UnitAbilityTag::FirstStrike).suppressed(UnitAbilityTag::AntiSubmarine),
                     UnitAbility::named(UnitAbilityTag::Passive),
                     UnitAbility::named(UnitAbilityTag::SubnauticalMovement).suppressed(UnitAbilityTag::AntiSubmarine),
-                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
-                        attack: Some(1),
-                        defense: None,
-                        movement: None,
-                        cost: None,
-                    })
-                    .requiring_tech(1),
-                    UnitAbility::stat_adjustment(openapi_gen::UnitAbilityStatAdjustments {
-                        attack: None,
-                        defense: None,
-                        movement: None,
-                        cost: Some(-1),
-                    })
-                    .requiring_tech(3),
+                    UnitAbility::stat_adjustment_attack(1, 1),
+                    UnitAbility::stat_adjustment_cost(-1, 3),
                 ],
             ),
         ]

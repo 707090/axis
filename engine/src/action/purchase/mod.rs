@@ -430,22 +430,14 @@ mod tests {
     }
 
     fn shipyards_research_config() -> GameConfig {
-        use crate::domain::api::openapi_gen::{UnitAbility, UnitAbilityStatAdjustments};
+        use crate::domain::api::openapi_gen::UnitAbility;
         use crate::domain::catalog::test::{UNIT_DESTROYER, alliances_axis, powers_red};
         use crate::domain::rules::test::GameConfigBuilder;
         use crate::domain::structure::test::industrial_complex;
         use crate::domain::tech::ids;
 
         let mut destroyer = UNIT_DESTROYER.clone();
-        destroyer.abilities.push(
-            UnitAbility::stat_adjustment(UnitAbilityStatAdjustments {
-                attack: None,
-                defense: None,
-                movement: None,
-                cost: Some(-2),
-            })
-            .requiring_tech(ids::IMPROVED_SHIPYARDS.get()),
-        );
+        destroyer.abilities.push(UnitAbility::stat_adjustment_cost(-2, ids::IMPROVED_SHIPYARDS.get()));
         GameConfigBuilder::new("shipyards-purchase")
             .alliances(alliances_axis())
             .powers(powers_red())

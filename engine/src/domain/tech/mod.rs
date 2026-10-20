@@ -103,6 +103,8 @@ pub fn adjust_stats(stats: CombatStats, adjustments: impl IntoIterator<Item = Un
 
 fn active_stat_adjustments<'a>(unit: &'a Unit, owned: &'a BTreeSet<TechId>) -> impl Iterator<Item = UnitAbilityStatAdjustments> + 'a {
     unit.abilities.iter().filter_map(move |entry| {
+        // TODO: https://trello.com/c/83FKlq5Q — suppressor stubbed (`|_| false`); no UnitStatAdjustment
+        // currently uses `suppressed_by`, but a future tech-gated+suppressible adjustment would be ignored.
         if !entry.is_active(|_| false, owned) {
             return None;
         }
@@ -185,7 +187,7 @@ pub fn war_bonds_bonus_ipc(owned: &BTreeSet<TechId>, rng: &mut dyn GameRng) -> u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::{self, Unit as WireUnit, UnitAbility, UnitAbilityStatAdjustments};
+    use crate::domain::api::openapi_gen::{self, Unit as WireUnit, UnitAbility};
     use crate::domain::catalog::UnitId;
     use crate::domain::catalog::test::{UNIT_BOMBER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE};
     use crate::domain::rules::Rules;
@@ -256,28 +258,12 @@ mod tests {
 
         let destroyer = {
             let mut u = UNIT_DESTROYER.clone();
-            u.abilities.push(
-                UnitAbility::stat_adjustment(UnitAbilityStatAdjustments {
-                    attack: None,
-                    defense: None,
-                    movement: None,
-                    cost: Some(-2),
-                })
-                .requiring_tech(ids::IMPROVED_SHIPYARDS.get()),
-            );
+            u.abilities.push(UnitAbility::stat_adjustment_cost(-2, ids::IMPROVED_SHIPYARDS.get()));
             u
         };
         let transport = {
             let mut u = UNIT_TRANSPORT.clone();
-            u.abilities.push(
-                UnitAbility::stat_adjustment(UnitAbilityStatAdjustments {
-                    attack: None,
-                    defense: None,
-                    movement: None,
-                    cost: Some(-3),
-                })
-                .requiring_tech(ids::IMPROVED_SHIPYARDS.get()),
-            );
+            u.abilities.push(UnitAbility::stat_adjustment_cost(-3, ids::IMPROVED_SHIPYARDS.get()));
             u
         };
         let game_config = GameConfigBuilder::new("shipyards").alliance().power(0u16, 40).units([destroyer, transport]).land(2, 0u16).expect_build("shipyards");

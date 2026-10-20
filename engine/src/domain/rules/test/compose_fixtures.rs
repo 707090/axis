@@ -304,22 +304,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
             UnitDomain::Air,
             CombatStats::new(3, 4, 4, 10),
             HitConstraint::Any,
-            [
-                UnitAbility::stat_adjustment(crate::domain::api::openapi_gen::UnitAbilityStatAdjustments {
-                    attack: Some(1),
-                    defense: None,
-                    movement: None,
-                    cost: None,
-                })
-                .requiring_tech(0),
-                UnitAbility::stat_adjustment(crate::domain::api::openapi_gen::UnitAbilityStatAdjustments {
-                    attack: None,
-                    defense: None,
-                    movement: Some(1),
-                    cost: None,
-                })
-                .requiring_tech(2),
-            ],
+            [UnitAbility::stat_adjustment_attack(1, 0), UnitAbility::stat_adjustment_movement(1, 2)],
         ),
         Unit::new(
             UnitDomain::Sea,
