@@ -10,6 +10,8 @@ cli/scenario/*
 !cli/scenario/scratch/**
 # Local dev-server supervisor state (pids / restart signal)
 .dev/
+# Written by scripts/cloud-playtest/up (allowedHosts overlay; do not commit)
+client/vite.config.cloud-playtest.mts
 client/node_modules
 client/dist
 client/src/game/api/generated/
