@@ -2,7 +2,7 @@ use std::collections::{HashSet, VecDeque};
 
 use super::catalog::{Territory, TerritoryId};
 use super::state::GameState;
-use crate::domain::api::openapi_gen::{BombingTargetSource, TerritoryKind, UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{BombingTargetSource, TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
 use crate::domain::combat::{BattleKind, CombatError, priority};
 use crate::domain::stack::{BattleSide, BoardLayer, MoveAction, UnitStackSlice};
@@ -76,19 +76,12 @@ impl GameState {
         if power_owns(&self.techs, self.current_power, ids::ROCKETS) {
             for (&territory_id, placement) in self.structures.iter() {
                 let territory = *territory_id.resolve(&self.rules);
-                if territory.kind != TerritoryKind::Land {
-                    continue;
-                }
-                if self.owner(territory_id).map(|p| p.id) != Some(self.current_power) {
-                    continue;
-                }
-                if self.turn_history.has_rocket_resolved(territory_id) {
-                    continue;
-                }
-                if !placement.is_rocket_operational(&self.rules, territory.ipc_value) {
-                    continue;
-                }
-                if self.has_eligible_rocket_target(territory_id) {
+                if territory.kind == TerritoryKind::Land
+                    && self.owner(territory_id).map(|p| p.id) == Some(self.current_power)
+                    && !self.turn_history.has_rocket_resolved(territory_id)
+                    && placement.is_rocket_operational(&self.rules, territory.ipc_value)
+                    && self.has_eligible_rocket_target(territory_id)
+                {
                     battles.push(PendingBattle::new(territory_id, BattleKind::Rockets));
                 }
             }
@@ -166,12 +159,7 @@ impl GameState {
         pending.iter().copied().filter(|battle| priority(battle.kind) == current_priority).collect()
     }
 
-    /// Whether `land` has no controller (true neutral). Sea is never neutral for rocket paths.
-    pub(crate) fn is_neutral_land(&self, territory: Territory) -> bool {
-        territory.kind == TerritoryKind::Land && self.owner(territory.id).is_none()
-    }
-
-    /// Territories within `ROCKET_RANGE` of `origin` reachable without entering neutral land.
+    /// Territories within `ROCKET_RANGE` of `origin` reachable without entering impassable land.
     pub fn territories_within_rocket_range(&self, origin: TerritoryId) -> Vec<(Territory, u16)> {
         let mut out = Vec::new();
         let mut visited = HashSet::from([origin]);
@@ -187,7 +175,7 @@ impl GameState {
                     continue;
                 }
                 let neighbor_territory = *neighbor.resolve(&self.rules);
-                if self.is_neutral_land(neighbor_territory) {
+                if neighbor_territory.has_trait(TerritoryTrait::Impassable) {
                     continue;
                 }
                 queue.push_back((neighbor, distance + 1));

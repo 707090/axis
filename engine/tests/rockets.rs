@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use axis_engine::domain::api::convert::test::{decline_rocket_target, empty_combat_move, resolve_combat_kind, select_rocket_target};
-use axis_engine::domain::api::openapi_gen::{BombingTargetSource, GameConfig, Territory};
+use axis_engine::domain::api::openapi_gen::{BombingTargetSource, GameConfig, Territory, TerritoryTrait};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{StructureId, TerritoryId};
 use axis_engine::domain::combat::{BattleKind, CombatError};
@@ -178,19 +178,23 @@ fn rockets_interleave_with_sbr() {
 }
 
 #[test]
-fn neutral_blocks_rocket_path() {
-    // Red airbase (0) — neutral (1) — Blue IC (2). Edge only via neutral.
-    let game_config = GameConfigBuilder::new("rockets-neutral")
+fn impassable_blocks_rocket_path() {
+    // Red airbase (0) — impassable (1) — Blue IC (2). Edge only via impassable.
+    let game_config = GameConfigBuilder::new("rockets-impassable")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .unit(&UNIT_INFANTRY)
-        .catalog_territories(vec![Territory::land(2, RED), Territory::land_neutral(1), Territory::land(2, BLUE)])
+        .catalog_territories(vec![
+            Territory::land(2, RED),
+            Territory::land_neutral(1).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral),
+            Territory::land(2, BLUE),
+        ])
         .edges([(TerritoryId::new(0), TerritoryId::new(1)), (TerritoryId::new(1), TerritoryId::new(2))])
         .structure(airbase())
         .structure(industrial_complex_with_rockets())
         .structure_at(TerritoryId::new(0), StructureId::new(0))
         .structure_at(TerritoryId::new(2), StructureId::new(1))
-        .expect_build("rockets neutral");
+        .expect_build("rockets impassable");
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
     let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatSelectBattle;
