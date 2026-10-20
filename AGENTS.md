@@ -56,6 +56,15 @@ cargo run -p axis-cli -- --store tigris player list
 
 - `list` — one uuid per line; `get` / `create` / `put` — pretty JSON; `create` generates id; `put` requires matching id (or empty id filled from path); missing get/delete → non-zero exit.
 
+**Sign action (no HTTP):** `action sign <game> --seat Germany --file action.json` prints a `SignedPhaseAction` JSON body (seat key from the lobby player blob). Pipe to curl — do not hand-roll Ed25519:
+
+```bash
+AXIS_GAME_STORE_DIR=./.game-store \
+  cargo run -p axis-cli -- action sign <game-uuid> --seat Germany --file action.json \
+| curl -fsS -X POST "http://127.0.0.1:3000/games/<game-uuid>/actions" \
+    -H 'content-type: application/json' -d @-
+```
+
 **Scenarios:** each folder under `cli/scenario/<name>/` has `derivation.json` + `scenario.rs`. `cli/build.rs` emits per-scenario catalog consts. `scenario run` **requires** an existing lobby player UUID (positional); seats attach to that player (no Scott auto-upsert). Checked-in templates: `scratch/` (empty stub — **copy** for playtests) and `sample/` (demo). Other scenario folders are gitignored. Workflow: `.cursor/skills/axis-cli/SKILL.md`.
 
 ```bash

@@ -45,6 +45,24 @@ Entities: `game` | `player` | `room` | `session`.
 | `put` | Path id must match JSON `id` (missing / null / `""` filled from path) |
 | `delete` / `get` | Non-zero exit if missing |
 
+## Sign a phase action (no HTTP)
+
+Agents should **not** hand-roll Ed25519. `action sign` loads the game’s `history_len` and the seat `private_key` from a lobby player blob, signs, and prints a `SignedPhaseAction` JSON body on stdout. Pipe that into curl yourself:
+
+```bash
+# action.json = unsigned PhaseAction, e.g. {"kind":"ResolveCombat"} or Purchase / Move / …
+AXIS_GAME_STORE_DIR=./.game-store \
+  cargo run -p axis-cli -- action sign <game-uuid> --seat Germany --file action.json \
+| curl -fsS -X POST "http://127.0.0.1:3000/games/<game-uuid>/actions" \
+    -H 'content-type: application/json' \
+    -d @-
+```
+
+- `--seat` — catalog power id (`1`) or `power_name` as stored on the player seat (`Germany`), case-insensitive for names.
+- `--file` — PhaseAction JSON path, or `-` for stdin (same as CRUD).
+- `history_len` comes from the **store** game blob (server write-through keeps it in sync when using the same store). Stale blob → signature/`history_len` reject from the server.
+- The CLI does **not** POST; keep HTTP out of store tooling.
+
 ## Scenario editor
 
 Offline scripted games → `PersistedGame` + seat keys on an **existing** lobby player (UUID required on `scenario run`). No Scott auto-upsert.
@@ -140,6 +158,7 @@ Optimize for **edit your copy → run binary → play**. Avoid expensive side pa
 | Keep `axis-server` + Vite already running | Restart after game-only or player seat rewrites (game lazy-load; dev login scans the store) |
 | One `cargo run -p axis-cli -- scenario run <name> <player>` after edits | Browser-driving unless the user asked for browser testing |
 | Verify with `curl` `/games/{id}` or `/debug`; no commit of gitignored scenario folders | Opening a PR for playtest scenario files |
+| `action sign … --seat … --file … \| curl …/actions -d @-` | Digging `private_key` out of player JSON and hand-rolling Ed25519 |
 
 ## Durable setup: play-through (not in-memory mutation)
 
@@ -159,6 +178,7 @@ AXIS_GAME_STORE_DIR=./.game-store \
 
 | Command | Behavior |
 | --- | --- |
+| `action sign <game> --seat <id\|name> --file <phase.json\|->` | Sign PhaseAction → SignedPhaseAction JSON on stdout (curl separately) |
 | `scenario list` | Print discovered scenario folder names |
 | `scenario run <name\|path> <player-uuid>` | Compose, `build`, persist; attach all seats to that existing player |
 | `scenario expand <derivation.json>` | Compose a derivation file → pretty `GameConfig` on stdout |
