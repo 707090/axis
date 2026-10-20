@@ -99,6 +99,8 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
+    use axis_engine::domain::api::compose::{compose_derivation, expand_profile};
+    use axis_engine::domain::api::openapi_gen::{UnitAbilityBase, UnitFilter};
     use serde_json::json;
 
     #[test]
@@ -180,17 +182,12 @@ mod tests {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
         let library = load_library(&dir).expect("load config");
 
-        let off = axis_engine::domain::api::compose::compose_derivation(
-            &library,
-            &axis_engine::domain::api::compose::expand_profile(&library, "1942", &Default::default()).expect("expand off"),
-        )
-        .expect("compose off");
+        let off = compose_derivation(&library, &expand_profile(&library, "1942", &Default::default()).expect("expand off")).expect("compose off");
         assert!(!off.rules.units.additional_properties.contains_key("12"));
         assert!(!off.rules.techs.additional_properties.contains_key("11"));
 
-        let derivation = axis_engine::domain::api::compose::expand_profile(&library, "1942", &BTreeMap::from([("mechanized_infantry".into(), "on".into())]))
-            .expect("expand on");
-        let file = axis_engine::domain::api::compose::compose_derivation(&library, &derivation).expect("compose on");
+        let derivation = expand_profile(&library, "1942", &BTreeMap::from([("mechanized_infantry".into(), "on".into())])).expect("expand on");
+        let file = compose_derivation(&library, &derivation).expect("compose on");
         assert_eq!(file.name, "Axis & Allies 1942 Second Edition (Mechanized Infantry)");
         assert!(file.rules.units.additional_properties.contains_key("12"));
         assert!(file.rules.techs.additional_properties.contains_key("11"));
@@ -205,8 +202,8 @@ mod tests {
         let artillery = &file.rules.units.additional_properties["1"];
         let support = artillery.abilities.iter().find(|a| a.requires_tech.is_none()).expect("artillery support");
         match &support.ability {
-            axis_engine::domain::api::openapi_gen::UnitAbilityBase::UnitAbilitySupport(s) => match &s.targets {
-                axis_engine::domain::api::openapi_gen::UnitFilter::UnitFilterInclude(inc) => {
+            UnitAbilityBase::UnitAbilitySupport(s) => match &s.targets {
+                UnitFilter::UnitFilterInclude(inc) => {
                     assert!(inc.include.contains(&0) && inc.include.contains(&12));
                 }
                 _ => panic!("expected Include filter"),

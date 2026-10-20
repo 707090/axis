@@ -124,12 +124,10 @@ impl UnitAbility {
 
     /// True when this entry's tech gate (if any) is satisfied and it is not suppressed by an enemy-held tag.
     pub fn is_active(&self, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool, owned: &BTreeSet<TechId>) -> bool {
-        if self.requires_tech.is_some_and(|tech| !owned.contains(&TechId::new(tech))) {
-            return false;
-        }
-        match self.suppressed_by {
-            None => true,
-            Some(tag) => !enemy_has_suppressor(tag),
+        match (self.requires_tech, self.suppressed_by) {
+            (Some(tech), _) if !owned.contains(&TechId::new(tech)) => false,
+            (_, None) => true,
+            (_, Some(tag)) => !enemy_has_suppressor(tag),
         }
     }
 

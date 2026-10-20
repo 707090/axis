@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use crate::domain::api::openapi_gen::HitConstraint;
 use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{PowerId, Unit, UnitId};
@@ -44,7 +46,7 @@ pub(super) fn hit_can_apply(
     }
     let enemy_has = enemy_has_suppressor(stacks, attacker, target_side);
     // Immunity has no `requires_tech` in current catalogs; empty owned keeps the gate inert.
-    !target_unit.active_immunity_blocks(firer_id, |tag| enemy_has(rules, tag), &std::collections::BTreeSet::new())
+    !target_unit.active_immunity_blocks(firer_id, |tag| enemy_has(rules, tag), &BTreeSet::new())
 }
 
 /// Assign hits to casualty slots. Leftover hits are allowed only when no remaining eligible unit

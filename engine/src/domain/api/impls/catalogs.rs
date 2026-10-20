@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::mem::{Discriminant, discriminant};
 
 use super::super::openapi_gen::{CargoSlot, StructureAbility, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude};
-use crate::domain::catalog::UnitId;
+use crate::domain::catalog::{TechId, UnitId};
 use crate::domain::rules::Rules;
 use crate::domain::rules::{CatalogKind, ValidateError};
 
@@ -119,7 +119,7 @@ fn support_ability_errors(rules: &Rules) -> Vec<ValidateError> {
     for unit in rules.iter_units() {
         for entry in &unit.abilities {
             if let Some(tech) = entry.requires_tech {
-                let tech_id = crate::domain::catalog::TechId::new(tech);
+                let tech_id = TechId::new(tech);
                 if rules.try_tech(tech_id).is_err() {
                     errors.push(ValidateError::UnknownTech(tech_id));
                 }
