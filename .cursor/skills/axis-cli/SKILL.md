@@ -18,9 +18,11 @@ Host-side store editor. Global `--store fs|tigris` (default `fs`). Prefer this o
 | `fs` (default) | `AXIS_GAME_STORE_DIR` required | filesystem path |
 | `tigris` | `BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (optional `AWS_ENDPOINT_URL_S3` / `AWS_REGION`) | `tigris:<bucket>` |
 
-Fail hard if required env is missing — no memory fallback. Same S3/bucket env as the Fly app for `tigris`.
+CLI `--store` fails hard if that backend’s env is missing (no auto-fallback). Shared opener: `axis_store::open_store` / `open_from_env` (also used by `axis-server`).
 
-**Play stack note:** `axis-cli --store fs` always uses `AXIS_GAME_STORE_DIR`, but `axis-server`’s `open_from_env` may prefer Tigris when bucket/`AWS_*` env is present. For a dedicated local playtest store, use the same `AXIS_GAME_STORE_DIR` for CLI and server and unset `BUCKET_NAME` / `AWS_*` in the server process.
+**Server auto-detect** (`AXIS_STORE` unset): try construct Tigris → fs → memory; take the first `Ok`. **Pin fs for Cloud playtests:** `AXIS_STORE=fs` + `AXIS_GAME_STORE_DIR=…` on `axis-server` (same dir as `axis-cli --store fs`). Do not rely on unsetting `AWS_*` once `AXIS_STORE=fs` is set.
+
+**Delete vs hot cache:** `game delete` (or removing blobs under the store dir) updates durable storage only. A running `axis-server` keeps games in an in-process hot cache and will keep serving deleted ids until bounce. After out-of-band deletes (or a panic left corrupted memory state), **restart `axis-server`** — compile caches stay warm; that is the intended playtest workaround.
 
 ## Entity CRUD
 
@@ -134,7 +136,7 @@ Optimize for **edit your copy → run binary → play**. Avoid expensive side pa
 | Tweak `<name>/derivation.json` for overlays | Patch shared `config/components/1942/base.json` for a temporary setup |
 | Reach positions with play + `force_hit_miss` (prefer over new layers when reachable) | Long explore loops of the whole 1942 JSON before scripting |
 | Dedicated fs store dir for the playtest (`AXIS_GAME_STORE_DIR=/tmp/…`); same dir for `scenario run` **and** `axis-server` | Writing to `./.game-store` then wondering why the server shows a different game |
-| Unset `BUCKET_NAME` / `AWS_*` when you want fs-only `axis-server` in Cloud | Assuming `AXIS_GAME_STORE_DIR` wins if Tigris bucket env is also set |
+| `AXIS_STORE=fs` on `axis-server` in Cloud when you want fs-only | Assuming `AXIS_GAME_STORE_DIR` wins while Tigris env is also set and `AXIS_STORE` is unset |
 | Keep `axis-server` + Vite already running | Restart after game-only or player seat rewrites (game lazy-load; dev login scans the store) |
 | One `cargo run -p axis-cli -- scenario run <name> <player>` after edits | Browser-driving unless the user asked for browser testing |
 | Verify with `curl` `/games/{id}` or `/debug`; no commit of gitignored scenario folders | Opening a PR for playtest scenario files |
@@ -196,8 +198,8 @@ Binary prints `game_id`, `/game/{id}`, store label, and `player_id`.
 Play stack (Cloud / local with `AXIS_DEV_AUTH`):
 
 ```bash
-# Same AXIS_GAME_STORE_DIR as scenario run; unset BUCKET_NAME/AWS_* if you need fs-only
-AXIS_GAME_STORE_DIR=./.game-store AXIS_DEV_AUTH=1 cargo run -p axis-server   # if :3000 free
+# Same AXIS_GAME_STORE_DIR as scenario run; pin AXIS_STORE=fs when Cloud injects Tigris env
+AXIS_STORE=fs AXIS_GAME_STORE_DIR=./.game-store AXIS_DEV_AUTH=1 cargo run -p axis-server   # if :3000 free
 # client/: npm run dev   # if :5173 free
 ```
 

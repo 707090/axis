@@ -36,7 +36,7 @@ cargo test -p axis-server                 # server tests
 
 Integration tests under `engine/tests/` require the `test-support` feature (each is registered in `engine/Cargo.toml` with `required-features = ["test-support"]`); `cargo test -p axis-engine` builds it automatically for the test profile. Shared test helpers live in colocated `test` modules next to their live counterparts (for example `domain/catalog/test.rs`, `domain/rules/test/`, `domain/api/convert/test.rs`).
 
-Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_CONFIG_DIR` (defaults to `config`; loads `components/`, `profiles/`, `strings/`), `AXIS_STATIC_DIR` (SPA at `/`), `AXIS_ENABLE_DEBUG=1` (required for `POST /debug/game-states` file dumps; optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_GAME_STORE_DIR` (filesystem event-log store), or Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`). Lobby passkeys: `AXIS_WEBAUTHN_RP_ID` and `AXIS_WEBAUTHN_RP_ORIGIN` (defaults `localhost` / `http://localhost:5173`). Dev-only name login: `AXIS_DEV_AUTH=1` enables `POST /lobby/dev/session` (never on Fly). `GET /games/{id}/debug` returns the live `GameResponse` dump and is always available (used for Fly live-game inspection).
+Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_CONFIG_DIR` (defaults to `config`; loads `components/`, `profiles/`, `strings/`), `AXIS_STATIC_DIR` (SPA at `/`), `AXIS_ENABLE_DEBUG=1` (required for `POST /debug/game-states` file dumps; optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_STORE` (`fs` / `tigris` / `memory` — pins the store; when unset, auto-try Tigris → fs → memory), `AXIS_GAME_STORE_DIR` (filesystem event-log store), Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`). Lobby passkeys: `AXIS_WEBAUTHN_RP_ID` and `AXIS_WEBAUTHN_RP_ORIGIN` (defaults `localhost` / `http://localhost:5173`). Dev-only name login: `AXIS_DEV_AUTH=1` enables `POST /lobby/dev/session` (never on Fly). `GET /games/{id}/debug` returns the live `GameResponse` dump and is always available (used for Fly live-game inspection).
 
 #### Host CLI (`axis-cli`)
 
@@ -78,7 +78,7 @@ Also: `scenario list`, `scenario expand <derivation.json>`, `scenario expand --p
 - `AXIS_CONFIG_DIR` — config library root for compose (defaults to workspace `config/`). Prefer component refs and/or **inline** `GameConfigLayer` steps in `derivation.json`.
 - `--store fs` (default) — requires `AXIS_GAME_STORE_DIR`.
 - `--store tigris` — requires `BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (optional `AWS_ENDPOINT_URL_S3` / `AWS_REGION`); no memory/fs fallback.
-- Play (local): start `axis-server` with the **same** `AXIS_GAME_STORE_DIR` and `AXIS_DEV_AUTH=1`; if Cloud/AWS bucket env is set, `axis-server` may prefer Tigris over the fs dir — unset bucket/AWS keys for a dedicated local store. Log in as the player you attached seats to, open `/game/{id}`.
+- Play (local): start `axis-server` with the **same** `AXIS_GAME_STORE_DIR` and `AXIS_DEV_AUTH=1`; if Cloud/AWS bucket env is set, pin `AXIS_STORE=fs` so auto-detect does not pick Tigris. Log in as the player you attached seats to, open `/game/{id}`.
 
 ### Client (TypeScript/React)
 
