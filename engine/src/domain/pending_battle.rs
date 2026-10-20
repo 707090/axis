@@ -76,6 +76,7 @@ impl GameState {
                 let territory = *territory_id.resolve(&self.rules);
                 if territory.kind == TerritoryKind::Land
                     && self.owner(territory_id).map(|p| p.id) == Some(self.current_power)
+                    && self.turn_history.controlled_at_turn_start(territory_id, self.current_power)
                     && !self.turn_history.has_rocket_resolved(territory_id)
                     && placement.is_rocket_operational(&self.rules, territory.ipc_value)
                     && self.has_eligible_rocket_target(territory_id)
@@ -157,23 +158,18 @@ impl GameState {
         pending.iter().copied().filter(|battle| priority(battle.kind) == current_priority).collect()
     }
 
-    /// Territories within [`ROCKET_RANGE`] of `origin` (board BFS; skips impassable).
-    pub fn territories_within_rocket_range(&self, origin: TerritoryId) -> impl Iterator<Item = (Territory, u16)> + '_ {
-        self.rules.board.territories_within(origin, ROCKET_RANGE)
-    }
-
     /// Hostile BombingTarget that lists Rockets in `source` and is in rocket range of `airbase`.
     pub fn is_eligible_rocket_target(&self, airbase: TerritoryId, target: TerritoryId) -> bool {
         let territory = *target.resolve(&self.rules);
         airbase != target
-            && self.territories_within_rocket_range(airbase).find(|(t, _)| t.id == target).is_some_and(|(_, distance)| (1..=ROCKET_RANGE).contains(&distance))
+            && self.rules.board.territories_within(airbase, ROCKET_RANGE).any(|(t, _)| t.id == target)
             && territory.kind == TerritoryKind::Land
             && self.is_territory_hostile(territory, self.current_power())
             && self.structure_at(target).is_some_and(|placement| placement.is_bombing_target_for_source(&self.rules, BombingTargetSource::Rockets))
     }
 
     pub fn has_eligible_rocket_target(&self, airbase: TerritoryId) -> bool {
-        self.territories_within_rocket_range(airbase).any(|(territory, distance)| distance >= 1 && self.is_eligible_rocket_target(airbase, territory.id))
+        self.rules.board.territories_within(airbase, ROCKET_RANGE).any(|(territory, _)| self.is_eligible_rocket_target(airbase, territory.id))
     }
 
     /// Hostile land with attacking land units and no real fight (empty or AAA-only, no air).

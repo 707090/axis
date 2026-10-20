@@ -56,6 +56,33 @@ fn no_pending_without_rockets_tech() {
 }
 
 #[test]
+fn no_pending_from_airbase_conquered_this_turn() {
+    // Both lands start Blue: IC on A (hostile target), airbase on B.
+    let game_config = GameConfigBuilder::new("rockets-conquered-airbase")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .unit(&UNIT_INFANTRY)
+        .catalog_territories(vec![Territory::land(2, BLUE), Territory::land(2, BLUE)])
+        .edge(HOME_A, HOME_B)
+        .structure(industrial_complex_with_rockets())
+        .structure(airbase())
+        .structure_at(HOME_A, 0u16)
+        .structure_at(HOME_B, 1u16)
+        .expect_build("rockets conquered airbase");
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    grant_rockets(&mut state);
+    state.phase = TurnPhase::CombatSelectBattle;
+
+    // Conquer the airbase territory this turn — current owner Red, but not since turn start.
+    state.control.insert(HOME_B, RED);
+
+    assert!(state.owner(HOME_B).map(|p| p.id) == Some(RED));
+    assert!(!state.turn_history.controlled_at_turn_start(HOME_B, RED));
+    assert!(state.pending_battles().is_empty());
+}
+
+#[test]
 fn no_pending_when_airbase_damage_at_or_above_half_cap() {
     let game_config = rockets_adjacent_config();
     let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
