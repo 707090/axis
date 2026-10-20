@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use educe::Educe;
 
 use super::catalog::{CatalogResolved, StructureId, TechId, TerritoryId};
-use super::research::ResearchRules;
 use super::rules::ValidateError;
 use super::stack::UnitStacks;
 use super::tech::{effective_cost, structure_repair_ipc_cost};
@@ -30,13 +29,13 @@ impl Purchases {
 
     /// Combined IPC cost of units, structures, and repairs. `None` on `u16` overflow.
     ///
-    /// Unit costs use [`effective_cost`](super::tech::effective_cost) so Improved Shipyards
-    /// discounts apply when `owned` contains that tech and `research` supplies the table.
+    /// Unit costs use [`effective_cost`](super::tech::effective_cost) so UnitStatAdjustment
+    /// cost deltas (e.g. Improved Shipyards) apply when their `requires_tech` is owned.
     /// Repair costs use [`structure_repair_ipc_cost`](super::tech::structure_repair_ipc_cost)
     /// so Increased Factory Production half-price repairs apply when owned.
-    pub fn total_cost(&self, rules: &Rules, owned: &BTreeSet<TechId>, research: Option<&ResearchRules>) -> Option<u16> {
+    pub fn total_cost(&self, rules: &Rules, owned: &BTreeSet<TechId>) -> Option<u16> {
         let units = self.units.iter().try_fold(0u16, |acc, stack| {
-            let unit_cost = effective_cost(stack.unit.resolve(&rules), owned, research);
+            let unit_cost = effective_cost(stack.unit.resolve(&rules), owned);
             acc.checked_add(unit_cost.checked_mul(stack.count)?)
         })?;
         let structures = self.structures.total_cost(rules)?;
@@ -233,7 +232,7 @@ mod tests {
             repairs: StructureRepairs::new(),
         };
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        assert_eq!(purchases.total_cost(&rules, &BTreeSet::new(), None), None);
+        assert_eq!(purchases.total_cost(&rules, &BTreeSet::new()), None);
     }
 
     #[test]

@@ -3,7 +3,6 @@ mod error;
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::Resolve;
 use crate::domain::purchases::Purchases;
-use crate::domain::research::ResearchRules;
 use crate::domain::stack::UnitPred;
 use crate::domain::state::GameState;
 use crate::domain::structure::{StructureRepairReason, purchase_deploy_caps};
@@ -27,7 +26,7 @@ struct PlannedPurchase {
     mobilization_zone: Purchases,
 }
 
-fn plan_purchase(state: &GameState, action: &PurchaseAction, research: Option<&ResearchRules>) -> Result<PlannedPurchase, PurchaseError> {
+fn plan_purchase(state: &GameState, action: &PurchaseAction) -> Result<PlannedPurchase, PurchaseError> {
     // Unit orders must belong to the active power and carriers must have empty cargo.
     for stack in action.orders.units.iter() {
         if !state.current_power().matches(&state.rules, stack) {
@@ -100,9 +99,9 @@ fn plan_purchase(state: &GameState, action: &PurchaseAction, research: Option<&R
         });
     }
 
-    // Total IPC cost must fit in the wallet (Improved Shipyards discounts when owned).
+    // Total IPC cost must fit in the wallet (Improved Shipyards cost deltas when owned).
     let owned = owned_techs(&state.techs, state.current_power);
-    let ipc_cost = action.orders.total_cost(&state.rules, owned, research).ok_or(PurchaseError::CostOverflow)?;
+    let ipc_cost = action.orders.total_cost(&state.rules, owned).ok_or(PurchaseError::CostOverflow)?;
     let have = state.ipc_of(state.current_power);
     if ipc_cost > have {
         return Err(PurchaseError::InsufficientIpc { need: ipc_cost, have });
@@ -120,8 +119,8 @@ fn plan_purchase(state: &GameState, action: &PurchaseAction, research: Option<&R
 /// mutation. Planning checks unit ownership, carrier cargo, repair eligibility,
 /// deploy capacity, and total IPC; commit deducts IPC, applies repairs, and records
 /// the mobilization zone only when planning succeeds.
-pub fn apply(state: &mut GameState, action: PurchaseAction, research: Option<&ResearchRules>) -> Result<(), PurchaseError> {
-    let planned = plan_purchase(state, &action, research)?;
+pub fn apply(state: &mut GameState, action: PurchaseAction) -> Result<(), PurchaseError> {
+    let planned = plan_purchase(state, &action)?;
 
     // Deduct IPC and apply immediate structure repairs.
     *state.ipc_mut_of(state.current_power) -= planned.ipc_cost;
@@ -184,7 +183,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
-        apply(&mut state, purchase, None).unwrap();
+        apply(&mut state, purchase).unwrap();
         assert_eq!(state.ipc_of(state.current_power), 18);
         assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 0);
     }
@@ -205,7 +204,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
-        let err = apply(&mut state, purchase, None).unwrap_err();
+        let err = apply(&mut state, purchase).unwrap_err();
         assert!(matches!(err, PurchaseError::InvalidStructureRepair { .. }));
     }
 
@@ -338,7 +337,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 4),
         });
-        apply(&mut state, purchase, None).unwrap();
+        apply(&mut state, purchase).unwrap();
         // Half price: 4 damage for 2 IPC (starting wallet 20).
         assert_eq!(state.ipc_of(state.current_power), 18);
         assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 0);
@@ -405,7 +404,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 1),
         });
-        apply(&mut state, purchase, None).unwrap();
+        apply(&mut state, purchase).unwrap();
         assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(2));
         assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 1);
     }
@@ -426,59 +425,46 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
-        apply(&mut state, purchase, None).unwrap();
+        apply(&mut state, purchase).unwrap();
         assert!(state.mobilization_zone.units.is_empty());
     }
 
     fn shipyards_research_config() -> GameConfig {
-        use crate::domain::api::openapi_gen::{self, Options, ResearchRules as WireResearchRules};
+        use crate::domain::api::openapi_gen::{UnitAbility, UnitAbilityStatAdjustmentStats};
         use crate::domain::catalog::test::{UNIT_DESTROYER, alliances_axis, powers_red};
         use crate::domain::rules::test::GameConfigBuilder;
         use crate::domain::structure::test::industrial_complex;
         use crate::domain::tech::ids;
-        use std::collections::BTreeMap;
 
-        let mut game_config = GameConfigBuilder::new("shipyards-purchase")
+        let mut destroyer = UNIT_DESTROYER.clone();
+        destroyer.abilities.push(
+            UnitAbility::stat_adjustment(UnitAbilityStatAdjustmentStats {
+                attack: None,
+                defense: None,
+                movement: None,
+                cost: Some(-2),
+            })
+            .requiring_tech(ids::IMPROVED_SHIPYARDS.get()),
+        );
+        GameConfigBuilder::new("shipyards-purchase")
             .alliances(alliances_axis())
             .powers(powers_red())
-            .units([&UNIT_DESTROYER])
+            .units([destroyer])
             .land(3, RED)
             .sea()
             .edge(0u16, 1u16)
             .structure(industrial_complex())
             .structure_at(0u16, 0u16)
-            .expect_build("shipyards purchase");
-        game_config.rules.techs = openapi_gen::RulesOverlayTechs {
-            additional_properties: BTreeMap::from([(ids::IMPROVED_SHIPYARDS.get().to_string(), openapi_gen::Tech {})]),
-        };
-        if let Some(en) = game_config.strings.as_mut().and_then(|s| s.additional_properties.get_mut("en")) {
-            en.insert_tech(ids::IMPROVED_SHIPYARDS.get(), "Improved Shipyards");
-        }
-        game_config.rules.options = Some(Options {
-            research: Some(WireResearchRules {
-                dice_cost: 5,
-                success_threshold: 1,
-                charts: vec![vec![ids::IMPROVED_SHIPYARDS.get()]],
-                shipyard_discounts: Some(openapi_gen::ResearchRulesShipyardDiscounts {
-                    additional_properties: BTreeMap::from([("0".into(), 2)]),
-                }),
-            }),
-            ..Default::default()
-        });
-        game_config.validate().expect("shipyards purchase validates");
-        game_config
+            .expect_build("shipyards purchase")
     }
 
     #[test]
     fn improved_shipyards_discount_applies_when_tech_owned() {
-        use crate::domain::catalog::CatalogResolved;
-        use crate::domain::research::ResearchRules;
         use crate::domain::tech::ids;
         use std::collections::BTreeSet;
 
         let game_config = shipyards_research_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let research = ResearchRules::expect_from_wire(&rules, game_config.rules.options.as_ref().unwrap().research.as_ref().unwrap());
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.techs.insert(RED, BTreeSet::from([ids::IMPROVED_SHIPYARDS]));
         let starting_ipc = state.ipc_of(RED);
@@ -490,18 +476,14 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::new(),
         });
-        apply(&mut state, purchase, Some(&research)).unwrap();
+        apply(&mut state, purchase).unwrap();
         assert_eq!(state.ipc_of(RED), starting_ipc - (destroyer_cost - 2));
     }
 
     #[test]
     fn improved_shipyards_no_discount_without_tech() {
-        use crate::domain::catalog::CatalogResolved;
-        use crate::domain::research::ResearchRules;
-
         let game_config = shipyards_research_config();
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let research = ResearchRules::expect_from_wire(&rules, game_config.rules.options.as_ref().unwrap().research.as_ref().unwrap());
         let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         let starting_ipc = state.ipc_of(RED);
         let destroyer_cost = rules.expect_unit(UnitId::new(0)).stats.cost;
@@ -512,7 +494,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::new(),
         });
-        apply(&mut state, purchase, Some(&research)).unwrap();
+        apply(&mut state, purchase).unwrap();
         assert_eq!(state.ipc_of(RED), starting_ipc - destroyer_cost);
     }
 }

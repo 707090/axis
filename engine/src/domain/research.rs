@@ -1,7 +1,5 @@
-use std::collections::BTreeMap;
-
-use super::catalog::{CatalogResolved, Tech, TechId, UnitId};
-use super::rules::{CatalogKind, ValidateError};
+use super::catalog::{CatalogResolved, Tech, TechId};
+use super::rules::ValidateError;
 use crate::domain::api::openapi_gen;
 use crate::domain::rules::Rules;
 
@@ -14,8 +12,6 @@ pub struct ResearchRules {
     pub success_threshold: u16,
     /// Breakthrough charts; breakthrough picks uniformly among unowned entries.
     pub charts: Vec<Vec<Tech>>,
-    /// Improved Shipyards IPC discount per unit (subtracted from purchase cost).
-    pub shipyard_discounts: BTreeMap<UnitId, u16>,
 }
 
 impl CatalogResolved for ResearchRules {
@@ -39,42 +35,19 @@ impl CatalogResolved for ResearchRules {
             }
             charts.push(techs);
         }
-        let mut shipyard_discounts = BTreeMap::new();
-        if let Some(discounts) = wire.shipyard_discounts.as_ref() {
-            for (key, &discount) in &discounts.additional_properties {
-                let Ok(raw) = key.parse::<u16>() else {
-                    return Err(ValidateError::InvalidCatalogKey {
-                        kind: CatalogKind::Unit,
-                        key: key.clone(),
-                    });
-                };
-                let unit_id = UnitId::new(raw);
-                rules.try_unit(unit_id).map_err(|_| ValidateError::UnknownShipyardDiscountUnit(unit_id))?;
-                shipyard_discounts.insert(unit_id, discount);
-            }
-        }
         Ok(ResearchRules {
             dice_cost: wire.dice_cost,
             success_threshold: wire.success_threshold,
             charts,
-            shipyard_discounts,
         })
     }
 
     fn to_wire(_catalogs: &Rules, research: &ResearchRules) -> openapi_gen::ResearchRules {
         let charts = research.charts.iter().map(|chart| chart.iter().map(|tech| tech.id.get()).collect()).collect();
-        let shipyard_discounts = if research.shipyard_discounts.is_empty() {
-            None
-        } else {
-            Some(openapi_gen::ResearchRulesShipyardDiscounts {
-                additional_properties: research.shipyard_discounts.iter().map(|(&unit_id, &discount)| (unit_id.get().to_string(), discount)).collect(),
-            })
-        };
         openapi_gen::ResearchRules {
             dice_cost: research.dice_cost,
             success_threshold: research.success_threshold,
             charts,
-            shipyard_discounts,
         }
     }
 }

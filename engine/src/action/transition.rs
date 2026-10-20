@@ -44,7 +44,7 @@ impl GameState {
                 let research = research.as_ref().expect("Research phase requires rules.options.research");
                 research::apply_select_chart(self, research, chart, rng)?
             }
-            PhaseAction::Purchase(action) => self.attempt_purchase(action, research.as_ref())?,
+            PhaseAction::Purchase(action) => self.attempt_purchase(action)?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(movement, rng)?,
             PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(*territory.resolve(rules), kind, rng)?,
             PhaseAction::SelectRocketTarget { target } => {
@@ -159,8 +159,8 @@ impl GameState {
         }
     }
 
-    fn attempt_purchase(&mut self, action: PurchaseAction, research: Option<&ResearchRules>) -> Result<TurnPhase, NextPhaseError> {
-        purchase::apply(self, action, research)?;
+    fn attempt_purchase(&mut self, action: PurchaseAction) -> Result<TurnPhase, NextPhaseError> {
+        purchase::apply(self, action)?;
         Ok(self.begin_combat_move())
     }
 

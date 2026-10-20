@@ -3,13 +3,16 @@
 //! Combat, movement, purchase, and collect-income call sites use these helpers and never branch on
 //! tech ids themselves. Well-known [`ids`] must match the tech catalog entries used in research
 //! charts / fixtures so each modifier attaches to the correct breakthrough.
+//!
+//! Unit stat modifiers (Super Subs, Jet Fighters attack, Long-Range Aircraft, Improved Shipyards)
+//! are data-driven via [`UnitAbilityStatAdjustment`](crate::domain::api::openapi_gen::UnitAbilityStatAdjustment)
+//! abilities gated with `requires_tech`. The `effective_*` helpers sum those active deltas.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-use super::api::openapi_gen::{StructureCap, UnitAbilityTag, UnitDomain};
+use super::api::openapi_gen::{StructureCap, UnitAbilityBase, UnitAbilityStatAdjustmentStats, UnitAbilityTag};
 use super::catalog::{PowerId, TechId, Unit};
-use super::research::ResearchRules;
 use super::stack::BattleSide;
 use crate::random::GameRng;
 
@@ -57,21 +60,45 @@ pub fn power_owns(techs: &BTreeMap<PowerId, BTreeSet<TechId>>, power: PowerId, t
     owned_techs(techs, power).contains(&tech)
 }
 
-/// Attack value after Super Subs / Jets. Support bonuses are still added by the caller.
-pub fn effective_attack(unit: &Unit, owned: &BTreeSet<TechId>) -> u16 {
-    let mut attack = unit.stats.attack;
-    if owned.contains(&ids::SUPER_SUBMARINES) && unit.has_ability(UnitAbilityTag::Submersible) {
-        attack = attack.max(3);
+fn apply_stat_delta(base: u16, delta: i32) -> u16 {
+    let sum = i32::from(base).saturating_add(delta);
+    if sum <= 0 {
+        0
+    } else if sum >= i32::from(u16::MAX) {
+        u16::MAX
+    } else {
+        sum as u16
     }
-    if owned.contains(&ids::JET_FIGHTERS) && unit.has_ability(UnitAbilityTag::JetUpgradable) {
-        attack = attack.max(4);
-    }
-    attack
 }
 
-/// Defense value. Jets are attack-4 in G40 Chart 2; defense is unchanged for this slice.
-pub fn effective_defense(unit: &Unit, _owned: &BTreeSet<TechId>) -> u16 {
-    unit.stats.defense
+fn active_stat_deltas<'a>(unit: &'a Unit, owned: &'a BTreeSet<TechId>) -> impl Iterator<Item = &'a UnitAbilityStatAdjustmentStats> + 'a {
+    unit.abilities.iter().filter_map(move |entry| {
+        if !entry.is_active(|_| false, owned) {
+            return None;
+        }
+        match entry.base() {
+            UnitAbilityBase::UnitAbilityStatAdjustment(adj) => Some(&adj.stats),
+            _ => None,
+        }
+    })
+}
+
+fn sum_stat_field(unit: &Unit, owned: &BTreeSet<TechId>, base: u16, field: impl Fn(&UnitAbilityStatAdjustmentStats) -> Option<i64>) -> u16 {
+    let delta: i32 = active_stat_deltas(unit, owned).filter_map(|stats| field(stats)).fold(0i32, |acc, d| {
+        acc.saturating_add(i32::try_from(d).unwrap_or(if d < 0 { i32::MIN } else { i32::MAX }))
+    });
+    apply_stat_delta(base, delta)
+}
+
+/// Attack value after active [`UnitStatAdjustment`](crate::domain::api::openapi_gen::UnitAbilityStatAdjustmentAbility)
+/// deltas. Support bonuses are still added by the caller.
+pub fn effective_attack(unit: &Unit, owned: &BTreeSet<TechId>) -> u16 {
+    sum_stat_field(unit, owned, unit.stats.attack, |s| s.attack)
+}
+
+/// Defense value after active UnitStatAdjustment deltas.
+pub fn effective_defense(unit: &Unit, owned: &BTreeSet<TechId>) -> u16 {
+    sum_stat_field(unit, owned, unit.stats.defense, |s| s.defense)
 }
 
 /// Combat roll policy for one firer on `side`. Heavy Bombers apply only when attacking.
@@ -102,26 +129,14 @@ pub fn aaa_threshold(owned: &BTreeSet<TechId>) -> u16 {
     if owned.contains(&ids::RADAR) { 2 } else { 1 }
 }
 
-/// Movement / fuel budget after Long-Range Aircraft (`UnitDomain::Air` only).
+/// Movement / fuel budget after active UnitStatAdjustment deltas.
 pub fn effective_movement(unit: &Unit, owned: &BTreeSet<TechId>) -> u16 {
-    let mut movement = unit.stats.movement;
-    if owned.contains(&ids::LONG_RANGE_AIRCRAFT) && unit.domain == UnitDomain::Air {
-        movement = movement.saturating_add(1);
-    }
-    movement
+    sum_stat_field(unit, owned, unit.stats.movement, |s| s.movement)
 }
 
-/// Purchase IPC for one unit after Improved Shipyards discounts (floored at 0).
-pub fn effective_cost(unit: &Unit, owned: &BTreeSet<TechId>, research: Option<&ResearchRules>) -> u16 {
-    let base = unit.stats.cost;
-    if !owned.contains(&ids::IMPROVED_SHIPYARDS) {
-        return base;
-    }
-    let Some(research) = research else {
-        return base;
-    };
-    let discount = research.shipyard_discounts.get(&unit.id).copied().unwrap_or(0);
-    base.saturating_sub(discount)
+/// Purchase IPC for one unit after active UnitStatAdjustment cost deltas (floored at 0).
+pub fn effective_cost(unit: &Unit, owned: &BTreeSet<TechId>) -> u16 {
+    sum_stat_field(unit, owned, unit.stats.cost, |s| s.cost)
 }
 
 /// Mobilize capacity after Increased Factory Production (damage caps are not boosted).
@@ -163,12 +178,11 @@ pub fn war_bonds_bonus_ipc(owned: &BTreeSet<TechId>, rng: &mut dyn GameRng) -> u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::{self, Unit as WireUnit};
+    use crate::domain::api::openapi_gen::{self, Unit as WireUnit, UnitAbility, UnitAbilityStatAdjustmentStats};
     use crate::domain::catalog::UnitId;
     use crate::domain::catalog::test::{UNIT_BOMBER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE};
     use crate::domain::rules::Rules;
     use crate::domain::rules::test::GameConfigBuilder;
-    use std::collections::BTreeMap;
 
     fn catalogs_with(units: impl IntoIterator<Item = WireUnit>) -> openapi_gen::GameConfig {
         GameConfigBuilder::new("tech-facade").alliance().power(0u16, 40).units(units).land(2, 0u16).expect_build("tech-facade")
@@ -230,36 +244,40 @@ mod tests {
 
     #[test]
     fn shipyards_apply_configured_discount() {
-        use crate::domain::api::openapi_gen::{Options, ResearchRules as WireResearchRules};
-        use crate::domain::catalog::CatalogResolved;
         use crate::domain::catalog::test::{UNIT_DESTROYER, UNIT_TRANSPORT};
 
-        let mut game_config =
-            GameConfigBuilder::new("shipyards").alliance().power(0u16, 40).units([&UNIT_DESTROYER, &UNIT_TRANSPORT]).land(2, 0u16).expect_build("shipyards");
-        game_config.rules.techs = openapi_gen::RulesOverlayTechs {
-            additional_properties: BTreeMap::from([("3".into(), openapi_gen::Tech {})]),
+        let destroyer = {
+            let mut u = UNIT_DESTROYER.clone();
+            u.abilities.push(
+                UnitAbility::stat_adjustment(UnitAbilityStatAdjustmentStats {
+                    attack: None,
+                    defense: None,
+                    movement: None,
+                    cost: Some(-2),
+                })
+                .requiring_tech(ids::IMPROVED_SHIPYARDS.get()),
+            );
+            u
         };
-        if let Some(en) = game_config.strings.as_mut().and_then(|s| s.additional_properties.get_mut("en")) {
-            en.insert_tech(3u16, "Improved Shipyards");
-        }
-        game_config.rules.options = Some(Options {
-            research: Some(WireResearchRules {
-                dice_cost: 5,
-                success_threshold: 1,
-                charts: vec![vec![3]],
-                shipyard_discounts: Some(openapi_gen::ResearchRulesShipyardDiscounts {
-                    additional_properties: BTreeMap::from([("0".into(), 2), ("1".into(), 3)]),
-                }),
-            }),
-            ..Default::default()
-        });
-        game_config.validate().expect("valid");
+        let transport = {
+            let mut u = UNIT_TRANSPORT.clone();
+            u.abilities.push(
+                UnitAbility::stat_adjustment(UnitAbilityStatAdjustmentStats {
+                    attack: None,
+                    defense: None,
+                    movement: None,
+                    cost: Some(-3),
+                })
+                .requiring_tech(ids::IMPROVED_SHIPYARDS.get()),
+            );
+            u
+        };
+        let game_config = GameConfigBuilder::new("shipyards").alliance().power(0u16, 40).units([destroyer, transport]).land(2, 0u16).expect_build("shipyards");
         let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
-        let research = ResearchRules::expect_from_wire(&rules, game_config.rules.options.as_ref().unwrap().research.as_ref().unwrap());
         let destroyer = unit(&rules, 0);
         let owned = BTreeSet::from([ids::IMPROVED_SHIPYARDS]);
-        assert_eq!(effective_cost(destroyer, &owned, Some(&research)), destroyer.stats.cost - 2);
-        assert_eq!(effective_cost(destroyer, &BTreeSet::new(), Some(&research)), destroyer.stats.cost);
+        assert_eq!(effective_cost(destroyer, &owned), destroyer.stats.cost - 2);
+        assert_eq!(effective_cost(destroyer, &BTreeSet::new()), destroyer.stats.cost);
     }
 
     #[test]
