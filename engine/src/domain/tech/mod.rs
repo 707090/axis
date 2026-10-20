@@ -27,9 +27,9 @@ pub mod ids {
     pub const RADAR: TechId = TechId(5);
     /// Chart 1 — War Bonds (Collect Income bonus die).
     pub const WAR_BONDS: TechId = TechId(6);
-    /// Increased Factory Production (G40 Chart 1). Minor mobilize 3→4, major 10→12;
-    /// IPC-scaled mobilize caps gain 25% rounded up; structure repairs are half price.
-    /// Bombing damage caps are unchanged.
+    /// Increased Factory Production (G40 Chart 1). Mobilize caps gain +20% rounded up
+    /// (`n + n.div_ceil(5)`), matching G40 minor 3→4 / major 10→12; structure repairs
+    /// are half price. Bombing damage caps are unchanged.
     pub const INCREASED_FACTORY_PRODUCTION: TechId = TechId(7);
 }
 
@@ -121,21 +121,15 @@ pub fn effective_cost(unit: &Unit, owned: &BTreeSet<TechId>, research: Option<&R
 
 /// Mobilize capacity after Increased Factory Production (damage caps are not boosted).
 ///
-/// G40: minor constant 3 → 4, major constant 10 → 12. Other constant values are
-/// unchanged. IPC-scaled caps (`TerritoryIpc` / `DoubleTerritoryIpc`): +25% of the
-/// resolved value, rounding up (`n + n.div_ceil(4)`).
+/// All resolved caps (constant or IPC-scaled) gain +20% rounded up:
+/// `n + n.div_ceil(5)`. That matches G40 minor 3→4 and major 10→12, and applies
+/// the same rule to arbitrary constants and territory-IPC values.
 pub fn boosted_mobilize_cap(cap: &StructureCap, territory_ipc: u16, owned: &BTreeSet<TechId>) -> u16 {
     let base = cap.resolve(territory_ipc);
-    if !owned.contains(&ids::INCREASED_FACTORY_PRODUCTION) {
-        return base;
-    }
-    match cap {
-        StructureCap::StructureCapConstant(_) => match base {
-            3 => 4,
-            10 => 12,
-            _ => base,
-        },
-        StructureCap::StructureCapIpc(_) => base.saturating_add(base.div_ceil(4)),
+    if owned.contains(&ids::INCREASED_FACTORY_PRODUCTION) {
+        base.saturating_add(base.div_ceil(5))
+    } else {
+        base
     }
 }
 
@@ -276,22 +270,19 @@ mod tests {
     }
 
     #[test]
-    fn increased_factory_production_raises_minor_and_major_mobilize_caps() {
+    fn increased_factory_production_boosts_mobilize_caps_twenty_percent_rounding_up() {
         let owned = BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]);
+        // Constant: G40 minor/major and arbitrary values.
         assert_eq!(boosted_mobilize_cap(&StructureCap::constant(3), 8, &owned), 4);
         assert_eq!(boosted_mobilize_cap(&StructureCap::constant(10), 2, &owned), 12);
-        // Damage-cap constants and other values are not remapped.
-        assert_eq!(boosted_mobilize_cap(&StructureCap::constant(6), 8, &owned), 6);
-        assert_eq!(boosted_mobilize_cap(&StructureCap::constant(20), 2, &owned), 20);
+        assert_eq!(boosted_mobilize_cap(&StructureCap::constant(6), 8, &owned), 8);
+        assert_eq!(boosted_mobilize_cap(&StructureCap::constant(20), 2, &owned), 24);
         assert_eq!(boosted_mobilize_cap(&StructureCap::constant(3), 8, &BTreeSet::new()), 3);
-    }
-
-    #[test]
-    fn increased_factory_production_boosts_ipc_mobilize_caps_twenty_five_percent_rounding_up() {
-        let owned = BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]);
+        // IPC-scaled resolved values use the same +20% ceil.
         assert_eq!(boosted_mobilize_cap(&StructureCap::territory_ipc(), 1, &owned), 2);
         assert_eq!(boosted_mobilize_cap(&StructureCap::territory_ipc(), 3, &owned), 4);
         assert_eq!(boosted_mobilize_cap(&StructureCap::territory_ipc(), 4, &owned), 5);
+        assert_eq!(boosted_mobilize_cap(&StructureCap::territory_ipc(), 5, &owned), 6);
         assert_eq!(boosted_mobilize_cap(&StructureCap::territory_ipc(), 8, &owned), 10);
         assert_eq!(boosted_mobilize_cap(&StructureCap::double_territory_ipc(), 4, &owned), 10);
         assert_eq!(boosted_mobilize_cap(&StructureCap::territory_ipc(), 3, &BTreeSet::new()), 3);
