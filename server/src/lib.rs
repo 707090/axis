@@ -786,7 +786,9 @@ pub async fn run() {
         "game_config default composed ruleset"
     );
 
-    let store = open_from_env().await.unwrap_or_else(|err| panic!("failed to open game store: {err}"));
+    let opened = open_from_env().unwrap_or_else(|err| panic!("failed to open game store: {err}"));
+    tracing::info!(kind = %opened.kind, label = %opened.label, "using game store");
+    let store = opened.store;
 
     let dev_auth = env::var("AXIS_DEV_AUTH").as_deref() == Ok("1");
     if dev_auth {

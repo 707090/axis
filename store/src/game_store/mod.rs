@@ -13,6 +13,9 @@ pub use memory::MemoryGameStore;
 pub use record::{PersistedDraft, PersistedGame};
 pub use s3::S3GameStore;
 
+use std::fmt;
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use uuid::Uuid;
 
@@ -39,23 +42,132 @@ pub trait GameStore: Send + Sync {
     async fn list_keys(&self, prefix: &str) -> Result<Vec<String>, String>;
 }
 
-/// Prefer Tigris/S3 when bucket + credentials are present; else filesystem; else memory.
-pub async fn open_from_env() -> Result<std::sync::Arc<dyn GameStore>, String> {
-    let has_bucket = std::env::var_os("BUCKET_NAME").is_some() || std::env::var_os("AWS_BUCKET_NAME").is_some();
-    let has_keys = std::env::var_os("AWS_ACCESS_KEY_ID").is_some() && std::env::var_os("AWS_SECRET_ACCESS_KEY").is_some();
+/// Backend selected by `AXIS_STORE` / CLI `--store`, or tried in [`OPEN_FROM_ENV_FALLBACK`] order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StoreKind {
+    /// Tigris / S3 via `BUCKET_NAME` / `AWS_*`.
+    Tigris,
+    /// Filesystem under `AXIS_GAME_STORE_DIR`.
+    Fs,
+    /// Process-local memory (no durable env).
+    Memory,
+}
 
-    if has_bucket && has_keys {
-        let store = S3GameStore::from_env()?;
-        tracing::info!(bucket = %std::env::var("BUCKET_NAME").or_else(|_| std::env::var("AWS_BUCKET_NAME")).unwrap_or_default(), "using S3/Tigris game store");
-        return Ok(std::sync::Arc::new(store));
+impl StoreKind {
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "tigris" | "s3" => Ok(Self::Tigris),
+            "fs" | "filesystem" => Ok(Self::Fs),
+            "memory" | "mem" => Ok(Self::Memory),
+            other => Err(format!("unknown store kind {other:?}; expected tigris, fs, or memory")),
+        }
     }
 
-    if let Some(dir) = std::env::var_os("AXIS_GAME_STORE_DIR") {
-        let path = std::path::PathBuf::from(dir);
-        tracing::info!(path = %path.display(), "using filesystem game store");
-        return Ok(std::sync::Arc::new(FsGameStore::new(path)));
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tigris => "tigris",
+            Self::Fs => "fs",
+            Self::Memory => "memory",
+        }
+    }
+}
+
+impl fmt::Display for StoreKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Historic `open_from_env` priority when `AXIS_STORE` is unset: Tigris → fs → memory.
+pub const OPEN_FROM_ENV_FALLBACK: &[StoreKind] = &[StoreKind::Tigris, StoreKind::Fs, StoreKind::Memory];
+
+/// Successfully opened store plus a human-readable label (`tigris:<bucket>`, path, or `memory`).
+pub struct OpenedStore {
+    pub store: Arc<dyn GameStore>,
+    pub kind: StoreKind,
+    pub label: String,
+}
+
+/// Construct one backend. Returns `Err` when that kind's required env is missing (or S3 client setup fails).
+pub fn open_store(kind: StoreKind) -> Result<OpenedStore, String> {
+    match kind {
+        StoreKind::Tigris => {
+            let store = S3GameStore::from_env()?;
+            let bucket = std::env::var("BUCKET_NAME").or_else(|_| std::env::var("AWS_BUCKET_NAME")).unwrap_or_else(|_| "unknown".into());
+            Ok(OpenedStore {
+                store: Arc::new(store),
+                kind,
+                label: format!("tigris:{bucket}"),
+            })
+        }
+        StoreKind::Fs => {
+            let store = FsGameStore::from_env()?;
+            let label = store.root_display();
+            Ok(OpenedStore {
+                store: Arc::new(store),
+                kind,
+                label,
+            })
+        }
+        StoreKind::Memory => Ok(OpenedStore {
+            store: Arc::new(MemoryGameStore::new()),
+            kind,
+            label: "memory".into(),
+        }),
+    }
+}
+
+/// Open via `AXIS_STORE` when set; otherwise try [`OPEN_FROM_ENV_FALLBACK`] and take the first `Ok`.
+///
+/// Callers log [`OpenedStore::kind`] / [`OpenedStore::label`] themselves.
+pub fn open_from_env() -> Result<OpenedStore, String> {
+    if let Some(raw) = std::env::var_os("AXIS_STORE") {
+        let raw = raw.to_string_lossy();
+        let kind = StoreKind::parse(raw.as_ref())?;
+        return open_store(kind);
     }
 
-    tracing::info!("using in-memory game store (set AXIS_GAME_STORE_DIR or Tigris/S3 env to persist)");
-    Ok(std::sync::Arc::new(MemoryGameStore::new()))
+    let mut errors = Vec::new();
+    for &kind in OPEN_FROM_ENV_FALLBACK {
+        match open_store(kind) {
+            Ok(opened) => return Ok(opened),
+            Err(err) => errors.push(format!("{kind}: {err}")),
+        }
+    }
+    Err(format!("no game store available ({})", errors.join("; ")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_store_kind() {
+        assert_eq!(StoreKind::parse("fs").unwrap(), StoreKind::Fs);
+        assert_eq!(StoreKind::parse("Tigris").unwrap(), StoreKind::Tigris);
+        assert_eq!(StoreKind::parse("memory").unwrap(), StoreKind::Memory);
+        assert!(StoreKind::parse("disk").is_err());
+    }
+
+    #[test]
+    fn open_memory_always_ok() {
+        let opened = open_store(StoreKind::Memory).unwrap();
+        assert_eq!(opened.kind, StoreKind::Memory);
+        assert_eq!(opened.label, "memory");
+    }
+
+    #[test]
+    fn open_fs_requires_dir_env() {
+        // SAFETY: test process; we restore afterward.
+        let prev = std::env::var_os("AXIS_GAME_STORE_DIR");
+        unsafe { std::env::remove_var("AXIS_GAME_STORE_DIR") };
+        let Err(err) = open_store(StoreKind::Fs) else {
+            panic!("expected fs open to fail without AXIS_GAME_STORE_DIR");
+        };
+        assert!(err.contains("AXIS_GAME_STORE_DIR"), "{err}");
+        match prev {
+            Some(v) => unsafe { std::env::set_var("AXIS_GAME_STORE_DIR", v) },
+            None => unsafe { std::env::remove_var("AXIS_GAME_STORE_DIR") },
+        }
+    }
 }

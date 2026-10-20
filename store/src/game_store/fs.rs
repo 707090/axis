@@ -20,6 +20,16 @@ impl FsGameStore {
         Self { root: root.into() }
     }
 
+    /// Filesystem store rooted at `AXIS_GAME_STORE_DIR`.
+    pub fn from_env() -> Result<Self, String> {
+        let dir = std::env::var_os("AXIS_GAME_STORE_DIR").ok_or_else(|| "AXIS_GAME_STORE_DIR must be set for filesystem game store".to_string())?;
+        Ok(Self::new(PathBuf::from(dir)))
+    }
+
+    pub fn root_display(&self) -> String {
+        self.root.display().to_string()
+    }
+
     fn path_for(&self, id: Uuid) -> PathBuf {
         self.root.join(object_key(id))
     }
