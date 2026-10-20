@@ -1,5 +1,6 @@
 //! Axis host-side CLI: agent-oriented store editor (scenarios + CRUD).
 
+mod action;
 mod crud;
 mod game;
 mod player;
@@ -44,6 +45,29 @@ enum Commands {
     Session(CrudCmd),
     /// Offline scenario authoring.
     Scenario(ScenarioCmd),
+    /// Sign a phase action with a lobby seat key (no HTTP).
+    Action(ActionCmd),
+}
+
+#[derive(Debug, Args)]
+struct ActionCmd {
+    #[command(subcommand)]
+    action: ActionVerb,
+}
+
+#[derive(Debug, Subcommand)]
+enum ActionVerb {
+    /// Sign an unsigned PhaseAction JSON; print SignedPhaseAction for curl.
+    Sign {
+        /// Persisted game UUID.
+        game: Uuid,
+        /// Power id (`1`) or power name (`Germany`) as stored on the lobby player seat.
+        #[arg(long)]
+        seat: String,
+        /// PhaseAction JSON path, or `-` for stdin (default).
+        #[arg(long, default_value = "-")]
+        file: String,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -106,6 +130,16 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             let opened = store_open::open_game_store(cli.store)?;
             session::run(opened.store.as_ref(), cmd).await
         }
+        Commands::Action(cmd) => {
+            let opened = store_open::open_game_store(cli.store)?;
+            run_action(opened.store.as_ref(), cmd).await
+        }
+    }
+}
+
+async fn run_action(store: &dyn axis_store::GameStore, cmd: ActionCmd) -> Result<(), Box<dyn std::error::Error>> {
+    match cmd.action {
+        ActionVerb::Sign { game, seat, file } => action::sign(store, game, &seat, &file).await,
     }
 }
 
