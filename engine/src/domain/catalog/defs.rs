@@ -4,8 +4,8 @@ use educe::Educe;
 
 use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use crate::domain::api::openapi_gen::{
-    CombatStats, HitConstraint, Structure as ApiStructure, StructureAbility, StructureCap, Tech as ApiTech, Territory as ApiTerritory, TerritoryKind,
-    TerritoryTrait, Unit as ApiUnit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
+    BombingTargetSource, CombatStats, HitConstraint, Structure as ApiStructure, StructureAbility, StructureCap, Tech as ApiTech, Territory as ApiTerritory,
+    TerritoryKind, TerritoryTrait, Unit as ApiUnit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
 };
 use crate::domain::rules::ValidateError;
 use crate::domain::stack::unit_matches_filter;
@@ -186,7 +186,7 @@ impl Structure {
     }
 
     /// Whether this structure accepts damage from the given bombing source kind.
-    pub fn accepts_bombing_source(&self, source: crate::domain::api::openapi_gen::BombingTargetSource) -> bool {
+    pub fn accepts_bombing_source(&self, source: BombingTargetSource) -> bool {
         self.abilities.iter().any(|ability| {
             matches!(
                 ability,

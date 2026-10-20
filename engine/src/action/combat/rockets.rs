@@ -1,7 +1,5 @@
-use crate::domain::catalog::Resolve;
-use crate::domain::catalog::TerritoryId;
-use crate::domain::combat::BattleKind;
-use crate::domain::combat::CombatError;
+use crate::domain::catalog::{Resolve, TerritoryId};
+use crate::domain::combat::{BattleKind, CombatError};
 use crate::domain::state::GameState;
 use crate::random::GameRng;
 

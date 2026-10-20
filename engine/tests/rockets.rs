@@ -3,11 +3,10 @@
 use std::collections::BTreeSet;
 
 use axis_engine::domain::api::convert::test::{decline_rocket_target, empty_combat_move, resolve_combat_kind, select_rocket_target};
-use axis_engine::domain::api::openapi_gen::{BombingTargetSource, Territory};
+use axis_engine::domain::api::openapi_gen::{BombingTargetSource, GameConfig, Territory};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{StructureId, TerritoryId};
-use axis_engine::domain::combat::BattleKind;
-use axis_engine::domain::combat::CombatError;
+use axis_engine::domain::combat::{BattleKind, CombatError};
 use axis_engine::domain::pending_battle::{PendingBattle, validate_battle_order};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::rules::test::GameConfigBuilder;
@@ -16,7 +15,7 @@ use axis_engine::domain::structure::test::{airbase, industrial_complex, industri
 use axis_engine::domain::tech::ids;
 use axis_engine::random::test::TestGameRng;
 
-fn rockets_adjacent_config() -> axis_engine::domain::api::openapi_gen::GameConfig {
+fn rockets_adjacent_config() -> GameConfig {
     GameConfigBuilder::new("rockets-adjacent")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())

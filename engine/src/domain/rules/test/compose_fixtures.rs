@@ -278,6 +278,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
     };
     use crate::domain::catalog::{PowerId, StructureId, TerritoryId, UnitId};
+    use crate::domain::structure::test::strategic_bombing_source;
 
     const AXIS: AllianceId = AllianceId(0);
     const ALLIES: AllianceId = AllianceId(1);
@@ -356,7 +357,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
             StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
                 ability: StructureAbilityBombingTargetAbility::BombingTarget,
                 max_damage: StructureCap::double_territory_ipc(),
-                source: crate::domain::structure::test::strategic_bombing_source(),
+                source: strategic_bombing_source(),
             }),
         ],
     )]

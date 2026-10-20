@@ -4,10 +4,9 @@ use super::catalog::{Territory, TerritoryId};
 use super::state::GameState;
 use crate::domain::api::openapi_gen::{BombingTargetSource, TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
-use crate::domain::combat::CombatError;
-use crate::domain::combat::{BattleKind, priority};
+use crate::domain::combat::{BattleKind, CombatError, priority};
 use crate::domain::stack::{BattleSide, BoardLayer, MoveAction, UnitStackSlice};
-use crate::domain::tech::{ids as tech_ids, power_owns};
+use crate::domain::tech::{ids, power_owns};
 
 /// Max hops for a rocket attack (G40).
 pub const ROCKET_RANGE: u16 = 4;
@@ -74,7 +73,7 @@ impl GameState {
                 battles.push(PendingBattle::new(territory.id, BattleKind::StrategicBombing));
             }
         }
-        if power_owns(&self.techs, self.current_power, tech_ids::ROCKETS) {
+        if power_owns(&self.techs, self.current_power, ids::ROCKETS) {
             for (&territory_id, placement) in self.structures.iter() {
                 let territory = *territory_id.resolve(&self.rules);
                 if territory.kind != TerritoryKind::Land {

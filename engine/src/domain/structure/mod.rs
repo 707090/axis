@@ -9,7 +9,9 @@ use super::purchases::StructureRepairs;
 use super::rules::Board;
 use super::rules::ValidateError;
 use crate::action::MobilizationError;
-use crate::domain::api::openapi_gen::{StructureAbility, StructurePlacement, StructureRepairReason as ApiStructureRepairReason, TerritoryKind};
+use crate::domain::api::openapi_gen::{
+    BombingTargetSource, StructureAbility, StructurePlacement, StructureRepairReason as ApiStructureRepairReason, TerritoryKind,
+};
 use crate::domain::rules::Rules;
 use crate::domain::state::GameState;
 use crate::domain::tech::{boosted_mobilize_cap, owned_techs};
@@ -30,7 +32,7 @@ impl StructureStack {
         self.structure.resolve(&rules).bombing_target_max_damage(territory_ipc)
     }
 
-    pub fn accepts_bombing_source(&self, rules: &Rules, source: crate::domain::api::openapi_gen::BombingTargetSource) -> bool {
+    pub fn accepts_bombing_source(&self, rules: &Rules, source: BombingTargetSource) -> bool {
         self.structure.resolve(&rules).accepts_bombing_source(source)
     }
 
