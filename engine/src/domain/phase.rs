@@ -2,7 +2,7 @@ use crate::domain::api::openapi_gen::{
     CombatStep as ApiCombatStep, CombatStepAaaCasualties, CombatStepAttackerDecision, CombatStepBombardCasualties, CombatStepCasualties,
     CombatStepSelectBombardment, CombatStepSubmerge, ResearchStep as ApiResearchStep, SbrRaidStep as ApiSbrRaidStep, TurnPhase as ApiTurnPhase,
     TurnPhaseCombat, TurnPhaseCombatMove, TurnPhaseCombatSelectBattle, TurnPhaseCommitInterceptors, TurnPhaseGameOver, TurnPhaseMobilization,
-    TurnPhaseNoncombatMove, TurnPhasePurchase, TurnPhaseResearch, TurnPhaseStrandedAircraftLanding, TurnPhaseStrategicBombing,
+    TurnPhaseNoncombatMove, TurnPhasePurchase, TurnPhaseResearch, TurnPhaseSelectRocketTarget, TurnPhaseStrandedAircraftLanding, TurnPhaseStrategicBombing,
 };
 use crate::domain::catalog::{AllianceId, PowerId};
 use crate::domain::stack::BattleSide;
@@ -110,6 +110,10 @@ pub enum TurnPhase {
     #[pattern(ApiTurnPhase::TurnPhaseCombatSelectBattle(_))]
     #[into(ApiTurnPhase::TurnPhaseCombatSelectBattle(TurnPhaseCombatSelectBattle {}))]
     CombatSelectBattle,
+    /// Choose a rocket target (or decline) for the active Rockets battle (airbase in `active_battle`).
+    #[pattern(ApiTurnPhase::TurnPhaseSelectRocketTarget(_))]
+    #[into(ApiTurnPhase::TurnPhaseSelectRocketTarget(TurnPhaseSelectRocketTarget {}))]
+    SelectRocketTarget,
     /// Active in-battle combat nest at the given step.
     #[pattern(ApiTurnPhase::TurnPhaseCombat(TurnPhaseCombat { step, .. }))]
     #[into(ApiTurnPhase::TurnPhaseCombat(TurnPhaseCombat { step: step.into() }))]
@@ -184,6 +188,7 @@ mod tests {
             TurnPhase::CombatMove,
             TurnPhase::CommitInterceptors { power: PowerId::new(1) },
             TurnPhase::CombatSelectBattle,
+            TurnPhase::SelectRocketTarget,
             TurnPhase::Combat {
                 step: CombatStep::AttackerDecision,
             },

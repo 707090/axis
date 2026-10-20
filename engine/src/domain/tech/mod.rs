@@ -31,6 +31,8 @@ pub mod ids {
     /// (`n + n.div_ceil(5)`), matching G40 minor 3→4 / major 10→12; structure repairs
     /// are half price. Bombing damage caps are unchanged.
     pub const INCREASED_FACTORY_PRODUCTION: TechId = TechId(7);
+    /// Chart 2 — Rockets (airbase rocket attacks during Conduct Combat).
+    pub const ROCKETS: TechId = TechId(8);
 }
 
 /// How many dice feed a single hit/damage outcome.

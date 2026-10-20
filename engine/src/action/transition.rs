@@ -47,6 +47,10 @@ impl GameState {
             PhaseAction::Purchase(action) => self.attempt_purchase(action, research.as_ref())?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(movement, rng)?,
             PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(*territory.resolve(rules), kind, rng)?,
+            PhaseAction::SelectRocketTarget { target } => {
+                combat::rockets::select_rocket_target(self, target, rng)?;
+                self.after_pending_resolved(rng)?
+            }
             PhaseAction::SelectBombardment(commitments) => self.attempt_select_bombardment(&commitments, rng)?,
             PhaseAction::SelectStacks(stacks) => match self.phase {
                 TurnPhase::Combat {
@@ -259,7 +263,13 @@ impl GameState {
         let land_step = opened.kind == BattleKind::Amphibious && opened.amphibious_target.is_none();
         let land = opened.territory;
         let battle_territory = opened.territory;
+        let opened_kind = opened.kind;
         self.active_battle = Some(opened);
+
+        if opened_kind == BattleKind::Rockets {
+            return Ok(TurnPhase::SelectRocketTarget);
+        }
+
         let power = self.current_power();
         combat::mark_participating_stacks_moved(&self.rules, &mut self.board, power, battle_territory);
 
@@ -613,16 +623,21 @@ impl GameState {
             return self.attempt_resolve_combat(land, BattleKind::Amphibious, rng);
         }
 
-        let stacks = self.board.fighting_stacks_at(territory_id);
-        // Territory capture
-        if stacks.filter_units(&self.rules, BattleSide::attacking(self.current_power) & UnitDomain::Land).has_any() && territory.kind == TerritoryKind::Land {
-            // end_battle should not be called if there are still defending units left.
-            debug_assert!(
-                !stacks.filter_units(&self.rules, BattleSide::defending(self.current_power)).has_any(),
-                "battle ended with defenders still present in land territory {territory:?}"
-            );
-            let current = self.current_power();
-            combat::decision::capture_territory(&mut self.control, &mut self.ipc, current, territory, &self.rules)?;
+        // SBR never captures the land — a Regular fight may still be pending at the same territory
+        // after the raid retreats bombers into Retreated.
+        if battle.kind != BattleKind::StrategicBombing {
+            let stacks = self.board.fighting_stacks_at(territory_id);
+            // Territory capture
+            if stacks.filter_units(&self.rules, BattleSide::attacking(self.current_power) & UnitDomain::Land).has_any() && territory.kind == TerritoryKind::Land
+            {
+                // end_battle should not be called if there are still defending units left.
+                debug_assert!(
+                    !stacks.filter_units(&self.rules, BattleSide::defending(self.current_power)).has_any(),
+                    "battle ended with defenders still present in land territory {territory:?}"
+                );
+                let current = self.current_power();
+                combat::decision::capture_territory(&mut self.control, &mut self.ipc, current, territory, &self.rules)?;
+            }
         }
 
         self.after_pending_resolved(rng)

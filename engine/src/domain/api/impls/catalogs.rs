@@ -164,6 +164,7 @@ fn structure_ability_label(ability: &StructureAbility) -> &'static str {
     match ability {
         StructureAbility::StructureAbilityMobilize(_) => "Mobilize",
         StructureAbility::StructureAbilityBombingTarget(_) => "BombingTarget",
+        StructureAbility::StructureAbilityRocketLaunch(_) => "RocketLaunch",
     }
 }
 
@@ -200,6 +201,7 @@ mod tests {
         StructureCap, UnitAbilityCargo, UnitAbilityCargoAbility, UnitFilterInclude,
     };
     use crate::domain::catalog::ids::StructureId;
+    use crate::domain::structure::test::strategic_bombing_source;
     use std::collections::BTreeMap;
 
     fn test_unit(id: u16) -> crate::domain::catalog::Unit {
@@ -293,6 +295,7 @@ mod tests {
                 StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
                     ability: StructureAbilityBombingTargetAbility::BombingTarget,
                     max_damage: StructureCap::double_territory_ipc(),
+                    source: strategic_bombing_source(),
                 }),
             ],
         };

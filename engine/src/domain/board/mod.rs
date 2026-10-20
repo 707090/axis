@@ -154,6 +154,38 @@ mod tests {
         let reached: Vec<_> = board.territories_within(tid(0), 0).map(|(t, d)| (t.id, d)).collect();
         assert_eq!(reached, [(tid(0), 0)]);
     }
+
+    #[test]
+    fn territories_within_skips_impassable_neighbors() {
+        use crate::domain::api::openapi_gen::TerritoryTrait;
+
+        let territories = BTreeMap::from([
+            (tid(0), ApiTerritory::land(1, RED)),
+            (
+                tid(1),
+                ApiTerritory::land_neutral(0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral),
+            ),
+            (tid(2), ApiTerritory::land(1, RED)),
+        ]);
+        let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
+        let board = Rules::from_maps(
+            &alliances_axis(),
+            &powers_red(),
+            &units,
+            &territories,
+            &BTreeMap::new(),
+            empty_techs(),
+            [(tid(0), tid(1)), (tid(1), tid(2))],
+            &[],
+            crate::domain::rules::Victory::default(),
+            None,
+        )
+        .expect("rules")
+        .board;
+
+        let reached: Vec<_> = board.territories_within(tid(0), 4).map(|(t, d)| (t.id, d)).collect();
+        assert_eq!(reached, [(tid(0), 0)]);
+    }
 }
 
 #[cfg(any(test, feature = "test-support"))]

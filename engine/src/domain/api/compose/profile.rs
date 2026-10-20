@@ -175,7 +175,7 @@ mod tests {
 
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert!(file.rules.options.as_ref().and_then(|r| r.research.as_ref()).is_none());
-        assert_eq!(file.rules.techs.additional_properties.len(), 6);
+        assert_eq!(file.rules.techs.additional_properties.len(), 7);
         assert!(file.rules.units.additional_properties.contains_key("4"));
         assert!(file.rules.units.additional_properties.contains_key("5"));
         let rules = file.try_rules().expect("validated catalogs");
@@ -194,7 +194,7 @@ mod tests {
         let research = file.rules.options.as_ref().and_then(|r| r.research.as_ref()).expect("research on");
         assert_eq!(research.dice_cost, 5);
         assert_eq!(research.success_threshold, 1);
-        assert_eq!(research.charts, vec![vec![0, 1, 2, 3, 4]]);
+        assert_eq!(research.charts, vec![vec![0, 1, 2, 3, 4, 8]]);
         let discounts = research.shipyard_discounts.as_ref().expect("shipyard_discounts");
         assert_eq!(discounts.additional_properties.get("2"), Some(&1));
         assert_eq!(discounts.additional_properties.get("3"), Some(&2));

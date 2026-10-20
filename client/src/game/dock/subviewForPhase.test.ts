@@ -11,6 +11,10 @@ function assert(cond: unknown, msg: string): asserts cond {
 assert(subviewForPhase({ kind: 'Purchase' }) === 'purchase', 'purchase phase routes to purchase')
 assert(subviewForPhase({ kind: 'Mobilization' }) === 'mobilize', 'mobilization phase routes to mobilize')
 assert(
+  subviewForPhase({ kind: 'SelectRocketTarget' }) === 'select-rocket-target',
+  'select rocket target routes to select-rocket-target',
+)
+assert(
   subviewForPhase({ kind: 'CombatSelectBattle' }) === 'combat-select-battle',
   'select battle routes to combat-select-battle',
 )

@@ -9,7 +9,7 @@ use super::purchases::StructureRepairs;
 use super::rules::Board;
 use super::rules::ValidateError;
 use crate::action::MobilizationError;
-use crate::domain::api::openapi_gen::{StructureAbility, StructurePlacement, StructureRepairReason as ApiStructureRepairReason, TerritoryKind};
+use crate::domain::api::openapi_gen::{BombingTargetSource, StructurePlacement, StructureRepairReason as ApiStructureRepairReason, TerritoryKind};
 use crate::domain::rules::Rules;
 use crate::domain::state::GameState;
 use crate::domain::tech::{boosted_mobilize_cap, owned_techs};
@@ -21,13 +21,28 @@ pub struct StructureStack {
 }
 
 impl StructureStack {
-    pub fn is_bombing_target(&self, rules: &Rules) -> bool {
-        self.structure.resolve(&rules).abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityBombingTarget(_)))
-    }
-
     /// Maximum accumulated damage a bombing target structure may hold. None if the structure is not a bombing target.
     pub fn bombing_damage_cap(&self, rules: &Rules, territory_ipc: u16) -> Option<u16> {
         self.structure.resolve(&rules).bombing_target_max_damage(territory_ipc)
+    }
+
+    pub fn is_bombing_target_for_source(&self, rules: &Rules, source: BombingTargetSource) -> bool {
+        self.structure.resolve(&rules).is_bombing_target_for_source(source)
+    }
+
+    pub fn has_rocket_launch(&self, rules: &Rules) -> bool {
+        self.structure.resolve(&rules).has_rocket_launch()
+    }
+
+    /// Rocket-capable airbase is operational while undamageable, or while damage is strictly below half the bombing cap.
+    pub fn is_rocket_operational(&self, rules: &Rules, territory_ipc: u16) -> bool {
+        if !self.has_rocket_launch(rules) {
+            return false;
+        }
+        match self.bombing_damage_cap(rules, territory_ipc) {
+            None => true,
+            Some(cap) => self.damage < cap / 2,
+        }
     }
 
     pub fn mobilize_capacity(&self, rules: &Rules, territory_ipc: u16, owned: &BTreeSet<TechId>) -> Option<u16> {

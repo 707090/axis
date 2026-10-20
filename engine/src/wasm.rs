@@ -5,9 +5,9 @@ use wasm_bindgen::prelude::*;
 use crate::domain::api::openapi_gen::GameConfig;
 use crate::queries::{
     ability_is_active_json, acting_power_json, action_signing_message_json, bombard_selection_json, carrier_can_accept_cargoes_json, casualty_selection_json,
-    combat_roll_preview_json, enemy_has_ability_json, format_next_phase_error_json, grade_unit_move_json, graded_load_destinations_json,
-    graded_travel_destinations_json, graded_unload_destinations_json, is_territory_attackable_json, is_territory_friendly_json, is_territory_hostile_json,
-    legal_load_cargo_json, legal_load_destinations_json, legal_retreat_destinations_json, legal_strategic_bombing_destinations_json,
+    combat_roll_preview_json, eligible_rocket_targets_json, enemy_has_ability_json, format_next_phase_error_json, grade_unit_move_json,
+    graded_load_destinations_json, graded_travel_destinations_json, graded_unload_destinations_json, is_territory_attackable_json, is_territory_friendly_json,
+    is_territory_hostile_json, legal_load_cargo_json, legal_load_destinations_json, legal_retreat_destinations_json, legal_strategic_bombing_destinations_json,
     legal_travel_destinations_json, legal_unload_destinations_json, load_game_config_json, mobilization_sites_json, pending_battles_json,
     resolvable_battles_json, shortest_travel_path_json, submerge_selection_json,
 };
@@ -92,6 +92,15 @@ impl WasmQueries {
     #[wasm_bindgen]
     pub fn legal_retreat_destinations(&self, state_json: &str) -> Result<String, JsValue> {
         let destinations = legal_retreat_destinations_json(&self.game_config, state_json).map_err(to_js_err)?;
+        serde_json::to_string(&destinations).map_err(to_js_err)
+    }
+
+    /// Eligible rocket target territories for the active Rockets battle.
+    ///
+    /// Returns a JSON array of territory ids (empty outside SelectRocketTarget / no Rockets battle).
+    #[wasm_bindgen]
+    pub fn eligible_rocket_targets(&self, state_json: &str) -> Result<String, JsValue> {
+        let destinations = eligible_rocket_targets_json(&self.game_config, state_json).map_err(to_js_err)?;
         serde_json::to_string(&destinations).map_err(to_js_err)
     }
 

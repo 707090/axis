@@ -153,14 +153,14 @@ mod tests {
                     "cost": 12,
                     "abilities": [
                         {"ability": "Mobilize", "cap": {"constant": 3}},
-                        {"ability": "BombingTarget", "max_damage": {"constant": 6}}
+                        {"ability": "BombingTarget", "max_damage": {"constant": 6}, "source": ["StrategicBombing"]}
                     ]
                 },
                 "1": {
                     "cost": 30,
                     "abilities": [
                         {"ability": "Mobilize", "cap": {"constant": 10}},
-                        {"ability": "BombingTarget", "max_damage": {"constant": 20}}
+                        {"ability": "BombingTarget", "max_damage": {"constant": 20}, "source": ["StrategicBombing"]}
                     ]
                 }
             })

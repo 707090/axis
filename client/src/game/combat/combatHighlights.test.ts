@@ -159,6 +159,21 @@ assert(inBattle.get(2) === SELECTED_HIGHLIGHT, 'active battle is selected paint'
 assert(inBattle.get(50) === SELECTED_HIGHLIGHT, 'active amphib seas stay highlighted')
 assert(!inBattle.has(10), 'retreat dests are not highlighted outside the decision phase')
 
+const rockets = combatHighlights({
+  phase: { kind: 'SelectRocketTarget' },
+  pending: [],
+  resolvable: [],
+  selectedTerritoryId: 20,
+  activeTerritoryId: 9,
+  retreatDestinationIds: [],
+  relatedSeaIds: [],
+  rocketTargetIds: [20, 21],
+})
+assert(rockets.get(9) === SELECTED_HIGHLIGHT, 'rocket airbase is selected paint')
+assert(rockets.get(20) === SELECTED_HIGHLIGHT, 'selected rocket target is selected paint')
+assert(rockets.get(21) === CHOOSABLE_HIGHLIGHT, 'other rocket targets are choosable')
+assert(!rockets.has(99), 'ineligible territories are not highlighted')
+
 const decision = combatHighlights({
   phase: { kind: 'Combat', step: { kind: 'AttackerDecision' } },
   pending: [],

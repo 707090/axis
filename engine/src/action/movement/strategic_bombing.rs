@@ -1,5 +1,5 @@
 use super::error::{MovementError, NeedsCompanion};
-use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
+use crate::domain::api::openapi_gen::{BombingTargetSource, TerritoryKind, UnitAbilityTag};
 use crate::domain::catalog::Resolve;
 use crate::domain::combat::{BattleKind, CombatError};
 use crate::domain::phase::TurnPhase;
@@ -64,7 +64,7 @@ pub(super) fn validate_strategic_bombing_destination(state: &GameState, unit_mov
     let Some(placement) = state.structure_at(dest_id) else {
         return Err(MovementError::NotBombingTarget(dest_id));
     };
-    if !placement.is_bombing_target(&state.rules) {
+    if !placement.is_bombing_target_for_source(&state.rules, BombingTargetSource::StrategicBombing) {
         return Err(MovementError::NotBombingTarget(dest_id));
     }
     Ok(())

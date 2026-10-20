@@ -25,6 +25,12 @@ export function isStrategicBombingPhase(
   return phase.kind === 'StrategicBombing'
 }
 
+export function isSelectRocketTargetPhase(
+  phase: TurnPhase,
+): phase is Extract<TurnPhase, { kind: 'SelectRocketTarget' }> {
+  return phase.kind === 'SelectRocketTarget'
+}
+
 export function isCombatPhase(
   phase: TurnPhase,
 ): phase is Extract<TurnPhase, { kind: 'Combat' }> {
@@ -77,6 +83,7 @@ const PHASE_LABELS: Record<string, string> = {
   Purchase: 'Purchase',
   CombatMove: 'Combat Move',
   CombatSelectBattle: 'Select Battle',
+  SelectRocketTarget: 'Select Rocket Target',
   NoncombatMove: 'Noncombat Move',
   Mobilization: 'Mobilization',
 }

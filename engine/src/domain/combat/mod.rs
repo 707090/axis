@@ -18,20 +18,33 @@ use crate::domain::rules::Rules;
 pub use error::CombatError;
 pub use readout::{CombatDiceSlot, CombatRollGroup, CombatRollPreview, CombatRollSegment, combat_roll_preview};
 
-/// Combat resolve priority is variant declaration order (derived [`Ord`]): strategic bombing,
-/// then amphibious, then regular.
+/// Combat resolve priority bands: [`priority`] groups StrategicBombing with Rockets (interleaved),
+/// then Amphibious, then Regular. Variant [`Ord`] lists StrategicBombing before Rockets within that
+/// shared band for sort/display.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize, o2o::o2o)]
 #[map(crate::domain::api::openapi_gen::BattleKind)]
 pub enum BattleKind {
     StrategicBombing,
+    Rockets,
     Amphibious,
     Regular,
+}
+
+/// Resolve-order band: lower values must fully clear before higher bands become resolvable.
+/// StrategicBombing and Rockets share band `0`.
+pub fn priority(kind: BattleKind) -> u8 {
+    match kind {
+        BattleKind::StrategicBombing | BattleKind::Rockets => 0,
+        BattleKind::Amphibious => 1,
+        BattleKind::Regular => 2,
+    }
 }
 
 impl fmt::Display for BattleKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::StrategicBombing => "strategic bombing raids",
+            Self::Rockets => "rocket attacks",
             Self::Amphibious => "amphibious assaults",
             Self::Regular => "regular battles",
         })

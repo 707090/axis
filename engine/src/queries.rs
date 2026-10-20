@@ -285,6 +285,21 @@ pub fn legal_retreat_destinations_json(game_config: &openapi_gen::GameConfig, st
     Ok(crate::action::legal_retreat_destinations(&live).into_iter().map(|id| id.map(|t| t.get())).collect())
 }
 
+/// Eligible rocket targets for the active Rockets battle (empty outside that phase).
+pub fn eligible_rocket_targets_json(game_config: &openapi_gen::GameConfig, state_json: &str) -> Result<Vec<u16>, QueryError> {
+    use crate::domain::combat::BattleKind;
+
+    let rules = game_config.try_rules()?;
+    let live = decode_live_state(&rules, state_json)?;
+    let Some(battle) = live.active_battle.as_ref() else {
+        return Ok(Vec::new());
+    };
+    if battle.kind != BattleKind::Rockets {
+        return Ok(Vec::new());
+    }
+    Ok(live.eligible_rocket_targets(battle.territory).map(|id| id.get()).collect())
+}
+
 /// Eligible submersible stacks for the current attacker/defender submerge phase.
 pub fn submerge_selection_json(game_config: &openapi_gen::GameConfig, state_json: &str) -> Result<openapi_gen::LayeredUnitStacks, QueryError> {
     let rules = game_config.try_rules()?;

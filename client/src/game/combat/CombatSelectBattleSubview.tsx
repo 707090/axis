@@ -36,11 +36,15 @@ function battleKindLabel(
         return 'Takeover / sink'
       case 'StrategicBombing':
         return 'Strategic bombing'
+      case 'Rockets':
+        return 'Rocket attack'
     }
   }
   switch (kind) {
     case 'StrategicBombing':
       return 'Strategic bombing'
+    case 'Rockets':
+      return 'Rocket attack'
     case 'Amphibious':
       return 'Amphibious assault'
     case 'Regular':

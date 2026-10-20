@@ -46,7 +46,7 @@ pub fn tiny_profile_library() -> ComponentLibrary {
                         "research": {
                             "dice_cost": 5,
                             "success_threshold": 1,
-                            "charts": [[0, 1, 2, 3, 4]],
+                            "charts": [[0, 1, 2, 3, 4, 8]],
                             "shipyard_discounts": { "2": 1, "3": 2, "5": 1 }
                         }
                     }
@@ -278,6 +278,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
     };
     use crate::domain::catalog::{PowerId, StructureId, TerritoryId, UnitId};
+    use crate::domain::structure::test::strategic_bombing_source;
 
     const AXIS: AllianceId = AllianceId(0);
     const ALLIES: AllianceId = AllianceId(1);
@@ -356,6 +357,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
             StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
                 ability: StructureAbilityBombingTargetAbility::BombingTarget,
                 max_damage: StructureCap::double_territory_ipc(),
+                source: strategic_bombing_source(),
             }),
         ],
     )]

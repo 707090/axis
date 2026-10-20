@@ -1,6 +1,7 @@
 pub mod bombard;
 pub mod casualties;
 pub mod decision;
+pub mod rockets;
 pub mod roll;
 pub mod strategic_bombing;
 pub mod submerge;

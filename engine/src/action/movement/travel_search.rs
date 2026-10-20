@@ -8,7 +8,7 @@
 use super::air_landing::{validate_air_combat_landing_reachable, validate_air_noncombat_destination};
 use super::path::{is_valid_travel_destination, travel_budget, validate_canal_edge, validate_domain_on_territory, validate_territory_passable};
 use super::stranded::aircraft_can_safely_land_here;
-use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{BombingTargetSource, TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
 use crate::domain::catalog::{PowerId, Territory, TerritoryId, UnitId};
 use crate::domain::phase::TurnPhase;
@@ -59,7 +59,7 @@ fn is_valid_strategic_bombing_destination(
     let Some(placement) = structures.get(&dest.id) else {
         return false;
     };
-    placement.is_bombing_target(rules)
+    placement.is_bombing_target_for_source(rules, BombingTargetSource::StrategicBombing)
 }
 
 /// BFS over legal Travel edges within an explicit hop `budget`.
@@ -640,6 +640,31 @@ mod tests {
         assert_eq!(legal_strategic_bombing_destinations(&state, HOME_A, &stack, &other, false), vec![HOME_B]);
         // Topology-generic shortest path reaches the SBR target; assault legal list stays empty.
         assert_eq!(shortest_travel_path(&state, HOME_A, HOME_B, &stack, &other), Some(vec![HOME_A, HOME_B]));
+    }
+
+    #[test]
+    fn rockets_only_target_is_not_sbr_destination() {
+        use crate::domain::catalog::test::{HOME_A, HOME_B, UNIT_BOMBER};
+        use crate::domain::structure::test::rockets_only_bombing_target;
+
+        const BOMBER_UNIT: UnitId = UnitId(0);
+        let game_config = GameConfigBuilder::new("sbr-rockets-only")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_BOMBER])
+            .two_land_home_ab(RED, BLUE)
+            .edge(HOME_A, HOME_B)
+            .structure(rockets_only_bombing_target())
+            .stacks([(HOME_A, wire_stack_aircraft(RED, BOMBER_UNIT, 1, 4))])
+            .structure_at(HOME_B, 0u16)
+            .expect_build("sbr-rockets-only");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
+        let stack = aircraft_from_wire(&rules, RED, BOMBER_UNIT, 1, 4);
+        let other = no_moves();
+
+        assert!(legal_strategic_bombing_destinations(&state, HOME_A, &stack, &other, false).is_empty());
     }
 
     #[test]

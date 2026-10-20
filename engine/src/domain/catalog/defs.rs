@@ -4,8 +4,8 @@ use educe::Educe;
 
 use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use crate::domain::api::openapi_gen::{
-    CombatStats, HitConstraint, Structure as ApiStructure, StructureAbility, StructureCap, Tech as ApiTech, Territory as ApiTerritory, TerritoryKind,
-    TerritoryTrait, Unit as ApiUnit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
+    BombingTargetSource, CombatStats, HitConstraint, Structure as ApiStructure, StructureAbility, StructureCap, Tech as ApiTech, Territory as ApiTerritory,
+    TerritoryKind, TerritoryTrait, Unit as ApiUnit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
 };
 use crate::domain::rules::ValidateError;
 use crate::domain::stack::unit_matches_filter;
@@ -171,10 +171,6 @@ impl Structure {
         }
     }
 
-    pub fn is_bombing_target(&self) -> bool {
-        self.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityBombingTarget(_)))
-    }
-
     pub fn bombing_target_max_damage(&self, territory_ipc: u16) -> Option<u16> {
         self.abilities.iter().find_map(|ability| {
             if let StructureAbility::StructureAbilityBombingTarget(target) = ability {
@@ -183,6 +179,20 @@ impl Structure {
                 None
             }
         })
+    }
+
+    /// Whether this structure is a bombing target for the given source kind.
+    pub fn is_bombing_target_for_source(&self, source: BombingTargetSource) -> bool {
+        self.abilities.iter().any(|ability| {
+            matches!(
+                ability,
+                StructureAbility::StructureAbilityBombingTarget(target) if target.source.contains(&source)
+            )
+        })
+    }
+
+    pub fn has_rocket_launch(&self) -> bool {
+        self.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityRocketLaunch(_)))
     }
 
     pub fn has_mobilize_ability(&self) -> bool {

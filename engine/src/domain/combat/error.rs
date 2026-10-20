@@ -2,9 +2,10 @@ use std::fmt;
 
 use crate::domain::api::openapi_gen::{
     CombatError as ApiCombatError, CombatErrorBadCasualties, CombatErrorBombardBelowMinArrived, CombatErrorBombardOverCap,
-    CombatErrorInvalidBombardmentSelection, CombatErrorInvalidBombingTarget, CombatErrorInvalidRetreat, CombatErrorInvalidSubmerge,
-    CombatErrorInvalidUnitMovement, CombatErrorLandSeaUnitsRequireRetreatDestination, CombatErrorMustResolveFirst, CombatErrorNoActiveBattle,
-    CombatErrorNoDefenderActor, CombatErrorNoUnitsToRetreat, CombatErrorNonActingPowerUnits, CombatErrorNotContested, CombatErrorTransportBeforeWarship,
+    CombatErrorInvalidBombardmentSelection, CombatErrorInvalidBombingTarget, CombatErrorInvalidRetreat, CombatErrorInvalidRocketTarget,
+    CombatErrorInvalidSubmerge, CombatErrorInvalidUnitMovement, CombatErrorLandSeaUnitsRequireRetreatDestination, CombatErrorMustResolveFirst,
+    CombatErrorNoActiveBattle, CombatErrorNoDefenderActor, CombatErrorNoUnitsToRetreat, CombatErrorNonActingPowerUnits, CombatErrorNotContested,
+    CombatErrorTransportBeforeWarship,
 };
 use crate::domain::catalog::{CatalogStrings, TerritoryId};
 use crate::domain::combat::BattleKind;
@@ -71,6 +72,10 @@ pub enum CombatError {
     #[pattern(ApiCombatError::CombatErrorInvalidBombingTarget(CombatErrorInvalidBombingTarget { territory }))]
     #[into(ApiCombatError::CombatErrorInvalidBombingTarget(CombatErrorInvalidBombingTarget { territory: f0.get() }))]
     InvalidBombingTarget(#[from(TerritoryId::new(territory))] TerritoryId),
+    /// Rocket target invalid (source, range, or neutral-blocked path).
+    #[pattern(ApiCombatError::CombatErrorInvalidRocketTarget(CombatErrorInvalidRocketTarget { territory }))]
+    #[into(ApiCombatError::CombatErrorInvalidRocketTarget(CombatErrorInvalidRocketTarget { territory: f0.get() }))]
+    InvalidRocketTarget(#[from(TerritoryId::new(territory))] TerritoryId),
     #[pattern(ApiCombatError::CombatErrorInvalidBombardmentSelection(CombatErrorInvalidBombardmentSelection {}))]
     #[into(ApiCombatError::CombatErrorInvalidBombardmentSelection(CombatErrorInvalidBombardmentSelection {}))]
     InvalidBombardmentSelection,
@@ -140,6 +145,9 @@ impl CombatError {
             Self::InvalidBombingTarget(territory) => {
                 format!("territory `{}` has no valid bombing target", strings.territory_name(*territory))
             }
+            Self::InvalidRocketTarget(territory) => {
+                format!("territory `{}` is not a valid rocket target", strings.territory_name(*territory))
+            }
             Self::InvalidBombardmentSelection => "invalid shore bombardment selection".to_string(),
             Self::BombardOverCap { sea, land, selected, cap } => format!(
                 "cannot bombard `{}` from `{}` with {selected} ships: unload cap is {cap}",
@@ -178,6 +186,7 @@ impl fmt::Display for CombatError {
                 write!(f, "cannot resolve {kind:?} battle in `{territory}` while {required} remain")
             }
             Self::InvalidBombingTarget(territory) => write!(f, "territory `{territory}` has no valid bombing target"),
+            Self::InvalidRocketTarget(territory) => write!(f, "territory `{territory}` is not a valid rocket target"),
             Self::InvalidBombardmentSelection => write!(f, "invalid shore bombardment selection"),
             Self::BombardOverCap { sea, land, selected, cap } => {
                 write!(f, "cannot bombard `{land}` from `{sea}` with {selected} ships: unload cap is {cap}")
@@ -221,6 +230,7 @@ mod tests {
                 required: BattleKind::Regular,
             },
             CombatError::InvalidBombingTarget(TerritoryId::new(1)),
+            CombatError::InvalidRocketTarget(TerritoryId::new(1)),
             CombatError::InvalidBombardmentSelection,
             CombatError::BombardOverCap {
                 sea: TerritoryId::new(1),

@@ -1,4 +1,4 @@
-use crate::domain::api::openapi_gen::{DiceMode, UnitAbilityTag};
+use crate::domain::api::openapi_gen::{BombingTargetSource, DiceMode, UnitAbilityTag};
 use crate::domain::catalog::Resolve;
 use crate::domain::catalog::UnitId;
 use crate::domain::combat::CombatHits;
@@ -141,6 +141,9 @@ pub fn apply_structure_damage(state: &mut GameState, rng: &mut dyn GameRng) -> R
     let Some(mut placement) = state.structure_at(territory_id) else {
         return Err(CombatError::InvalidBombingTarget(territory_id));
     };
+    if !placement.is_bombing_target_for_source(&state.rules, BombingTargetSource::StrategicBombing) {
+        return Err(CombatError::InvalidBombingTarget(territory_id));
+    }
     let Some(cap) = placement.bombing_damage_cap(&state.rules, territory.ipc_value) else {
         return Err(CombatError::InvalidBombingTarget(territory_id));
     };

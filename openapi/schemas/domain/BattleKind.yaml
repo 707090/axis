@@ -2,4 +2,10 @@ type: string
 enum:
   - Amphibious
   - StrategicBombing
+  - Rockets
   - Regular
+description: >
+  Pending / active battle kind. Engine resolve priority bands StrategicBombing
+  with Rockets (either may be chosen while any of either remain), then
+  Amphibious, then Regular. Within that shared band, Ord / display lists
+  StrategicBombing before Rockets.
