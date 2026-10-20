@@ -105,6 +105,7 @@ const eligibleState = {
     combat_attack_sources: {},
     concluded_combats: [],
     disengaged_territories: [],
+    rockets_resolved: [],
   },
 }
 

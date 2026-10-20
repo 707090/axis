@@ -1,5 +1,5 @@
 import { DockHeader } from '../ui/DockHeader'
-import { useGameConfig } from '../GameConfigContext'
+import { useGame } from '../GameContext'
 import type { GameState, PhaseAction, TerritoryId } from '../api/types'
 import { formatTurnPhase } from '../turnPhase'
 import './CombatSelectBattleSubview.css'
@@ -30,7 +30,7 @@ export function SelectRocketTargetSubview({
   onExpandedChange,
   onAction,
 }: SelectRocketTargetSubviewProps) {
-  const gameConfig = useGameConfig()
+  const { config: gameConfig } = useGame()
   const title = formatTurnPhase(state.phase)
   const airbaseId = state.active_battle?.territory
   const airbaseName =
