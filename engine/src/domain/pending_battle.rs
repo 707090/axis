@@ -164,26 +164,12 @@ impl GameState {
 
     /// Hostile BombingTarget that lists Rockets in `source` and is in rocket range of `airbase`.
     pub fn is_eligible_rocket_target(&self, airbase: TerritoryId, target: TerritoryId) -> bool {
-        if airbase == target {
-            return false;
-        }
-        let Some((_, distance)) = self.territories_within_rocket_range(airbase).find(|(t, _)| t.id == target) else {
-            return false;
-        };
-        if distance < 1 || distance > ROCKET_RANGE {
-            return false;
-        }
         let territory = *target.resolve(&self.rules);
-        if territory.kind != TerritoryKind::Land {
-            return false;
-        }
-        if !self.is_territory_hostile(territory, self.current_power()) {
-            return false;
-        }
-        let Some(placement) = self.structure_at(target) else {
-            return false;
-        };
-        placement.is_bombing_target_for_source(&self.rules, BombingTargetSource::Rockets)
+        airbase != target
+            && self.territories_within_rocket_range(airbase).find(|(t, _)| t.id == target).is_some_and(|(_, distance)| (1..=ROCKET_RANGE).contains(&distance))
+            && territory.kind == TerritoryKind::Land
+            && self.is_territory_hostile(territory, self.current_power())
+            && self.structure_at(target).is_some_and(|placement| placement.is_bombing_target_for_source(&self.rules, BombingTargetSource::Rockets))
     }
 
     pub fn has_eligible_rocket_target(&self, airbase: TerritoryId) -> bool {
