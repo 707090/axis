@@ -126,10 +126,11 @@ pub fn effective_cost(unit: &Unit, owned: &BTreeSet<TechId>, research: Option<&R
 /// the same rule to arbitrary constants and territory-IPC values.
 pub fn boosted_mobilize_cap(cap: &StructureCap, territory_ipc: u16, owned: &BTreeSet<TechId>) -> u16 {
     let base = cap.resolve(territory_ipc);
-    if !owned.contains(&ids::INCREASED_FACTORY_PRODUCTION) {
-        return base;
+    if owned.contains(&ids::INCREASED_FACTORY_PRODUCTION) {
+        base.saturating_add(base.div_ceil(5))
+    } else {
+        base
     }
-    base.saturating_add(base.div_ceil(5))
 }
 
 /// IPC cost to repair `points` of structure damage. Increased Factory Production
