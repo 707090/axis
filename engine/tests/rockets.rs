@@ -177,6 +177,63 @@ fn rockets_interleave_with_sbr() {
     );
 }
 
+/// Rockets then SBR at a contested IC: SBR end_battle must leave the Regular fight pending.
+#[test]
+fn rockets_then_sbr_leaves_regular_pending() {
+    use axis_engine::domain::api::convert::test::{combat_move_with_sbr, wire_move_new, wire_stack_new};
+    use axis_engine::domain::catalog::test::{BOMBER, UNIT_BOMBER};
+
+    let mut rng = TestGameRng::new();
+    rng.constant(2);
+    let game_config = GameConfigBuilder::new("rockets-then-sbr")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_BOMBER])
+        .two_land_home_ab(RED, BLUE)
+        .edge(HOME_A, HOME_B)
+        .structure(airbase())
+        .structure(industrial_complex_with_rockets())
+        .structure_at(HOME_A, 0u16)
+        .structure_at(HOME_B, 1u16)
+        .stacks([
+            (HOME_A, wire_stack_new(RED, INFANTRY, 1)),
+            (HOME_A, wire_stack_new(RED, BOMBER, 1)),
+            (HOME_B, wire_stack_new(BLUE, INFANTRY, 1)),
+        ])
+        .expect_build("rockets then sbr");
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    grant_rockets(&mut state);
+    state.phase = TurnPhase::CombatMove;
+    let path = [HOME_A, HOME_B];
+    state
+        .play_wire(
+            &rules,
+            &combat_move_with_sbr(
+                vec![wire_move_new(path, wire_stack_new(RED, INFANTRY, 1))],
+                vec![wire_move_new(path, wire_stack_new(RED, BOMBER, 1))],
+            ),
+            &mut rng,
+        )
+        .unwrap();
+
+    let pending = state.pending_battles();
+    assert!(pending.contains(&PendingBattle::new(HOME_A, BattleKind::Rockets)));
+    assert!(pending.contains(&PendingBattle::new(HOME_B, BattleKind::StrategicBombing)));
+    assert!(pending.contains(&PendingBattle::new(HOME_B, BattleKind::Regular)));
+
+    state.play_wire(&rules, &resolve_combat_kind(HOME_A, BattleKind::Rockets), &mut rng).unwrap();
+    state.play_wire(&rules, &select_rocket_target(Some(HOME_B)), &mut rng).unwrap();
+    assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+    assert!(state.turn_history.has_rocket_resolved(HOME_A));
+
+    state.play_wire(&rules, &resolve_combat_kind(HOME_B, BattleKind::StrategicBombing), &mut rng).unwrap();
+
+    assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(HOME_B, BattleKind::Regular)]);
+    assert!(state.board.stacks_in_airspace(HOME_B).is_empty());
+}
+
 #[test]
 fn impassable_blocks_rocket_path() {
     // Red airbase (0) — impassable (1) — Blue IC (2). Edge only via impassable.

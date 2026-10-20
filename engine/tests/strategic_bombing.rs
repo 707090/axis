@@ -110,6 +110,50 @@ fn sbr_must_resolve_before_regular_battle() {
     );
 }
 
+/// SBR and Regular share a territory: finishing the raid must not capture/assert on land defenders.
+#[test]
+fn sbr_then_regular_at_same_territory_returns_to_select() {
+    let mut rng = TestGameRng::new();
+    rng.constant(2); // facility AA miss @1, bomber damage 2
+    let game_config = split_bomber_config();
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    state.phase = TurnPhase::CombatMove;
+    let path = [HOME_A, HOME_B];
+    let stack = wire_stack_new(RED, BOMBER, 1);
+    state
+        .play_wire(
+            &rules,
+            &combat_move_with_sbr(vec![wire_move_new(path, stack.clone())], vec![wire_move_new(path, stack)]),
+            &mut rng,
+        )
+        .unwrap();
+    assert_eq!(
+        state.pending_battles(),
+        vec![
+            PendingBattle::new(HOME_B, BattleKind::StrategicBombing),
+            PendingBattle::new(HOME_B, BattleKind::Regular),
+        ]
+    );
+
+    state.play_wire(&rules, &resolve_combat_kind(HOME_B, BattleKind::StrategicBombing), &mut rng).unwrap();
+
+    assert!(state.active_battle.is_none());
+    assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+    assert_eq!(state.pending_battles(), vec![PendingBattle::new(HOME_B, BattleKind::Regular)]);
+    assert_eq!(state.structure_at(HOME_B).expect("IC").damage, 2);
+    assert!(state.board.stacks_in_airspace(HOME_B).is_empty());
+    // Blue infantry still defending; SBR bomber on Retreated (not yet flattened).
+    assert_eq!(
+        state.board.stacks_in(HOME_B).iter().filter(|s| s.unit == INFANTRY && s.power == BLUE).map(|s| s.count).sum::<u16>(),
+        1
+    );
+    assert_eq!(
+        state.board.stacks_in_layer(BoardLayer::Retreated, HOME_B).iter().filter(|s| s.unit == BOMBER && s.power == RED).map(|s| s.count).sum::<u16>(),
+        1
+    );
+}
+
 #[test]
 fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
     // Every die shows a 2: the facility AA die (threshold 1) misses, and the lone bomber's damage
