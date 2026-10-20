@@ -87,17 +87,26 @@ pub fn adjust_stats(stats: CombatStats, adjustments: impl IntoIterator<Item = Un
     let mut defense = 0i32;
     let mut movement = 0i32;
     let mut cost = 0i32;
+    let mut aaa_fire = 0i32;
+    let mut sbr_attack = 0i32;
+    let mut sbr_defense = 0i32;
     for adj in adjustments {
         attack = attack.saturating_add(i64_delta(adj.attack));
         defense = defense.saturating_add(i64_delta(adj.defense));
         movement = movement.saturating_add(i64_delta(adj.movement));
         cost = cost.saturating_add(i64_delta(adj.cost));
+        aaa_fire = aaa_fire.saturating_add(i64_delta(adj.aaa_fire));
+        sbr_attack = sbr_attack.saturating_add(i64_delta(adj.sbr_attack));
+        sbr_defense = sbr_defense.saturating_add(i64_delta(adj.sbr_defense));
     }
     CombatStats {
         attack: apply_stat_delta(stats.attack, attack),
         defense: apply_stat_delta(stats.defense, defense),
         movement: apply_stat_delta(stats.movement, movement),
         cost: apply_stat_delta(stats.cost, cost),
+        aaa_fire: apply_stat_delta(stats.aaa_fire, aaa_fire),
+        sbr_attack: apply_stat_delta(stats.sbr_attack, sbr_attack),
+        sbr_defense: apply_stat_delta(stats.sbr_defense, sbr_defense),
     }
 }
 
@@ -136,16 +145,6 @@ pub fn sbr_damage_roll_policy(owned: &BTreeSet<TechId>) -> RollPolicy {
     } else {
         RollPolicy::Single
     }
-}
-
-/// Escort / interceptor fire that currently uses threshold 1 becomes 2 with Jets.
-pub fn escort_intercept_threshold(owned: &BTreeSet<TechId>) -> u16 {
-    if owned.contains(&ids::JET_FIGHTERS) { 2 } else { 1 }
-}
-
-/// Ground AAA and facility AA fire that currently uses threshold 1 becomes 2 with Radar.
-pub fn aaa_threshold(owned: &BTreeSet<TechId>) -> u16 {
-    if owned.contains(&ids::RADAR) { 2 } else { 1 }
 }
 
 /// Mobilize capacity after Increased Factory Production (damage caps are not boosted).
@@ -275,15 +274,31 @@ mod tests {
     }
 
     #[test]
-    fn escort_threshold_doubles_with_jets() {
-        assert_eq!(escort_intercept_threshold(&BTreeSet::new()), 1);
-        assert_eq!(escort_intercept_threshold(&BTreeSet::from([ids::JET_FIGHTERS])), 2);
+    fn jets_raise_fighter_sbr_attack_and_defense() {
+        let game_config = catalogs_with([UNIT_FIGHTER.clone()]);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let fighter = unit(&rules, 0);
+        assert_eq!(fighter.stats.sbr_attack, 1);
+        assert_eq!(fighter.stats.sbr_defense, 2);
+        let owned = BTreeSet::from([ids::JET_FIGHTERS]);
+        let stats = effective_stats(fighter, &owned);
+        assert_eq!(stats.sbr_attack, 2);
+        assert_eq!(stats.sbr_defense, 3);
+        assert_eq!(effective_stats(fighter, &BTreeSet::new()).sbr_attack, 1);
+        assert_eq!(effective_stats(fighter, &BTreeSet::new()).sbr_defense, 2);
     }
 
     #[test]
-    fn aaa_threshold_doubles_with_radar() {
-        assert_eq!(aaa_threshold(&BTreeSet::new()), 1);
-        assert_eq!(aaa_threshold(&BTreeSet::from([ids::RADAR])), 2);
+    fn radar_raises_aaa_fire() {
+        use crate::domain::catalog::test::UNIT_AAA;
+
+        let game_config = catalogs_with([UNIT_AAA.clone()]);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let aaa = unit(&rules, 0);
+        assert_eq!(aaa.stats.aaa_fire, 1);
+        let owned = BTreeSet::from([ids::RADAR]);
+        assert_eq!(effective_stats(aaa, &owned).aaa_fire, 2);
+        assert_eq!(effective_stats(aaa, &BTreeSet::new()).aaa_fire, 1);
     }
 
     #[test]

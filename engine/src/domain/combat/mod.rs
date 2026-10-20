@@ -7,7 +7,7 @@ pub mod readout;
 
 use super::catalog::{Power, PowerId, TechId, UnitId};
 use super::stack::{UnitStack, UnitStackSlice, enemy_has_suppressor};
-use super::tech::{aaa_threshold, attack_roll_policy, effective_stats, owned_techs};
+use super::tech::{attack_roll_policy, effective_stats, owned_techs};
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 
 use crate::domain::api::openapi_gen::DiceMode;
@@ -99,7 +99,7 @@ pub fn eligible_submerge_stacks(state: &crate::domain::state::GameState) -> crat
 ///
 /// Hits are recorded per AAA firer unit id as defender hits (against the attacker).
 /// AAA casualty phases restrict assignment to air units; do not rely on firer hit_constraint.
-/// Each firer stack uses its own power's owned techs for the Radar threshold.
+/// Each firer stack uses its own unit's effective `aaa_fire` (Radar via UnitStatAdjustment).
 pub fn roll_aaa(
     rules: &Rules,
     stacks: &[UnitStack],
@@ -110,7 +110,8 @@ pub fn roll_aaa(
 ) -> CombatHits {
     let mut hits = CombatHits::default();
     for stack in aaa_opening_fire_dice(rules, stacks, attacker) {
-        let threshold = aaa_threshold(owned_techs(techs, stack.power));
+        let unit = stack.unit.resolve(rules);
+        let threshold = effective_stats(unit, owned_techs(techs, stack.power)).aaa_fire;
         add_unit_hits(&mut hits, stack.unit, roll_hits(rng, 1, threshold, mode));
     }
     hits

@@ -8,7 +8,7 @@ use crate::domain::catalog::{Power, PowerId, TechId, TerritoryId};
 use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
 use crate::domain::rules::Rules;
 use crate::domain::stack::{UnitStack, UnitStackSlice};
-use crate::domain::tech::{aaa_threshold, owned_techs, sbr_damage_roll_policy};
+use crate::domain::tech::{effective_stats, owned_techs, sbr_damage_roll_policy};
 use crate::random::{GameRng, roll_damage_die, roll_hits};
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
@@ -75,7 +75,8 @@ fn raiding_bomber_count(rules: &Rules, stacks: &[UnitStack], attacker: PowerId) 
 }
 
 /// Industrial-complex AA during a strategic bombing raid: one die per raiding strategic bomber.
-/// Ground-stack AAA does not participate. Threshold uses the defending power's Radar (not the raider).
+/// Ground-stack AAA does not participate. Threshold is the max effective `aaa_fire` among catalog
+/// AntiAircraft units for the defending power's owned techs (Radar via UnitStatAdjustment).
 pub(crate) fn roll_facility_aaa(
     rules: &Rules,
     stacks: &[UnitStack],
@@ -86,7 +87,9 @@ pub(crate) fn roll_facility_aaa(
     techs: &BTreeMap<PowerId, BTreeSet<TechId>>,
 ) -> u16 {
     let bombers = raiding_bomber_count(rules, stacks, attacker);
-    let threshold = aaa_threshold(owned_techs(techs, defender));
+    let owned = owned_techs(techs, defender);
+    let threshold =
+        rules.iter_units().filter(|unit| unit.has_ability(UnitAbilityTag::AntiAircraft)).map(|unit| effective_stats(unit, owned).aaa_fire).max().unwrap_or(0);
     roll_hits(rng, bombers, threshold, mode)
 }
 
@@ -137,10 +140,13 @@ mod tests {
     }
 
     fn sbr_config() -> GameConfig {
+        use crate::domain::catalog::test::UNIT_AAA;
+
         GameConfigBuilder::new("sbr-rolls")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
-            .units([&UNIT_BOMBER])
+            // AAA catalog entry supplies facility AA `aaa_fire` (and Radar adjustment).
+            .units([&UNIT_BOMBER, &UNIT_AAA])
             .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
             .catalog_structures(vec![industrial_complex()])
             .edges([(HOME_A, HOME_B)])

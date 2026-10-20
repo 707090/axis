@@ -389,6 +389,46 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
 }
 
 #[test]
+fn jets_raise_interceptor_sbr_defense_to_three() {
+    // Attacker air-duel miss; interceptor return face 3 hits only with Jets (base defense 2 → 3).
+    let mut rng = TestGameRng::new();
+    rng.force_rolls_cycling([MISS, MISS, 3, MISS, 2]);
+    let mut game_config = sbr_escorts_config();
+    game_config.rules.options = Some(Options {
+        sbr_escorts_interceptors: true,
+        ..Default::default()
+    });
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    state.techs = std::collections::BTreeMap::from([(BLUE, std::collections::BTreeSet::from([axis_engine::domain::tech::ids::JET_FIGHTERS]))]);
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            &rules,
+            &combat_move_with_sbr(
+                Vec::new(),
+                vec![
+                    wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_BOMBER, 1)),
+                    wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_FIGHTER, 1)),
+                ],
+            ),
+            &mut rng,
+        )
+        .unwrap();
+    state.play_wire(&rules, &commit_interceptor_at(HOME_B, wire_stack_new(BLUE, SBR_FIGHTER, 1)), &mut rng).unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(HOME_B, BattleKind::StrategicBombing), &mut rng).unwrap();
+
+    assert_eq!(
+        state.phase,
+        TurnPhase::StrategicBombing {
+            step: SbrRaidStep::AttackerCasualties
+        },
+        "Jets interceptor defense 3 should hit on face 3"
+    );
+}
+
+#[test]
 fn flag_on_no_interceptors_still_withdraws_escorts_before_aa() {
     let mut rng = TestGameRng::new();
     rng.constant(2); // AA miss, damage 2

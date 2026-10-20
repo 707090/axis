@@ -13,7 +13,7 @@ use crate::domain::rules::Board;
 use crate::domain::rules::Rules;
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, BoardPlacements, UnitPred, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
-use crate::domain::tech::{aaa_threshold, effective_stats, owned_techs};
+use crate::domain::tech::{effective_stats, owned_techs};
 use crate::domain::turn_history::TurnHistory;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -173,7 +173,13 @@ fn dice_slots_for_phase(
         } => {
             let bombers = stacks.filter_units(rules, attacker & UnitAbilityTag::StrategicBomber).count_units();
             let power = state.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(attacker.id);
-            let threshold = aaa_threshold(owned_techs(&state.techs, power));
+            let owned = owned_techs(&state.techs, power);
+            let threshold = rules
+                .iter_units()
+                .filter(|unit| unit.has_ability(UnitAbilityTag::AntiAircraft))
+                .map(|unit| effective_stats(unit, owned).aaa_fire)
+                .max()
+                .unwrap_or(0);
             (0..bombers)
                 .map(|_| CombatDiceSlot {
                     side: BattleSide::Defender,
@@ -187,11 +193,14 @@ fn dice_slots_for_phase(
             step: CombatStep::AaaCasualties,
         } => aaa_opening_fire_dice(rules, stacks, attacker)
             .into_iter()
-            .map(|stack| CombatDiceSlot {
-                side: BattleSide::Defender,
-                power: stack.power,
-                unit: Some(stack.unit),
-                threshold: aaa_threshold(owned_techs(&state.techs, stack.power)),
+            .map(|stack| {
+                let unit = stack.unit.resolve(rules);
+                CombatDiceSlot {
+                    side: BattleSide::Defender,
+                    power: stack.power,
+                    unit: Some(stack.unit),
+                    threshold: effective_stats(unit, owned_techs(&state.techs, stack.power)).aaa_fire,
+                }
             })
             .collect(),
         TurnPhase::Combat {
@@ -411,10 +420,12 @@ mod tests {
 
     #[test]
     fn radar_raises_facility_aaa_dice_slot_threshold_for_defender() {
+        use crate::domain::catalog::test::UNIT_AAA;
+
         let game_config = GameConfigBuilder::new("readout-radar-facility")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
-            .units([&UNIT_BOMBER])
+            .units([&UNIT_BOMBER, &UNIT_AAA])
             .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
             .catalog_structures(vec![industrial_complex()])
             .structure_placements([(1u16, 0u16)])
