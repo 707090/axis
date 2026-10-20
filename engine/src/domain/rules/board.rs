@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashSet, VecDeque};
 
+use crate::domain::api::openapi_gen::TerritoryTrait;
 use crate::domain::board::Canal;
 use crate::domain::catalog::{Territory, TerritoryId};
 
@@ -28,6 +29,10 @@ impl Iterator for TerritoriesWithinRange<'_> {
         let (current, distance) = self.queue.pop_front()?;
         if distance < self.max_distance {
             for &neighbor in self.board.neighbors(current) {
+                let territory = *self.board.expect_territory(neighbor);
+                if territory.has_trait(TerritoryTrait::Impassable) {
+                    continue;
+                }
                 if self.visited.insert(neighbor) {
                     self.queue.push_back((neighbor, distance + 1));
                 }
@@ -108,6 +113,9 @@ impl Board {
     }
 
     /// Iterate territories within `max_distance` hops of `origin` (inclusive), in BFS order.
+    ///
+    /// Does not enter [`TerritoryTrait::Impassable`] neighbors (they are neither visited nor yielded
+    /// unless `origin` itself is impassable).
     pub fn territories_within(&self, origin: TerritoryId, max_distance: u16) -> TerritoriesWithinRange<'_> {
         let visited = HashSet::from([origin]);
         let queue = VecDeque::from([(origin, 0)]);

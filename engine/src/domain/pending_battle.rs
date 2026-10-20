@@ -1,8 +1,6 @@
-use std::collections::{HashSet, VecDeque};
-
 use super::catalog::{Territory, TerritoryId};
 use super::state::GameState;
-use crate::domain::api::openapi_gen::{BombingTargetSource, TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{BombingTargetSource, TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
 use crate::domain::combat::{BattleKind, CombatError, priority};
 use crate::domain::stack::{BattleSide, BoardLayer, MoveAction, UnitStackSlice};
@@ -159,29 +157,9 @@ impl GameState {
         pending.iter().copied().filter(|battle| priority(battle.kind) == current_priority).collect()
     }
 
-    /// Territories within `ROCKET_RANGE` of `origin` reachable without entering impassable land.
-    pub fn territories_within_rocket_range(&self, origin: TerritoryId) -> Vec<(Territory, u16)> {
-        let mut out = Vec::new();
-        let mut visited = HashSet::from([origin]);
-        let mut queue = VecDeque::from([(origin, 0u16)]);
-        while let Some((current, distance)) = queue.pop_front() {
-            let territory = *self.rules.board.expect_territory(current);
-            out.push((territory, distance));
-            if distance >= ROCKET_RANGE {
-                continue;
-            }
-            for &neighbor in self.rules.board.neighbors(current) {
-                if !visited.insert(neighbor) {
-                    continue;
-                }
-                let neighbor_territory = *neighbor.resolve(&self.rules);
-                if neighbor_territory.has_trait(TerritoryTrait::Impassable) {
-                    continue;
-                }
-                queue.push_back((neighbor, distance + 1));
-            }
-        }
-        out
+    /// Territories within [`ROCKET_RANGE`] of `origin` (board BFS; skips impassable).
+    pub fn territories_within_rocket_range(&self, origin: TerritoryId) -> impl Iterator<Item = (Territory, u16)> + '_ {
+        self.rules.board.territories_within(origin, ROCKET_RANGE)
     }
 
     /// Hostile BombingTarget that lists Rockets in `source` and is in rocket range of `airbase`.
@@ -189,7 +167,7 @@ impl GameState {
         if airbase == target {
             return false;
         }
-        let Some((_, distance)) = self.territories_within_rocket_range(airbase).into_iter().find(|(t, _)| t.id == target) else {
+        let Some((_, distance)) = self.territories_within_rocket_range(airbase).find(|(t, _)| t.id == target) else {
             return false;
         };
         if distance < 1 || distance > ROCKET_RANGE {
@@ -209,9 +187,7 @@ impl GameState {
     }
 
     pub fn has_eligible_rocket_target(&self, airbase: TerritoryId) -> bool {
-        self.territories_within_rocket_range(airbase)
-            .into_iter()
-            .any(|(territory, distance)| distance >= 1 && self.is_eligible_rocket_target(airbase, territory.id))
+        self.territories_within_rocket_range(airbase).any(|(territory, distance)| distance >= 1 && self.is_eligible_rocket_target(airbase, territory.id))
     }
 
     /// Hostile land with attacking land units and no real fight (empty or AAA-only, no air).
