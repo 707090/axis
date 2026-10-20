@@ -136,6 +136,7 @@ Feature-folder structure under `src/`: `lobby/` (rooms and seats), `game/` (play
 - **Helper functions**: don't extract 1–2 line wrappers (a single `match`, field access, thin `map`/`filter`) used at one call site. Only extract when called from more than one site, or the body is substantial (~5+ lines).
 - **Backlog** (Trello **Axis** board): deferred 1942 2e feature work and engine gaps. Lists: Backend / Frontend / Lobby / RL / Later Editions / Low Priority / Shared. Full vs short card format, launch-link procedures, and close-out rules: `.cursor/skills/backlog-maintenance/SKILL.md`. If a plan surfaces out-of-scope future work, ask whether to file a card. When the user says "move this to future work," create the card (with launch links) and remove the item from the current plan/todos. Do not use `docs/` for backlog.
 - **Research summaries**: after a substantive research/investigation answer, ask whether to capture a distilled summary as a Trello card (see `.cursor/rules/research-summary-prompt.mdc`) — not turn-by-turn transcript; not under `docs/`.
+- **Skills**: `.cursor/skills/<name>/SKILL.md` is the canonical source; `.claude/skills/<name>` are symlinks into it so Claude Code's own skill loader discovers the same skills without duplicated files. When adding or removing a skill under `.cursor/skills/`, add or remove the matching symlink under `.claude/skills/` in the same change — the two directories must stay in sync.
 
 ## Cursor Cloud specific instructions
 
