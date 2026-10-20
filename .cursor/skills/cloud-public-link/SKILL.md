@@ -10,52 +10,43 @@ description: >-
 
 Cursor Cloud port forwarding (`environment.json` `ports`, Agents Window plug menu) maps VM ports to **desktop `localhost` only**. Do not give the user `http://localhost:5173` or the VM’s public IP.
 
-Pattern that works: run Vite + `axis-server` on the VM, then a **Cloudflare quick tunnel to Vite** so the SPA and `/games` `/lobby` `/debug` `/configs` proxy stay same-origin.
+**Prefer the scripts** — do not hand-roll the stack ritual:
+
+```bash
+./scripts/cloud-playtest/up       # idempotent: fs-pinned server + Vite + tunnel
+./scripts/cloud-playtest/status   # one-shot ports / store / tunnel truth
+./scripts/cloud-playtest/url      # print https://….trycloudflare.com/
+./scripts/cloud-playtest/url <game-uuid>   # …/game/{id}
+./scripts/cloud-playtest/down     # stop only PIDs we started; restore vite.config.ts
+```
+
+`up` pins `AXIS_STORE=fs`, sets `AXIS_GAME_STORE_DIR` (default `./.game-store`) and `AXIS_DEV_AUTH=1`, runs Vite with a **gitignored overlay** (`client/vite.config.cloud-playtest.mts` merges `allowedHosts: ['.trycloudflare.com']` — tracked `client/vite.config.ts` is never modified), and reuses a healthy tunnel when possible. Runtime state lives under `.dev/cloud-playtest/` (gitignored).
+
+Pattern under the hood: Vite + `axis-server` on the VM, then a **Cloudflare quick tunnel to Vite** so the SPA and `/games` `/lobby` `/debug` `/configs` proxy stay same-origin. The sections below are failure-mode reference if the scripts misbehave — agents should still start with `up` / `status`.
 
 ## 1. Stack (reuse if already listening)
 
-Cloud VM — not `./scripts/dev-server`:
+Cloud VM — not `./scripts/dev-server`. Prefer `./scripts/cloud-playtest/up`. Manual equivalent:
 
 ```bash
 # :3000 — persist games, enable lobby name login
-AXIS_GAME_STORE_DIR=./.game-store AXIS_DEV_AUTH=1 cargo run -p axis-server
+AXIS_STORE=fs AXIS_GAME_STORE_DIR=./.game-store AXIS_DEV_AUTH=1 cargo run -p axis-server
 ```
 
 ```bash
-# :5173 — skip `npm run dev` predev when wasm already exists (snapshot install)
-cd client
-npm run generate:api          # if src/game/api/generated is missing
-npm run bake:territory-paths  # if client/public/geometry is missing
-npx vite --host 127.0.0.1 --port 5173
+# :5173 — overlay config (do not patch tracked vite.config.ts)
+./scripts/cloud-playtest/up   # writes client/vite.config.cloud-playtest.mts and starts vite --config …
 ```
 
 Tunnel to **Vite** (`127.0.0.1:5173`), not `:3000`. Lobby cookies need the browser origin to be the Vite URL; Vite proxies API routes to the server.
 
-`npx vite --host 127.0.0.1` is enough. cloudflared runs on the same VM and dials localhost. Do not bind `0.0.0.0` hoping the VM public IP is reachable; inbound 5173/3000 is typically firewalled.
+cloudflared runs on the same VM and dials localhost. Do not bind `0.0.0.0` hoping the VM public IP is reachable; inbound 5173/3000 is typically firewalled.
 
 **tmux:** try `/exec-daemon/tmux -f /exec-daemon/tmux.portal.conf`. If that binary fails (`GLIBC_2.38` not found on this image), background the processes (`block_until_ms: 0` / `nohup`). Do not block the whole task on tmux. Stop leftover servers by **PID**, never `pkill -f`.
 
-## 2. Vite Host header (local, do not commit)
+## 2. Vite Host header
 
-Vite 8 rejects unknown `Host` values with **403**:
-
-```
-Blocked request. This host ("….trycloudflare.com") is not allowed.
-To allow this host, add "….trycloudflare.com" to `server.allowedHosts` in vite.config.js.
-```
-
-The Vite **CLI has no `--allowedHosts`** flag (unknown option). Edit [`client/vite.config.ts`](client/vite.config.ts) **in the working tree only**:
-
-```ts
-server: {
-  host: 'localhost',
-  port: 5173,
-  allowedHosts: ['.trycloudflare.com'],
-  proxy: { /* unchanged */ },
-}
-```
-
-Do **not** commit this. It is a session-local patch so the tunnel `Host` is accepted. Leave it unstaged; restore the file before any commit (`git restore client/vite.config.ts`). After changing it, **restart Vite** (a running process may not pick this up). Kill the listener PID, then start `npx vite` again.
+Vite 8 rejects unknown `Host` values with **403** (`….trycloudflare.com` not allowed). The scripts fix this via the overlay config above — **do not** edit or commit `client/vite.config.ts`. If you still see 403, Vite is not using the overlay: `./scripts/cloud-playtest/down` then `up`.
 
 ## 3. Quick tunnel
 
@@ -102,5 +93,5 @@ Give the user the **https://….trycloudflare.com/** URL (path `/` unless they a
 - Send `localhost`, `127.0.0.1`, or `http://<vm-public-ip>:5173`
 - Tunnel `:3000` instead of Vite (breaks same-origin cookies and the SPA)
 - Use `npx trycloudflare` (not a reliable package); use the `cloudflared` binary above
-- Commit `allowedHosts` (or any other tunnel-only Vite config). Restore `client/vite.config.ts` before committing other work.
+- Edit or commit `client/vite.config.ts` for tunnel Host allowlisting — use the cloud-playtest overlay instead
 - Leave a second Vite on 5173; reuse the existing listener after a config restart

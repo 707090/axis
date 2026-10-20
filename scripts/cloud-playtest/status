@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Print one-shot cloud-playtest stack truth (ports, store, tunnel).
+#
+# Usage: ./scripts/cloud-playtest/status
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=common.sh
+source "$SCRIPT_DIR/common.sh"
+
+print_status_block

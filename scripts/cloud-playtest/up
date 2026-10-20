@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+# Ensure Cloud playtest stack: axis-server (fs) + Vite + Cloudflare quick tunnel.
+# Idempotent — reuses healthy listeners/tunnel owned by these scripts.
+#
+# Usage: ./scripts/cloud-playtest/up
+# Env overrides: AXIS_STORE, AXIS_GAME_STORE_DIR, AXIS_DEV_AUTH, AXIS_PORT/PORT, VITE_PORT
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=common.sh
+source "$SCRIPT_DIR/common.sh"
+
+start_server() {
+  if server_healthy; then
+    local hint listen_pid
+    hint="$(server_store_hint)"
+    listen_pid="$(listen_pid_on_port "$SERVER_PORT")"
+    if [[ "$hint" == fs\ * ]] || { [[ -n "$listen_pid" ]] && proc_env_has "$listen_pid" "AXIS_STORE=fs"; }; then
+      # Remember foreign-but-good listener so status is useful; do not kill it on down.
+      if [[ -n "$listen_pid" ]] && [[ "$(read_pid_file "$SERVER_PID_FILE")" != "$listen_pid" ]]; then
+        echo "[cloud-playtest] reusing healthy axis-server on :$SERVER_PORT ($hint) — not our pid file"
+      else
+        echo "[cloud-playtest] reusing healthy axis-server on :$SERVER_PORT ($hint)"
+      fi
+      return 0
+    fi
+    echo "[cloud-playtest] :$SERVER_PORT is up but store is not fs-pinned ($hint)." >&2
+    echo "[cloud-playtest] Stop that process (by PID) and re-run up." >&2
+    return 1
+  fi
+
+  if port_in_use "$SERVER_PORT"; then
+    echo "[cloud-playtest] :$SERVER_PORT in use but /configs unhealthy. Free the port by PID and retry." >&2
+    return 1
+  fi
+
+  local existing
+  existing="$(read_pid_file "$SERVER_PID_FILE")"
+  if pid_alive "$existing"; then
+    echo "[cloud-playtest] pid $existing alive but port not healthy — stopping it"
+    stop_pid_file "$SERVER_PID_FILE" "axis-server"
+  fi
+
+  mkdir -p "$AXIS_GAME_STORE_DIR"
+  echo "[cloud-playtest] starting axis-server (AXIS_STORE=$AXIS_STORE AXIS_GAME_STORE_DIR=$AXIS_GAME_STORE_DIR AXIS_DEV_AUTH=$AXIS_DEV_AUTH)"
+
+  # Prefer built binary (pid = server). cargo run leaves cargo as parent.
+  local bin="${CARGO_TARGET_DIR:-$ROOT/target}/debug/axis-server"
+  if [[ ! -x "$bin" ]]; then
+    echo "[cloud-playtest] building axis-server..."
+    cargo build -p axis-server
+  fi
+  if [[ ! -x "$bin" ]]; then
+    echo "[cloud-playtest] missing binary at $bin" >&2
+    return 1
+  fi
+  (
+    cd "$ROOT"
+    exec env AXIS_STORE="$AXIS_STORE" AXIS_GAME_STORE_DIR="$AXIS_GAME_STORE_DIR" AXIS_DEV_AUTH="$AXIS_DEV_AUTH" \
+      "$bin"
+  ) >"$STATE_DIR/server.log" 2>&1 &
+  echo $! >"$SERVER_PID_FILE"
+
+  local i
+  for i in $(seq 1 120); do
+    if server_healthy; then
+      local listen_pid
+      listen_pid="$(listen_pid_on_port "$SERVER_PORT")"
+      if [[ -n "$listen_pid" ]]; then
+        echo "$listen_pid" >"$SERVER_PID_FILE"
+      fi
+      echo "[cloud-playtest] axis-server ready (pid $(read_pid_file "$SERVER_PID_FILE"))"
+      return 0
+    fi
+    if ! pid_alive "$(read_pid_file "$SERVER_PID_FILE")"; then
+      echo "[cloud-playtest] axis-server exited early; see $STATE_DIR/server.log" >&2
+      tail -n 40 "$STATE_DIR/server.log" >&2 || true
+      return 1
+    fi
+    sleep 0.5
+  done
+  echo "[cloud-playtest] timed out waiting for axis-server; see $STATE_DIR/server.log" >&2
+  return 1
+}
+
+start_vite() {
+  ensure_vite_cloud_config
+
+  if vite_healthy && vite_uses_cloud_config; then
+    echo "[cloud-playtest] reusing Vite on :$VITE_PORT (cloud overlay config)"
+    return 0
+  fi
+
+  if port_in_use "$VITE_PORT"; then
+    local owned
+    owned="$(read_pid_file "$VITE_PID_FILE")"
+    if pid_alive "$owned"; then
+      echo "[cloud-playtest] restarting our Vite onto overlay config"
+      stop_pid_file "$VITE_PID_FILE" "vite"
+    else
+      echo "[cloud-playtest] :$VITE_PORT in use by another process; stop it by PID, then re-run up." >&2
+      return 1
+    fi
+  fi
+
+  if [[ ! -d "$ROOT/client/node_modules" ]]; then
+    echo "[cloud-playtest] client/node_modules missing — run npm ci in client/ first" >&2
+    return 1
+  fi
+
+  local vite_bin="$ROOT/client/node_modules/.bin/vite"
+  if [[ ! -x "$vite_bin" ]]; then
+    echo "[cloud-playtest] missing $vite_bin — run npm ci in client/ first" >&2
+    return 1
+  fi
+
+  echo "[cloud-playtest] starting Vite on :$VITE_PORT (config $VITE_CLOUD_CONFIG)"
+  # Exec the binary directly (not npx) so the pid file matches the listener.
+  (
+    cd "$ROOT/client"
+    exec "$vite_bin" --config "$VITE_CLOUD_CONFIG" --host 127.0.0.1 --port "$VITE_PORT"
+  ) >"$STATE_DIR/vite.log" 2>&1 &
+  echo $! >"$VITE_PID_FILE"
+
+  local i
+  for i in $(seq 1 60); do
+    if vite_healthy; then
+      echo "[cloud-playtest] Vite ready (pid $(read_pid_file "$VITE_PID_FILE"))"
+      return 0
+    fi
+    if ! pid_alive "$(read_pid_file "$VITE_PID_FILE")"; then
+      echo "[cloud-playtest] Vite exited early; see $STATE_DIR/vite.log" >&2
+      tail -n 40 "$STATE_DIR/vite.log" >&2 || true
+      return 1
+    fi
+    sleep 0.5
+  done
+  echo "[cloud-playtest] timed out waiting for Vite; see $STATE_DIR/vite.log" >&2
+  return 1
+}
+
+start_tunnel() {
+  local url
+  url="$(tunnel_url_from_file)"
+  local tunnel_pid
+  tunnel_pid="$(read_pid_file "$TUNNEL_PID_FILE")"
+
+  if pid_alive "$tunnel_pid" && [[ -n "$url" ]]; then
+    echo "[cloud-playtest] existing tunnel $url — verifying (DNS may lag)"
+    if tunnel_verify "$url"; then
+      echo "[cloud-playtest] reusing tunnel $url"
+      return 0
+    fi
+    echo "[cloud-playtest] tunnel pid alive but verify failed — restarting"
+    stop_pid_file "$TUNNEL_PID_FILE" "cloudflared"
+  fi
+  rm -f "$URL_FILE"
+
+  ensure_cloudflared
+  : >"$TUNNEL_LOG"
+  echo "[cloud-playtest] starting cloudflared quick tunnel → 127.0.0.1:$VITE_PORT"
+  (
+    exec "$CLOUDFLARED_BIN" tunnel --url "http://127.0.0.1:${VITE_PORT}" --no-autoupdate
+  ) >"$TUNNEL_LOG" 2>&1 &
+  echo $! >"$TUNNEL_PID_FILE"
+
+  url="$(scrape_tunnel_url "$TUNNEL_LOG")" || {
+    echo "[cloud-playtest] failed to scrape trycloudflare URL; see $TUNNEL_LOG" >&2
+    tail -n 40 "$TUNNEL_LOG" >&2 || true
+    return 1
+  }
+  printf '%s\n' "$url" >"$URL_FILE"
+  echo "[cloud-playtest] tunnel URL $url (waiting for DNS + /configs)"
+
+  if tunnel_verify "$url"; then
+    echo "[cloud-playtest] tunnel verified"
+    return 0
+  fi
+  # Soft-ok: quick-tunnel DNS often lags; browser from outside still works.
+  echo "[cloud-playtest] WARN: tunnel verify timed out (DNS lag?); URL recorded anyway — see $TUNNEL_LOG" >&2
+  return 0
+}
+
+start_server
+start_vite
+start_tunnel
+print_status_block
+echo "[cloud-playtest] public URL: $(tunnel_url_from_file)/"
+echo "[cloud-playtest] name login only (AXIS_DEV_AUTH=1). Tracked client/vite.config.ts is never modified."

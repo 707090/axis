@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Stop processes started by cloud-playtest/up (PIDs in .dev/cloud-playtest only).
+#
+# Usage: ./scripts/cloud-playtest/down
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=common.sh
+source "$SCRIPT_DIR/common.sh"
+
+stop_pid_file "$TUNNEL_PID_FILE" "cloudflared"
+stop_pid_file "$VITE_PID_FILE" "vite"
+stop_pid_file "$SERVER_PID_FILE" "axis-server"
+rm -f "$URL_FILE" "$VITE_CLOUD_CONFIG"
+echo "[cloud-playtest] down complete (foreign listeners on :$SERVER_PORT / :$VITE_PORT left alone)"
+print_status_block
