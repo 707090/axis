@@ -40,6 +40,7 @@ type WasmQueriesCtor = new (gameConfigJson: string) => {
   is_territory_attackable(stateJson: string, territory: number, power: number): boolean
   casualty_selection(stateJson: string): string
   legal_retreat_destinations(stateJson: string): string
+  eligible_rocket_targets(stateJson: string): string
   submerge_selection(stateJson: string): string
   bombard_selection(stateJson: string): string
   acting_power(stateJson: string): number
@@ -178,6 +179,11 @@ export function legalRetreatDestinations(
     queries.legal_retreat_destinations(JSON.stringify(state)),
   ) as Array<TerritoryId | null>
   return raw.map((id) => (id === null ? RETREAT_IN_PLACE : id))
+}
+
+/** Eligible rocket target territories for the active Rockets battle (empty otherwise). */
+export function eligibleRocketTargets(queries: EngineQueries, state: GameState): TerritoryId[] {
+  return JSON.parse(queries.eligible_rocket_targets(JSON.stringify(state))) as TerritoryId[]
 }
 
 /**

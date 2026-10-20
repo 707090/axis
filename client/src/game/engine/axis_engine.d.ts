@@ -15,6 +15,7 @@ declare module '*axis_engine.js' {
     is_territory_attackable(state_json: string, territory: number, power: number): boolean
     casualty_selection(state_json: string): string
     legal_retreat_destinations(state_json: string): string
+    eligible_rocket_targets(state_json: string): string
     submerge_selection(state_json: string): string
     bombard_selection(state_json: string): string
     acting_power(state_json: string): number

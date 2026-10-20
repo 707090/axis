@@ -22,6 +22,8 @@ export type CombatHighlightInput = {
   activeTerritoryId: TerritoryId | null
   retreatDestinationIds: readonly TerritoryId[]
   relatedSeaIds: readonly TerritoryId[]
+  /** Eligible rocket targets while in SelectRocketTarget (empty otherwise). */
+  rocketTargetIds?: readonly TerritoryId[]
 }
 
 /** Lower rank yields when the same territory is painted twice. */
@@ -101,6 +103,15 @@ export function combatHighlights(input: CombatHighlightInput): ReadonlyMap<Terri
       if (battle.kind === 'StrategicBombing') {
         setHighlight(battle.territory, CHOOSABLE_HIGHLIGHT)
       }
+    }
+  } else if (input.phase.kind === 'SelectRocketTarget') {
+    if (input.activeTerritoryId !== null) setHighlight(input.activeTerritoryId, SELECTED_HIGHLIGHT)
+    for (const id of input.rocketTargetIds ?? []) {
+      setHighlight(id, CHOOSABLE_HIGHLIGHT)
+    }
+    const selected = input.selectedTerritoryId
+    if (selected !== null && (input.rocketTargetIds ?? []).includes(selected)) {
+      setHighlight(selected, SELECTED_HIGHLIGHT)
     }
   } else {
     if (input.activeTerritoryId !== null) setHighlight(input.activeTerritoryId, SELECTED_HIGHLIGHT)

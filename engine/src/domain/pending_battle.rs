@@ -168,8 +168,16 @@ impl GameState {
             && self.structure_at(target).is_some_and(|placement| placement.is_bombing_target_for_source(&self.rules, BombingTargetSource::Rockets))
     }
 
+    /// Hostile BombingTargets in rocket range of `airbase` (board order).
+    pub fn eligible_rocket_targets(&self, airbase: TerritoryId) -> impl Iterator<Item = TerritoryId> + '_ {
+        self.rules
+            .board
+            .territories_within(airbase, ROCKET_RANGE)
+            .filter_map(move |(territory, _)| self.is_eligible_rocket_target(airbase, territory.id).then_some(territory.id))
+    }
+
     pub fn has_eligible_rocket_target(&self, airbase: TerritoryId) -> bool {
-        self.rules.board.territories_within(airbase, ROCKET_RANGE).any(|(territory, _)| self.is_eligible_rocket_target(airbase, territory.id))
+        self.eligible_rocket_targets(airbase).next().is_some()
     }
 
     /// Hostile land with attacking land units and no real fight (empty or AAA-only, no air).

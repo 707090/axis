@@ -43,6 +43,7 @@ fn pending_rocket_when_tech_operational_airbase_and_in_range_target() {
 
     assert_eq!(state.pending_battles(), vec![PendingBattle::new(HOME_A, BattleKind::Rockets)]);
     assert_eq!(state.resolvable_battles(), state.pending_battles());
+    assert_eq!(state.eligible_rocket_targets(HOME_A).collect::<Vec<_>>(), vec![HOME_B]);
 }
 
 #[test]

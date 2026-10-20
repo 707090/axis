@@ -1,5 +1,7 @@
+import { useMemo } from 'react'
 import { DockHeader } from '../ui/DockHeader'
 import { useGame } from '../GameContext'
+import { eligibleRocketTargets } from '../engine'
 import type { GameState, PhaseAction, TerritoryId } from '../api/types'
 import { formatTurnPhase } from '../turnPhase'
 import './CombatSelectBattleSubview.css'
@@ -17,8 +19,8 @@ export type SelectRocketTargetSubviewProps = {
 }
 
 /**
- * Dock for flat `SelectRocketTarget`: pick an enemy BombingTarget (or decline).
- * ActiveBattle.territory is the launching airbase.
+ * Dock for flat `SelectRocketTarget`: pick an engine-eligible BombingTarget (or decline).
+ * ActiveBattle.territory is the launching airbase; choosable targets are highlighted on the board.
  */
 export function SelectRocketTargetSubview({
   state,
@@ -28,18 +30,22 @@ export function SelectRocketTargetSubview({
   compact,
   collapsed,
   onExpandedChange,
+  onSelectTerritory,
   onAction,
 }: SelectRocketTargetSubviewProps) {
-  const { config: gameConfig } = useGame()
+  const { config: gameConfig, queries } = useGame()
   const title = formatTurnPhase(state.phase)
   const airbaseId = state.active_battle?.territory
   const airbaseName =
     airbaseId === undefined ? 'airbase' : gameConfig.describeTerritory(airbaseId).name
-  const targetName =
-    selectedTerritoryId === null ? null : gameConfig.describeTerritory(selectedTerritoryId).name
+  const targets = useMemo(() => eligibleRocketTargets(queries, state), [queries, state])
+  const selectedIsEligible =
+    selectedTerritoryId !== null && targets.includes(selectedTerritoryId)
+  const targetName = selectedIsEligible
+    ? gameConfig.describeTerritory(selectedTerritoryId).name
+    : null
 
-  const fireDisabled =
-    !canAct || busy || selectedTerritoryId === null || selectedTerritoryId === airbaseId
+  const fireDisabled = !canAct || busy || !selectedIsEligible
   const declineDisabled = !canAct || busy
 
   function fire() {
@@ -85,6 +91,29 @@ export function SelectRocketTargetSubview({
     </div>
   )
 
+  const targetChips =
+    targets.length === 0 ? null : (
+      <div className="combat-dock-chips" aria-label="Eligible rocket targets">
+        {targets.map((id) => {
+          const selected = selectedTerritoryId === id
+          return (
+            <button
+              key={id}
+              type="button"
+              className={selected ? 'combat-dock-chip is-selected' : 'combat-dock-chip'}
+              disabled={!canAct || busy}
+              onClick={(e) => {
+                e.stopPropagation()
+                onSelectTerritory(id)
+              }}
+            >
+              {gameConfig.describeTerritory(id).name}
+            </button>
+          )
+        })}
+      </div>
+    )
+
   if (collapsed) {
     return (
       <div className="dock-toolbar">
@@ -106,9 +135,12 @@ export function SelectRocketTargetSubview({
       )}
       <p className="combat-dock-hint">
         {canAct
-          ? `Select a rocket target within range of ${airbaseName}, or decline.`
+          ? targets.length === 0
+            ? `No eligible rocket targets from ${airbaseName}. Decline to continue.`
+            : `Select a highlighted rocket target within range of ${airbaseName}, or decline.`
           : "It's not your turn."}
       </p>
+      {targetChips}
       {actions}
     </>
   )

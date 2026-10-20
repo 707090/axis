@@ -24,6 +24,7 @@ import {
 import { isCombatAttackerDecisionPhase, isGameOverPhase } from './turnPhase'
 import { Dock } from './dock/Dock'
 import {
+  eligibleRocketTargets,
   legalRetreatDestinations,
   pendingBattles,
   resolvableBattles,
@@ -282,6 +283,8 @@ export function PlayerGameView({
           landForSeas === null
             ? []
             : relatedSeaIdsForLand(game.state.turn_history.combat_unloads, landForSeas),
+        rocketTargetIds:
+          phase.kind === 'SelectRocketTarget' ? eligibleRocketTargets(queries, game.state) : [],
       }),
     }
   }, [phase, queries, game.state, selectedTerritoryId])
