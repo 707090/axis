@@ -153,6 +153,7 @@ Optimize for **edit your copy → run binary → play**. Avoid expensive side pa
 | `cp -r cli/scenario/scratch cli/scenario/<name>` then edit that copy | Fill tracked `scratch/`’s `build` for a one-off playtest |
 | Tweak `<name>/derivation.json` for overlays | Patch shared `config/components/1942/base.json` for a temporary setup |
 | Reach positions with play + `force_hit_miss` (prefer over new layers when reachable) | Long explore loops of the whole 1942 JSON before scripting |
+| `ctx.grant_technology(power, tech)` + sole-tech research chart in derivation | Mutating `state.techs`, or reinventing ResearchBuy / chart RNG |
 | Dedicated fs store dir for the playtest (`AXIS_GAME_STORE_DIR=/tmp/…`); same dir for `scenario run` **and** `axis-server` | Writing to `./.game-store` then wondering why the server shows a different game |
 | `AXIS_STORE=fs` on `axis-server` in Cloud when you want fs-only | Assuming `AXIS_GAME_STORE_DIR` wins while Tigris env is also set and `AXIS_STORE` is unset |
 | Keep `axis-server` + Vite already running | Restart after game-only or player seat rewrites (game lazy-load; dev login scans the store) |
@@ -166,7 +167,7 @@ A persisted game is **derivation → composed `setup` → replay `history`**. Th
 
 **Prefer play-through** on the existing derivation so the history itself encodes the position when the position is reachable via legal play.
 
-**Inline derivation layers** (in `derivation.json`) are the resume-safe way to customize start state that play-through cannot cheaply reach.
+**Inline derivation layers** (in `derivation.json`) are the resume-safe way to customize start state that play-through cannot cheaply reach (including enabling `options.research` so `grant_technology` can own a tech via history).
 
 ## Env + CLI
 
@@ -196,20 +197,42 @@ AXIS_GAME_STORE_DIR=./.game-store \
 | `cli/scenario/scratch/` | Checked-in empty template — **copy**, don’t fill for playtests. |
 | `cli/scenario/sample/` | Checked-in demonstration (`force_hit_miss` + consts). |
 | `cli/scenario/<name>/` | Your playtest copy (gitignored). |
-| `cli/src/scenario/ctx.rs` | `ScenarioCtx`: `play`, `pass_full_turn`, `pass_until_power`, `force_hit_miss`. |
+| `cli/src/scenario/ctx.rs` | `ScenarioCtx`: `play`, `pass_full_turn`, `pass_until_power`, `force_hit_miss`, `grant_technology`. |
 | `cli/src/scenario/mod.rs` | Scenario orchestration (`list` / `run` / `expand`). |
 
 `get_derivation` typically `include_str!("derivation.json")` so runtime matches catalog codegen. In `build`, use generated consts via `use super::{power, territory, unit}`.
 
 ## Scripting tips
 
-- Prefer **`pass_until_power` / empty phase helpers** over hand-rolling every empty purchase/move when advancing the calendar.
+- Prefer **`pass_until_power` / empty phase helpers** over hand-rolling every empty purchase/move when advancing the calendar. `pass_full_turn` skips Research with `ResearchBuy { dice_count: 0 }` when that phase is active.
 - **`force_hit_miss(&[bool])`**: resume-safe; max length is `HIT_MISS_PATTERN_LEN` (currently **12**). `true`=HIT (face 1), `false`=MISS (face 6). Pad shorter patterns with MISS. Prefer this over `constant` / `force_rolls_cycling` when the game must persist/resume.
 - Combat batches roll **attacker then defender** in one batch — order the HIT/MISS pattern accordingly.
 - Transport-only seas are **trivial** and auto-sink on combat-move commit; leave a fighting unit if you need a real casualty UI.
 - Stop mid-phase when the user will finish in the UI (e.g. defender casualties). Assert `ctx.game.state.phase` before returning.
 
-Wire helpers live under `axis_engine::domain::api::convert::test` (`combat_move`, `resolve_combat`, `select_defender_casualty`, `wire_move_new`, `wire_stack_new`, empties, …). Package enables `axis-engine` feature `test-support`.
+### Granting tech in a playtest (`grant_technology`)
+
+`setup` cannot seed `GameState.techs`. Mutating `ctx.game.state.techs` is **not** durable (resume replays history only). Use Research play-through:
+
+```rust
+// derivation.json inline layer — enable research with the target tech alone on a chart:
+// "rules": { "options": { "research": { "dice_cost": 5, "success_threshold": 1, "charts": [[11]] } } }
+ctx.grant_technology(power::SOVIET_UNION, 11)?;
+// phase is now Purchase; power owns tech 11
+```
+
+| Requirement | Detail |
+| --- | --- |
+| Phase | Research `BuyDice` (game starts there when `options.research` is set and capital is held) |
+| `power` | Must be the current power |
+| Chart shape | `tech` must be the **sole unowned** entry on some `charts` row — use `charts: [[tech]]` for playtests |
+| Dice | Buys one die (charges `dice_cost` IPC), forces a breakthrough via resume-safe `force_hit_miss` |
+| Idempotent | No-op if `power` already owns `tech` |
+| Multi-chart | Picks the chart whose unowned entries are exactly `[tech]` (SelectChart when needed) |
+
+Do **not** hand-roll `ResearchBuy` + chart pick for a guaranteed tech — call `grant_technology`. Wire helpers: `research_buy`, `research_select_chart` in `convert::test` (for skip / other scripting).
+
+Wire helpers live under `axis_engine::domain::api::convert::test` (`combat_move`, `resolve_combat`, `select_defender_casualty`, `wire_move_new`, `wire_stack_new`, `research_buy`, `research_select_chart`, empties, …). Package enables `axis-engine` feature `test-support`.
 
 ## After a successful run
 

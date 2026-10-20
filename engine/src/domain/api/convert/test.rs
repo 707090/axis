@@ -502,6 +502,14 @@ pub fn empty_purchase() -> openapi_gen::PhaseAction {
     phase_action_purchase(empty_purchases())
 }
 
+pub fn research_buy(dice_count: u16) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionResearchBuy(openapi_gen::PhaseActionResearchBuy { dice_count })
+}
+
+pub fn research_select_chart(chart: u16) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionResearchSelectChart(openapi_gen::PhaseActionResearchSelectChart { chart })
+}
+
 pub fn empty_combat_move() -> openapi_gen::PhaseAction {
     combat_move(Vec::new())
 }
