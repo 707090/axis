@@ -6,11 +6,16 @@ properties:
     $ref: './UnitAbilityBase.yaml'
   suppressed_by:
     $ref: './UnitAbilityTag.yaml'
+  requires_tech:
+    $ref: './TechId.yaml'
 description: >
-  A unit ability entry: a concrete base ability plus an optional enemy-side
-  suppressor. suppressed_by is omitted when the ability is always active.
+  A unit ability entry: a concrete base ability plus optional activation
+  gates. suppressed_by is omitted when the ability is not enemy-suppressible.
+  requires_tech is omitted when the ability does not depend on a breakthrough;
+  when set, the ability is inactive unless the owning power holds that tech.
   Example marker: {"ability":{"ability":"FirstStrike"}}.
   Example suppressed: {"ability":{"ability":"FirstStrike"},"suppressed_by":"AntiSubmarine"}.
+  Example tech-gated: {"ability":{"ability":"Blitz"},"requires_tech":11}.
   Example immunity: {"ability":{"ability":"Immunity","from":{"Include":[4,5]}},
   "suppressed_by":"AntiSubmarine"}.
   Example support: {"ability":{"ability":"Support","stat":"Attack","bonus":1,

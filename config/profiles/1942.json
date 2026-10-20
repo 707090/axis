@@ -25,6 +25,9 @@
     },
     {
       "slot": "industrial_complexes"
+    },
+    {
+      "slot": "mechanized_infantry"
     }
   ],
   "options": {
@@ -79,6 +82,15 @@
         "standard": null,
         "minor_major": {
           "component": "1942/minor_major_ic"
+        }
+      }
+    },
+    "mechanized_infantry": {
+      "default": "off",
+      "choices": {
+        "off": null,
+        "on": {
+          "component": "1942/mechanized_infantry"
         }
       }
     }

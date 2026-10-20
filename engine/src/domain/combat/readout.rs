@@ -216,7 +216,7 @@ pub fn combat_roll_preview(state: &GameState) -> CombatRollPreview {
     let mut groups = Vec::new();
     for side in [BattleSide::Attacker, BattleSide::Defender] {
         let side_stacks: Vec<&UnitStack> = stacks.filter_units(rules, side.relative_to(attacker.id)).collect();
-        let support = support_roll_segments(rules, &side_stacks, &stacks, attacker.id, side);
+        let support = support_roll_segments(rules, &side_stacks, &stacks, attacker.id, side, &state.techs);
         for (idx, stack) in side_stacks.iter().enumerate() {
             let owned = owned_techs(&state.techs, stack.power);
             groups.push(CombatRollGroup {

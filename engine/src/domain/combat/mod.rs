@@ -169,7 +169,7 @@ pub fn roll_side(
 ) -> CombatHits {
     let mut hits = CombatHits::default();
     let side_stacks: Vec<&UnitStack> = stacks.filter_units(rules, side.relative_to(attacker)).collect();
-    let roll_segments = support_roll_segments(rules, &side_stacks, stacks, attacker, side);
+    let roll_segments = support_roll_segments(rules, &side_stacks, stacks, attacker, side, techs);
 
     for (stack_idx, stack) in side_stacks.iter().enumerate() {
         let unit = stack.unit.resolve(&rules);
@@ -206,6 +206,7 @@ pub(crate) fn support_roll_segments(
     all_stacks: &[UnitStack],
     attacker: PowerId,
     side: BattleSide,
+    techs: &BTreeMap<PowerId, BTreeSet<TechId>>,
 ) -> Vec<Vec<(u16, u16)>> {
     use crate::domain::api::openapi_gen::{UnitAbilityBase, UnitAbilitySupportStat};
     use crate::domain::stack::unit_matches_filter;
@@ -220,11 +221,12 @@ pub(crate) fn support_roll_segments(
 
     let mut supporters: Vec<(UnitId, usize, u16, &crate::domain::api::openapi_gen::UnitAbilitySupport)> = Vec::new();
     for (idx, stack) in side_stacks.iter().enumerate() {
+        let owned = owned_techs(techs, stack.power);
         for entry in &stack.unit.resolve(&rules).abilities {
             let UnitAbilityBase::UnitAbilitySupport(support) = entry.base() else {
                 continue;
             };
-            if support.stat != want_stat || !entry.is_active(|tag| enemy_has(rules, tag)) {
+            if support.stat != want_stat || !entry.is_active(|tag| enemy_has(rules, tag), owned) {
                 continue;
             }
             supporters.push((stack.unit, idx, stack.count, support));
@@ -266,8 +268,8 @@ mod tests {
     use crate::action::combat::casualties::{validate, validate_aaa};
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::api::openapi_gen::GameConfig;
+    use crate::domain::api::openapi_gen::{self, CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
-    use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::catalog::test::{
         UNIT_AAA, UNIT_ARTILLERY, UNIT_BATTLESHIP, UNIT_BOMBER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis,
         alliances_axis_allies, powers_red, powers_red_blue,
@@ -705,7 +707,7 @@ mod tests {
             UnitStack::new(blue, infantry.clone(), 1),
         ];
         let side: Vec<_> = stacks.filter_units(&rules, BattleSide::attacking(red.id)).collect();
-        let segments = support_roll_segments(&rules, &side, &stacks, red.id, BattleSide::Attacker);
+        let segments = support_roll_segments(&rules, &side, &stacks, red.id, BattleSide::Attacker, &BTreeMap::new());
 
         assert_eq!(segments[0], vec![(1, 1)]);
         assert!(segments[1].is_empty());
@@ -725,7 +727,7 @@ mod tests {
             UnitStack::new(blue, artillery.clone(), 1),
         ];
         let side: Vec<_> = stacks.filter_units(&rules, BattleSide::defending(red.id)).collect();
-        let segments = support_roll_segments(&rules, &side, &stacks, red.id, BattleSide::Defender);
+        let segments = support_roll_segments(&rules, &side, &stacks, red.id, BattleSide::Defender, &BTreeMap::new());
 
         assert!(segments.iter().all(|seg| seg.is_empty()));
     }
@@ -744,7 +746,7 @@ mod tests {
             UnitStack::new(blue, infantry.clone(), 1),
         ];
         let side: Vec<_> = stacks.filter_units(&rules, BattleSide::attacking(red.id)).collect();
-        let segments = support_roll_segments(&rules, &side, &stacks, red.id, BattleSide::Attacker);
+        let segments = support_roll_segments(&rules, &side, &stacks, red.id, BattleSide::Attacker, &BTreeMap::new());
 
         assert_eq!(segments[0], vec![(2, 1)]);
         assert!(segments[1].is_empty());
@@ -760,6 +762,94 @@ mod tests {
             1,
             UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY.0] }),
         )));
+    }
+
+    /// Mech (0) + artillery Support→mech (1) + tank Support→mech requires_tech 11 (2).
+    fn improved_mech_support_config() -> GameConfig {
+        use crate::domain::api::openapi_gen::UnitAbilitySupportStat;
+
+        let mech = Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 4), HitConstraint::Any, []);
+        let artillery = Unit::new(
+            UnitDomain::Land,
+            CombatStats::new(2, 2, 1, 4),
+            HitConstraint::Any,
+            [UnitAbility::support(
+                UnitAbilitySupportStat::Attack,
+                1,
+                1,
+                UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![0] }),
+            )],
+        );
+        let tank = Unit::new(
+            UnitDomain::Land,
+            CombatStats::new(3, 3, 2, 6),
+            HitConstraint::Any,
+            [
+                UnitAbility::named(UnitAbilityTag::Blitz),
+                UnitAbility::support(
+                    UnitAbilitySupportStat::Attack,
+                    1,
+                    1,
+                    UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![0] }),
+                ),
+            ],
+        );
+        let mut game_config = GameConfigBuilder::new("improved-mech-support")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([mech, artillery, tank])
+            .catalog_territories(vec![Territory::land(2, BLUE)])
+            .expect_build("improved mech support");
+        game_config.rules.techs = openapi_gen::RulesOverlayTechs {
+            additional_properties: BTreeMap::from([(ids::IMPROVED_MECHANIZED_INFANTRY.get().to_string(), openapi_gen::Tech {})]),
+        };
+        if let Some(en) = game_config.strings.as_mut().and_then(|s| s.additional_properties.get_mut("en")) {
+            en.insert_tech(ids::IMPROVED_MECHANIZED_INFANTRY.get(), "Improved Mechanized Infantry");
+        }
+        game_config.rules.units.additional_properties.get_mut("2").expect("tank").abilities[1].requires_tech = Some(ids::IMPROVED_MECHANIZED_INFANTRY.get());
+        game_config.validate().expect("valid with tech 11");
+        game_config
+    }
+
+    #[test]
+    fn artillery_supports_mech_without_tech() {
+        let game_config = improved_mech_support_config();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let mech = UnitId::new(0).resolve(&rules);
+        let artillery = UnitId::new(1).resolve(&rules);
+        let stacks = vec![
+            UnitStack::new(red, mech.clone(), 1),
+            UnitStack::new(red, artillery.clone(), 1),
+            UnitStack::new(blue, mech.clone(), 1),
+        ];
+        let side: Vec<_> = stacks.filter_units(&rules, BattleSide::attacking(red.id)).collect();
+        let segments = support_roll_segments(&rules, &side, &stacks, red.id, BattleSide::Attacker, &BTreeMap::new());
+        assert_eq!(segments[0], vec![(1, 1)], "artillery boosts mech with no tech owned");
+    }
+
+    #[test]
+    fn tank_supports_mech_only_with_improved_mech_inf_tech() {
+        let game_config = improved_mech_support_config();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let red = *RED.resolve(&rules);
+        let blue = *BLUE.resolve(&rules);
+        let mech = UnitId::new(0).resolve(&rules);
+        let tank = UnitId::new(2).resolve(&rules);
+        let stacks = vec![
+            UnitStack::new(red, mech.clone(), 1),
+            UnitStack::new(red, tank.clone(), 1),
+            UnitStack::new(blue, mech.clone(), 1),
+        ];
+        let side: Vec<_> = stacks.filter_units(&rules, BattleSide::attacking(red.id)).collect();
+
+        let without = support_roll_segments(&rules, &side, &stacks, red.id, BattleSide::Attacker, &BTreeMap::new());
+        assert!(without[0].is_empty(), "tank Support is inactive without tech");
+
+        let with_tech = BTreeMap::from([(red.id, BTreeSet::from([crate::domain::tech::ids::IMPROVED_MECHANIZED_INFANTRY]))]);
+        let with = support_roll_segments(&rules, &side, &stacks, red.id, BattleSide::Attacker, &with_tech);
+        assert_eq!(with[0], vec![(1, 1)], "tank Support activates with tech 11");
     }
 
     fn sustain_sea_config() -> GameConfig {

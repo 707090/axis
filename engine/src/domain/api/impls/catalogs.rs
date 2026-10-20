@@ -118,6 +118,12 @@ fn support_ability_errors(rules: &Rules) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     for unit in rules.iter_units() {
         for entry in &unit.abilities {
+            if let Some(tech) = entry.requires_tech {
+                let tech_id = crate::domain::catalog::TechId::new(tech);
+                if rules.try_tech(tech_id).is_err() {
+                    errors.push(ValidateError::UnknownTech(tech_id));
+                }
+            }
             let UnitAbilityBase::UnitAbilitySupport(support) = entry.base() else {
                 continue;
             };

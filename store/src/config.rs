@@ -174,4 +174,49 @@ mod tests {
         assert!(file.rules.techs.additional_properties.contains_key("7"));
         assert!(file.geometry.as_ref().expect("geometry").structures.additional_properties.contains_key("1"));
     }
+
+    #[test]
+    fn compose_1942_mechanized_infantry_adds_unit_and_tech() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
+        let library = load_library(&dir).expect("load config");
+
+        let off = axis_engine::domain::api::compose::compose_derivation(
+            &library,
+            &axis_engine::domain::api::compose::expand_profile(&library, "1942", &Default::default()).expect("expand off"),
+        )
+        .expect("compose off");
+        assert!(!off.rules.units.additional_properties.contains_key("12"));
+        assert!(!off.rules.techs.additional_properties.contains_key("11"));
+
+        let derivation = axis_engine::domain::api::compose::expand_profile(&library, "1942", &BTreeMap::from([("mechanized_infantry".into(), "on".into())]))
+            .expect("expand on");
+        let file = axis_engine::domain::api::compose::compose_derivation(&library, &derivation).expect("compose on");
+        assert_eq!(file.name, "Axis & Allies 1942 Second Edition (Mechanized Infantry)");
+        assert!(file.rules.units.additional_properties.contains_key("12"));
+        assert!(file.rules.techs.additional_properties.contains_key("11"));
+        assert!(file.rules.techs.additional_properties.contains_key("7"));
+        let mech = &file.rules.units.additional_properties["12"];
+        assert_eq!(mech.stats.attack, 1);
+        assert_eq!(mech.stats.movement, 2);
+        assert_eq!(mech.abilities.len(), 1);
+        assert_eq!(mech.abilities[0].requires_tech, Some(11));
+        let tank = &file.rules.units.additional_properties["2"];
+        assert!(tank.abilities.iter().any(|a| a.requires_tech == Some(11)));
+        let artillery = &file.rules.units.additional_properties["1"];
+        let support = artillery.abilities.iter().find(|a| a.requires_tech.is_none()).expect("artillery support");
+        match &support.ability {
+            axis_engine::domain::api::openapi_gen::UnitAbilityBase::UnitAbilitySupport(s) => match &s.targets {
+                axis_engine::domain::api::openapi_gen::UnitFilter::UnitFilterInclude(inc) => {
+                    assert!(inc.include.contains(&0) && inc.include.contains(&12));
+                }
+                _ => panic!("expected Include filter"),
+            },
+            _ => panic!("expected Support"),
+        }
+        let en = file.strings.as_ref().expect("strings").additional_properties.get("en").expect("en");
+        assert_eq!(en.catalogs.units.additional_properties["12"].name, "Mechanized Infantry");
+        assert_eq!(en.catalogs.techs.additional_properties["11"].name, "Improved Mechanized Infantry");
+        assert!(file.geometry.as_ref().expect("geometry").units.additional_properties.contains_key("12"));
+        file.validate().expect("1942+mech validates");
+    }
 }

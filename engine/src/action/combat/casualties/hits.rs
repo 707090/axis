@@ -43,7 +43,8 @@ pub(super) fn hit_can_apply(
         return false;
     }
     let enemy_has = enemy_has_suppressor(stacks, attacker, target_side);
-    !target_unit.active_immunity_blocks(firer_id, |tag| enemy_has(rules, tag))
+    // Immunity has no `requires_tech` in current catalogs; empty owned keeps the gate inert.
+    !target_unit.active_immunity_blocks(firer_id, |tag| enemy_has(rules, tag), &std::collections::BTreeSet::new())
 }
 
 /// Assign hits to casualty slots. Leftover hits are allowed only when no remaining eligible unit

@@ -104,6 +104,7 @@ impl UnitAbility {
                 layouts: layouts.into(),
             }),
             suppressed_by: None,
+            requires_tech: None,
         }
     }
 
@@ -114,6 +115,7 @@ impl UnitAbility {
                 attack,
             }),
             suppressed_by: None,
+            requires_tech: None,
         }
     }
 
@@ -124,6 +126,7 @@ impl UnitAbility {
                 from,
             }),
             suppressed_by: None,
+            requires_tech: None,
         }
     }
 
@@ -137,11 +140,17 @@ impl UnitAbility {
                 targets,
             }),
             suppressed_by: None,
+            requires_tech: None,
         }
     }
 
     pub fn suppressed(mut self, suppressed_by: UnitAbilityTag) -> Self {
         self.suppressed_by = Some(suppressed_by);
+        self
+    }
+
+    pub fn requiring_tech(mut self, tech: u16) -> Self {
+        self.requires_tech = Some(tech);
         self
     }
 }
