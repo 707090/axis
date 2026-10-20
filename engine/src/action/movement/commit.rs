@@ -6,6 +6,7 @@ use crate::domain::catalog::Resolve;
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
+use crate::domain::tech::owned_techs;
 
 fn commit_unit_move(state: &mut GameState, unit_move: &UnitMove) -> Result<(), MovementError> {
     let board = &state.rules.board;
@@ -40,6 +41,7 @@ fn commit_unit_move(state: &mut GameState, unit_move: &UnitMove) -> Result<(), M
                         *moving.power.resolve(&state.rules),
                         moving.unit.resolve(&state.rules),
                         &state.rules,
+                        owned_techs(&state.techs, moving.power),
                     )
                 {
                     let current = state.current_power();

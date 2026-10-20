@@ -3,16 +3,17 @@ use super::load;
 use crate::domain::BattleSide;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
-use crate::domain::catalog::{Power, PowerId, Territory, TerritoryId, Unit};
+use crate::domain::catalog::{Power, PowerId, TechId, Territory, TerritoryId, Unit};
 use crate::domain::phase::TurnPhase;
 use crate::domain::rules::Board;
 use crate::domain::rules::Rules;
 use crate::domain::stack::{BoardPlacements, MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::structure::PlacedStructures;
+use crate::domain::tech::owned_techs;
 use crate::domain::territory_status;
 use crate::domain::turn_history::TurnHistory;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
 pub(super) fn travel_budget(rules: &Rules, stack: &UnitStack) -> u16 {
@@ -137,8 +138,9 @@ pub(super) fn is_blitzable_territory(
     power: Power,
     unit: &Unit,
     rules: &Rules,
+    owned: &BTreeSet<TechId>,
 ) -> bool {
-    unit.has_ability(UnitAbilityTag::Blitz)
+    unit.get_ability(UnitAbilityTag::Blitz).is_some_and(|ability| ability.is_active(|_| false, owned))
         && territory_status::owner(control, territory.id).is_some_and(|owner| owner.resolve(&rules).alliance != power.alliance)
         && board.stacks_in(territory.id).is_empty()
         && structures.get(&territory.id).is_none()
@@ -146,6 +148,7 @@ pub(super) fn is_blitzable_territory(
 
 /// Whether `unit_move` Travels through at least one blitzable intermediate (not the final hop).
 pub(super) fn path_has_blitz_intermediate(state: &GameState, unit_move: &UnitMove) -> bool {
+    let owned = owned_techs(&state.techs, unit_move.stack.power);
     let mut travels = unit_move.travel_steps().peekable();
     while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
         if is_blitzable_territory(
@@ -156,6 +159,7 @@ pub(super) fn path_has_blitz_intermediate(state: &GameState, unit_move: &UnitMov
             *unit_move.stack.power.resolve(&state.rules),
             unit_move.stack.unit.resolve(&state.rules),
             &state.rules,
+            owned,
         ) {
             return true;
         }
@@ -174,14 +178,18 @@ pub(super) fn validate_territory_passable(state: &GameState, territory: Territor
             if !state.is_territory_hostile(territory, power) {
                 return Ok(());
             }
-            if allow_blitz && is_blitzable_territory(&state.control, &state.board, &state.structures, territory, power, unit, &state.rules) {
+            let owned = owned_techs(&state.techs, power.id);
+            if allow_blitz && is_blitzable_territory(&state.control, &state.board, &state.structures, territory, power, unit, &state.rules, owned) {
                 return Ok(());
             }
             // SubnauticalMovement (book: Treat Hostile Sea Zones as Friendly): cross hostile
             // seas unless an enemy AntiSubmarine unit is present in that zone.
             if territory.kind == TerritoryKind::Sea
                 && unit.get_ability(UnitAbilityTag::SubnauticalMovement).is_some_and(|ability| {
-                    ability.is_active(|tag| state.board.stacks_in(territory.id).filter_units(&state.rules, BattleSide::defending(power.id) & tag).has_any())
+                    ability.is_active(
+                        |tag| state.board.stacks_in(territory.id).filter_units(&state.rules, BattleSide::defending(power.id) & tag).has_any(),
+                        owned,
+                    )
                 })
             {
                 return Ok(());
@@ -309,7 +317,7 @@ mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, noncombat_move};
     use crate::domain::api::convert::test::{wire_move_new, wire_stack_aircraft, wire_stack_new};
-    use crate::domain::api::openapi_gen::GameConfig;
+    use crate::domain::api::openapi_gen::{self, GameConfig};
     use crate::domain::api::openapi_gen::{
         CombatStats, HitConstraint, Territory as ApiTerritory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
     };
@@ -321,7 +329,9 @@ mod tests {
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
+    use crate::domain::tech::ids;
     use crate::random::test::TestGameRng;
+    use std::collections::{BTreeMap, BTreeSet};
 
     fn impassable_neutral() -> ApiTerritory {
         ApiTerritory::land_neutral(0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral)
@@ -717,6 +727,74 @@ mod tests {
         let red = *RED.resolve(&rules);
         assert_eq!(state.owner(TerritoryId::new(1)), Some(red));
         assert_eq!(state.owner(TerritoryId::new(2)), Some(red));
+    }
+
+    fn mech_tech_blitz_config() -> GameConfig {
+        const MECH: UnitId = UnitId(0);
+        let mut game_config = GameConfigBuilder::new("mech-tech-blitz")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![Unit::new(
+                UnitDomain::Land,
+                CombatStats::new(1, 2, 2, 4),
+                HitConstraint::Any,
+                [UnitAbility::named(UnitAbilityTag::Blitz)],
+            )])
+            .catalog_territories(vec![ApiTerritory::land(2, RED), ApiTerritory::land(2, BLUE), ApiTerritory::land(2, BLUE)])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .stacks([(0u16, wire_stack_new(RED, MECH, 1))])
+            .expect_build("mech-tech-blitz ruleset");
+        game_config.rules.techs = openapi_gen::RulesOverlayTechs {
+            additional_properties: BTreeMap::from([(ids::IMPROVED_MECHANIZED_INFANTRY.get().to_string(), openapi_gen::Tech {})]),
+        };
+        if let Some(en) = game_config.strings.as_mut().and_then(|s| s.additional_properties.get_mut("en")) {
+            en.insert_tech(ids::IMPROVED_MECHANIZED_INFANTRY.get(), "Improved Mechanized Infantry");
+        }
+        game_config.rules.units.additional_properties.get_mut("0").expect("mech").abilities[0].requires_tech = Some(ids::IMPROVED_MECHANIZED_INFANTRY.get());
+        game_config.validate().expect("valid");
+        game_config
+    }
+
+    #[test]
+    fn rejects_mech_blitz_without_improved_mech_inf_tech() {
+        let mut rng = TestGameRng::new();
+        const MECH: UnitId = UnitId(0);
+        let game_config = mech_tech_blitz_config();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                &rules,
+                &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, MECH, 1))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
+    }
+
+    #[test]
+    fn allows_mech_blitz_with_improved_mech_inf_tech() {
+        let mut rng = TestGameRng::new();
+        const MECH: UnitId = UnitId(0);
+        let game_config = mech_tech_blitz_config();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.techs.insert(RED, BTreeSet::from([ids::IMPROVED_MECHANIZED_INFANTRY]));
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                &rules,
+                &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, MECH, 1))]),
+                &mut rng,
+            )
+            .unwrap();
+
+        assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
+        let red = *RED.resolve(&rules);
+        assert_eq!(state.owner(TerritoryId::new(1)), Some(red));
     }
 
     /// Three seas in a line. Unit 0 = submarine, unit 1 = cruiser (no ASW), unit 2 = destroyer.

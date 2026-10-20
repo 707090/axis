@@ -33,6 +33,9 @@ pub mod ids {
     pub const INCREASED_FACTORY_PRODUCTION: TechId = TechId(7);
     /// Chart 2 — Rockets (airbase rocket attacks during Conduct Combat).
     pub const ROCKETS: TechId = TechId(8);
+    /// Improved Mechanized Infantry — mech Blitz and tank→mech Support (data-driven via
+    /// `requires_tech` on unit abilities; reserved id, not used by facade helpers).
+    pub const IMPROVED_MECHANIZED_INFANTRY: TechId = TechId(11);
 }
 
 /// How many dice feed a single hit/damage outcome.

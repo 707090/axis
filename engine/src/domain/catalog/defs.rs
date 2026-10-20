@@ -1,4 +1,5 @@
 use std::borrow::Borrow;
+use std::collections::BTreeSet;
 
 use educe::Educe;
 
@@ -103,12 +104,12 @@ impl Unit {
     }
 
     /// Active Immunity whose `from` filter matches `firer`.
-    pub fn active_immunity_blocks(&self, firer: UnitId, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool) -> bool {
+    pub fn active_immunity_blocks(&self, firer: UnitId, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool, owned: &BTreeSet<TechId>) -> bool {
         self.abilities.iter().any(|entry| {
             let UnitAbilityBase::UnitAbilityImmunity(immunity) = entry.base() else {
                 return false;
             };
-            entry.is_active(&enemy_has_suppressor) && unit_matches_filter(firer, &immunity.from)
+            entry.is_active(&enemy_has_suppressor, owned) && unit_matches_filter(firer, &immunity.from)
         })
     }
 

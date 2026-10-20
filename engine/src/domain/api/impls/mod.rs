@@ -3,11 +3,13 @@
 mod board;
 pub(crate) mod catalogs;
 
+use std::collections::BTreeSet;
+
 use super::openapi_gen::{
     HitConstraint, StructureCap, StructureCapConstant, StructureCapIpc, Territory, TerritoryKind, TerritoryTrait, UnitAbility, UnitAbilityBase, UnitAbilityTag,
     UnitAbilityTagged, UnitDomain,
 };
-use crate::domain::catalog::{PowerId, Unit};
+use crate::domain::catalog::{PowerId, TechId, Unit};
 
 // ---------------------------------------------------------------------------
 // Alliances and powers (test / test-support constructors)
@@ -92,7 +94,11 @@ impl From<UnitAbilityTag> for UnitAbility {
 
 impl From<UnitAbilityBase> for UnitAbility {
     fn from(ability: UnitAbilityBase) -> Self {
-        Self { ability, suppressed_by: None }
+        Self {
+            ability,
+            suppressed_by: None,
+            requires_tech: None,
+        }
     }
 }
 
@@ -101,6 +107,7 @@ impl UnitAbility {
         Self {
             ability: UnitAbilityBase::UnitAbilityTagged(UnitAbilityTagged { ability: name }),
             suppressed_by: None,
+            requires_tech: None,
         }
     }
 
@@ -115,11 +122,12 @@ impl UnitAbility {
         }
     }
 
-    /// True when this entry is not suppressed by an enemy-held tag.
-    pub fn is_active(&self, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool) -> bool {
-        match self.suppressed_by {
-            None => true,
-            Some(tag) => !enemy_has_suppressor(tag),
+    /// True when this entry's tech gate (if any) is satisfied and it is not suppressed by an enemy-held tag.
+    pub fn is_active(&self, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool, owned: &BTreeSet<TechId>) -> bool {
+        match (self.requires_tech, self.suppressed_by) {
+            (Some(tech), _) if !owned.contains(&TechId::new(tech)) => false,
+            (_, None) => true,
+            (_, Some(tag)) => !enemy_has_suppressor(tag),
         }
     }
 
