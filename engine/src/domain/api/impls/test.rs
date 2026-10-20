@@ -71,13 +71,32 @@ impl Structure {
 }
 
 impl CombatStats {
+    /// Base combat/purchase stats; AAA / SBR fields default to 0 (irrelevant for most units).
     pub fn new(attack: u16, defense: u16, movement: u16, cost: u16) -> Self {
         Self {
             attack,
             defense,
             movement,
             cost,
+            aaa_fire: 0,
+            sbr_attack: 0,
+            sbr_defense: 0,
         }
+    }
+
+    pub fn with_aaa_fire(mut self, aaa_fire: u16) -> Self {
+        self.aaa_fire = aaa_fire;
+        self
+    }
+
+    pub fn with_sbr_attack(mut self, sbr_attack: u16) -> Self {
+        self.sbr_attack = sbr_attack;
+        self
+    }
+
+    pub fn with_sbr_defense(mut self, sbr_defense: u16) -> Self {
+        self.sbr_defense = sbr_defense;
+        self
     }
 }
 
@@ -163,6 +182,9 @@ impl UnitAbility {
                 defense: None,
                 movement: None,
                 cost: None,
+                aaa_fire: None,
+                sbr_attack: None,
+                sbr_defense: None,
             },
             requires_tech,
         )
@@ -175,6 +197,9 @@ impl UnitAbility {
                 defense: Some(i64::from(delta)),
                 movement: None,
                 cost: None,
+                aaa_fire: None,
+                sbr_attack: None,
+                sbr_defense: None,
             },
             requires_tech,
         )
@@ -187,6 +212,9 @@ impl UnitAbility {
                 defense: None,
                 movement: Some(i64::from(delta)),
                 cost: None,
+                aaa_fire: None,
+                sbr_attack: None,
+                sbr_defense: None,
             },
             requires_tech,
         )
@@ -199,6 +227,40 @@ impl UnitAbility {
                 defense: None,
                 movement: None,
                 cost: Some(i64::from(delta)),
+                aaa_fire: None,
+                sbr_attack: None,
+                sbr_defense: None,
+            },
+            requires_tech,
+        )
+    }
+
+    pub fn stat_adjustment_aaa_fire(delta: i32, requires_tech: u16) -> Self {
+        Self::stat_adjustment(
+            UnitAbilityStatAdjustments {
+                attack: None,
+                defense: None,
+                movement: None,
+                cost: None,
+                aaa_fire: Some(i64::from(delta)),
+                sbr_attack: None,
+                sbr_defense: None,
+            },
+            requires_tech,
+        )
+    }
+
+    /// Jet Fighters: +1 general attack and +1/+1 SBR air-duel attack/defense.
+    pub fn stat_adjustment_jets(requires_tech: u16) -> Self {
+        Self::stat_adjustment(
+            UnitAbilityStatAdjustments {
+                attack: Some(1),
+                defense: None,
+                movement: None,
+                cost: None,
+                aaa_fire: None,
+                sbr_attack: Some(1),
+                sbr_defense: Some(1),
             },
             requires_tech,
         )

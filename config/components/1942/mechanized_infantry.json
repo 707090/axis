@@ -8,7 +8,10 @@
           "attack": 2,
           "defense": 2,
           "movement": 1,
-          "cost": 4
+          "cost": 4,
+          "aaa_fire": 0,
+          "sbr_attack": 0,
+          "sbr_defense": 0
         },
         "hit_constraint": "Any",
         "abilities": [
@@ -34,7 +37,10 @@
           "attack": 3,
           "defense": 3,
           "movement": 2,
-          "cost": 6
+          "cost": 6,
+          "aaa_fire": 0,
+          "sbr_attack": 0,
+          "sbr_defense": 0
         },
         "hit_constraint": "Any",
         "abilities": [
@@ -65,7 +71,10 @@
           "attack": 0,
           "defense": 0,
           "movement": 2,
-          "cost": 7
+          "cost": 7,
+          "aaa_fire": 0,
+          "sbr_attack": 0,
+          "sbr_defense": 0
         },
         "hit_constraint": "Any",
         "abilities": [
@@ -125,7 +134,10 @@
           "attack": 1,
           "defense": 2,
           "movement": 2,
-          "cost": 4
+          "cost": 4,
+          "aaa_fire": 0,
+          "sbr_attack": 0,
+          "sbr_defense": 0
         },
         "hit_constraint": "Any",
         "abilities": [

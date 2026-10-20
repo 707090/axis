@@ -1,8 +1,8 @@
 use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::catalog::test::{
-    BLUE, BOMBER, HOME_A, HOME_B, HOME_C, INFANTRY, RED, UNIT_BOMBER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies,
-    carrier_for_fighter, powers_red, powers_red_blue,
+    BLUE, BOMBER, HOME_A, HOME_B, HOME_C, INFANTRY, RED, UNIT_AAA, UNIT_BOMBER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis,
+    alliances_axis_allies, carrier_for_fighter, powers_red, powers_red_blue,
 };
 use crate::domain::catalog::{TerritoryId, UnitId};
 use crate::domain::structure::test::industrial_complex;
@@ -107,16 +107,23 @@ fn red_blue_with_ic_ipc() -> GameConfigBuilder {
 }
 
 pub fn sbr_config() -> GameConfig {
-    red_blue_with_ic_ipc().name("sbr").unit(&UNIT_BOMBER).stack(HOME_A, wire_stack_new(RED, BOMBER, 1)).structure_at(HOME_B, 0u16).expect_build("sbr ruleset")
+    // AAA catalog entry supplies facility AA `aaa_fire` (not placed on the board).
+    red_blue_with_ic_ipc()
+        .name("sbr")
+        .units([&UNIT_BOMBER, &UNIT_AAA])
+        .stack(HOME_A, wire_stack_new(RED, BOMBER, 1))
+        .structure_at(HOME_B, 0u16)
+        .expect_build("sbr ruleset")
 }
 
 /// Bomber (id 1) + fighter escort/interceptor (id 2) on adjacent homes with an IC on B.
+/// AAA (id 3) is catalog-only for facility AA threshold.
 pub fn sbr_escorts_config() -> GameConfig {
     const SBR_BOMBER: u16 = 1;
     const SBR_FIGHTER: UnitId = UnitId(2);
     red_blue_with_ic_ipc()
         .name("sbr-escorts")
-        .units([UNIT_BOMBER.clone(), UNIT_FIGHTER.clone()])
+        .units([UNIT_BOMBER.clone(), UNIT_FIGHTER.clone(), UNIT_AAA.clone()])
         .stacks([
             (HOME_A, wire_stack_new(RED, SBR_BOMBER, 1)),
             (HOME_A, wire_stack_new(RED, SBR_FIGHTER, 1)),
@@ -129,7 +136,7 @@ pub fn sbr_escorts_config() -> GameConfig {
 pub fn split_bomber_config() -> GameConfig {
     red_blue_with_ic_ipc()
         .name("split-bomber")
-        .unit(&UNIT_BOMBER)
+        .units([&UNIT_BOMBER, &UNIT_AAA])
         .stacks([(HOME_A, wire_stack_new(RED, BOMBER, 2)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))])
         .structure_at(HOME_B, 0u16)
         .expect_build("split bomber ruleset")

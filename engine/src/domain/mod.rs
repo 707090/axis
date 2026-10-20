@@ -36,8 +36,7 @@ pub use stack::{
 pub use state::GameState;
 pub use structure::{MobilizationSite, PlacedStructures, StructureStack, purchase_deploy_caps};
 pub use tech::{
-    RollPolicy, aaa_threshold, adjust_stats, attack_roll_policy, boosted_mobilize_cap, effective_stats, escort_intercept_threshold, owned_techs,
-    structure_repair_ipc_cost, war_bonds_bonus_ipc,
+    RollPolicy, adjust_stats, attack_roll_policy, boosted_mobilize_cap, effective_stats, owned_techs, structure_repair_ipc_cost, war_bonds_bonus_ipc,
 };
 pub use territory_status::{is_territory_attackable, is_territory_friendly, is_territory_hostile, is_territory_owned_by, owner};
 pub use turn_history::TurnHistory;

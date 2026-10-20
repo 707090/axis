@@ -14,6 +14,15 @@ properties:
   cost:
     type: integer
     format: int16
+  aaa_fire:
+    type: integer
+    format: int16
+  sbr_attack:
+    type: integer
+    format: int16
+  sbr_defense:
+    type: integer
+    format: int16
 description: >
   Partial signed deltas applied to a unit's CombatStats when the owning
   UnitStatAdjustment ability is active. Omitted keys contribute 0. Multiple

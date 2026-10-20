@@ -5,7 +5,7 @@ use crate::domain::combat::CombatHits;
 use crate::domain::phase::SbrRaidStep;
 use crate::domain::stack::{BattleSide, BoardLayer, UnitStackSlice};
 use crate::domain::state::GameState;
-use crate::domain::tech::{escort_intercept_threshold, owned_techs};
+use crate::domain::tech::{effective_stats, owned_techs};
 use crate::random::{GameRng, roll_hits};
 
 use super::roll::{roll_bombing_damage, roll_facility_aaa};
@@ -33,14 +33,15 @@ pub fn begin_raid(state: &mut GameState, escorts_allowed: bool, dice_mode: &Dice
     facility_aaa_or_complete(state, dice_mode, rng)
 }
 
-/// After defender intercept casualties: roll interceptor return fire @2, then withdraw/AA.
+/// After defender intercept casualties: roll interceptor return fire (per-unit `sbr_defense`), then withdraw/AA.
 pub fn after_defender_intercept_casualties(state: &mut GameState, dice_mode: &DiceMode, rng: &mut dyn GameRng) -> Result<Option<SbrRaidStep>, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     let territory = *battle.territory.resolve(&state.rules);
     let battle_stacks = state.board.stacks_in_airspace(territory.id);
     let attacker = state.current_power();
-    let interceptor_count = battle_stacks.filter_units(&state.rules, BattleSide::defending(attacker.id) & UnitAbilityTag::BomberInterceptor).count_units();
-    if interceptor_count == 0 {
+    let interceptors: Vec<_> =
+        battle_stacks.filter_units(&state.rules, BattleSide::defending(attacker.id) & UnitAbilityTag::BomberInterceptor).cloned().collect();
+    if interceptors.is_empty() {
         let escorts: Vec<_> =
             state.board.stacks_in_airspace(territory.id).filter_units(&state.rules, attacker & UnitAbilityTag::BomberEscort).cloned().collect();
         state
@@ -50,7 +51,12 @@ pub fn after_defender_intercept_casualties(state: &mut GameState, dice_mode: &Di
         return facility_aaa_or_complete(state, dice_mode, rng);
     }
     let seed = rng.begin_batch();
-    let hits = roll_hits(rng, interceptor_count, 2, dice_mode);
+    let mut hits = 0u16;
+    for stack in &interceptors {
+        let unit = stack.unit.resolve(&state.rules);
+        let threshold = effective_stats(unit, owned_techs(&state.techs, stack.power)).sbr_defense;
+        hits = hits.saturating_add(roll_hits(rng, stack.count, threshold, dice_mode));
+    }
     let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
     battle.roll_seed = Some(seed);
     if hits > 0 {
@@ -88,10 +94,14 @@ fn start_air_duel_attacker_fire(state: &mut GameState, dice_mode: &DiceMode, rng
     let battle_stacks = state.board.stacks_in_airspace(battle.territory);
     let attacker = state.current_power();
     // Abilities already gated which units may enter structure airspace as raiders.
-    let raider_count = battle_stacks.filter_units(&state.rules, attacker).count_units();
-    let threshold = escort_intercept_threshold(owned_techs(&state.techs, attacker.id));
+    let raiders: Vec<_> = battle_stacks.filter_units(&state.rules, attacker).cloned().collect();
     let seed = rng.begin_batch();
-    let hits = roll_hits(rng, raider_count, threshold, dice_mode);
+    let mut hits = 0u16;
+    for stack in &raiders {
+        let unit = stack.unit.resolve(&state.rules);
+        let threshold = effective_stats(unit, owned_techs(&state.techs, stack.power)).sbr_attack;
+        hits = hits.saturating_add(roll_hits(rng, stack.count, threshold, dice_mode));
+    }
     let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
     battle.roll_seed = Some(seed);
     if hits > 0 {

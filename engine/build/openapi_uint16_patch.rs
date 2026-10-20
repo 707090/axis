@@ -20,6 +20,9 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub defense: i64,", "pub defense: u16,"),
     ("pub movement: i64,", "pub movement: u16,"),
     ("pub cost: i64,", "pub cost: u16,"),
+    ("pub aaa_fire: i64,", "pub aaa_fire: u16,"),
+    ("pub sbr_attack: i64,", "pub sbr_attack: u16,"),
+    ("pub sbr_defense: i64,", "pub sbr_defense: u16,"),
     ("pub damage: i64,", "pub damage: u16,"),
     ("pub capacity: i64,", "pub capacity: u16,"),
     ("pub capacity_per_supporter: i64,", "pub capacity_per_supporter: u16,"),
@@ -122,6 +125,9 @@ pub type TechId = i64;
     pub defense: i64,
     pub movement: i64,
     pub cost: i64,
+    pub aaa_fire: i64,
+    pub sbr_attack: i64,
+    pub sbr_defense: i64,
     pub damage: i64,
     pub capacity: i64,
     pub capacity_per_supporter: i64,
@@ -147,6 +153,9 @@ pub type TechId = i64;
         assert!(out.contains("pub starting_ipc: u16,"));
         assert!(out.contains("pub ipc_value: u16,"));
         assert!(out.contains("pub attack: u16,"));
+        assert!(out.contains("pub aaa_fire: u16,"));
+        assert!(out.contains("pub sbr_attack: u16,"));
+        assert!(out.contains("pub sbr_defense: u16,"));
         assert!(out.contains("pub damage: u16,"));
         assert!(out.contains("pub capacity: u16,"));
         assert!(out.contains("pub capacity_per_supporter: u16,"));

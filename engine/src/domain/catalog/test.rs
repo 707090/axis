@@ -98,13 +98,15 @@ pub static UNIT_TANK: LazyLock<ApiUnit> = LazyLock::new(|| {
 });
 
 pub static UNIT_AAA: LazyLock<ApiUnit> = LazyLock::new(|| {
+    use crate::domain::tech::ids;
     ApiUnit::new(
         UnitDomain::Land,
-        CombatStats::new(0, 0, 1, 5),
+        CombatStats::new(0, 0, 1, 5).with_aaa_fire(1),
         HitConstraint::Any,
         [
             UnitAbility::named(UnitAbilityTag::AntiAircraft),
             UnitAbility::named(UnitAbilityTag::NoCombatMovement),
+            UnitAbility::stat_adjustment_aaa_fire(1, ids::RADAR.get()),
         ],
     )
 });
@@ -113,12 +115,12 @@ pub static UNIT_FIGHTER: LazyLock<ApiUnit> = LazyLock::new(|| {
     use crate::domain::tech::ids;
     ApiUnit::new(
         UnitDomain::Air,
-        CombatStats::new(3, 4, 4, 10),
+        CombatStats::new(3, 4, 4, 10).with_sbr_attack(1).with_sbr_defense(2),
         HitConstraint::Any,
         [
             UnitAbility::named(UnitAbilityTag::BomberEscort),
             UnitAbility::named(UnitAbilityTag::BomberInterceptor),
-            UnitAbility::stat_adjustment_attack(1, ids::JET_FIGHTERS.get()),
+            UnitAbility::stat_adjustment_jets(ids::JET_FIGHTERS.get()),
             UnitAbility::stat_adjustment_movement(1, ids::LONG_RANGE_AIRCRAFT.get()),
         ],
     )
@@ -128,7 +130,7 @@ pub static UNIT_BOMBER: LazyLock<ApiUnit> = LazyLock::new(|| {
     use crate::domain::tech::ids;
     ApiUnit::new(
         UnitDomain::Air,
-        CombatStats::new(4, 1, 6, 12),
+        CombatStats::new(4, 1, 6, 12).with_sbr_attack(1),
         HitConstraint::Any,
         [
             UnitAbilityTag::StrategicBomber.into(),
