@@ -351,7 +351,6 @@ export function gradeDraftMoves(
   disengaged: readonly TerritoryId[] = [],
 ): { move: UnitMove; grade: GradeUnitMoveResult }[] {
   if (!isMovePhase(state.phase)) return []
-  const phase = state.phase
   return moves.map((move, index) => ({
     move,
     grade: gradeUnitMove(queries, state, moves, index, disengaged),
