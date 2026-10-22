@@ -44,7 +44,7 @@ Entities: `game` | `player` | `room` | `session`.
 | `create` | New uuid; overwrites `id` in body |
 | `put` | Path id must match JSON `id` (missing / null / `""` filled from path) |
 | `delete` / `get` | Non-zero exit if missing |
-| `game delete` | Also drops matching seat entries from every lobby player's `games` list (same player cleanup as the server's `forget_game`) |
+| `game delete` | Drops matching seat entries from players listed on the game's `GameSeatRoster` (falls back to scanning all players when no roster, e.g. scenario-run games), then deletes the roster blob |
 
 ## Sign a phase action (no HTTP)
 
