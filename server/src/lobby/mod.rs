@@ -333,7 +333,8 @@ async fn update_room_settings(
         if room.host_id != player.id {
             return Err(forbidden("only the host can update room settings"));
         }
-        validate_selections(&state, &room.settings.profile_id, &body.selections)?;
+        validate_selections(&state, &body.profile_id, &body.selections)?;
+        room.settings.profile_id = body.profile_id;
         room.settings.selections = body.selections;
         let next_powers = seats_for_settings(&state, &room.settings)?;
         room.seats = reconcile_seats(&room.seats, next_powers);
@@ -1244,7 +1245,7 @@ mod tests {
                 Method::PATCH,
                 &format!("/lobby/rooms/{room_id}/settings"),
                 Some(&guest),
-                Some(json!({ "selections": { "force": "solo" } })),
+                Some(json!({ "profile_id": "tiny", "selections": { "force": "solo" } })),
             ),
         )
         .await;
@@ -1256,15 +1257,79 @@ mod tests {
                 Method::PATCH,
                 &format!("/lobby/rooms/{room_id}/settings"),
                 Some(&host),
-                Some(json!({ "selections": { "force": "solo" } })),
+                Some(json!({ "profile_id": "tiny", "selections": { "force": "solo" } })),
             ),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{patched}");
+        assert_eq!(patched["settings"]["profile_id"], "tiny");
         assert_eq!(patched["settings"]["selections"]["force"], "solo");
         assert_eq!(patched["seats"].as_array().unwrap().len(), 1);
         assert_eq!(patched["seats"][0]["power_id"], 0);
         assert_eq!(patched["seats"][0]["player_name"], "Host");
+    }
+
+    #[tokio::test]
+    async fn host_can_change_profile_id_and_reconcile_seats() {
+        let (state, app) = test_app();
+        let host = login(&state, "Host").await;
+
+        let (status, room) = call(
+            &app,
+            json_req(
+                Method::POST,
+                "/lobby/rooms",
+                Some(&host),
+                Some(json!({ "settings": { "profile_id": "edition" } })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{room}");
+        let room_id = room["id"].as_str().unwrap().to_string();
+        assert_eq!(room["settings"]["profile_id"], "edition");
+        assert_eq!(room["seats"].as_array().unwrap().len(), 2);
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/seats"),
+                Some(&host),
+                Some(json!({ "power_id": 0 })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, patched) = call(
+            &app,
+            json_req(
+                Method::PATCH,
+                &format!("/lobby/rooms/{room_id}/settings"),
+                Some(&host),
+                // edition has no `force` option — must clear tiny-only selections when switching.
+                Some(json!({ "profile_id": "tiny", "selections": { "force": "solo" } })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{patched}");
+        assert_eq!(patched["settings"]["profile_id"], "tiny");
+        assert_eq!(patched["settings"]["selections"]["force"], "solo");
+        assert_eq!(patched["seats"].as_array().unwrap().len(), 1);
+        assert_eq!(patched["seats"][0]["power_id"], 0);
+        assert_eq!(patched["seats"][0]["player_name"], "Host");
+
+        let (status, rejected) = call(
+            &app,
+            json_req(
+                Method::PATCH,
+                &format!("/lobby/rooms/{room_id}/settings"),
+                Some(&host),
+                Some(json!({ "profile_id": "edition", "selections": { "force": "solo" } })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{rejected}");
     }
 
     #[tokio::test]
@@ -1346,7 +1411,7 @@ mod tests {
                 Method::PATCH,
                 &format!("/lobby/rooms/{room_id}/settings"),
                 Some(&host),
-                Some(json!({ "selections": { "force": "dual" } })),
+                Some(json!({ "profile_id": "tiny", "selections": { "force": "dual" } })),
             ),
         )
         .await;

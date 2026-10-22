@@ -5,7 +5,7 @@ properties:
   profile_id:
     type: string
     minLength: 1
-    description: Fixed at create; must match an id from GET /lobby/profiles.
+    description: Must match an id from GET /lobby/profiles.
   selections:
     type: object
     additionalProperties:
@@ -18,6 +18,6 @@ properties:
       Selected choice id per profile option. Omitted keys use the profile
       option default. Unknown option or choice ids are rejected.
 description: >
-  Room settings. `profile_id` is fixed at create; `selections` may be set on
-  create or updated by the host via PATCH /lobby/rooms/{id}/settings while
-  open. On start the server expands the profile into a GameConfigDerivation.
+  Room settings. `profile_id` and `selections` may be set on create or updated
+  by the host via PATCH /lobby/rooms/{id}/settings while open. On start the
+  server expands the profile into a GameConfigDerivation.

@@ -62,6 +62,7 @@ pub struct CreateRoomRequest {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct UpdateRoomSettingsRequest {
+    pub profile_id: String,
     pub selections: std::collections::BTreeMap<String, String>,
 }
 

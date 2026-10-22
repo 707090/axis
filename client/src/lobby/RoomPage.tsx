@@ -49,7 +49,7 @@ async function redirectIfGameExists(roomId: string): Promise<boolean> {
 
 export function RoomPage({ player, roomId }: Props) {
   const [room, setRoom] = useState<Room | null>(null)
-  const [profile, setProfile] = useState<ProfileSummary | undefined>(undefined)
+  const [profiles, setProfiles] = useState<ProfileSummary[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -68,10 +68,8 @@ export function RoomPage({ player, roomId }: Props) {
   useEffect(() => {
     let cancelled = false
     void listProfiles()
-      .then((profiles) => {
-        if (cancelled) return
-        // Prefer the room's profile once loaded; until then keep first for create-time defaults.
-        setProfile((current) => current ?? profiles[0])
+      .then((next) => {
+        if (!cancelled) setProfiles(next)
       })
       .catch(() => {
         // Settings selects stay empty if profiles fail; room WS still works.
@@ -80,21 +78,6 @@ export function RoomPage({ player, roomId }: Props) {
       cancelled = true
     }
   }, [])
-
-  useEffect(() => {
-    if (!room) return
-    let cancelled = false
-    void listProfiles()
-      .then((profiles) => {
-        if (!cancelled) {
-          setProfile(profiles.find((entry) => entry.id === room.settings.profile_id) ?? profiles[0])
-        }
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [room?.settings.profile_id])
 
   useEffect(() => {
     let cancelled = false
@@ -180,18 +163,20 @@ export function RoomPage({ player, roomId }: Props) {
     }
   }
 
-  async function patchSelections(next: Record<string, string>) {
+  async function patchSettings(profileId: string, selections: Record<string, string>) {
     if (!room) return
     await withBusy(async () => {
-      setRoom(await updateRoomSettings(room.id, next))
+      setRoom(await updateRoomSettings(room.id, { profile_id: profileId, selections }))
     })
   }
 
   const seatsFilled = room?.seats.every((seat) => seat.player_id) ?? false
   const isHost = room?.host_id === player.id
   const canEditSettings = Boolean(room && isHost)
+  const profile = room ? profiles.find((entry) => entry.id === room.settings.profile_id) : undefined
   const selections = room ? effectiveSelections(room, profile) : null
   const myAllianceId = room?.seats.find((seat) => seat.player_id === player.id)?.alliance_id
+  const profileLabel = profile?.name ?? room?.settings.profile_id
 
   return (
     <div className="lobby">
@@ -204,7 +189,7 @@ export function RoomPage({ player, roomId }: Props) {
         <h1>Room</h1>
         {room ? (
           <p className="muted">
-            {profile?.name ?? room.settings.profile_id} · host {room.host_name}
+            {profileLabel} · host {room.host_name}
           </p>
         ) : null}
       </header>
@@ -221,11 +206,28 @@ export function RoomPage({ player, roomId }: Props) {
             <div className="panel-header">
               <h2>Settings</h2>
             </div>
-            <p>
-              Profile: <strong>{profile?.name ?? room.settings.profile_id}</strong>
-            </p>
             <fieldset className="room-settings" disabled={!canEditSettings || busy}>
               <legend>{canEditSettings ? 'Game options' : 'Game options (locked)'}</legend>
+              <label>
+                Profile
+                <select
+                  value={room.settings.profile_id}
+                  onChange={(event) => {
+                    const nextProfileId = event.target.value
+                    if (nextProfileId === room.settings.profile_id) return
+                    // New profile's option defaults apply; do not carry over foreign keys.
+                    void patchSettings(nextProfileId, {})
+                  }}
+                >
+                  {(profiles.length > 0 ? profiles : [{ id: room.settings.profile_id, name: profileLabel ?? room.settings.profile_id, options: [] }]).map(
+                    (entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.name}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
               {(profile?.options ?? []).map((option) => {
                 const value = selections[option.id] ?? option.default
                 return (
@@ -234,7 +236,7 @@ export function RoomPage({ player, roomId }: Props) {
                     <select
                       value={value}
                       onChange={(event) =>
-                        void patchSelections({
+                        void patchSettings(room.settings.profile_id, {
                           ...selections,
                           [option.id]: event.target.value,
                         })

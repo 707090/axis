@@ -1,7 +1,13 @@
 type: object
-required: [selections]
+required: [profile_id, selections]
 additionalProperties: false
 properties:
+  profile_id:
+    type: string
+    minLength: 1
+    description: >
+      Must match an id from GET /lobby/profiles. May change while the room is
+      open; seats are reconciled when the composed power set changes.
   selections:
     type: object
     additionalProperties:
@@ -11,6 +17,6 @@ properties:
       type: string
       minLength: 1
     description: >
-      Replaces RoomSettings.selections. profile_id is immutable after create.
-      Omitted option keys mean the profile default.
+      Replaces RoomSettings.selections for the chosen profile. Omitted option
+      keys mean the profile default.
 description: Host-only body for PATCH /lobby/rooms/{id}/settings while the room is open.

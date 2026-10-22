@@ -26,10 +26,16 @@ function gamesByTable(games: PlayerGame[]): PlayerGame[][] {
   return order
 }
 
+/** Prefer the 1942 edition when present; otherwise the first listed profile. */
+function defaultProfileId(profiles: ProfileSummary[]): string | undefined {
+  return profiles.find((profile) => profile.id === '1942')?.id ?? profiles[0]?.id
+}
+
 export function Home({ player, onSignOut }: Props) {
   const [rooms, setRooms] = useState<Room[]>([])
   const [games, setGames] = useState<PlayerGame[]>([])
   const [profiles, setProfiles] = useState<ProfileSummary[]>([])
+  const [selectedProfileId, setSelectedProfileId] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -38,6 +44,10 @@ export function Home({ player, onSignOut }: Props) {
     setRooms(nextRooms)
     setGames(nextGames)
     setProfiles(nextProfiles)
+    setSelectedProfileId((current) => {
+      if (current && nextProfiles.some((profile) => profile.id === current)) return current
+      return defaultProfileId(nextProfiles) ?? ''
+    })
   }, [])
 
   useEffect(() => {
@@ -61,15 +71,14 @@ export function Home({ player, onSignOut }: Props) {
   }, [refresh])
 
   async function onCreate() {
-    const profileId = profiles[0]?.id
-    if (!profileId) {
+    if (!selectedProfileId) {
       setError('No profiles available on this server.')
       return
     }
     setBusy(true)
     setError(null)
     try {
-      const room = await createRoom(profileId)
+      const room = await createRoom(selectedProfileId)
       navigate(`/rooms/${room.id}`)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : String(err))
@@ -103,9 +112,25 @@ export function Home({ player, onSignOut }: Props) {
       <section className="panel">
         <div className="panel-header">
           <h2>Open rooms</h2>
-          <button type="button" disabled={busy || profiles.length === 0} onClick={() => void onCreate()}>
-            Create room
-          </button>
+          <div className="panel-actions">
+            <label className="profile-picker">
+              <span className="muted">Profile</span>
+              <select
+                value={selectedProfileId}
+                disabled={busy || profiles.length === 0}
+                onChange={(event) => setSelectedProfileId(event.target.value)}
+              >
+                {profiles.map((profile) => (
+                  <option key={profile.id} value={profile.id}>
+                    {profile.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" disabled={busy || !selectedProfileId} onClick={() => void onCreate()}>
+              Create room
+            </button>
+          </div>
         </div>
         {rooms.length === 0 ? (
           <p className="muted">No open rooms.</p>

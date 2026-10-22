@@ -130,8 +130,11 @@ export async function getRoom(id: string): Promise<Room> {
   return unwrap(await getRoomSdk({ path: { id } }))
 }
 
-export async function updateRoomSettings(id: string, selections: Record<string, string>): Promise<Room> {
-  return unwrap(await updateRoomSettingsSdk({ path: { id }, body: { selections } }))
+export async function updateRoomSettings(
+  id: string,
+  settings: { profile_id: string; selections: Record<string, string> },
+): Promise<Room> {
+  return unwrap(await updateRoomSettingsSdk({ path: { id }, body: settings }))
 }
 
 export async function claimSeat(id: string, powerId: number): Promise<Room> {

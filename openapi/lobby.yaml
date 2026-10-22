@@ -199,10 +199,9 @@ paths:
       operationId: listProfiles
       summary: Profiles this server can host
       description: >
-        Ordered profile menu for room create. `1942` is first when present.
-        Room `settings.profile_id` must match one of these ids. Response
-        options list choice ids only — component ids and flag JSON stay on
-        the server.
+        Ordered profile menu for room create and in-room settings. Room
+        `settings.profile_id` must match one of these ids. Response options
+        list choice ids only — component ids and flag JSON stay on the server.
       responses:
         '200':
           description: Hostable profiles
@@ -279,13 +278,13 @@ paths:
     patch:
       tags: [Rooms]
       operationId: updateRoomSettings
-      summary: Update room profile selections
+      summary: Update room profile and selections
       description: >
-        Host only, while the room is open. Replaces `settings.selections`
-        (`profile_id` is fixed at create). When the composed power id set
-        changes, seats are reconciled (kept claims stay, dropped powers lose
-        seats, new powers get empty seats). Live clients receive the updated
-        room via `GET /lobby/rooms/{id}/ws`.
+        Host only, while the room is open. Replaces `settings.profile_id` and
+        `settings.selections`. When the composed power id set changes, seats
+        are reconciled (kept claims stay, dropped powers lose seats, new
+        powers get empty seats). Live clients receive the updated room via
+        `GET /lobby/rooms/{id}/ws`.
       requestBody:
         required: true
         content:
