@@ -118,8 +118,8 @@ fn occupancy_player_id(occupancy: &SeatOccupancy) -> Option<Uuid> {
 }
 
 fn hash_invite_token(token: &str) -> String {
-    // `digest::Digest` output implements `LowerHex` — no separate hex crate needed.
-    format!("{:x}", Sha256::digest(token.as_bytes()))
+    // No hex in std; sha2 0.11's digest array also lacks LowerHex. Reuse existing base64.
+    STANDARD_NO_PAD.encode(Sha256::digest(token.as_bytes()))
 }
 
 fn new_link_token() -> String {
