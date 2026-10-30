@@ -774,6 +774,7 @@ pub fn phase_action_from_openapi(rules: &Rules, action: &openapi_gen::PhaseActio
         }
         openapi_gen::PhaseAction::PhaseActionResearchBuy(action) => PhaseAction::ResearchBuy { dice_count: action.dice_count },
         openapi_gen::PhaseAction::PhaseActionResearchSelectChart(action) => PhaseAction::ResearchSelectChart { chart: action.chart },
+        openapi_gen::PhaseAction::PhaseActionResign(_) => PhaseAction::Resign,
     })
 }
 

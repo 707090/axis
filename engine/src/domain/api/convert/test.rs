@@ -510,6 +510,10 @@ pub fn research_select_chart(chart: u16) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionResearchSelectChart(openapi_gen::PhaseActionResearchSelectChart { chart })
 }
 
+pub fn resign() -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionResign(openapi_gen::PhaseActionResign {})
+}
+
 pub fn empty_combat_move() -> openapi_gen::PhaseAction {
     combat_move(Vec::new())
 }

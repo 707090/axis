@@ -90,6 +90,12 @@ impl GameState {
                 _ => return Err(NextPhaseError::WrongPhase { expected: self.phase }),
             },
             PhaseAction::Mobilization(action) => self.attempt_mobilization(action, rules, rng)?,
+            PhaseAction::Resign => {
+                debug_assert_eq!(rules.alliances.len(), 2, "resign victor selection assumes two alliances");
+                let resigned = self.acting_power().alliance;
+                let victor = rules.iter_alliances().filter(|&id| id != resigned).min().expect("resign requires another alliance");
+                TurnPhase::GameOver { victor }
+            }
         };
         Ok(())
     }

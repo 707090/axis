@@ -1,0 +1,11 @@
+type: object
+required: [kind]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [Resign]
+description: >
+  Resign the acting seat's alliance and end the game. Legal in any non-GameOver
+  phase while the seat is acting_power. Victor is the lowest-id alliance that
+  did not resign. Wire: {"kind":"Resign"}.

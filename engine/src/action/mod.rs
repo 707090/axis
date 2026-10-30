@@ -50,6 +50,8 @@ pub enum PhaseAction {
     /// Semantics come from [`TurnPhase`], not from this action. Combat Move stays [`Self::CombatMove`].
     Move(UnitMoves),
     Mobilization(MobilizationAction),
+    /// Resign the acting seat's alliance and end the game. Legal in any non-GameOver phase.
+    Resign,
 }
 
 impl PhaseAction {
@@ -97,7 +99,8 @@ impl PhaseAction {
                     step: CombatStep::Submerge { .. },
                 },
             )
-            | (Self::Mobilization(_), TurnPhase::Mobilization) => true,
+            | (Self::Mobilization(_), TurnPhase::Mobilization)
+            | (Self::Resign, _) => true,
             _ => false,
         }
     }

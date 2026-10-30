@@ -2,7 +2,7 @@
 
 use axis_engine::action::PhaseAction;
 use axis_engine::domain::api::convert::test::{
-    combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty, select_bombard_casualty, select_bombardment,
+    combat_move, mobilization_on, press, purchase_stacks, resign, resolve_combat, retreat, select_aaa_casualty, select_bombard_casualty, select_bombardment,
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, unload_tail_move, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::convert::{
@@ -24,6 +24,13 @@ fn purchase_action_resolves() {
     let wire = purchase_stacks([wire_stack_new(0u16, 0u16, 2), wire_stack_new(0u16, 1u16, 1)]);
     let action = phase_action_from_openapi(&game_config.try_rules().expect("validated"), &wire).unwrap();
     assert!(matches!(action, PhaseAction::Purchase(_)));
+}
+
+#[test]
+fn resign_action_resolves() {
+    let game_config = GameConfig::example_tiny();
+    let action = phase_action_from_openapi(&game_config.try_rules().expect("validated"), &resign()).unwrap();
+    assert_eq!(action, PhaseAction::Resign);
 }
 
 #[test]

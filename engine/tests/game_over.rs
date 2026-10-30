@@ -3,7 +3,7 @@
 
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::Game;
-use axis_engine::domain::api::convert::test::{empty_combat_move, empty_mobilization, empty_noncombat_move, empty_purchase};
+use axis_engine::domain::api::convert::test::{empty_combat_move, empty_mobilization, empty_noncombat_move, empty_purchase, resign};
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::TerritoryTrait;
@@ -182,5 +182,55 @@ fn replay_of_history_that_ends_in_game_over() {
 
     let replayed = Game::replay(&game_config, live.history.clone()).unwrap();
     assert_eq!(replayed.state.phase, live.state.phase);
+    assert_eq!(replayed.state, live.state);
+}
+
+#[test]
+fn axis_resign_during_purchase_awards_allies() {
+    let game_config = one_vc(u16::MAX);
+    let mut game = Game::from_game_config(&game_config);
+    assert_eq!(game.state.phase, TurnPhase::Purchase);
+    assert_eq!(game.state.acting_power().id, RED);
+
+    game.play_wire(resign()).unwrap();
+    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: ALLIES });
+    assert_eq!(game.history.len(), 1);
+
+    let err = game.play_wire(empty_purchase()).unwrap_err();
+    assert_eq!(err, NextPhaseError::GameOver { victor: ALLIES });
+    assert_eq!(game.history.len(), 1, "rejected play must not append");
+}
+
+#[test]
+fn allies_resign_during_purchase_awards_axis() {
+    let game_config = one_vc(u16::MAX);
+    let mut game = Game::from_game_config(&game_config);
+    skip_turn(&mut game);
+    assert_eq!(game.state.phase, TurnPhase::Purchase);
+    assert_eq!(game.state.acting_power().id, BLUE);
+
+    game.play_wire(resign()).unwrap();
+    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: AXIS });
+}
+
+#[test]
+fn resign_is_legal_during_combat_move() {
+    let game_config = one_vc(u16::MAX);
+    let mut game = Game::from_game_config(&game_config);
+    game.play_wire(empty_purchase()).unwrap();
+    assert_eq!(game.state.phase, TurnPhase::CombatMove);
+
+    game.play_wire(resign()).unwrap();
+    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: ALLIES });
+}
+
+#[test]
+fn resign_history_replays_to_same_game_over() {
+    let game_config = one_vc(u16::MAX);
+    let mut live = Game::from_game_config(&game_config);
+    live.play_wire(resign()).unwrap();
+
+    let replayed = Game::replay(&game_config, live.history.clone()).unwrap();
+    assert_eq!(replayed.state.phase, TurnPhase::GameOver { victor: ALLIES });
     assert_eq!(replayed.state, live.state);
 }
