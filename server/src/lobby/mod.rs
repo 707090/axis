@@ -118,18 +118,8 @@ fn occupancy_player_id(occupancy: &SeatOccupancy) -> Option<Uuid> {
 }
 
 fn hash_invite_token(token: &str) -> String {
-    let digest = Sha256::digest(token.as_bytes());
-    hex_encode(&digest)
-}
-
-fn hex_encode(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        out.push(HEX[(byte >> 4) as usize] as char);
-        out.push(HEX[(byte & 0xf) as usize] as char);
-    }
-    out
+    // `digest::Digest` output implements `LowerHex` — no separate hex crate needed.
+    format!("{:x}", Sha256::digest(token.as_bytes()))
 }
 
 fn new_link_token() -> String {
@@ -517,12 +507,8 @@ async fn create_room_invite(
             }
         }
         let invite_id = Uuid::new_v4();
-        let link_token = match &body {
-            CreateInviteRequest::Link { .. } => Some(new_link_token()),
-            CreateInviteRequest::Friend { .. } => None,
-        };
-        let invite = match (&body, &link_token) {
-            (CreateInviteRequest::Friend { player_id, .. }, _) => {
+        let (invite, link_token) = match &body {
+            CreateInviteRequest::Friend { player_id, .. } => {
                 let target = match state.inner.players.get(*player_id).await {
                     Ok(Some(shared)) => shared.read().await.public(),
                     Ok(None) => return Err(not_found("player not found")),
@@ -531,18 +517,26 @@ async fn create_room_invite(
                         return Err(persist_failed("player", err));
                     }
                 };
-                RoomInvite::Friend {
-                    id: invite_id,
-                    power_ids: power_ids.clone(),
-                    player: target,
-                }
+                (
+                    RoomInvite::Friend {
+                        id: invite_id,
+                        power_ids: power_ids.clone(),
+                        player: target,
+                    },
+                    None,
+                )
             }
-            (CreateInviteRequest::Link { .. }, Some(token)) => RoomInvite::Link {
-                id: invite_id,
-                power_ids: power_ids.clone(),
-                token_hash: Some(hash_invite_token(token)),
-            },
-            (CreateInviteRequest::Link { .. }, None) => unreachable!("link create always mints a token"),
+            CreateInviteRequest::Link { .. } => {
+                let token = new_link_token();
+                (
+                    RoomInvite::Link {
+                        id: invite_id,
+                        power_ids: power_ids.clone(),
+                        token_hash: Some(hash_invite_token(&token)),
+                    },
+                    Some(token),
+                )
+            }
         };
         for power_id in &power_ids {
             let seat = room.seats.iter_mut().find(|seat| seat.power_id == *power_id).expect("validated");
