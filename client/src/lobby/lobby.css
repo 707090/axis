@@ -90,3 +90,23 @@ form.panel input {
   font: inherit;
   padding: 0.35rem 0.45rem;
 }
+
+.panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.55rem;
+}
+
+.profile-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.85rem;
+}
+
+.profile-picker select {
+  font: inherit;
+  padding: 0.35rem 0.45rem;
+  min-width: 12rem;
+}
