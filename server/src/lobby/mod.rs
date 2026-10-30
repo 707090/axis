@@ -114,6 +114,10 @@ fn occupancy_player_id(occupancy: &SeatOccupancy) -> Option<Uuid> {
     }
 }
 
+fn player_holds_seat(room: &Room, player_id: Uuid) -> bool {
+    room.seats.iter().any(|seat| occupancy_player_id(&seat.occupancy) == Some(player_id))
+}
+
 fn hash_invite_token(token: &str) -> String {
     // No hex in std; sha2 0.11's digest array also lacks LowerHex. Reuse existing base64.
     STANDARD_NO_PAD.encode(Sha256::digest(token.as_bytes()))
@@ -484,6 +488,9 @@ async fn create_room_invite(
             return Err(bad_request("power_ids must not be empty"));
         }
         if let Some(target_id) = friend_player_id {
+            if player_holds_seat(&room, target_id) {
+                return Err(bad_request("player already holds a seat in this room"));
+            }
             let already = room.invites.iter().any(|invite| matches!(invite, RoomInvite::Friend { player, .. } if player.id == target_id));
             if already {
                 return Err(bad_request("player already has a pending friend invite in this room"));
@@ -562,6 +569,9 @@ async fn accept_room_invite(
     let shared = load_room(&state, id).await?;
     let room = {
         let mut room = shared.write().await;
+        if player_holds_seat(&room, player.id) {
+            return Err(bad_request("player already holds a seat in this room"));
+        }
         let invite_index = match &body {
             AcceptInviteRequest::Friend {} => room
                 .invites
@@ -579,26 +589,11 @@ async fn accept_room_invite(
         let invite = room.invites.remove(invite_index);
         let power_ids = invite.power_ids().to_vec();
         let invite_id = invite.id();
-        let mut alliance: Option<u16> = None;
         for power_id in &power_ids {
             let seat = room.seats.iter().find(|seat| seat.power_id == *power_id).ok_or_else(|| bad_request("invite seat missing"))?;
             match &seat.occupancy {
                 SeatOccupancy::Invite { invite_id: reserved } if *reserved == invite_id => {}
                 _ => return Err(bad_request("invite seat is no longer reserved")),
-            }
-            match alliance {
-                None => alliance = Some(seat.alliance_id),
-                Some(expected) if expected != seat.alliance_id => {
-                    return Err(bad_request("invite seats must share one alliance"));
-                }
-                Some(_) => {}
-            }
-        }
-        if let Some(expected) = alliance {
-            if let Some(mine) = room.seats.iter().find(|seat| occupancy_player_id(&seat.occupancy) == Some(player.id)) {
-                if mine.alliance_id != expected {
-                    return Err(bad_request("claimed powers must share an alliance"));
-                }
             }
         }
         let occupant = Player {
@@ -1859,7 +1854,20 @@ mod tests {
         assert_eq!(accepted["seats"][1]["occupancy"]["name"], "Guest");
         assert!(accepted["invites"].as_array().unwrap().is_empty());
 
-        // Link invite on remaining vacant seat (power 0 after leave if needed — claim host on 0 first then use cancel flow on a fresh room).
+        // Cannot invite a player who already holds a seat.
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/invites"),
+                Some(&host),
+                Some(json!({ "power_ids": [0], "player_id": guest_id })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        // Link invite on a fresh room.
         let (status, room2) = call(
             &app,
             json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "profile_id": "tiny" } }))),
@@ -1923,6 +1931,31 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{link_accepted}");
         assert_eq!(link_accepted["seats"][0]["occupancy"]["kind"], "Player");
         assert_eq!(link_accepted["seats"][0]["occupancy"]["name"], "Guest");
+
+        // Seated player cannot accept another (link) invite in the same room.
+        let (status, second_link) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room2_id}/invites"),
+                Some(&host),
+                Some(json!({ "power_ids": [1] })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{second_link}");
+        let second_token = second_link["link_token"].as_str().unwrap().to_string();
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room2_id}/invites/accept"),
+                Some(&guest),
+                Some(json!({ "token": second_token })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
 
         // Cancel flow on a third room.
         let (status, room3) = call(
