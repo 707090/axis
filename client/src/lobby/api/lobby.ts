@@ -23,7 +23,8 @@ import {
   updateRoomSettings as updateRoomSettingsSdk,
 } from './generated/sdk.gen'
 import type {
-  AcceptInviteRequest,
+  AcceptFriendInviteRequest,
+  AcceptLinkInviteRequest,
   ApiErrorBody,
   CreateInviteRequest,
   CreateInviteResponse,
@@ -175,7 +176,10 @@ export async function createRoomInvite(roomId: string, body: CreateInviteRequest
   return unwrap(await createRoomInviteSdk({ path: { id: roomId }, body }))
 }
 
-export async function acceptRoomInvite(roomId: string, body: AcceptInviteRequest): Promise<Room> {
+export async function acceptRoomInvite(
+  roomId: string,
+  body: AcceptFriendInviteRequest | AcceptLinkInviteRequest,
+): Promise<Room> {
   return unwrap(await acceptRoomInviteSdk({ path: { id: roomId }, body }))
 }
 

@@ -1,9 +1,9 @@
 type: object
-required: [kind, token]
+required: [token]
+additionalProperties: false
 properties:
-  kind:
-    type: string
-    enum: [Link]
   token:
     type: string
     minLength: 1
+    description: One-time link token from create (CreateLinkInviteResponse.link_token).
+description: Accept a pending link invite using the create-time token.

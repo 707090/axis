@@ -572,7 +572,7 @@ async fn accept_room_invite(
     let room = {
         let mut room = shared.write().await;
         let invite_index = match &body {
-            AcceptInviteRequest::Friend => room
+            AcceptInviteRequest::Friend {} => room
                 .invites
                 .iter()
                 .position(|invite| matches!(invite, RoomInvite::Friend { player: target, .. } if target.id == player.id))
@@ -1853,24 +1853,14 @@ mod tests {
         // Non-target friend accept fails.
         let (status, _) = call(
             &app,
-            json_req(
-                Method::POST,
-                &format!("/lobby/rooms/{room_id}/invites/accept"),
-                Some(&other),
-                Some(json!({ "kind": "Friend" })),
-            ),
+            json_req(Method::POST, &format!("/lobby/rooms/{room_id}/invites/accept"), Some(&other), Some(json!({}))),
         )
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
 
         let (status, accepted) = call(
             &app,
-            json_req(
-                Method::POST,
-                &format!("/lobby/rooms/{room_id}/invites/accept"),
-                Some(&guest),
-                Some(json!({ "kind": "Friend" })),
-            ),
+            json_req(Method::POST, &format!("/lobby/rooms/{room_id}/invites/accept"), Some(&guest), Some(json!({}))),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{accepted}");
@@ -1923,7 +1913,7 @@ mod tests {
                 Method::POST,
                 &format!("/lobby/rooms/{room2_id}/invites/accept"),
                 Some(&guest),
-                Some(json!({ "kind": "Link", "token": "wrong" })),
+                Some(json!({ "token": "wrong" })),
             ),
         )
         .await;
@@ -1935,7 +1925,7 @@ mod tests {
                 Method::POST,
                 &format!("/lobby/rooms/{room2_id}/invites/accept"),
                 Some(&guest),
-                Some(json!({ "kind": "Link", "token": link_token })),
+                Some(json!({ "token": link_token })),
             ),
         )
         .await;

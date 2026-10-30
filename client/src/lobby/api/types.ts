@@ -1,6 +1,7 @@
 /** Re-export Lobby OpenAPI types. Do not import Game API / engine types. */
 export type {
-  AcceptInviteRequest,
+  AcceptFriendInviteRequest,
+  AcceptLinkInviteRequest,
   CreateInviteRequest,
   CreateInviteResponse,
   ErrorBody as ApiErrorBody,

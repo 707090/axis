@@ -99,11 +99,13 @@ pub enum CreateInviteResponse {
 }
 
 /// Accept body for `POST /lobby/rooms/{id}/invites/accept`.
+///
+/// Untagged: `{ "token": "..." }` is link; `{}` is friend (session-matched).
 #[derive(Clone, Debug, Deserialize)]
-#[serde(tag = "kind")]
+#[serde(untagged)]
 pub enum AcceptInviteRequest {
-    Friend,
     Link { token: String },
+    Friend {},
 }
 
 /// Server→client frame for `GET /lobby/rooms/{id}/ws`.
