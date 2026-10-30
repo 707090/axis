@@ -1,0 +1,12 @@
+type: object
+required: [kind, room, link_token]
+properties:
+  kind:
+    type: string
+    enum: [Link]
+  room:
+    $ref: './Room.yaml'
+  link_token:
+    type: string
+    minLength: 1
+    description: One-time secret for AcceptInvite Link. Not present on Room or WS snapshots.

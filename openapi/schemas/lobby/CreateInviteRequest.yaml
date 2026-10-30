@@ -1,0 +1,10 @@
+oneOf:
+  - $ref: './CreateFriendInviteRequest.yaml'
+  - $ref: './CreateLinkInviteRequest.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Friend: './CreateFriendInviteRequest.yaml'
+    Link: './CreateLinkInviteRequest.yaml'
+description: >
+  Internally tagged create body. Friend targets a player_id; Link needs only power_ids.

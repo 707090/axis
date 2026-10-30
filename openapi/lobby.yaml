@@ -313,7 +313,8 @@ paths:
     post:
       tags: [Rooms]
       operationId: claimSeat
-      summary: Claim a power seat
+      summary: Claim a vacant power seat
+      description: Fails if the seat is occupied or reserved by an invite.
       requestBody:
         required: true
         content:
@@ -348,6 +349,92 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /lobby/rooms/{id}/invites:
+    parameters:
+      - $ref: '#/components/parameters/RoomId'
+    post:
+      tags: [Rooms]
+      operationId: createRoomInvite
+      summary: Create a friend or link seat-invite bundle
+      description: >
+        Host only. Reserves the listed vacant seats under one invite id.
+        Friend: at most one pending friend invite per target player in the room.
+        Link: returns a one-time `link_token` (never on Room/WS). All power_ids
+        must share one alliance_id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/lobby/CreateInviteRequest.yaml'
+      responses:
+        '200':
+          description: Invite created
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/CreateInviteResponse.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /lobby/rooms/{id}/invites/accept:
+    parameters:
+      - $ref: '#/components/parameters/RoomId'
+    post:
+      tags: [Rooms]
+      operationId: acceptRoomInvite
+      summary: Accept a pending friend or link invite
+      description: >
+        Friend: finds the pending friend invite targeting the session player
+        (exactly one allowed). Link: matches `token` to a pending link invite.
+        Claims every reserved seat for the session player atomically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/lobby/AcceptInviteRequest.yaml'
+      responses:
+        '200':
+          description: Updated room
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/Room.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /lobby/rooms/{id}/invites/{invite_id}:
+    parameters:
+      - $ref: '#/components/parameters/RoomId'
+      - name: invite_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [Rooms]
+      operationId: cancelRoomInvite
+      summary: Cancel a pending invite bundle
+      description: Host only. Frees all reserved seats in the bundle.
+      responses:
+        '204':
+          description: Invite cancelled
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
   /lobby/rooms/{id}/start:

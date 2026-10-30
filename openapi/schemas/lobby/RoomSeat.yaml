@@ -1,5 +1,5 @@
 type: object
-required: [power_id, power_name, alliance_id, player_id, player_name]
+required: [power_id, power_name, alliance_id, occupancy]
 properties:
   power_id:
     type: integer
@@ -16,14 +16,5 @@ properties:
       Catalog alliance id for this power. Players who already occupy a seat may only claim
       further seats with the same alliance_id (same side). Defined here so the lobby spec
       does not $ref Game API types.
-  player_id:
-    anyOf:
-      - type: string
-        format: uuid
-      - type: 'null'
-    description: Occupying player id, or null if the seat is empty. Identity for claim/leave/start.
-  player_name:
-    type:
-      - string
-      - 'null'
-    description: Display name resolved from player_id for UI only. Not used for authorization.
+  occupancy:
+    $ref: './SeatOccupancy.yaml'

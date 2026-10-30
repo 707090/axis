@@ -1,0 +1,9 @@
+type: object
+required: [kind, token]
+properties:
+  kind:
+    type: string
+    enum: [Link]
+  token:
+    type: string
+    minLength: 1

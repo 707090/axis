@@ -1,0 +1,18 @@
+type: object
+required: [kind, id, power_ids]
+properties:
+  kind:
+    type: string
+    enum: [Link]
+  id:
+    type: string
+    format: uuid
+  power_ids:
+    type: array
+    minItems: 1
+    items:
+      type: integer
+      format: uint16
+description: >
+  Link invite on the room snapshot. The secret token is never included here;
+  it is returned once on create.

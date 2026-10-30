@@ -1,6 +1,7 @@
 //! Lobby HTTP API DTOs matching `openapi/lobby.yaml` / `openapi/schemas/lobby/`.
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 use webauthn_rs::prelude::{PublicKeyCredential, RegisterPublicKeyCredential};
 
 use axis_store::{Room, RoomSettings};
@@ -79,6 +80,30 @@ pub struct StartRoomRequest {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StartRoomResponse {
     pub game_id: String,
+}
+
+/// Host create body for `POST /lobby/rooms/{id}/invites`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "kind")]
+pub enum CreateInviteRequest {
+    Friend { power_ids: Vec<u16>, player_id: Uuid },
+    Link { power_ids: Vec<u16> },
+}
+
+/// Create invite response (link includes one-time token).
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "kind")]
+pub enum CreateInviteResponse {
+    Friend { room: Room },
+    Link { room: Room, link_token: String },
+}
+
+/// Accept body for `POST /lobby/rooms/{id}/invites/accept`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "kind")]
+pub enum AcceptInviteRequest {
+    Friend,
+    Link { token: String },
 }
 
 /// Server→client frame for `GET /lobby/rooms/{id}/ws`.

@@ -1,0 +1,9 @@
+oneOf:
+  - $ref: './CreateFriendInviteResponse.yaml'
+  - $ref: './CreateLinkInviteResponse.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Friend: './CreateFriendInviteResponse.yaml'
+    Link: './CreateLinkInviteResponse.yaml'
+description: Internally tagged create result. Link includes a one-time link_token.

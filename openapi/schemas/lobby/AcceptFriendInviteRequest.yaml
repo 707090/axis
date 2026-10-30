@@ -1,0 +1,6 @@
+type: object
+required: [kind]
+properties:
+  kind:
+    type: string
+    enum: [Friend]

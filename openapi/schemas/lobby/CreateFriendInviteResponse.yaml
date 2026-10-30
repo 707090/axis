@@ -1,0 +1,8 @@
+type: object
+required: [kind, room]
+properties:
+  kind:
+    type: string
+    enum: [Friend]
+  room:
+    $ref: './Room.yaml'

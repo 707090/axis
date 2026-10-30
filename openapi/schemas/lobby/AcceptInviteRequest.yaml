@@ -1,0 +1,11 @@
+oneOf:
+  - $ref: './AcceptFriendInviteRequest.yaml'
+  - $ref: './AcceptLinkInviteRequest.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Friend: './AcceptFriendInviteRequest.yaml'
+    Link: './AcceptLinkInviteRequest.yaml'
+description: >
+  Internally tagged accept body. Friend uses the session player to find their
+  pending friend invite in the room. Link supplies the create-time token.
