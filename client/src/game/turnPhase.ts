@@ -1,6 +1,6 @@
 import type { CombatStep, TurnPhase } from './api/types'
 
-/** Concluded game: `{ kind: 'GameOver', victor }`. */
+/** Concluded game: `{ kind: 'GameOver', reason }`. */
 export function isGameOverPhase(
   phase: TurnPhase,
 ): phase is Extract<TurnPhase, { kind: 'GameOver' }> {

@@ -1,0 +1,11 @@
+oneOf:
+  - $ref: './GameOverReasonVictory.yaml'
+  - $ref: './GameOverReasonResignation.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Victory: './GameOverReasonVictory.yaml'
+    Resignation: './GameOverReasonResignation.yaml'
+description: >
+  Why the game ended. Victory names the winning alliance; Resignation names
+  the alliance that resigned. Extensible later (e.g. timeout).

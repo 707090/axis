@@ -1,0 +1,12 @@
+type: object
+required: [kind, alliance]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [Victory]
+  alliance:
+    $ref: '../game_config/catalogs/AllianceId.yaml'
+description: >
+  Game ended because this alliance met its victory goals.
+  Wire: {"kind":"Victory","alliance":0}.

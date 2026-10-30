@@ -43,13 +43,17 @@ export function BoardGameHeader({
   const phase = state.phase
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
-  const winnerName = concluded ? gameConfig.allianceName(phase.victor) : null
   const bank = state.ipc[String(perspectivePower)] ?? 0
   const online = useSeatOnlinePowers(gameId)
   const round = Math.floor(historyLength / catalogEntryIds(gameConfig.rules.powers ?? {}).length) + 1
 
   const status = concluded ? 'Game over' : canAct ? 'Your turn' : 'Waiting'
-  const phaseText = concluded ? `${winnerName} won` : formatTurnPhase(phase)
+  const phaseText = concluded
+    ? (() => {
+        const allianceName = gameConfig.allianceName(phase.reason.alliance)
+        return phase.reason.kind === 'Resignation' ? `${allianceName} resigned` : `${allianceName} won`
+      })()
+    : formatTurnPhase(phase)
   const popoverOpen = rosterOpen || mobilizationZoneOpen
 
   return (

@@ -9,7 +9,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::TerritoryTrait;
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{AllianceId, PowerId, TerritoryId};
-use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::phase::{GameOverReason, TurnPhase};
 use axis_engine::domain::rules::Victory;
 use axis_engine::domain::rules::test::GameConfigBuilder;
 use std::collections::BTreeMap;
@@ -76,7 +76,12 @@ fn wrap_concludes_for_the_alliance_holding_the_city() {
     assert_eq!(game.state.current_power().id, BLUE);
 
     skip_turn(&mut game);
-    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: AXIS });
+    assert_eq!(
+        game.state.phase,
+        TurnPhase::GameOver {
+            reason: GameOverReason::Victory { alliance: AXIS }
+        }
+    );
     assert_eq!(game.state.current_power().id, BLUE, "current power stays the last power of the completed round");
 }
 
@@ -118,7 +123,12 @@ fn axis_with_nine_wins_under_1942_standard_thresholds() {
     let mut game = Game::from_game_config(&game_config);
 
     play_full_round(&mut game);
-    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: AXIS });
+    assert_eq!(
+        game.state.phase,
+        TurnPhase::GameOver {
+            reason: GameOverReason::Victory { alliance: AXIS }
+        }
+    );
 }
 
 #[test]
@@ -137,7 +147,12 @@ fn allies_with_ten_wins_under_1942_standard_thresholds() {
     let mut game = Game::from_game_config(&game_config);
 
     play_full_round(&mut game);
-    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: ALLIES });
+    assert_eq!(
+        game.state.phase,
+        TurnPhase::GameOver {
+            reason: GameOverReason::Victory { alliance: ALLIES }
+        }
+    );
 }
 
 #[test]
@@ -147,7 +162,12 @@ fn play_after_conclusion_is_game_over() {
     play_full_round(&mut game);
 
     let err = game.play_wire(empty_purchase()).unwrap_err();
-    assert_eq!(err, NextPhaseError::GameOver { victor: AXIS });
+    assert_eq!(
+        err,
+        NextPhaseError::GameOver {
+            reason: GameOverReason::Victory { alliance: AXIS }
+        }
+    );
     assert_eq!(game.history.len(), 8, "rejected play must not append");
 }
 
@@ -159,12 +179,12 @@ fn concluded_game_state_round_trips_without_sibling_victor() {
 
     let wire = game_state_to_openapi(&game.rules, &game.state).unwrap();
     let json = serde_json::to_value(&wire).unwrap();
-    assert!(json.get("victor").is_none(), "victor lives on phase, not GameState");
+    assert!(json.get("reason").is_none(), "reason lives on phase, not GameState");
     assert_eq!(
         json["phase"],
         serde_json::json!({
             "kind": "GameOver",
-            "victor": 0
+            "reason": {"kind": "Victory", "alliance": 0}
         })
     );
 
@@ -186,23 +206,33 @@ fn replay_of_history_that_ends_in_game_over() {
 }
 
 #[test]
-fn axis_resign_during_purchase_awards_allies() {
+fn axis_resign_during_purchase_records_resignation() {
     let game_config = one_vc(u16::MAX);
     let mut game = Game::from_game_config(&game_config);
     assert_eq!(game.state.phase, TurnPhase::Purchase);
     assert_eq!(game.state.acting_power().id, RED);
 
     game.play_wire(resign()).unwrap();
-    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: ALLIES });
+    assert_eq!(
+        game.state.phase,
+        TurnPhase::GameOver {
+            reason: GameOverReason::Resignation { alliance: AXIS }
+        }
+    );
     assert_eq!(game.history.len(), 1);
 
     let err = game.play_wire(empty_purchase()).unwrap_err();
-    assert_eq!(err, NextPhaseError::GameOver { victor: ALLIES });
+    assert_eq!(
+        err,
+        NextPhaseError::GameOver {
+            reason: GameOverReason::Resignation { alliance: AXIS }
+        }
+    );
     assert_eq!(game.history.len(), 1, "rejected play must not append");
 }
 
 #[test]
-fn allies_resign_during_purchase_awards_axis() {
+fn allies_resign_during_purchase_records_resignation() {
     let game_config = one_vc(u16::MAX);
     let mut game = Game::from_game_config(&game_config);
     skip_turn(&mut game);
@@ -210,7 +240,12 @@ fn allies_resign_during_purchase_awards_axis() {
     assert_eq!(game.state.acting_power().id, BLUE);
 
     game.play_wire(resign()).unwrap();
-    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: AXIS });
+    assert_eq!(
+        game.state.phase,
+        TurnPhase::GameOver {
+            reason: GameOverReason::Resignation { alliance: ALLIES }
+        }
+    );
 }
 
 #[test]
@@ -221,7 +256,12 @@ fn resign_is_legal_during_combat_move() {
     assert_eq!(game.state.phase, TurnPhase::CombatMove);
 
     game.play_wire(resign()).unwrap();
-    assert_eq!(game.state.phase, TurnPhase::GameOver { victor: ALLIES });
+    assert_eq!(
+        game.state.phase,
+        TurnPhase::GameOver {
+            reason: GameOverReason::Resignation { alliance: AXIS }
+        }
+    );
 }
 
 #[test]
@@ -231,6 +271,11 @@ fn resign_history_replays_to_same_game_over() {
     live.play_wire(resign()).unwrap();
 
     let replayed = Game::replay(&game_config, live.history.clone()).unwrap();
-    assert_eq!(replayed.state.phase, TurnPhase::GameOver { victor: ALLIES });
+    assert_eq!(
+        replayed.state.phase,
+        TurnPhase::GameOver {
+            reason: GameOverReason::Resignation { alliance: AXIS }
+        }
+    );
     assert_eq!(replayed.state, live.state);
 }

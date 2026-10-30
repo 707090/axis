@@ -51,8 +51,8 @@ impl ScenarioCtx {
     #[allow(dead_code)] // scenario author API
     pub fn pass_until_power(&mut self, power_id: u16) -> Result<(), NextPhaseError> {
         loop {
-            if let TurnPhase::GameOver { victor } = self.game.state.phase {
-                return Err(NextPhaseError::GameOver { victor });
+            if let TurnPhase::GameOver { reason } = self.game.state.phase {
+                return Err(NextPhaseError::GameOver { reason });
             }
             if self.game.state.current_power().id.get() == power_id {
                 return Ok(());

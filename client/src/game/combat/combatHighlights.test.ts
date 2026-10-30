@@ -51,7 +51,7 @@ assert(
 )
 assert(!isCombatFamilyPhase({ kind: 'CombatMove' }), 'combat move is not combat family')
 assert(!isCombatFamilyPhase({ kind: 'Purchase' }), 'purchase is not combat family')
-assert(!isCombatFamilyPhase({ kind: 'GameOver', victor: 0 }), 'game over is not combat family')
+assert(!isCombatFamilyPhase({ kind: 'GameOver', reason: { kind: 'Victory', alliance: 0 } }), 'game over is not combat family')
 
 /** Build a tail unload move fixture: `stack` content is irrelevant to `relatedSeaIdsForLand`. */
 function unloadMove(sea: number, land: number): UnitMoves['moves'][number] {

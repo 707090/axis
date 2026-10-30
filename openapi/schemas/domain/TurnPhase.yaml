@@ -32,4 +32,4 @@ description: >
   fields (e.g. {"kind":"Research","step":"BuyDice"},
   {"kind":"Combat","step":...},
   {"kind":"StrandedAircraftLanding","power":...},
-  {"kind":"GameOver","victor":...}).
+  {"kind":"GameOver","reason":{"kind":"Victory","alliance":...}}).

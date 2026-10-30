@@ -11,7 +11,7 @@ use crate::domain::catalog::Territory;
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::combat::{with_active_first_strike, with_active_submersible};
-use crate::domain::phase::{CombatStep, ResearchStep, SbrRaidStep, TurnPhase};
+use crate::domain::phase::{CombatStep, GameOverReason, ResearchStep, SbrRaidStep, TurnPhase};
 use crate::domain::research::ResearchRules;
 use crate::domain::rules::Rules;
 use crate::domain::stack::{BattleSide, LayeredUnitStacks, UnitMoves, UnitStackSlice};
@@ -24,8 +24,8 @@ impl GameState {
     /// Apply one action. `rng` supplies combat dice; it mints a fresh public sub-seed per roll
     /// batch (see [`crate::random`]).
     pub fn next_phase(&mut self, rules: &Rules, action: PhaseAction, rng: &mut dyn GameRng) -> Result<(), NextPhaseError> {
-        if let TurnPhase::GameOver { victor } = self.phase {
-            return Err(NextPhaseError::GameOver { victor });
+        if let TurnPhase::GameOver { reason } = self.phase {
+            return Err(NextPhaseError::GameOver { reason });
         }
 
         if !action.valid_for(self.phase) {
@@ -90,12 +90,11 @@ impl GameState {
                 _ => return Err(NextPhaseError::WrongPhase { expected: self.phase }),
             },
             PhaseAction::Mobilization(action) => self.attempt_mobilization(action, rules, rng)?,
-            PhaseAction::Resign => {
-                debug_assert_eq!(rules.alliances.len(), 2, "resign victor selection assumes two alliances");
-                let resigned = self.acting_power().alliance;
-                let victor = rules.iter_alliances().filter(|&id| id != resigned).min().expect("resign requires another alliance");
-                TurnPhase::GameOver { victor }
-            }
+            PhaseAction::Resign => TurnPhase::GameOver {
+                reason: GameOverReason::Resignation {
+                    alliance: self.acting_power().alliance,
+                },
+            },
         };
         Ok(())
     }
@@ -148,8 +147,10 @@ impl GameState {
         self.board.merge_up_moved(rules, self.current_power);
         let next = rules.next_power_after(self.current_power);
         if next.as_usize() == 0 {
-            if let Some(victor) = self.concluding_victor() {
-                return TurnPhase::GameOver { victor };
+            if let Some(alliance) = self.concluding_victor() {
+                return TurnPhase::GameOver {
+                    reason: GameOverReason::Victory { alliance },
+                };
             }
         }
         self.current_power = next;

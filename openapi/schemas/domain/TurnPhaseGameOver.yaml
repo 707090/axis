@@ -1,11 +1,12 @@
 type: object
-required: [kind, victor]
+required: [kind, reason]
 additionalProperties: false
 properties:
   kind:
     type: string
     enum: [GameOver]
-  victor:
-    $ref: '../game_config/catalogs/AllianceId.yaml'
+  reason:
+    $ref: './GameOverReason.yaml'
 description: >
-  Terminal turn phase. `victor` is the catalog alliance that won.
+  Terminal turn phase. `reason` records why the game ended (victory goals met,
+  resignation, …). Wire: {"kind":"GameOver","reason":{"kind":"Victory","alliance":0}}.

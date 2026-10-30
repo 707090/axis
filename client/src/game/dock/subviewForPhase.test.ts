@@ -61,7 +61,7 @@ assert(
 )
 assert(subviewForPhase({ kind: 'NoncombatMove' }) === 'move', 'noncombat move routes to move')
 assert(
-  subviewForPhase({ kind: 'GameOver', victor: 0 }) === null,
+  subviewForPhase({ kind: 'GameOver', reason: { kind: 'Victory', alliance: 0 } }) === null,
   'game over has no dock subview',
 )
 

@@ -527,9 +527,9 @@ impl GamesApi for ApiState {
         {
             let mut entry = shared.write().await;
 
-            if let TurnPhase::GameOver { victor } = entry.game().state.phase {
+            if let TurnPhase::GameOver { reason } = entry.game().state.phase {
                 return PlayActionResponse::BadRequest(PlayActionErrorBody {
-                    error: NextPhaseError::GameOver { victor }.into(),
+                    error: NextPhaseError::GameOver { reason }.into(),
                 });
             }
 
@@ -965,7 +965,9 @@ mod tests {
             let shared = app_state.inner.games.get(uuid).await.expect("get").expect("created game");
             let mut entry = shared.write().await;
             entry.with_game_mut(|game| {
-                game.state.phase = TurnPhase::GameOver { victor: AllianceId::new(0) };
+                game.state.phase = TurnPhase::GameOver {
+                    reason: axis_engine::domain::phase::GameOverReason::Victory { alliance: AllianceId::new(0) },
+                };
             });
         }
 

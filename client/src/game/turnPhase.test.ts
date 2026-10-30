@@ -12,9 +12,9 @@ function assert(cond: unknown, msg: string): asserts cond {
 const purchase = { kind: 'Purchase' } as TurnPhase
 assert(!isGameOverPhase(purchase), 'kind-only purchase phase is not game over')
 
-const over = { kind: 'GameOver', victor: 0 } as TurnPhase
+const over = { kind: 'GameOver', reason: { kind: 'Victory', alliance: 0 } } as TurnPhase
 assert(isGameOverPhase(over), 'kind-tagged GameOver is concluded')
-assert(over.victor === 0, 'narrows to victor')
+assert(over.reason.kind === 'Victory' && over.reason.alliance === 0, 'narrows to reason')
 
 assert(formatTurnPhase({ kind: 'CombatMove' }) === 'Combat Move', 'combat move label')
 assert(formatTurnPhase({ kind: 'NoncombatMove' }) === 'Noncombat Move', 'noncombat label')
