@@ -99,9 +99,6 @@ async fn enrich_room_names(state: &ApiState, room: &mut Room) {
                 player.rating = loaded.rating;
             }
         }
-        if let RoomInvite::Link { token_hash, .. } = invite {
-            *token_hash = None;
-        }
     }
 }
 
@@ -532,7 +529,7 @@ async fn create_room_invite(
                     RoomInvite::Link {
                         id: invite_id,
                         power_ids: power_ids.clone(),
-                        token_hash: Some(hash_invite_token(&token)),
+                        token_hash: hash_invite_token(&token),
                     },
                     Some(token),
                 )
@@ -575,7 +572,7 @@ async fn accept_room_invite(
                 let token_hash = hash_invite_token(token);
                 room.invites
                     .iter()
-                    .position(|invite| matches!(invite, RoomInvite::Link { token_hash: Some(hash), .. } if *hash == token_hash))
+                    .position(|invite| matches!(invite, RoomInvite::Link { token_hash: hash, .. } if *hash == token_hash))
                     .ok_or_else(|| not_found("link invite not found"))?
             }
         };
@@ -1816,7 +1813,6 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{created}");
         assert_eq!(created["kind"], "Friend");
         assert_eq!(created["room"]["seats"][1]["occupancy"]["kind"], "Invite");
-        assert!(created["room"]["invites"][0].get("token_hash").is_none());
 
         // Reserved seat cannot be claimed.
         let (status, _) = call(
@@ -1898,7 +1894,7 @@ mod tests {
         assert_eq!(link_created["kind"], "Link");
         let link_token = link_created["link_token"].as_str().unwrap().to_string();
         assert!(!link_token.is_empty());
-        assert!(link_created["room"]["invites"][0].get("token_hash").is_none());
+        assert!(link_created["room"]["invites"][0]["token_hash"].as_str().unwrap().len() > 0);
         assert!(link_created["room"]["invites"][0].get("link_token").is_none());
 
         let (status, _) = call(

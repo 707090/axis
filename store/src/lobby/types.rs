@@ -54,9 +54,8 @@ pub enum RoomInvite {
     Link {
         id: Uuid,
         power_ids: Vec<u16>,
-        /// SHA-256 hex of the one-time link token. Cleared before client responses.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        token_hash: Option<String>,
+        /// Hash of the one-time link token (base64). Safe to expose on Room/WS.
+        token_hash: String,
     },
 }
 
