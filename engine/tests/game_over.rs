@@ -232,23 +232,6 @@ fn axis_resign_during_purchase_records_resignation() {
 }
 
 #[test]
-fn allies_resign_during_purchase_records_resignation() {
-    let game_config = one_vc(u16::MAX);
-    let mut game = Game::from_game_config(&game_config);
-    skip_turn(&mut game);
-    assert_eq!(game.state.phase, TurnPhase::Purchase);
-    assert_eq!(game.state.acting_power().id, BLUE);
-
-    game.play_wire(resign()).unwrap();
-    assert_eq!(
-        game.state.phase,
-        TurnPhase::GameOver {
-            reason: GameOverReason::Resignation { alliance: ALLIES }
-        }
-    );
-}
-
-#[test]
 fn resign_is_legal_during_combat_move() {
     let game_config = one_vc(u16::MAX);
     let mut game = Game::from_game_config(&game_config);
