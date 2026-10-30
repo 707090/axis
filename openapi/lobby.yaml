@@ -368,14 +368,23 @@ paths:
         content:
           application/json:
             schema:
-              $ref: './schemas/lobby/CreateInviteRequest.yaml'
+              oneOf:
+                - $ref: './schemas/lobby/CreateFriendInviteRequest.yaml'
+                - $ref: './schemas/lobby/CreateLinkInviteRequest.yaml'
+            description: >
+              Untagged union: friend is `{ power_ids, player_id }`, link is
+              `{ power_ids }` only. No `kind` discriminator.
       responses:
         '200':
           description: Invite created
           content:
             application/json:
               schema:
-                $ref: './schemas/lobby/CreateInviteResponse.yaml'
+                oneOf:
+                  - $ref: './schemas/lobby/CreateFriendInviteResponse.yaml'
+                  - $ref: './schemas/lobby/CreateLinkInviteResponse.yaml'
+                description: >
+                  Untagged: friend is `{ room }`, link is `{ room, link_token }`.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

@@ -1,12 +1,11 @@
 type: object
-required: [kind, power_ids]
+required: [power_ids]
+additionalProperties: false
 properties:
-  kind:
-    type: string
-    enum: [Link]
   power_ids:
     type: array
     minItems: 1
     items:
       type: integer
       format: uint16
+description: Create a shareable link seat invite bundle.

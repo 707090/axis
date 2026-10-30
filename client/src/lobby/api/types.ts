@@ -2,8 +2,10 @@
 export type {
   AcceptFriendInviteRequest,
   AcceptLinkInviteRequest,
-  CreateInviteRequest,
-  CreateInviteResponse,
+  CreateFriendInviteRequest,
+  CreateFriendInviteResponse,
+  CreateLinkInviteRequest,
+  CreateLinkInviteResponse,
   ErrorBody as ApiErrorBody,
   GameSeat,
   GameSeatRoster,

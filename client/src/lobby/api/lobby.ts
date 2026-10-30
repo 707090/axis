@@ -26,8 +26,10 @@ import type {
   AcceptFriendInviteRequest,
   AcceptLinkInviteRequest,
   ApiErrorBody,
-  CreateInviteRequest,
-  CreateInviteResponse,
+  CreateFriendInviteRequest,
+  CreateFriendInviteResponse,
+  CreateLinkInviteRequest,
+  CreateLinkInviteResponse,
   GameSeatRoster,
   Player,
   PlayerGame,
@@ -172,7 +174,10 @@ export async function getGameSeatRoster(gameId: string): Promise<GameSeatRoster>
   return unwrap(await getGameSeatRosterSdk({ path: { id: gameId } }))
 }
 
-export async function createRoomInvite(roomId: string, body: CreateInviteRequest): Promise<CreateInviteResponse> {
+export async function createRoomInvite(
+  roomId: string,
+  body: CreateFriendInviteRequest | CreateLinkInviteRequest,
+): Promise<CreateFriendInviteResponse | CreateLinkInviteResponse> {
   return unwrap(await createRoomInviteSdk({ path: { id: roomId }, body }))
 }
 

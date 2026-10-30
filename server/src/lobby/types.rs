@@ -83,19 +83,23 @@ pub struct StartRoomResponse {
 }
 
 /// Host create body for `POST /lobby/rooms/{id}/invites`.
+///
+/// Untagged: Friend (has `player_id`) must be tried before Link (`power_ids` only).
 #[derive(Clone, Debug, Deserialize)]
-#[serde(tag = "kind")]
+#[serde(untagged)]
 pub enum CreateInviteRequest {
     Friend { power_ids: Vec<u16>, player_id: Uuid },
     Link { power_ids: Vec<u16> },
 }
 
 /// Create invite response (link includes one-time token).
+///
+/// Untagged on the wire: `{ room }` vs `{ room, link_token }`.
 #[derive(Clone, Debug, Serialize)]
-#[serde(tag = "kind")]
+#[serde(untagged)]
 pub enum CreateInviteResponse {
-    Friend { room: Room },
     Link { room: Room, link_token: String },
+    Friend { room: Room },
 }
 
 /// Accept body for `POST /lobby/rooms/{id}/invites/accept`.

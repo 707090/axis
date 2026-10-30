@@ -1781,7 +1781,7 @@ mod tests {
                 Method::POST,
                 &format!("/lobby/rooms/{room_id}/invites"),
                 Some(&guest),
-                Some(json!({ "kind": "Friend", "power_ids": [1], "player_id": guest_id })),
+                Some(json!({ "power_ids": [1], "player_id": guest_id })),
             ),
         )
         .await;
@@ -1794,7 +1794,7 @@ mod tests {
                 Method::POST,
                 &format!("/lobby/rooms/{room_id}/invites"),
                 Some(&host),
-                Some(json!({ "kind": "Friend", "power_ids": [0, 1], "player_id": guest_id })),
+                Some(json!({ "power_ids": [0, 1], "player_id": guest_id })),
             ),
         )
         .await;
@@ -1806,12 +1806,13 @@ mod tests {
                 Method::POST,
                 &format!("/lobby/rooms/{room_id}/invites"),
                 Some(&host),
-                Some(json!({ "kind": "Friend", "power_ids": [1], "player_id": guest_id })),
+                Some(json!({ "power_ids": [1], "player_id": guest_id })),
             ),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{created}");
-        assert_eq!(created["kind"], "Friend");
+        assert!(created.get("kind").is_none());
+        assert!(created.get("link_token").is_none());
         assert_eq!(created["room"]["seats"][1]["occupancy"]["kind"], "Invite");
 
         // Reserved seat cannot be claimed.
@@ -1834,7 +1835,7 @@ mod tests {
                 Method::POST,
                 &format!("/lobby/rooms/{room_id}/invites"),
                 Some(&host),
-                Some(json!({ "kind": "Friend", "power_ids": [1], "player_id": guest_id })),
+                Some(json!({ "power_ids": [1], "player_id": guest_id })),
             ),
         )
         .await;
@@ -1873,7 +1874,7 @@ mod tests {
                 Method::POST,
                 &format!("/lobby/rooms/{room2_id}/invites"),
                 Some(&host),
-                Some(json!({ "kind": "Link", "power_ids": [0, 1] })),
+                Some(json!({ "power_ids": [0, 1] })),
             ),
         )
         .await;
@@ -1886,12 +1887,12 @@ mod tests {
                 Method::POST,
                 &format!("/lobby/rooms/{room2_id}/invites"),
                 Some(&host),
-                Some(json!({ "kind": "Link", "power_ids": [0] })),
+                Some(json!({ "power_ids": [0] })),
             ),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{link_created}");
-        assert_eq!(link_created["kind"], "Link");
+        assert!(link_created.get("kind").is_none());
         let link_token = link_created["link_token"].as_str().unwrap().to_string();
         assert!(!link_token.is_empty());
         assert!(link_created["room"]["invites"][0]["token_hash"].as_str().unwrap().len() > 0);
@@ -1937,7 +1938,7 @@ mod tests {
                 Method::POST,
                 &format!("/lobby/rooms/{room3_id}/invites"),
                 Some(&host),
-                Some(json!({ "kind": "Friend", "power_ids": [0], "player_id": guest_id })),
+                Some(json!({ "power_ids": [0], "player_id": guest_id })),
             ),
         )
         .await;

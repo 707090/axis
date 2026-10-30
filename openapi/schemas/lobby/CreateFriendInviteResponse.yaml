@@ -1,8 +1,7 @@
 type: object
-required: [kind, room]
+required: [room]
+additionalProperties: false
 properties:
-  kind:
-    type: string
-    enum: [Friend]
   room:
     $ref: './Room.yaml'
+description: Friend invite created.
