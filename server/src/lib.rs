@@ -89,6 +89,8 @@ pub(crate) struct AppState {
     pub(crate) presence_conns: RwLock<HashMap<Uuid, HashSet<Uuid>>>,
     /// Fan-out of serialized `PresenceWsMessage` JSON to presence subscribers.
     pub(crate) presence_updates: broadcast::Sender<String>,
+    /// In-memory ranked search tickets (player id → ticket). Stub only; not persisted.
+    pub(crate) ranked_tickets: RwLock<HashMap<Uuid, lobby::types::RankedQueueTicket>>,
     webauthn: Webauthn,
     ceremonies: RwLock<HashMap<Uuid, Ceremony>>,
     cookie_secure: bool,
@@ -121,6 +123,7 @@ impl ApiState {
                 room_updates: RwLock::new(HashMap::new()),
                 presence_conns: RwLock::new(HashMap::new()),
                 presence_updates,
+                ranked_tickets: RwLock::new(HashMap::new()),
                 webauthn,
                 ceremonies: RwLock::new(HashMap::new()),
                 cookie_secure,

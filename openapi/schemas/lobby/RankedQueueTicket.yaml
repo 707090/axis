@@ -1,0 +1,16 @@
+type: object
+required: [queue_id, pace]
+properties:
+  queue_id:
+    type: string
+    minLength: 1
+    description: Queue the caller is searching in.
+  pace:
+    $ref: './GamePace.yaml'
+  deadline:
+    $ref: './AsyncDeadline.yaml'
+    description: Required when `pace` is `async`; must be omitted when `pace` is `live`.
+  queued_at_unix:
+    type: integer
+    format: int64
+    description: Unix seconds when the ticket was created or last replaced.

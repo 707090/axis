@@ -1,0 +1,12 @@
+type: object
+required: [queues, ticket]
+properties:
+  queues:
+    type: array
+    items:
+      $ref: './RankedQueue.yaml'
+  ticket:
+    anyOf:
+      - $ref: './RankedQueueTicket.yaml'
+      - type: 'null'
+    description: Caller's active ranked search ticket, or null when not queued.

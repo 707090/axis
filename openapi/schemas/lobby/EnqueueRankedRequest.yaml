@@ -1,0 +1,11 @@
+type: object
+required: [queue_id, pace]
+properties:
+  queue_id:
+    type: string
+    minLength: 1
+  pace:
+    $ref: './GamePace.yaml'
+  deadline:
+    $ref: './AsyncDeadline.yaml'
+    description: Required when `pace` is `async`; must be omitted when `pace` is `live`.

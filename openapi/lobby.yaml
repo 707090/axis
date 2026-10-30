@@ -43,6 +43,8 @@ tags:
     description: Lobby views of started games (seat roster, not rules state)
   - name: Me
     description: Games the current player belongs to, including seat keys
+  - name: Ranked
+    description: Ranked queue catalog and search ticket stubs (no matchmaking yet)
 paths:
   /lobby/register/options:
     post:
@@ -428,6 +430,59 @@ paths:
                 type: array
                 items:
                   $ref: './schemas/lobby/PlayerGame.yaml'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /lobby/ranked/queues:
+    get:
+      tags: [Ranked]
+      operationId: listRankedQueues
+      summary: List ranked queues and the caller's ticket
+      description: >
+        Returns the ranked queue catalog (stub: one `1942` queue) plus the
+        caller's active search ticket when queued. Queue `players` counts
+        in-memory tickets; `eta` is a static stub string. No matchmaking.
+      responses:
+        '200':
+          description: Queues and optional ticket
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/RankedQueuesResponse.yaml'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /lobby/ranked/ticket:
+    put:
+      tags: [Ranked]
+      operationId: putRankedTicket
+      summary: Enqueue or replace the caller's ranked search ticket
+      description: >
+        Upserts a singleton ranked ticket for the caller. Validates queue id
+        and pace/deadline pairing. Does not match or create games.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/lobby/EnqueueRankedRequest.yaml'
+      responses:
+        '200':
+          description: Active ticket
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/RankedQueueTicket.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    delete:
+      tags: [Ranked]
+      operationId: deleteRankedTicket
+      summary: Cancel the caller's ranked search ticket
+      description: Idempotent. Returns 204 whether or not a ticket existed.
+      responses:
+        '204':
+          description: Ticket cleared
         '401':
           $ref: '#/components/responses/Unauthorized'
 

@@ -1,0 +1,5 @@
+type: string
+enum: [live, async]
+description: >
+  Match pace for ranked search and (later) lobby game projections.
+  `live` is real-time; `async` uses a per-move deadline window.

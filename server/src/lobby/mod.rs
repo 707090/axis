@@ -12,7 +12,7 @@ use axis_engine::domain::api::openapi_gen::server::CreateGameResponse;
 
 use axis_store::{
     GameSeat, GameSeatRoster, PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomSettings, delete_game_seat_roster, load_game_seat_roster,
-    persist_game_seat_roster, sweep_expired_sessions,
+    persist_game_seat_roster, sweep_expired_sessions, unix_now,
 };
 use axum::Json;
 use axum::Router;
@@ -21,7 +21,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use ed25519_dalek::SigningKey;
@@ -30,8 +30,8 @@ use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use types::{
-    ClaimSeatRequest, CreateRoomRequest, ErrorBody, ProfileOption, ProfileSummary, RoomWsMessage, StartRoomRequest, StartRoomResponse,
-    UpdateRoomSettingsRequest,
+    ClaimSeatRequest, CreateRoomRequest, EnqueueRankedRequest, ErrorBody, GamePace, ProfileOption, ProfileSummary, RankedQueue, RankedQueueTicket,
+    RankedQueuesResponse, RoomWsMessage, StartRoomRequest, StartRoomResponse, UpdateRoomSettingsRequest,
 };
 
 pub(crate) use auth::{Ceremony, webauthn_from_env};
@@ -151,6 +151,8 @@ pub fn router(state: ApiState) -> Router {
         .route("/lobby/games/{id}/seats", get(get_game_seat_roster))
         .route("/lobby/presence/ws", get(presence::presence_ws_handler))
         .route("/lobby/me/games", get(list_my_games))
+        .route("/lobby/ranked/queues", get(list_ranked_queues))
+        .route("/lobby/ranked/ticket", put(put_ranked_ticket).delete(delete_ranked_ticket))
         .with_state(state)
 }
 
@@ -614,6 +616,63 @@ async fn list_my_games(State(state): State<ApiState>, player: auth::KnownPlayer)
             Json(Vec::new())
         }
     }
+}
+
+const STUB_RANKED_QUEUE_ID: &str = "1942";
+const STUB_RANKED_QUEUE_ETA: &str = "~2 min";
+const STUB_RANKED_QUEUE_FALLBACK_NAME: &str = "1942 Second Edition";
+
+fn stub_ranked_queue_name(state: &ApiState) -> String {
+    state.inner.library.profile(STUB_RANKED_QUEUE_ID).map(|profile| profile.name.clone()).unwrap_or_else(|| STUB_RANKED_QUEUE_FALLBACK_NAME.to_string())
+}
+
+fn validate_enqueue(body: &EnqueueRankedRequest) -> Result<(), LobbyError> {
+    if body.queue_id != STUB_RANKED_QUEUE_ID {
+        return Err(bad_request(format!("unknown queue_id {:?}", body.queue_id)));
+    }
+    match (body.pace, body.deadline) {
+        (GamePace::Live, Some(_)) => Err(bad_request("deadline must be omitted when pace is live")),
+        (GamePace::Live, None) => Ok(()),
+        (GamePace::Async, None) => Err(bad_request("deadline is required when pace is async")),
+        (GamePace::Async, Some(_)) => Ok(()),
+    }
+}
+
+async fn list_ranked_queues(State(state): State<ApiState>, player: auth::KnownPlayer) -> Json<RankedQueuesResponse> {
+    let tickets = state.inner.ranked_tickets.read().await;
+    let players = tickets.values().filter(|ticket| ticket.queue_id == STUB_RANKED_QUEUE_ID).count() as u32;
+    let ticket = tickets.get(&player.id).cloned();
+    Json(RankedQueuesResponse {
+        queues: vec![RankedQueue {
+            id: STUB_RANKED_QUEUE_ID.to_string(),
+            name: stub_ranked_queue_name(&state),
+            players,
+            eta: STUB_RANKED_QUEUE_ETA.to_string(),
+        }],
+        ticket,
+    })
+}
+
+async fn put_ranked_ticket(
+    State(state): State<ApiState>,
+    player: auth::KnownPlayer,
+    body: Result<Json<EnqueueRankedRequest>, JsonRejection>,
+) -> Result<Json<RankedQueueTicket>, LobbyError> {
+    let Json(body) = body.map_err(|err| bad_request(err.body_text()))?;
+    validate_enqueue(&body)?;
+    let ticket = RankedQueueTicket {
+        queue_id: body.queue_id,
+        pace: body.pace,
+        deadline: body.deadline,
+        queued_at_unix: unix_now(),
+    };
+    state.inner.ranked_tickets.write().await.insert(player.id, ticket.clone());
+    Ok(Json(ticket))
+}
+
+async fn delete_ranked_ticket(State(state): State<ApiState>, player: auth::KnownPlayer) -> StatusCode {
+    state.inner.ranked_tickets.write().await.remove(&player.id);
+    StatusCode::NO_CONTENT
 }
 
 /// Drop player seat keys (and any leftover room blob) for a deleted game.
@@ -1498,5 +1557,133 @@ mod tests {
         assert_eq!(detail["id"], room_id);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn ranked_queues_require_session() {
+        let (_state, app) = test_app();
+        let (status, _) = call(&app, json_req(Method::GET, "/lobby/ranked/queues", None, None)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, _) = call(
+            &app,
+            json_req(Method::PUT, "/lobby/ranked/ticket", None, Some(json!({ "queue_id": "1942", "pace": "live" }))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, _) = call(&app, json_req(Method::DELETE, "/lobby/ranked/ticket", None, None)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn ranked_list_enqueue_cancel_and_validation() {
+        let (state, app) = test_app();
+        let alice = login(&state, "Alice").await;
+        let bob = login(&state, "Bob").await;
+
+        let (status, json) = call(&app, json_req(Method::GET, "/lobby/ranked/queues", Some(&alice), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["queues"].as_array().unwrap().len(), 1);
+        assert_eq!(json["queues"][0]["id"], "1942");
+        assert_eq!(json["queues"][0]["players"], 0);
+        assert_eq!(json["queues"][0]["eta"], "~2 min");
+        assert!(json["ticket"].is_null());
+        assert!(!json["queues"][0]["name"].as_str().unwrap().is_empty());
+
+        let (status, ticket) = call(
+            &app,
+            json_req(
+                Method::PUT,
+                "/lobby/ranked/ticket",
+                Some(&alice),
+                Some(json!({ "queue_id": "1942", "pace": "live" })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ticket["queue_id"], "1942");
+        assert_eq!(ticket["pace"], "live");
+        assert!(ticket.get("deadline").is_none() || ticket["deadline"].is_null());
+        assert!(ticket["queued_at_unix"].as_i64().unwrap() > 0);
+
+        let (status, json) = call(&app, json_req(Method::GET, "/lobby/ranked/queues", Some(&alice), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["queues"][0]["players"], 1);
+        assert_eq!(json["ticket"]["queue_id"], "1942");
+        assert_eq!(json["ticket"]["pace"], "live");
+
+        let (status, ticket) = call(
+            &app,
+            json_req(
+                Method::PUT,
+                "/lobby/ranked/ticket",
+                Some(&alice),
+                Some(json!({ "queue_id": "1942", "pace": "async", "deadline": "48h" })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ticket["pace"], "async");
+        assert_eq!(ticket["deadline"], "48h");
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::PUT,
+                "/lobby/ranked/ticket",
+                Some(&bob),
+                Some(json!({ "queue_id": "1942", "pace": "live" })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, json) = call(&app, json_req(Method::GET, "/lobby/ranked/queues", Some(&bob), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["queues"][0]["players"], 2);
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::PUT,
+                "/lobby/ranked/ticket",
+                Some(&alice),
+                Some(json!({ "queue_id": "nope", "pace": "live" })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::PUT,
+                "/lobby/ranked/ticket",
+                Some(&alice),
+                Some(json!({ "queue_id": "1942", "pace": "async" })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::PUT,
+                "/lobby/ranked/ticket",
+                Some(&alice),
+                Some(json!({ "queue_id": "1942", "pace": "live", "deadline": "24h" })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let (status, _) = call(&app, json_req(Method::DELETE, "/lobby/ranked/ticket", Some(&alice), None)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, json) = call(&app, json_req(Method::GET, "/lobby/ranked/queues", Some(&alice), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(json["ticket"].is_null());
+        assert_eq!(json["queues"][0]["players"], 1);
+
+        let (status, _) = call(&app, json_req(Method::DELETE, "/lobby/ranked/ticket", Some(&alice), None)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
     }
 }

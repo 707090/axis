@@ -1,6 +1,9 @@
 /** Re-export Lobby OpenAPI types. Do not import Game API / engine types. */
 export type {
+  AsyncDeadline,
+  EnqueueRankedRequest,
   ErrorBody as ApiErrorBody,
+  GamePace,
   GameSeat,
   GameSeatRoster,
   Player,
@@ -9,6 +12,9 @@ export type {
   PresenceStatus,
   ProfileOption,
   ProfileSummary,
+  RankedQueue,
+  RankedQueueTicket,
+  RankedQueuesResponse,
   Room,
   RoomSeat,
   RoomSettings,

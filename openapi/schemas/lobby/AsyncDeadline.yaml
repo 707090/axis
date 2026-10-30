@@ -1,0 +1,4 @@
+type: string
+enum: [24h, 48h, 72h]
+description: >
+  Per-move deadline when pace is `async`. Omitted when pace is `live`.

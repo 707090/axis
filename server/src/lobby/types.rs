@@ -107,3 +107,53 @@ pub enum PresenceWsMessage {
     /// Singular `status` for one account change.
     Update { player_id: String, status: PresenceStatus },
 }
+
+/// Match pace for ranked search (and later lobby game projections).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum GamePace {
+    Live,
+    Async,
+}
+
+/// Per-move deadline when [`GamePace`] is [`GamePace::Async`].
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum AsyncDeadline {
+    #[serde(rename = "24h")]
+    H24,
+    #[serde(rename = "48h")]
+    H48,
+    #[serde(rename = "72h")]
+    H72,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RankedQueue {
+    pub id: String,
+    pub name: String,
+    pub players: u32,
+    pub eta: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RankedQueueTicket {
+    pub queue_id: String,
+    pub pace: GamePace,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deadline: Option<AsyncDeadline>,
+    pub queued_at_unix: i64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct EnqueueRankedRequest {
+    pub queue_id: String,
+    pub pace: GamePace,
+    #[serde(default)]
+    pub deadline: Option<AsyncDeadline>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RankedQueuesResponse {
+    pub queues: Vec<RankedQueue>,
+    pub ticket: Option<RankedQueueTicket>,
+}

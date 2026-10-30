@@ -3,6 +3,7 @@ import {
   claimSeat as claimSeatSdk,
   createDevSession as createDevSessionSdk,
   createRoom as createRoomSdk,
+  deleteRankedTicket as deleteRankedTicketSdk,
   deleteSession as deleteSessionSdk,
   getDevAuthStatus as getDevAuthStatusSdk,
   getGameSeatRoster as getGameSeatRosterSdk,
@@ -11,15 +12,27 @@ import {
   leaveSeat as leaveSeatSdk,
   listMyGames as listMyGamesSdk,
   listProfiles as listProfilesSdk,
+  listRankedQueues as listRankedQueuesSdk,
   listRooms as listRoomsSdk,
   login as loginSdk,
   loginOptions as loginOptionsSdk,
+  putRankedTicket as putRankedTicketSdk,
   register as registerSdk,
   registerOptions as registerOptionsSdk,
   startRoom as startRoomSdk,
   updateRoomSettings as updateRoomSettingsSdk,
 } from './generated/sdk.gen'
-import type { ApiErrorBody, GameSeatRoster, Player, PlayerGame, ProfileSummary, Room } from './types'
+import type {
+  ApiErrorBody,
+  EnqueueRankedRequest,
+  GameSeatRoster,
+  Player,
+  PlayerGame,
+  ProfileSummary,
+  RankedQueueTicket,
+  RankedQueuesResponse,
+  Room,
+} from './types'
 import type { DevAuthStatus, WebAuthnJson } from './generated/types.gen'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
@@ -156,4 +169,20 @@ export async function listMyGames(): Promise<PlayerGame[]> {
 
 export async function getGameSeatRoster(gameId: string): Promise<GameSeatRoster> {
   return unwrap(await getGameSeatRosterSdk({ path: { id: gameId } }))
+}
+
+export async function listRankedQueues(): Promise<RankedQueuesResponse> {
+  return unwrap(await listRankedQueuesSdk())
+}
+
+export async function putRankedTicket(body: EnqueueRankedRequest): Promise<RankedQueueTicket> {
+  return unwrap(await putRankedTicketSdk({ body }))
+}
+
+export async function deleteRankedTicket(): Promise<void> {
+  const result = await deleteRankedTicketSdk()
+  const status = result.response?.status ?? 0
+  if (result.error !== undefined || !result.response?.ok) {
+    throw new ApiError(status, errorMessage(result.error, status))
+  }
 }

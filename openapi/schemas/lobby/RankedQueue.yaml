@@ -1,0 +1,19 @@
+type: object
+required: [id, name, players, eta]
+properties:
+  id:
+    type: string
+    minLength: 1
+    description: Stable queue id (catalog key; stub uses `1942`).
+  name:
+    type: string
+    minLength: 1
+    description: Display name for the queue selector.
+  players:
+    type: integer
+    minimum: 0
+    description: Players currently searching in this queue.
+  eta:
+    type: string
+    minLength: 1
+    description: Stub display ETA (e.g. `~2 min`). Not a structured duration.
