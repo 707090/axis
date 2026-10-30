@@ -1,0 +1,18 @@
+type: object
+required: [kind, id, power_ids, player]
+properties:
+  kind:
+    type: string
+    enum: [Friend]
+  id:
+    type: string
+    format: uuid
+  power_ids:
+    type: array
+    minItems: 1
+    items:
+      type: integer
+      format: uint16
+  player:
+    $ref: './Player.yaml'
+    description: Invitee (enriched for display).

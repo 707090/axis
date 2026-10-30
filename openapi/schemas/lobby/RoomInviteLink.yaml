@@ -1,0 +1,24 @@
+type: object
+required: [kind, id, power_ids, token_hash]
+properties:
+  kind:
+    type: string
+    enum: [Link]
+  id:
+    type: string
+    format: uuid
+  power_ids:
+    type: array
+    minItems: 1
+    items:
+      type: integer
+      format: uint16
+  token_hash:
+    type: string
+    minLength: 1
+    description: >
+      Hash of the one-time link token (not secret). The plaintext token is
+      returned once on create and is what accept requires.
+description: >
+  Link invite on the room snapshot. Plaintext `link_token` is only on create;
+  `token_hash` is fine to expose on Room/WS.

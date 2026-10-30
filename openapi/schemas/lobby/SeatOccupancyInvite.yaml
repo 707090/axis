@@ -1,0 +1,11 @@
+type: object
+required: [kind, invite_id]
+properties:
+  kind:
+    type: string
+    enum: [Invite]
+  invite_id:
+    type: string
+    format: uuid
+    description: Pending invite that reserves this seat.
+description: Seat reserved by a pending invite bundle.

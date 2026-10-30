@@ -1,0 +1,5 @@
+type: object
+additionalProperties: false
+description: >
+  Accept the pending friend invite targeting the session player in this room.
+  Empty body; identity comes from the session cookie.

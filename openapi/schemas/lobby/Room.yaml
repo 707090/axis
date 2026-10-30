@@ -1,5 +1,5 @@
 type: object
-required: [id, host_id, host_name, settings, seats]
+required: [id, host_id, host_name, settings, seats, invites]
 properties:
   id:
     type: string
@@ -22,3 +22,8 @@ properties:
     type: array
     items:
       $ref: './RoomSeat.yaml'
+  invites:
+    type: array
+    items:
+      $ref: './RoomInvite.yaml'
+    description: Pending invite bundles. Empty when none.

@@ -11,8 +11,8 @@ use axis_engine::domain::api::openapi_gen::CreateGameRequest;
 use axis_engine::domain::api::openapi_gen::server::CreateGameResponse;
 
 use axis_store::{
-    GameSeat, GameSeatRoster, PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomSettings, delete_game_seat_roster, load_game_seat_roster,
-    persist_game_seat_roster, sweep_expired_sessions,
+    DEFAULT_RATING, GameSeat, GameSeatRoster, PLAYER_NAME_MAX_CHARS, Player, PlayerGame, Room, RoomInvite, RoomSeat, RoomSettings, SeatOccupancy,
+    delete_game_seat_roster, load_game_seat_roster, persist_game_seat_roster, sweep_expired_sessions,
 };
 use axum::Json;
 use axum::Router;
@@ -23,15 +23,17 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, patch, post};
 use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD_NO_PAD;
+use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use ed25519_dalek::SigningKey;
+use rand::RngCore;
 use rand::rngs::OsRng;
+use sha2::{Digest, Sha256};
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use types::{
-    ClaimSeatRequest, CreateRoomRequest, ErrorBody, ProfileOption, ProfileSummary, RoomWsMessage, StartRoomRequest, StartRoomResponse,
-    UpdateRoomSettingsRequest,
+    AcceptInviteRequest, ClaimSeatRequest, CreateInviteRequest, CreateInviteResponse, CreateRoomRequest, ErrorBody, ProfileOption, ProfileSummary,
+    RoomWsMessage, StartRoomRequest, StartRoomResponse, UpdateRoomSettingsRequest,
 };
 
 pub(crate) use auth::{Ceremony, webauthn_from_env};
@@ -77,16 +79,25 @@ fn serialize_room_ws(message: &RoomWsMessage) -> Result<String, String> {
 /// Resolve host/seat display names from player ids for API and WS clients.
 async fn enrich_room_names(state: &ApiState, room: &mut Room) {
     if let Ok(Some(shared)) = state.inner.players.get(room.host_id).await {
-        room.host_name = shared.read().await.name.clone();
+        let host = shared.read().await;
+        room.host_name = host.name.clone();
     }
     for seat in &mut room.seats {
-        match seat.player_id {
-            Some(player_id) => {
-                if let Ok(Some(shared)) = state.inner.players.get(player_id).await {
-                    seat.player_name = Some(shared.read().await.name.clone());
-                }
+        if let SeatOccupancy::Player(occupant) = &mut seat.occupancy {
+            if let Ok(Some(shared)) = state.inner.players.get(occupant.id).await {
+                let player = shared.read().await;
+                occupant.name = player.name.clone();
+                occupant.rating = player.rating;
             }
-            None => seat.player_name = None,
+        }
+    }
+    for invite in &mut room.invites {
+        if let RoomInvite::Friend { player, .. } = invite {
+            if let Ok(Some(shared)) = state.inner.players.get(player.id).await {
+                let loaded = shared.read().await;
+                player.name = loaded.name.clone();
+                player.rating = loaded.rating;
+            }
         }
     }
 }
@@ -94,6 +105,28 @@ async fn enrich_room_names(state: &ApiState, room: &mut Room) {
 async fn room_for_clients(state: &ApiState, mut room: Room) -> Room {
     enrich_room_names(state, &mut room).await;
     room
+}
+
+fn occupancy_player_id(occupancy: &SeatOccupancy) -> Option<Uuid> {
+    match occupancy {
+        SeatOccupancy::Player(player) => Some(player.id),
+        SeatOccupancy::Vacant | SeatOccupancy::Invite { .. } => None,
+    }
+}
+
+fn player_holds_seat(room: &Room, player_id: Uuid) -> bool {
+    room.seats.iter().any(|seat| occupancy_player_id(&seat.occupancy) == Some(player_id))
+}
+
+fn hash_invite_token(token: &str) -> String {
+    // No hex in std; sha2 0.11's digest array also lacks LowerHex. Reuse existing base64.
+    STANDARD_NO_PAD.encode(Sha256::digest(token.as_bytes()))
+}
+
+fn new_link_token() -> String {
+    let mut bytes = [0u8; 24];
+    OsRng.fill_bytes(&mut bytes);
+    URL_SAFE_NO_PAD.encode(bytes)
 }
 
 async fn publish_room_snapshot(state: &ApiState, room: &Room) {
@@ -147,6 +180,9 @@ pub fn router(state: ApiState) -> Router {
         .route("/lobby/rooms/{id}/settings", patch(update_room_settings))
         .route("/lobby/rooms/{id}/seats", post(claim_seat))
         .route("/lobby/rooms/{id}/seats/{power_id}", delete(leave_seat))
+        .route("/lobby/rooms/{id}/invites", post(create_room_invite))
+        .route("/lobby/rooms/{id}/invites/accept", post(accept_room_invite))
+        .route("/lobby/rooms/{id}/invites/{invite_id}", delete(cancel_room_invite))
         .route("/lobby/rooms/{id}/start", post(start_room))
         .route("/lobby/games/{id}/seats", get(get_game_seat_roster))
         .route("/lobby/presence/ws", get(presence::presence_ws_handler))
@@ -232,8 +268,7 @@ fn seats_for_settings(state: &ApiState, settings: &RoomSettings) -> Result<Vec<R
             power_id: power_id.get(),
             power_name: pack.power_name(*power_id),
             alliance_id: power.alliance.get(),
-            player_id: None,
-            player_name: None,
+            occupancy: SeatOccupancy::Vacant,
         })
         .collect())
 }
@@ -244,12 +279,34 @@ fn reconcile_seats(existing: &[RoomSeat], next_powers: Vec<RoomSeat>) -> Vec<Roo
         .into_iter()
         .map(|mut seat| {
             if let Some(prev) = by_id.get(&seat.power_id) {
-                seat.player_id = prev.player_id;
-                seat.player_name = prev.player_name.clone();
+                seat.occupancy = prev.occupancy.clone();
             }
             seat
         })
         .collect()
+}
+
+/// Drop invites that reference removed powers; clear Invite occupancy for cancelled invites.
+fn reconcile_invites_after_seats(room: &mut Room) {
+    let seat_ids: std::collections::HashSet<u16> = room.seats.iter().map(|seat| seat.power_id).collect();
+    let mut cancelled: Vec<Uuid> = Vec::new();
+    room.invites.retain(|invite| {
+        let intact = invite.power_ids().iter().all(|power_id| seat_ids.contains(power_id));
+        if !intact {
+            cancelled.push(invite.id());
+        }
+        intact
+    });
+    if cancelled.is_empty() {
+        return;
+    }
+    for seat in &mut room.seats {
+        if let SeatOccupancy::Invite { invite_id } = seat.occupancy {
+            if cancelled.contains(&invite_id) {
+                seat.occupancy = SeatOccupancy::Vacant;
+            }
+        }
+    }
 }
 
 fn validate_selections(state: &ApiState, profile_id: &str, selections: &std::collections::BTreeMap<String, String>) -> Result<(), LobbyError> {
@@ -306,6 +363,7 @@ async fn create_room(
         host_name: player.name.clone(),
         settings: body.settings,
         seats,
+        invites: Vec::new(),
     };
     state.inner.rooms.insert(id, room.clone()).await.map_err(|err| persist_failed("room", err))?;
     let room = room_for_clients(&state, room).await;
@@ -337,6 +395,7 @@ async fn update_room_settings(
         room.settings.selections = body.selections;
         let next_powers = seats_for_settings(&state, &room.settings)?;
         room.seats = reconcile_seats(&room.seats, next_powers);
+        reconcile_invites_after_seats(&mut room);
         room.clone()
     };
     state.inner.rooms.save(&id, &room).await.map_err(|err| persist_failed("room", err))?;
@@ -358,17 +417,22 @@ async fn claim_seat(
         let mut room = shared.write().await;
         let alliance_id =
             room.seats.iter().find(|seat| seat.power_id == body.power_id).map(|seat| seat.alliance_id).ok_or_else(|| not_found("seat not found"))?;
-        if let Some(mine) = room.seats.iter().find(|seat| seat.player_id == Some(player.id)) {
+        if let Some(mine) = room.seats.iter().find(|seat| occupancy_player_id(&seat.occupancy) == Some(player.id)) {
             if mine.alliance_id != alliance_id {
                 return Err(bad_request("claimed powers must share an alliance"));
             }
         }
         let seat = room.seats.iter_mut().find(|seat| seat.power_id == body.power_id).ok_or_else(|| not_found("seat not found"))?;
-        if seat.player_id.is_some() {
-            return Err(bad_request("seat already claimed"));
+        match &seat.occupancy {
+            SeatOccupancy::Vacant => {}
+            SeatOccupancy::Player(_) => return Err(bad_request("seat already claimed")),
+            SeatOccupancy::Invite { .. } => return Err(bad_request("seat reserved")),
         }
-        seat.player_id = Some(player.id);
-        seat.player_name = Some(player.name.clone());
+        seat.occupancy = SeatOccupancy::Player(Player {
+            id: player.id,
+            name: player.name.clone(),
+            rating: DEFAULT_RATING,
+        });
         room.clone()
     };
     state.inner.rooms.save(&id, &room).await.map_err(|err| persist_failed("room", err))?;
@@ -387,13 +451,191 @@ async fn leave_seat(
     let room = {
         let mut room = shared.write().await;
         let seat = room.seats.iter_mut().find(|seat| seat.power_id == power_id).ok_or_else(|| not_found("seat not found"))?;
-        match seat.player_id {
-            Some(occupant) if occupant == player.id => {
-                seat.player_id = None;
-                seat.player_name = None;
+        match &seat.occupancy {
+            SeatOccupancy::Player(occupant) if occupant.id == player.id => {
+                seat.occupancy = SeatOccupancy::Vacant;
             }
-            Some(_) => return Err(bad_request("seat is claimed by another player")),
-            None => return Err(bad_request("seat is empty")),
+            SeatOccupancy::Player(_) => return Err(bad_request("seat is claimed by another player")),
+            SeatOccupancy::Vacant => return Err(bad_request("seat is empty")),
+            SeatOccupancy::Invite { .. } => return Err(bad_request("seat is reserved")),
+        }
+        room.clone()
+    };
+    state.inner.rooms.save(&id, &room).await.map_err(|err| persist_failed("room", err))?;
+    publish_room_snapshot(&state, &room).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn create_room_invite(
+    State(state): State<ApiState>,
+    Path(id): Path<String>,
+    player: auth::KnownPlayer,
+    body: Result<Json<CreateInviteRequest>, JsonRejection>,
+) -> Result<Json<CreateInviteResponse>, LobbyError> {
+    let Json(body) = body.map_err(|err| bad_request(err.body_text()))?;
+    let id = parse_room_id(&id)?;
+    let shared = load_room(&state, id).await?;
+    let (room, link_token) = {
+        let mut room = shared.write().await;
+        if room.host_id != player.id {
+            return Err(forbidden("only the host can create invites"));
+        }
+        let (power_ids, friend_player_id) = match &body {
+            CreateInviteRequest::Friend { power_ids, player_id } => (power_ids.clone(), Some(*player_id)),
+            CreateInviteRequest::Link { power_ids } => (power_ids.clone(), None),
+        };
+        if power_ids.is_empty() {
+            return Err(bad_request("power_ids must not be empty"));
+        }
+        if let Some(target_id) = friend_player_id {
+            if player_holds_seat(&room, target_id) {
+                return Err(bad_request("player already holds a seat in this room"));
+            }
+            let already = room.invites.iter().any(|invite| matches!(invite, RoomInvite::Friend { player, .. } if player.id == target_id));
+            if already {
+                return Err(bad_request("player already has a pending friend invite in this room"));
+            }
+        }
+        let mut alliance: Option<u16> = None;
+        for power_id in &power_ids {
+            let seat = room.seats.iter().find(|seat| seat.power_id == *power_id).ok_or_else(|| not_found("seat not found"))?;
+            if !matches!(seat.occupancy, SeatOccupancy::Vacant) {
+                return Err(bad_request(format!("seat {power_id} is not vacant")));
+            }
+            match alliance {
+                None => alliance = Some(seat.alliance_id),
+                Some(expected) if expected != seat.alliance_id => {
+                    return Err(bad_request("invite power_ids must share one alliance"));
+                }
+                Some(_) => {}
+            }
+        }
+        let invite_id = Uuid::new_v4();
+        let (invite, link_token) = match &body {
+            CreateInviteRequest::Friend { player_id, .. } => {
+                let target = match state.inner.players.get(*player_id).await {
+                    Ok(Some(shared)) => shared.read().await.public(),
+                    Ok(None) => return Err(not_found("player not found")),
+                    Err(err) => {
+                        tracing::error!(error = %err, %player_id, "failed to load invitee");
+                        return Err(persist_failed("player", err));
+                    }
+                };
+                (
+                    RoomInvite::Friend {
+                        id: invite_id,
+                        power_ids: power_ids.clone(),
+                        player: target,
+                    },
+                    None,
+                )
+            }
+            CreateInviteRequest::Link { .. } => {
+                let token = new_link_token();
+                (
+                    RoomInvite::Link {
+                        id: invite_id,
+                        power_ids: power_ids.clone(),
+                        token_hash: hash_invite_token(&token),
+                    },
+                    Some(token),
+                )
+            }
+        };
+        for power_id in &power_ids {
+            let seat = room.seats.iter_mut().find(|seat| seat.power_id == *power_id).expect("validated");
+            seat.occupancy = SeatOccupancy::Invite { invite_id };
+        }
+        room.invites.push(invite);
+        (room.clone(), link_token)
+    };
+    state.inner.rooms.save(&id, &room).await.map_err(|err| persist_failed("room", err))?;
+    let room = room_for_clients(&state, room).await;
+    publish_room_snapshot(&state, &room).await;
+    match link_token {
+        Some(link_token) => Ok(Json(CreateInviteResponse::Link { room, link_token })),
+        None => Ok(Json(CreateInviteResponse::Friend { room })),
+    }
+}
+
+async fn accept_room_invite(
+    State(state): State<ApiState>,
+    Path(id): Path<String>,
+    player: auth::KnownPlayer,
+    body: Result<Json<AcceptInviteRequest>, JsonRejection>,
+) -> Result<Json<Room>, LobbyError> {
+    let Json(body) = body.map_err(|err| bad_request(err.body_text()))?;
+    let id = parse_room_id(&id)?;
+    let shared = load_room(&state, id).await?;
+    let room = {
+        let mut room = shared.write().await;
+        if player_holds_seat(&room, player.id) {
+            return Err(bad_request("player already holds a seat in this room"));
+        }
+        let invite_index = match &body {
+            AcceptInviteRequest::Friend {} => room
+                .invites
+                .iter()
+                .position(|invite| matches!(invite, RoomInvite::Friend { player: target, .. } if target.id == player.id))
+                .ok_or_else(|| not_found("friend invite not found"))?,
+            AcceptInviteRequest::Link { token } => {
+                let token_hash = hash_invite_token(token);
+                room.invites
+                    .iter()
+                    .position(|invite| matches!(invite, RoomInvite::Link { token_hash: hash, .. } if *hash == token_hash))
+                    .ok_or_else(|| not_found("link invite not found"))?
+            }
+        };
+        let invite = room.invites.remove(invite_index);
+        let power_ids = invite.power_ids().to_vec();
+        let invite_id = invite.id();
+        for power_id in &power_ids {
+            let seat = room.seats.iter().find(|seat| seat.power_id == *power_id).ok_or_else(|| bad_request("invite seat missing"))?;
+            match &seat.occupancy {
+                SeatOccupancy::Invite { invite_id: reserved } if *reserved == invite_id => {}
+                _ => return Err(bad_request("invite seat is no longer reserved")),
+            }
+        }
+        let occupant = Player {
+            id: player.id,
+            name: player.name.clone(),
+            rating: DEFAULT_RATING,
+        };
+        for power_id in &power_ids {
+            let seat = room.seats.iter_mut().find(|seat| seat.power_id == *power_id).expect("validated");
+            seat.occupancy = SeatOccupancy::Player(occupant.clone());
+        }
+        room.clone()
+    };
+    state.inner.rooms.save(&id, &room).await.map_err(|err| persist_failed("room", err))?;
+    let room = room_for_clients(&state, room).await;
+    publish_room_snapshot(&state, &room).await;
+    Ok(Json(room))
+}
+
+async fn cancel_room_invite(
+    State(state): State<ApiState>,
+    Path((id, invite_id)): Path<(String, String)>,
+    player: auth::KnownPlayer,
+) -> Result<impl IntoResponse, LobbyError> {
+    let id = parse_room_id(&id)?;
+    let invite_id = Uuid::parse_str(&invite_id).map_err(|_| not_found("invite not found"))?;
+    let shared = load_room(&state, id).await?;
+    let room = {
+        let mut room = shared.write().await;
+        if room.host_id != player.id {
+            return Err(forbidden("only the host can cancel invites"));
+        }
+        let Some(index) = room.invites.iter().position(|invite| invite.id() == invite_id) else {
+            return Err(not_found("invite not found"));
+        };
+        let invite = room.invites.remove(index);
+        for power_id in invite.power_ids() {
+            if let Some(seat) = room.seats.iter_mut().find(|seat| seat.power_id == *power_id) {
+                if matches!(seat.occupancy, SeatOccupancy::Invite { invite_id: reserved } if reserved == invite_id) {
+                    seat.occupancy = SeatOccupancy::Vacant;
+                }
+            }
         }
         room.clone()
     };
@@ -416,6 +658,11 @@ async fn start_room(
         if room.host_id != player.id {
             return Err(forbidden("only the host can start this room"));
         }
+        let host_player = Player {
+            id: player.id,
+            name: player.name.clone(),
+            rating: DEFAULT_RATING,
+        };
         let seats = if body.hotseat {
             room.seats
                 .iter()
@@ -423,12 +670,11 @@ async fn start_room(
                     power_id: seat.power_id,
                     power_name: seat.power_name.clone(),
                     alliance_id: seat.alliance_id,
-                    player_id: Some(player.id),
-                    player_name: Some(player.name.clone()),
+                    occupancy: SeatOccupancy::Player(host_player.clone()),
                 })
                 .collect()
         } else {
-            if room.seats.iter().any(|seat| seat.player_id.is_none()) {
+            if room.seats.iter().any(|seat| !matches!(seat.occupancy, SeatOccupancy::Player(_))) {
                 return Err(bad_request("all seats must be claimed before start"));
             }
             room.seats.clone()
@@ -446,8 +692,9 @@ async fn start_room(
         let public_key = STANDARD_NO_PAD.encode(signing.verifying_key().as_bytes());
         let private_key = STANDARD_NO_PAD.encode(signing.to_bytes());
         seat_keys.push(public_key.clone());
+        let occupant_id = occupancy_player_id(&seat.occupancy).expect("seats were checked filled");
         issued.push((
-            seat.player_id.expect("seats were checked filled"),
+            occupant_id,
             PlayerGame {
                 game_id: game_id.clone(),
                 power_id: seat.power_id,
@@ -494,11 +741,14 @@ async fn start_room(
 
     let mut roster_seats = BTreeMap::new();
     for seat in &seats {
-        let player_id = seat.player_id.expect("seats were checked filled");
+        let SeatOccupancy::Player(occupant) = &seat.occupancy else {
+            unreachable!("seats were checked filled");
+        };
+        let player_id = occupant.id;
         let player_name = match state.inner.players.get(player_id).await {
             Ok(Some(shared)) => shared.read().await.name.clone(),
-            Ok(None) => seat.player_name.clone().unwrap_or_else(|| player_id.to_string()),
-            Err(_) => seat.player_name.clone().unwrap_or_else(|| player_id.to_string()),
+            Ok(None) => occupant.name.clone(),
+            Err(_) => occupant.name.clone(),
         };
         roster_seats.insert(seat.power_id, GameSeat { player_id, player_name });
     }
@@ -847,8 +1097,8 @@ mod tests {
         assert_eq!(room["seats"][0]["power_name"], "Red Empire");
         assert_eq!(room["seats"][0]["alliance_id"], 0);
         assert_eq!(room["seats"][1]["alliance_id"], 1);
-        assert!(room["seats"][0]["player_id"].is_null());
-        assert!(room["seats"][0]["player_name"].is_null());
+        assert_eq!(room["seats"][0]["occupancy"]["kind"], "Vacant");
+        assert!(room["invites"].as_array().unwrap().is_empty());
         let room_id = room["id"].as_str().unwrap().to_string();
         let host_id = room["host_id"].as_str().unwrap().to_string();
 
@@ -873,8 +1123,9 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{claimed}");
-        assert_eq!(claimed["seats"][0]["player_id"], host_id);
-        assert_eq!(claimed["seats"][0]["player_name"], "Host");
+        assert_eq!(claimed["seats"][0]["occupancy"]["kind"], "Player");
+        assert_eq!(claimed["seats"][0]["occupancy"]["id"], host_id);
+        assert_eq!(claimed["seats"][0]["occupancy"]["name"], "Host");
 
         let (status, _) = call(
             &app,
@@ -1161,7 +1412,7 @@ mod tests {
         let room_id = room["id"].as_str().unwrap().to_string();
         let seat_count = room["seats"].as_array().unwrap().len();
         assert!(seat_count >= 2);
-        assert!(room["seats"].as_array().unwrap().iter().all(|seat| seat["player_id"].is_null()));
+        assert!(room["seats"].as_array().unwrap().iter().all(|seat| seat["occupancy"]["kind"] == "Vacant"));
 
         let (status, _) = call(
             &app,
@@ -1264,7 +1515,8 @@ mod tests {
         assert_eq!(patched["settings"]["selections"]["force"], "solo");
         assert_eq!(patched["seats"].as_array().unwrap().len(), 1);
         assert_eq!(patched["seats"][0]["power_id"], 0);
-        assert_eq!(patched["seats"][0]["player_name"], "Host");
+        assert_eq!(patched["seats"][0]["occupancy"]["kind"], "Player");
+        assert_eq!(patched["seats"][0]["occupancy"]["name"], "Host");
     }
 
     #[tokio::test]
@@ -1315,7 +1567,7 @@ mod tests {
             let hello_json: Value = serde_json::from_str(&hello).unwrap();
             assert_eq!(hello_json["kind"], "Snapshot");
             assert_eq!(hello_json["room"]["id"], room_id);
-            assert!(hello_json["room"]["seats"][0]["player_name"].is_null());
+            assert_eq!(hello_json["room"]["seats"][0]["occupancy"]["kind"], "Vacant");
         }
 
         let (status, _) = call(
@@ -1337,7 +1589,8 @@ mod tests {
             };
             let pushed_json: Value = serde_json::from_str(&pushed).unwrap();
             assert_eq!(pushed_json["kind"], "Snapshot");
-            assert_eq!(pushed_json["room"]["seats"][0]["player_name"], "Host");
+            assert_eq!(pushed_json["room"]["seats"][0]["occupancy"]["kind"], "Player");
+            assert_eq!(pushed_json["room"]["seats"][0]["occupancy"]["name"], "Host");
         }
 
         let (status, _) = call(
@@ -1498,5 +1751,247 @@ mod tests {
         assert_eq!(detail["id"], room_id);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn seat_invite_friend_and_link_flows() {
+        let (state, app) = test_app();
+        let host = login(&state, "Host").await;
+        let guest = login(&state, "Guest").await;
+        let other = login(&state, "Other").await;
+
+        let (status, room) = call(
+            &app,
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "profile_id": "tiny" } }))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{room}");
+        let room_id = room["id"].as_str().unwrap().to_string();
+        let guest_id = call(&app, json_req(Method::GET, "/lobby/session", Some(&guest), None)).await.1["id"].as_str().unwrap().to_string();
+
+        // Guest cannot create invites.
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/invites"),
+                Some(&guest),
+                Some(json!({ "power_ids": [1], "player_id": guest_id })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
+        // Cross-alliance power_ids rejected.
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/invites"),
+                Some(&host),
+                Some(json!({ "power_ids": [0, 1], "player_id": guest_id })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let (status, created) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/invites"),
+                Some(&host),
+                Some(json!({ "power_ids": [1], "player_id": guest_id })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        assert!(created.get("kind").is_none());
+        assert!(created.get("link_token").is_none());
+        assert_eq!(created["room"]["seats"][1]["occupancy"]["kind"], "Invite");
+
+        // Reserved seat cannot be claimed.
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/seats"),
+                Some(&other),
+                Some(json!({ "power_id": 1 })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        // Second friend invite for same player rejected.
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/invites"),
+                Some(&host),
+                Some(json!({ "power_ids": [1], "player_id": guest_id })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        // Non-target friend accept fails.
+        let (status, _) = call(
+            &app,
+            json_req(Method::POST, &format!("/lobby/rooms/{room_id}/invites/accept"), Some(&other), Some(json!({}))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let (status, accepted) = call(
+            &app,
+            json_req(Method::POST, &format!("/lobby/rooms/{room_id}/invites/accept"), Some(&guest), Some(json!({}))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{accepted}");
+        assert_eq!(accepted["seats"][1]["occupancy"]["kind"], "Player");
+        assert_eq!(accepted["seats"][1]["occupancy"]["name"], "Guest");
+        assert!(accepted["invites"].as_array().unwrap().is_empty());
+
+        // Cannot invite a player who already holds a seat.
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/invites"),
+                Some(&host),
+                Some(json!({ "power_ids": [0], "player_id": guest_id })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        // Link invite on a fresh room.
+        let (status, room2) = call(
+            &app,
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "profile_id": "tiny" } }))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let room2_id = room2["id"].as_str().unwrap().to_string();
+
+        let (status, link_created) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room2_id}/invites"),
+                Some(&host),
+                Some(json!({ "power_ids": [0, 1] })),
+            ),
+        )
+        .await;
+        // tiny map has different alliances on 0 and 1 — expect 400
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{link_created}");
+
+        let (status, link_created) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room2_id}/invites"),
+                Some(&host),
+                Some(json!({ "power_ids": [0] })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{link_created}");
+        assert!(link_created.get("kind").is_none());
+        let link_token = link_created["link_token"].as_str().unwrap().to_string();
+        assert!(!link_token.is_empty());
+        assert!(link_created["room"]["invites"][0]["token_hash"].as_str().unwrap().len() > 0);
+        assert!(link_created["room"]["invites"][0].get("link_token").is_none());
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room2_id}/invites/accept"),
+                Some(&guest),
+                Some(json!({ "token": "wrong" })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let (status, link_accepted) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room2_id}/invites/accept"),
+                Some(&guest),
+                Some(json!({ "token": link_token })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{link_accepted}");
+        assert_eq!(link_accepted["seats"][0]["occupancy"]["kind"], "Player");
+        assert_eq!(link_accepted["seats"][0]["occupancy"]["name"], "Guest");
+
+        // Seated player cannot accept another (link) invite in the same room.
+        let (status, second_link) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room2_id}/invites"),
+                Some(&host),
+                Some(json!({ "power_ids": [1] })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{second_link}");
+        let second_token = second_link["link_token"].as_str().unwrap().to_string();
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room2_id}/invites/accept"),
+                Some(&guest),
+                Some(json!({ "token": second_token })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        // Cancel flow on a third room.
+        let (status, room3) = call(
+            &app,
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "profile_id": "tiny" } }))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let room3_id = room3["id"].as_str().unwrap().to_string();
+        let (status, pending) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room3_id}/invites"),
+                Some(&host),
+                Some(json!({ "power_ids": [0], "player_id": guest_id })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{pending}");
+        let cancel_id = pending["room"]["invites"][0]["id"].as_str().unwrap().to_string();
+        let (status, _) = call(
+            &app,
+            json_req(Method::DELETE, &format!("/lobby/rooms/{room3_id}/invites/{cancel_id}"), Some(&guest), None),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = call(
+            &app,
+            json_req(Method::DELETE, &format!("/lobby/rooms/{room3_id}/invites/{cancel_id}"), Some(&host), None),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, after) = call(&app, json_req(Method::GET, &format!("/lobby/rooms/{room3_id}"), Some(&host), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(after["seats"][0]["occupancy"]["kind"], "Vacant");
+        assert!(after["invites"].as_array().unwrap().is_empty());
     }
 }

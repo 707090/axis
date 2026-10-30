@@ -1,6 +1,7 @@
 //! Lobby HTTP API DTOs matching `openapi/lobby.yaml` / `openapi/schemas/lobby/`.
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 use webauthn_rs::prelude::{PublicKeyCredential, RegisterPublicKeyCredential};
 
 use axis_store::{Room, RoomSettings};
@@ -79,6 +80,36 @@ pub struct StartRoomRequest {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StartRoomResponse {
     pub game_id: String,
+}
+
+/// Host create body for `POST /lobby/rooms/{id}/invites`.
+///
+/// Untagged: Friend (has `player_id`) must be tried before Link (`power_ids` only).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+pub enum CreateInviteRequest {
+    Friend { power_ids: Vec<u16>, player_id: Uuid },
+    Link { power_ids: Vec<u16> },
+}
+
+/// Create invite response (link includes one-time token).
+///
+/// Untagged on the wire: `{ room }` vs `{ room, link_token }`.
+#[derive(Clone, Debug, Serialize)]
+#[serde(untagged)]
+pub enum CreateInviteResponse {
+    Link { room: Room, link_token: String },
+    Friend { room: Room },
+}
+
+/// Accept body for `POST /lobby/rooms/{id}/invites/accept`.
+///
+/// Untagged: `{ "token": "..." }` is link; `{}` is friend (session-matched).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+pub enum AcceptInviteRequest {
+    Link { token: String },
+    Friend {},
 }
 
 /// Server→client frame for `GET /lobby/rooms/{id}/ws`.

@@ -24,16 +24,53 @@ pub struct RoomSettings {
     pub selections: std::collections::BTreeMap<String, String>,
 }
 
+/// Vacant, occupied by a player, or reserved by a pending invite.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind")]
+pub enum SeatOccupancy {
+    Vacant,
+    Player(Player),
+    Invite { invite_id: Uuid },
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RoomSeat {
     pub power_id: u16,
     pub power_name: String,
     /// Catalog alliance id for this power. Multi-power players must stay on one side.
     pub alliance_id: u16,
-    /// Occupancy identity. Authorization uses this field, not [`Self::player_name`].
-    pub player_id: Option<Uuid>,
-    /// Display only; resolved from [`Self::player_id`] when serving clients.
-    pub player_name: Option<String>,
+    pub occupancy: SeatOccupancy,
+}
+
+/// Pending multi-seat invite on a room.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind")]
+pub enum RoomInvite {
+    Friend {
+        id: Uuid,
+        power_ids: Vec<u16>,
+        player: Player,
+    },
+    Link {
+        id: Uuid,
+        power_ids: Vec<u16>,
+        /// Hash of the one-time link token (base64). Safe to expose on Room/WS.
+        token_hash: String,
+    },
+}
+
+impl RoomInvite {
+    pub fn id(&self) -> Uuid {
+        match self {
+            RoomInvite::Friend { id, .. } | RoomInvite::Link { id, .. } => *id,
+        }
+    }
+
+    pub fn power_ids(&self) -> &[u16] {
+        match self {
+            RoomInvite::Friend { power_ids, .. } | RoomInvite::Link { power_ids, .. } => power_ids,
+        }
+    }
 }
 
 /// Open lobby room. Deleted when the host starts; the game reuses [`Self::id`].
@@ -46,6 +83,8 @@ pub struct Room {
     pub host_name: String,
     pub settings: RoomSettings,
     pub seats: Vec<RoomSeat>,
+    #[serde(default)]
+    pub invites: Vec<RoomInvite>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

@@ -17,6 +17,6 @@ pub use lobby::persist::{
     uuid_from_prefixed_json_key,
 };
 pub use lobby::types::{
-    DEFAULT_RATING, GameSeat, GameSeatRoster, PLAYER_NAME_MAX_CHARS, PersistedPlayer, PersistedSession, Player, PlayerGame, Room, RoomSeat, RoomSettings,
-    SESSION_TTL_SECS, unix_now,
+    DEFAULT_RATING, GameSeat, GameSeatRoster, PLAYER_NAME_MAX_CHARS, PersistedPlayer, PersistedSession, Player, PlayerGame, Room, RoomInvite, RoomSeat,
+    RoomSettings, SESSION_TTL_SECS, SeatOccupancy, unix_now,
 };

@@ -1,5 +1,11 @@
 /** Re-export Lobby OpenAPI types. Do not import Game API / engine types. */
 export type {
+  AcceptFriendInviteRequest,
+  AcceptLinkInviteRequest,
+  CreateFriendInviteRequest,
+  CreateFriendInviteResponse,
+  CreateLinkInviteRequest,
+  CreateLinkInviteResponse,
   ErrorBody as ApiErrorBody,
   GameSeat,
   GameSeatRoster,
@@ -10,6 +16,8 @@ export type {
   ProfileOption,
   ProfileSummary,
   Room,
+  RoomInvite,
   RoomSeat,
   RoomSettings,
+  SeatOccupancy,
 } from './generated/types.gen'

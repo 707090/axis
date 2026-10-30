@@ -1,8 +1,11 @@
 import { client } from './generated/client.gen'
 import {
+  acceptRoomInvite as acceptRoomInviteSdk,
+  cancelRoomInvite as cancelRoomInviteSdk,
   claimSeat as claimSeatSdk,
   createDevSession as createDevSessionSdk,
   createRoom as createRoomSdk,
+  createRoomInvite as createRoomInviteSdk,
   deleteSession as deleteSessionSdk,
   getDevAuthStatus as getDevAuthStatusSdk,
   getGameSeatRoster as getGameSeatRosterSdk,
@@ -19,7 +22,20 @@ import {
   startRoom as startRoomSdk,
   updateRoomSettings as updateRoomSettingsSdk,
 } from './generated/sdk.gen'
-import type { ApiErrorBody, GameSeatRoster, Player, PlayerGame, ProfileSummary, Room } from './types'
+import type {
+  AcceptFriendInviteRequest,
+  AcceptLinkInviteRequest,
+  ApiErrorBody,
+  CreateFriendInviteRequest,
+  CreateFriendInviteResponse,
+  CreateLinkInviteRequest,
+  CreateLinkInviteResponse,
+  GameSeatRoster,
+  Player,
+  PlayerGame,
+  ProfileSummary,
+  Room,
+} from './types'
 import type { DevAuthStatus, WebAuthnJson } from './generated/types.gen'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
@@ -156,4 +172,26 @@ export async function listMyGames(): Promise<PlayerGame[]> {
 
 export async function getGameSeatRoster(gameId: string): Promise<GameSeatRoster> {
   return unwrap(await getGameSeatRosterSdk({ path: { id: gameId } }))
+}
+
+export async function createRoomInvite(
+  roomId: string,
+  body: CreateFriendInviteRequest | CreateLinkInviteRequest,
+): Promise<CreateFriendInviteResponse | CreateLinkInviteResponse> {
+  return unwrap(await createRoomInviteSdk({ path: { id: roomId }, body }))
+}
+
+export async function acceptRoomInvite(
+  roomId: string,
+  body: AcceptFriendInviteRequest | AcceptLinkInviteRequest,
+): Promise<Room> {
+  return unwrap(await acceptRoomInviteSdk({ path: { id: roomId }, body }))
+}
+
+export async function cancelRoomInvite(roomId: string, inviteId: string): Promise<void> {
+  const result = await cancelRoomInviteSdk({ path: { id: roomId, invite_id: inviteId } })
+  const status = result.response?.status ?? 0
+  if (result.error !== undefined || !result.response?.ok) {
+    throw new ApiError(status, errorMessage(result.error, status))
+  }
 }

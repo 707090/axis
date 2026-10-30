@@ -1,0 +1,15 @@
+type: object
+required: [power_ids, player_id]
+additionalProperties: false
+properties:
+  power_ids:
+    type: array
+    minItems: 1
+    items:
+      type: integer
+      format: uint16
+  player_id:
+    type: string
+    format: uuid
+    description: Invitee player id (no friendship graph check in v1).
+description: Create a friend-targeted seat invite bundle.
