@@ -309,14 +309,16 @@ impl GameState {
     pub(crate) fn next_amphibious_step(&self, land: Territory) -> Option<Territory> {
         if let Some(sea) = self.next_contested_invading_sea(land.id) {
             Some(sea)
-        } else if self.is_battle_contested(land.id)
-            || self.is_trivial_land_takeover(land)
-            || (self.was_amphibious_assault_target(land.id) && !self.turn_history.has_combat_concluded(land.id))
-        {
-            // The last disjunct covers a *real* (non-trivial) land defense whose cargo is still
-            // deferred aboard its carrier, so it has no board presence for `is_battle_contested`
-            // to find yet: the recorded unload stands in for it until the land step actually runs
-            // and concludes (whatever the outcome).
+        } else if self.turn_history.has_combat_concluded(land.id) {
+            // Land step already fought. Must win over `is_trivial_land_takeover`: an air-only
+            // finish leaves the land hostile (no capture) while still looking "trivial" via the
+            // recorded unload, and `after_pending_resolved` would otherwise re-open forever.
+            None
+        } else if self.is_battle_contested(land.id) || self.is_trivial_land_takeover(land) || self.was_amphibious_assault_target(land.id) {
+            // `was_amphibious_assault_target` covers a *real* (non-trivial) land defense whose cargo
+            // is still deferred aboard its carrier, so it has no board presence for
+            // `is_battle_contested` to find yet: the recorded unload stands in for it until the land
+            // step actually runs and concludes (whatever the outcome).
             Some(land)
         } else {
             None
@@ -395,7 +397,8 @@ mod tests {
     use crate::domain::rules::test::GameConfigBuilder;
 
     use super::super::catalog::{PowerId, TerritoryId, UnitId};
-    use super::super::stack::UnitStack;
+    use super::super::stack::{BoardLayer, MoveAction, UnitMove, UnitStack};
+    use super::super::turn_history::TurnHistory;
     use super::*;
     use crate::action::NextPhaseError;
     use crate::domain::api::convert::test::empty_combat_move;
@@ -597,6 +600,63 @@ mod tests {
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count, 2);
         assert_eq!(stacks[0].sustain_damage(&rules), Ok(false));
+    }
+
+    /// Playtest b22ecea8: amphibious land step concluded with only air left (no capture). The land
+    /// still looked like a trivial takeover via the recorded unload; `after_pending_resolved` must
+    /// not re-open it (that loop stack-overflowed the server).
+    #[test]
+    fn next_amphibious_step_none_after_land_concluded_despite_trivial_looking_air_leftovers() {
+        let game_config = GameConfigBuilder::new("amphib-air-leftovers")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_FIGHTER])
+            .catalog_territories(vec![ApiTerritory::land(1, RED), ApiTerritory::sea(), ApiTerritory::land(1, BLUE)])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .expect_build("ruleset");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+
+        let land = *TerritoryId::new(2).resolve(&rules);
+        let sea = TerritoryId::new(1);
+        let red = *RED.resolve(&rules);
+        let fighter = UnitId::new(2).resolve(&rules).clone();
+        let transport = UnitId::new(1).resolve(&rules).clone();
+        let infantry = UnitId::new(0).resolve(&rules).clone();
+
+        state.board.add_stack_to_layer(&rules, BoardLayer::Default, land, UnitStack::with_fuel(&rules, red, fighter, 1, 4)).unwrap();
+
+        state.turn_history = TurnHistory::begin_turn(
+            &state.control,
+            &state.board,
+            state.current_power(),
+            rules.iter_territories().map(|id| *id.resolve(&rules)),
+            &rules,
+        );
+        let unload = UnitMove::new(
+            sea,
+            vec![MoveAction::Unload(land.id)],
+            UnitStack::with_cargo(&rules, red, transport, 1, vec![UnitStack::new(red, infantry, 1)].into()),
+            BoardLayer::Default,
+            &rules,
+        )
+        .expect("unload path");
+        state.turn_history.record_combat_unit_move(&rules, &unload);
+        state.turn_history.record_concluded_combat(land.id);
+
+        assert!(
+            state.is_trivial_land_takeover(land),
+            "precondition: leftovers still look like a trivial amphibious takeover"
+        );
+        assert!(
+            state.next_amphibious_step(land).is_none(),
+            "concluded land step must end the assault even when it still looks trivial"
+        );
+        assert!(
+            state.pending_battles().iter().all(|b| b.territory != land.id),
+            "must not stay amphibious-pending: {:?}",
+            state.pending_battles()
+        );
     }
 }
 
