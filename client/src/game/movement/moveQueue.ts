@@ -587,6 +587,61 @@ export function selectionAfterRemainingExhausted(
   return selected
 }
 
+/**
+ * Draft batch used for map destination highlights / graded probes for the
+ * current selection.
+ *
+ * When the stack still has remaining undrafted units, seed a fresh peel from
+ * origin (same as {@link useMoveDraft}'s queue peel path) so attack destinations
+ * stay highlighted. Only when remaining is exhausted do we grade extensions of
+ * the primary draft tip (NeedsContinuation / path edit).
+ */
+export function gradedBatchForSelection(
+  state: GameState,
+  action: MoveDraftAction,
+  slots: Record<DraftSlotKey, number>,
+  selected: SelectedStack,
+  destinationLayer: BoardLayer,
+): { moves: UnitMove[]; selectedIndex: number } {
+  const stack = stackAtSelection(state, selected)
+  if (!stack) return { moves: [], selectedIndex: 0 }
+  const siblings = siblingLayerMoves(
+    action,
+    slots,
+    selected.territoryId,
+    selected.stackIndex,
+    destinationLayer,
+  )
+  const remaining = remainingForStack(
+    state,
+    action,
+    slots,
+    selected.territoryId,
+    selected.stackIndex,
+  )
+  if (remaining >= 1) {
+    const peel = Math.max(1, Math.min(selected.selectedCount, remaining, stack.count))
+    const seed = searchUnitMove(
+      selected.territoryId,
+      stackWithCount(stack, peel),
+      [],
+      destinationLayer,
+    )
+    return { moves: [...siblings, seed], selectedIndex: siblings.length }
+  }
+  const primary = primaryStackDraft(
+    action,
+    slots,
+    selected.territoryId,
+    selected.stackIndex,
+    destinationLayer,
+  )
+  const seed =
+    primary?.move ??
+    searchUnitMove(selected.territoryId, stack, [], destinationLayer)
+  return { moves: [...siblings, seed], selectedIndex: siblings.length }
+}
+
 export function useMoveDraft(
   queries: EngineQueries,
   gameConfig: GameConfig,
@@ -1652,20 +1707,14 @@ export function useMoveDraft(
     if (!selectedStack || action === null || !state) {
       return { moves: [], selectedIndex: 0 }
     }
-    const stack = stackAtSelection(state, selectedStack)
-    if (!stack) return { moves: [], selectedIndex: 0 }
-    const siblings = siblingLayerMoves(
+    return gradedBatchForSelection(
+      state,
       action,
       slots,
-      selectedStack.territoryId,
-      selectedStack.stackIndex,
+      selectedStack,
       destinationLayer,
     )
-    const seed =
-      selectedDraftMove ??
-      searchUnitMove(selectedStack.territoryId, stack, [], destinationLayer)
-    return { moves: [...siblings, seed], selectedIndex: siblings.length }
-  }, [selectedStack, action, slots, destinationLayer, selectedDraftMove, state])
+  }, [selectedStack, action, slots, destinationLayer, state])
 
   const draftDisengaged = useMemo((): TerritoryId[] => {
     if (action?.kind !== 'CombatMove') return []
