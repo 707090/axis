@@ -52,19 +52,36 @@ pub fn after_defender_intercept_casualties(state: &mut GameState, dice_mode: &Di
     }
     let seed = rng.begin_batch();
     let mut hits = 0u16;
+    #[cfg(feature = "trace")]
+    let mut slots = Vec::new();
     for stack in &interceptors {
         let unit = stack.unit.resolve(&state.rules);
         let threshold = effective_stats(unit, owned_techs(&state.techs, stack.power)).sbr_defense;
         hits = hits.saturating_add(roll_hits(rng, stack.count, threshold, dice_mode));
+        #[cfg(feature = "trace")]
+        if threshold > 0 {
+            for _ in 0..stack.count {
+                slots.push(crate::trace::TraceDiceSlot {
+                    side: "defender".into(),
+                    power: stack.power.get(),
+                    unit: stack.unit.get(),
+                    threshold,
+                });
+            }
+        }
     }
     let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
     battle.roll_seed = Some(seed);
+    #[cfg(feature = "trace")]
+    super::roll::trace::emit_slots("interceptor_return", seed, dice_mode, slots);
     if hits > 0 {
         let mut combat_hits = CombatHits::default();
         // TODO: UnitId 0 sentinel is a code smell — no firer unit for air-duel / facility AA;
         // assignment is side-scoped via the SBR casualty phase, not firer identity.
         *combat_hits.by_unit.entry(UnitId::new(0)).or_insert(0) += hits;
         battle.defender_hits = combat_hits;
+        #[cfg(feature = "trace")]
+        crate::trace::emit_hits_stored("interceptor_return", &CombatHits::default(), &battle.defender_hits);
         return Ok(Some(SbrRaidStep::AttackerCasualties));
     }
     battle.defender_hits.clear();
@@ -97,19 +114,36 @@ fn start_air_duel_attacker_fire(state: &mut GameState, dice_mode: &DiceMode, rng
     let raiders: Vec<_> = battle_stacks.filter_units(&state.rules, attacker).cloned().collect();
     let seed = rng.begin_batch();
     let mut hits = 0u16;
+    #[cfg(feature = "trace")]
+    let mut slots = Vec::new();
     for stack in &raiders {
         let unit = stack.unit.resolve(&state.rules);
         let threshold = effective_stats(unit, owned_techs(&state.techs, stack.power)).sbr_attack;
         hits = hits.saturating_add(roll_hits(rng, stack.count, threshold, dice_mode));
+        #[cfg(feature = "trace")]
+        if threshold > 0 {
+            for _ in 0..stack.count {
+                slots.push(crate::trace::TraceDiceSlot {
+                    side: "attacker".into(),
+                    power: stack.power.get(),
+                    unit: stack.unit.get(),
+                    threshold,
+                });
+            }
+        }
     }
     let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
     battle.roll_seed = Some(seed);
+    #[cfg(feature = "trace")]
+    super::roll::trace::emit_slots("air_duel", seed, dice_mode, slots);
     if hits > 0 {
         let mut combat_hits = CombatHits::default();
         // TODO: UnitId 0 sentinel is a code smell — no firer unit for air-duel / facility AA;
         // assignment is side-scoped via the SBR casualty phase, not firer identity.
         *combat_hits.by_unit.entry(UnitId::new(0)).or_insert(0) += hits;
         battle.attacker_hits = combat_hits;
+        #[cfg(feature = "trace")]
+        crate::trace::emit_hits_stored("air_duel", &battle.attacker_hits, &CombatHits::default());
         return Ok(Some(SbrRaidStep::DefenderCasualties));
     }
     battle.attacker_hits.clear();
@@ -127,12 +161,26 @@ fn facility_aaa_or_complete(state: &mut GameState, dice_mode: &DiceMode, rng: &m
         let hits = roll_facility_aaa(&state.rules, &battle_stacks, rng, current_power, defender, dice_mode, &state.techs);
         let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
         battle.roll_seed = Some(seed);
+        #[cfg(feature = "trace")]
+        {
+            let owned = owned_techs(&state.techs, defender);
+            let threshold = state
+                .rules
+                .iter_units()
+                .filter(|unit| unit.has_ability(UnitAbilityTag::AntiAircraft))
+                .map(|unit| effective_stats(unit, owned).aaa_fire)
+                .max()
+                .unwrap_or(0);
+            super::roll::trace::emit_simple("facility_aaa", seed, dice_mode, num_bombers, threshold, current_power.get(), None);
+        }
         if hits > 0 {
             let mut combat_hits = CombatHits::default();
             // TODO: UnitId 0 sentinel is a code smell — no firer unit for industrial AA;
             // assignment is air-only via AAA phase validation.
             *combat_hits.by_unit.entry(UnitId::new(0)).or_insert(0) += hits;
             battle.defender_hits = combat_hits;
+            #[cfg(feature = "trace")]
+            crate::trace::emit_hits_stored("facility_aaa", &CombatHits::default(), &battle.defender_hits);
             return Ok(Some(SbrRaidStep::FacilityAaaCasualties));
         }
     }
@@ -162,6 +210,12 @@ pub fn apply_structure_damage(state: &mut GameState, rng: &mut dyn GameRng) -> R
     let seed = rng.begin_batch();
     let hits = roll_bombing_damage(&state.rules, &battle_stacks, rng, current_power, &state.techs);
     state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?.roll_seed = Some(seed);
+    #[cfg(feature = "trace")]
+    {
+        let bomber_count = battle_stacks.filter_units(&state.rules, current_power & UnitAbilityTag::StrategicBomber).count_units();
+        // Bombing damage always rolls face 1..=6 (threshold unused); treat as threshold 6 for face count.
+        super::roll::trace::emit_simple("bombing_damage", seed, &DiceMode::Normal, bomber_count, 6, current_power.get(), None);
+    }
     placement.apply_bombing_damage(hits, cap);
     state.structures.insert(territory_id, placement);
     let bombers: Vec<_> =

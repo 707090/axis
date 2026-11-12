@@ -7,6 +7,9 @@ use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
 use crate::random::{GameRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterRng};
 
+#[cfg(feature = "trace")]
+mod trace;
+
 /// Live match built from an OpenAPI [`GameConfig`](openapi_gen::GameConfig), with its own owned
 /// [`Rules`] and state -- nothing here borrows from the originating document.
 ///
@@ -79,10 +82,39 @@ impl Game {
 
     /// Resolve a wire action, apply it, and append the wire payload to history on success.
     pub fn play_wire(&mut self, wire: openapi_gen::PhaseAction) -> Result<(), NextPhaseError> {
-        let action = convert::phase_action_from_openapi(&self.rules, &wire)?;
-        self.play(action)?;
-        self.history.push(wire);
-        Ok(())
+        #[cfg(feature = "trace")]
+        let index = self.history.len();
+        #[cfg(feature = "trace")]
+        let kind = trace::wire_action_kind(&wire);
+        #[cfg(feature = "trace")]
+        crate::trace::emit(crate::trace::PlayEvent::ActionStart { index, kind: kind.clone() });
+
+        let result = (|| {
+            let action = convert::phase_action_from_openapi(&self.rules, &wire)?;
+            self.play(action)?;
+            Ok(())
+        })();
+
+        match result {
+            Ok(()) => {
+                self.history.push(wire);
+                #[cfg(feature = "trace")]
+                crate::trace::emit(crate::trace::PlayEvent::ActionEnd {
+                    index,
+                    phase: format!("{:?}", self.state.phase),
+                    current_power: self.state.current_power.get(),
+                });
+                Ok(())
+            }
+            Err(err) => {
+                #[cfg(feature = "trace")]
+                crate::trace::emit(crate::trace::PlayEvent::ActionError {
+                    index,
+                    error: format!("{err:?}"),
+                });
+                Err(err)
+            }
+        }
     }
 
     /// Rebuild a game from its public record — wire history plus roll log, no master seed.

@@ -1,3 +1,6 @@
+#[cfg(feature = "trace")]
+pub(crate) mod trace;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::action::movement::BombardSelection;
@@ -26,6 +29,12 @@ pub fn roll_aaa(
     let has_hits = !hits.is_empty();
     battle.roll_seed = Some(seed);
     battle.defender_hits = hits;
+    #[cfg(feature = "trace")]
+    {
+        use crate::domain::combat::CombatHits;
+        let slots = trace::aaa_slots(rules, battle_stacks, attacker, techs);
+        trace::emit_batch("aaa", seed, mode, slots, &CombatHits::default(), &battle.defender_hits);
+    }
     has_hits
 }
 
@@ -44,6 +53,12 @@ pub fn roll_bombard(rules: &Rules, battle: &mut ActiveBattle, selections: &[Bomb
     let has_hits = !hits.is_empty();
     battle.roll_seed = Some(seed);
     battle.attacker_hits = hits;
+    #[cfg(feature = "trace")]
+    {
+        use crate::domain::combat::CombatHits;
+        let slots = trace::bombard_slots(&ships);
+        trace::emit_batch("bombard", seed, mode, slots, &battle.attacker_hits, &CombatHits::default());
+    }
     has_hits
 }
 
@@ -53,6 +68,8 @@ pub fn roll_bombard(rules: &Rules, battle: &mut ActiveBattle, selections: &[Bomb
 ///
 /// Both sides fire inside one batch: the defender's return fire is simultaneous, so it must not be
 /// separately predictable from the attacker's.
+///
+/// `purpose` labels the batch for play-trace (`first_strike`, `general`, …).
 pub fn roll_and_store_hits(
     rules: &Rules,
     battle: &mut ActiveBattle,
@@ -61,6 +78,7 @@ pub fn roll_and_store_hits(
     rng: &mut dyn GameRng,
     mode: &DiceMode,
     techs: &BTreeMap<PowerId, BTreeSet<TechId>>,
+    #[cfg_attr(not(feature = "trace"), allow(unused_variables))] purpose: &'static str,
 ) {
     let seed = rng.begin_batch();
     let attacker_hits = roll_side(rules, battle_stacks, rng, current_power, BattleSide::Attacker, mode, techs);
@@ -68,6 +86,12 @@ pub fn roll_and_store_hits(
     battle.roll_seed = Some(seed);
     battle.attacker_hits = attacker_hits;
     battle.defender_hits = defender_hits;
+    #[cfg(feature = "trace")]
+    {
+        let mut slots = trace::side_slots(rules, battle_stacks, current_power, BattleSide::Attacker, techs);
+        slots.extend(trace::side_slots(rules, battle_stacks, current_power, BattleSide::Defender, techs));
+        trace::emit_batch(purpose, seed, mode, slots, &battle.attacker_hits, &battle.defender_hits);
+    }
 }
 
 fn raiding_bomber_count(rules: &Rules, stacks: &[UnitStack], attacker: PowerId) -> u16 {

@@ -64,6 +64,18 @@ AXIS_GAME_STORE_DIR=./.game-store \
 - `history_len` comes from the **store** game blob (server write-through keeps it in sync when using the same store). Stale blob → signature/`history_len` reject from the server.
 - The CLI does **not** POST; keep HTTP out of store tooling.
 
+### Game replay (play-trace)
+
+Step-replay a persisted game's `history` + `roll_log`. Progress lines go to stderr; structured `PlayEvent` JSONL goes to stdout (sink installed for the replay only). Requires axis-engine feature `trace` (enabled on `axis-cli`).
+
+```bash
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- game replay <uuid>
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- game replay --file persisted.json
+AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-cli -- game replay <uuid> --until 19
+```
+
+Events include `action_start` / `action_end` / `action_error`, battle open/end/chain, `roll_batch` + `hits_stored`, casualty step/apply/reject, attacker/submerge decisions, and `turn_advanced`.
+
 ## Scenario editor
 
 Offline scripted games → `PersistedGame` + seat keys on an **existing** lobby player (UUID required on `scenario run`). No Scott auto-upsert.

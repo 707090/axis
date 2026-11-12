@@ -94,8 +94,22 @@ pub fn apply(
         BattleSide::Attacker => battle.defender_hits.clone(),
         BattleSide::Defender => battle.attacker_hits.clone(),
     };
-    validate(rules, battle_stacks, current, &hits, casualties.inner(), side)?;
-    remove_casualties(rules, board, battle, casualties, side)
+    if let Err(err) = validate(rules, battle_stacks, current, &hits, casualties.inner(), side) {
+        #[cfg(feature = "trace")]
+        crate::trace::emit(crate::trace::PlayEvent::CasualtyRejected {
+            side: crate::trace::battle_side_name(side).into(),
+            required_hits: hits.total(),
+            error: format!("{err:?}"),
+        });
+        return Err(err);
+    }
+    remove_casualties(rules, board, battle, casualties, side)?;
+    #[cfg(feature = "trace")]
+    crate::trace::emit(crate::trace::PlayEvent::CasualtiesApplied {
+        side: crate::trace::battle_side_name(side).into(),
+        stacks: crate::trace::stack_list(casualties.inner()),
+    });
+    Ok(())
 }
 
 /// Validate and remove AAA-phase air casualties; clear defender hit bucket.
@@ -108,8 +122,22 @@ pub fn apply_aaa(
     casualties: &ValidatedCasualties,
 ) -> Result<(), CombatError> {
     let hits = battle.defender_hits.clone();
-    validate_aaa(rules, battle_stacks, current, &hits, casualties.inner())?;
-    remove_casualties(rules, board, battle, casualties, BattleSide::Attacker)
+    if let Err(err) = validate_aaa(rules, battle_stacks, current, &hits, casualties.inner()) {
+        #[cfg(feature = "trace")]
+        crate::trace::emit(crate::trace::PlayEvent::CasualtyRejected {
+            side: "attacker".into(),
+            required_hits: hits.total(),
+            error: format!("{err:?}"),
+        });
+        return Err(err);
+    }
+    remove_casualties(rules, board, battle, casualties, BattleSide::Attacker)?;
+    #[cfg(feature = "trace")]
+    crate::trace::emit(crate::trace::PlayEvent::CasualtiesApplied {
+        side: "attacker".into(),
+        stacks: crate::trace::stack_list(casualties.inner()),
+    });
+    Ok(())
 }
 
 /// Validate casualties against `side`'s hit bucket and stage them on the active battle instead of
@@ -130,13 +158,26 @@ pub fn stage_casualties(
         BattleSide::Attacker => battle.defender_hits.clone(),
         BattleSide::Defender => battle.attacker_hits.clone(),
     };
-    validate(rules, battle_stacks, current, &hits, casualties.inner(), side)?;
+    if let Err(err) = validate(rules, battle_stacks, current, &hits, casualties.inner(), side) {
+        #[cfg(feature = "trace")]
+        crate::trace::emit(crate::trace::PlayEvent::CasualtyRejected {
+            side: crate::trace::battle_side_name(side).into(),
+            required_hits: hits.total(),
+            error: format!("{err:?}"),
+        });
+        return Err(err);
+    }
 
     battle.staged_casualties = casualties.clone().into_inner();
     match side {
         BattleSide::Attacker => battle.defender_hits.clear(),
         BattleSide::Defender => battle.attacker_hits.clear(),
     }
+    #[cfg(feature = "trace")]
+    crate::trace::emit(crate::trace::PlayEvent::CasualtiesApplied {
+        side: crate::trace::battle_side_name(side).into(),
+        stacks: crate::trace::stack_list(casualties.inner()),
+    });
     Ok(())
 }
 

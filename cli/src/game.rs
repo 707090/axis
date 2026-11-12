@@ -1,13 +1,21 @@
-//! CRUD for `games/{uuid}.json` ([`PersistedGame`](axis_store::PersistedGame)).
+//! Game store CRUD helpers + special commands (`replay`, …).
 
 use std::collections::BTreeSet;
 
+use axis_engine::domain::Game;
+use axis_engine::domain::api::compose::compose_derivation;
+use axis_engine::random::ReplayRng;
+use axis_engine::trace::{self, PlayEvent};
 use axis_store::{
-    GameStore, PLAYER_PREFIX, PersistedGame, delete_game_seat_roster, load_game_seat_roster, load_player, persist_player, uuid_from_prefixed_json_key,
+    GameStore, PLAYER_PREFIX, PersistedGame, delete_game_seat_roster, load_game_seat_roster, load_library, load_player, persist_player, resolve_config_dir,
+    uuid_from_prefixed_json_key,
 };
+use clap::Subcommand;
 use uuid::Uuid;
 
-use crate::crud::{self, CrudCmd, CrudEntity};
+use crate::crud::{self, CrudCmd, CrudEntity, from_value, read_json_value};
+use crate::either_cmd::Either;
+use crate::store_open::{self, StoreKind};
 
 impl CrudEntity for PersistedGame {
     const NAME: &'static str = "game";
@@ -29,11 +37,107 @@ impl CrudEntity for PersistedGame {
     }
 }
 
-pub async fn run(store: &dyn GameStore, action: CrudCmd) -> Result<(), Box<dyn std::error::Error>> {
-    match action {
-        CrudCmd::Delete { id } => delete_game(store, id).await,
-        other => crud::run::<PersistedGame>(store, other).await,
+/// Game-only clap verbs (not shared CRUD).
+#[derive(Debug, Subcommand)]
+pub enum GameCmd {
+    /// Step-replay a game's history with the public roll log; emit play-trace JSONL on stdout.
+    Replay {
+        /// Game uuid in the store (omit when using `--file`).
+        id: Option<Uuid>,
+        /// PersistedGame JSON path, or `-` for stdin.
+        #[arg(long)]
+        file: Option<String>,
+        /// Stop after applying this history index (inclusive).
+        #[arg(long)]
+        until: Option<usize>,
+    },
+}
+
+pub async fn run(store_kind: StoreKind, cmd: Either<CrudCmd, GameCmd>) -> Result<(), Box<dyn std::error::Error>> {
+    match cmd {
+        Either::Left(crud) => {
+            let opened = store_open::open_game_store(store_kind)?;
+            match crud {
+                CrudCmd::Delete { id } => delete_game(opened.store.as_ref(), id).await,
+                other => crud::run::<PersistedGame>(opened.store.as_ref(), other).await,
+            }
+        }
+        Either::Right(special) => run_special(store_kind, special).await,
     }
+}
+
+async fn run_special(store_kind: StoreKind, cmd: GameCmd) -> Result<(), Box<dyn std::error::Error>> {
+    match cmd {
+        GameCmd::Replay {
+            id: None,
+            file: Some(file),
+            until,
+        } => {
+            let value = read_json_value(&file)?;
+            let record: PersistedGame = from_value(value)?;
+            replay_record(&record, until)?;
+        }
+        GameCmd::Replay { id, file, until } => {
+            let opened = store_open::open_game_store(store_kind)?;
+            let record = load_replay_record(opened.store.as_ref(), id, file.as_deref()).await?;
+            replay_record(&record, until)?;
+        }
+    }
+    Ok(())
+}
+
+async fn load_replay_record(store: &dyn GameStore, id: Option<Uuid>, file: Option<&str>) -> Result<PersistedGame, Box<dyn std::error::Error>> {
+    match (id, file) {
+        (Some(id), None) => {
+            let record = store.get(id).await?.ok_or_else(|| format!("game {id} not found"))?;
+            Ok(record)
+        }
+        (None, Some(file)) => {
+            let value = read_json_value(file)?;
+            Ok(from_value(value)?)
+        }
+        (Some(_), Some(_)) => Err("game replay: pass either <id> or --file, not both".into()),
+        (None, None) => Err("game replay requires <id> or --file".into()),
+    }
+}
+
+fn replay_record(record: &PersistedGame, until: Option<usize>) -> Result<(), Box<dyn std::error::Error>> {
+    let config_dir = resolve_config_dir();
+    let library = load_library(&config_dir).map_err(|err| format!("load_library({}): {err}", config_dir.display()))?;
+    let game_config = compose_derivation(&library, &record.derivation).map_err(|err| format!("compose_derivation: {err}"))?;
+    let roll_log = record.parse_roll_log()?;
+    let logged = roll_log.len();
+
+    let _guard = trace::install_guarded(|event: PlayEvent| match serde_json::to_string(&event) {
+        Ok(line) => println!("{line}"),
+        Err(err) => eprintln!("axis-cli: serialize play event: {err}"),
+    });
+
+    let mut game = Game::with_rng(&game_config, ReplayRng::new(roll_log).into());
+    for (index, action) in record.history.iter().enumerate() {
+        if until.is_some_and(|max| index > max) {
+            break;
+        }
+        let kind = serde_json::to_value(action)
+            .ok()
+            .and_then(|value| value.get("kind").and_then(|kind| kind.as_str()).map(str::to_owned))
+            .unwrap_or_else(|| "?".to_owned());
+        eprintln!("[{index}] {kind}");
+        game.play_wire(action.clone()).map_err(|err| format!("replay failed at action {index} ({kind}): {err:?}"))?;
+    }
+
+    if until.is_none() {
+        let axis_engine::random::GameRngBox::Replay(rng) = &game.rng else {
+            unreachable!("replay installs ReplayRng");
+        };
+        if rng.missing() > 0 {
+            return Err(format!("roll log exhausted: missing {} batch(es)", rng.missing()).into());
+        }
+        if rng.consumed() != logged {
+            return Err(format!("roll log not fully consumed: consumed {} of {logged}", rng.consumed()).into());
+        }
+    }
+    Ok(())
 }
 
 /// Delete the game blob, detach matching seats from lobby players, and drop the seat roster.
