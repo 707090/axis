@@ -4,6 +4,7 @@ oneOf:
   - $ref: './TurnPhaseCombatMove.yaml'
   - $ref: './TurnPhaseCommitInterceptors.yaml'
   - $ref: './TurnPhaseCombatSelectBattle.yaml'
+  - $ref: './TurnPhaseSelectRocketTarget.yaml'
   - $ref: './TurnPhaseCombat.yaml'
   - $ref: './TurnPhaseStrategicBombing.yaml'
   - $ref: './TurnPhaseStrandedAircraftLanding.yaml'
@@ -18,6 +19,7 @@ discriminator:
     CombatMove: './TurnPhaseCombatMove.yaml'
     CommitInterceptors: './TurnPhaseCommitInterceptors.yaml'
     CombatSelectBattle: './TurnPhaseCombatSelectBattle.yaml'
+    SelectRocketTarget: './TurnPhaseSelectRocketTarget.yaml'
     Combat: './TurnPhaseCombat.yaml'
     StrategicBombing: './TurnPhaseStrategicBombing.yaml'
     StrandedAircraftLanding: './TurnPhaseStrandedAircraftLanding.yaml'
@@ -30,4 +32,4 @@ description: >
   fields (e.g. {"kind":"Research","step":"BuyDice"},
   {"kind":"Combat","step":...},
   {"kind":"StrandedAircraftLanding","power":...},
-  {"kind":"GameOver","victor":...}).
+  {"kind":"GameOver","reason":{"kind":"Victory","alliance":...}}).

@@ -7,6 +7,6 @@ properties:
     type: integer
     format: uint16
 description: >
-  A structure on a territory (ruleset setup or live game state). Territory is
-  implied by the map key; the controller is whoever currently controls that
+  A structure on a territory (`GameConfig.setup` or live game state). Territory
+  is implied by the map key; the controller is whoever currently controls that
   territory. Setup placements use damage 0.

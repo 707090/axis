@@ -10,5 +10,4 @@ properties:
       and no `..` segments (e.g. `1942/larry_harris`).
 description: >
   Derivation/profile step that deep-merges a named component document from the
-  component library (`catalogs` / `ruleset` / `geometry` / `optional_rules` /
-  `strings`).
+  component library (`name` / `rules` / `setup` / `geometry` / `strings`).

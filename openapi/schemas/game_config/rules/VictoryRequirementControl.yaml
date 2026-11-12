@@ -1,0 +1,9 @@
+type: object
+required:
+  - control
+additionalProperties: false
+properties:
+  control:
+    $ref: './VictoryControl.yaml'
+description: >
+  Externally tagged requirement variant `{"control": {...}}`.

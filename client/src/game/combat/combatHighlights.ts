@@ -1,4 +1,4 @@
-import type { PendingBattle, TerritoryId, TurnPhase } from '../api/types'
+import type { PendingBattle, TerritoryId, TurnPhase, UnitMoves } from '../api/types'
 import {
   isCombatAttackerDecisionPhase,
   isCombatPhase,
@@ -22,6 +22,8 @@ export type CombatHighlightInput = {
   activeTerritoryId: TerritoryId | null
   retreatDestinationIds: readonly TerritoryId[]
   relatedSeaIds: readonly TerritoryId[]
+  /** Eligible rocket targets while in SelectRocketTarget (empty otherwise). */
+  rocketTargetIds?: readonly TerritoryId[]
 }
 
 /** Lower rank yields when the same territory is painted twice. */
@@ -32,10 +34,11 @@ const HIGHLIGHT_RANK = new Map<Highlight, number>([
   [SELECTED_HIGHLIGHT, 3],
 ])
 
-/** Conduct Combat family (not Combat Move): Combat*, CommitInterceptors, StrategicBombing. */
+/** Conduct Combat family (not Combat Move): Combat*, CommitInterceptors, StrategicBombing, SelectRocketTarget. */
 export function isCombatFamilyPhase(phase: TurnPhase): boolean {
   return (
     phase.kind === 'CombatSelectBattle' ||
+    phase.kind === 'SelectRocketTarget' ||
     isCommitInterceptorsPhase(phase) ||
     isStrategicBombingPhase(phase) ||
     isCombatPhase(phase)
@@ -43,20 +46,21 @@ export function isCombatFamilyPhase(phase: TurnPhase): boolean {
 }
 
 /**
- * Unload seas for an amphibious land from `turn_history.combat_unloads` (`[sea, land, count]`).
+ * Unload seas for an amphibious land from `turn_history.combat_unloads` — each entry is an
+ * abbreviated "tail" move (`origin` is the carrier's resting sea zone, its single path step is
+ * the `Unload` into the land).
  */
 export function relatedSeaIdsForLand(
-  combatUnloads: ReadonlyArray<readonly number[]>,
+  combatUnloads: UnitMoves,
   land: TerritoryId,
 ): TerritoryId[] {
   const ids: TerritoryId[] = []
   const seen = new Set<number>()
-  for (const entry of combatUnloads) {
-    const sea = entry[0]
-    const dest = entry[1]
-    if (sea === undefined || dest !== land || seen.has(sea)) continue
-    seen.add(sea)
-    ids.push(sea)
+  for (const move of combatUnloads.moves) {
+    const unload = move.path[0]
+    if (unload?.kind !== 'Unload' || unload.territory !== land || seen.has(move.origin)) continue
+    seen.add(move.origin)
+    ids.push(move.origin)
   }
   return ids
 }
@@ -99,6 +103,15 @@ export function combatHighlights(input: CombatHighlightInput): ReadonlyMap<Terri
       if (battle.kind === 'StrategicBombing') {
         setHighlight(battle.territory, CHOOSABLE_HIGHLIGHT)
       }
+    }
+  } else if (input.phase.kind === 'SelectRocketTarget') {
+    if (input.activeTerritoryId !== null) setHighlight(input.activeTerritoryId, SELECTED_HIGHLIGHT)
+    for (const id of input.rocketTargetIds ?? []) {
+      setHighlight(id, CHOOSABLE_HIGHLIGHT)
+    }
+    const selected = input.selectedTerritoryId
+    if (selected !== null && (input.rocketTargetIds ?? []).includes(selected)) {
+      setHighlight(selected, SELECTED_HIGHLIGHT)
     }
   } else {
     if (input.activeTerritoryId !== null) setHighlight(input.activeTerritoryId, SELECTED_HIGHLIGHT)

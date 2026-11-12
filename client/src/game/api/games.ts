@@ -111,8 +111,8 @@ export async function getGame(id: string): Promise<GameResponse> {
 
 /**
  * Composed game-config document for a live game (`GET /games/{id}/config`).
- * Same shape as `GameConfig.fromDocument` — catalogs, ruleset, optional geometry,
- * optional_rules, and locale-projected `strings`.
+ * Same shape as `GameConfig.fromDocument` — name, rules, setup, optional geometry,
+ * and locale-projected `strings`.
  */
 export async function getGameConfig(id: string, locale = 'en'): Promise<GameConfig> {
   // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
@@ -129,11 +129,14 @@ export async function getGameConfig(id: string, locale = 'en'): Promise<GameConf
     throw new ApiError(res.status, message)
   }
   const data = (await res.json()) as Partial<GameConfig>
-  if (!data.catalogs || typeof data.catalogs !== 'object') {
-    throw new ApiError(500, `Game config for ${id} is missing catalogs`)
+  if (typeof data.name !== 'string' || data.name.length === 0) {
+    throw new ApiError(500, `Game config for ${id} is missing name`)
   }
-  if (!data.ruleset || typeof data.ruleset !== 'object') {
-    throw new ApiError(500, `Game config for ${id} is missing ruleset`)
+  if (!data.rules || typeof data.rules !== 'object') {
+    throw new ApiError(500, `Game config for ${id} is missing rules`)
+  }
+  if (!data.setup || typeof data.setup !== 'object') {
+    throw new ApiError(500, `Game config for ${id} is missing setup`)
   }
   return data as GameConfig
 }

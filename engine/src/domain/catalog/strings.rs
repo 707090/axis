@@ -6,15 +6,15 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::Catalogs;
 use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use crate::domain::api::openapi_gen::{
     CatalogStringMapsAlliances, CatalogStringMapsPowers, CatalogStringMapsStructures, CatalogStringMapsTechs, CatalogStringMapsTerritories,
     CatalogStringMapsUnits,
 };
-use crate::domain::ruleset::{CatalogKind, ValidateError};
+use crate::domain::rules::{CatalogKind, ValidateError};
 
 pub use crate::domain::api::openapi_gen::{CatalogStringMaps, CatalogStrings, GameConfigStrings, NamedEntry};
+use crate::domain::rules::Rules;
 
 impl GameConfigStrings {
     /// Look up one locale's catalog display-string pack (no fallback).
@@ -119,74 +119,74 @@ impl CatalogStrings {
         map.get(&id.to_string()).map(|entry| entry.name.clone()).unwrap_or_else(|| format!("{kind} {id}"))
     }
 
-    /// Drop string entries whose ids are not present in `catalogs` (shared packs may cover a
+    /// Drop string entries whose ids are not present in `rules` (shared packs may cover a
     /// larger catalog than a given composition).
-    pub fn retain_for_catalogs(&mut self, catalogs: &Catalogs) {
+    pub fn retain_for_catalogs(&mut self, rules: &Rules) {
         let retain = |map: &mut BTreeMap<String, NamedEntry>, keys: std::collections::BTreeSet<String>| {
             map.retain(|k, _| keys.contains(k));
         };
         retain(
             &mut self.catalogs.alliances.additional_properties,
-            catalogs.alliances.keys().map(|id| id.get().to_string()).collect(),
+            rules.alliances.keys().map(|id| id.get().to_string()).collect(),
         );
         retain(
             &mut self.catalogs.powers.additional_properties,
-            catalogs.powers.keys().map(|id| id.get().to_string()).collect(),
+            rules.powers.keys().map(|id| id.get().to_string()).collect(),
         );
         retain(
             &mut self.catalogs.units.additional_properties,
-            catalogs.units.keys().map(|id| id.get().to_string()).collect(),
+            rules.units.keys().map(|id| id.get().to_string()).collect(),
         );
         retain(
             &mut self.catalogs.territories.additional_properties,
-            catalogs.territories.keys().map(|id| id.get().to_string()).collect(),
+            rules.board.territories.keys().map(|id| id.get().to_string()).collect(),
         );
         retain(
             &mut self.catalogs.structures.additional_properties,
-            catalogs.structures.keys().map(|id| id.get().to_string()).collect(),
+            rules.structures.keys().map(|id| id.get().to_string()).collect(),
         );
         retain(
             &mut self.catalogs.techs.additional_properties,
-            catalogs.techs.keys().map(|id| id.get().to_string()).collect(),
+            rules.techs.keys().map(|id| id.get().to_string()).collect(),
         );
     }
 
     /// Ensure every catalog id has a unique non-empty name entry (and no orphan string ids).
-    pub fn validate_against(&self, catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
+    pub fn validate_against(&self, rules: &Rules) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
         validate_kind(
             CatalogKind::Alliance,
-            catalogs.alliances.keys().map(|id| id.get()),
+            rules.alliances.keys().map(|id| id.get()),
             &self.catalogs.alliances.additional_properties,
             &mut errors,
         );
         validate_kind(
             CatalogKind::Power,
-            catalogs.powers.keys().map(|id| id.get()),
+            rules.powers.keys().map(|id| id.get()),
             &self.catalogs.powers.additional_properties,
             &mut errors,
         );
         validate_kind(
             CatalogKind::Unit,
-            catalogs.units.keys().map(|id| id.get()),
+            rules.units.keys().map(|id| id.get()),
             &self.catalogs.units.additional_properties,
             &mut errors,
         );
         validate_kind(
             CatalogKind::Territory,
-            catalogs.territories.keys().map(|id| id.get()),
+            rules.board.territories.keys().map(|id| id.get()),
             &self.catalogs.territories.additional_properties,
             &mut errors,
         );
         validate_kind(
             CatalogKind::Structure,
-            catalogs.structures.keys().map(|id| id.get()),
+            rules.structures.keys().map(|id| id.get()),
             &self.catalogs.structures.additional_properties,
             &mut errors,
         );
         validate_kind(
             CatalogKind::Tech,
-            catalogs.techs.keys().map(|id| id.get()),
+            rules.techs.keys().map(|id| id.get()),
             &self.catalogs.techs.additional_properties,
             &mut errors,
         );

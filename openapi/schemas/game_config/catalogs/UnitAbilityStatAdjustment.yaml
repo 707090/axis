@@ -1,0 +1,16 @@
+type: object
+required: [ability, stats]
+additionalProperties: false
+properties:
+  ability:
+    type: string
+    enum: [UnitStatAdjustment]
+  stats:
+    $ref: './UnitAbilityStatAdjustments.yaml'
+description: >
+  Signed adjustments to this unit's base combat/purchase stats, typically
+  gated with requires_tech on the UnitAbility wrapper (e.g. Super Subs +1
+  attack, Jet Fighters +1 attack/+1 sbr_attack/+1 sbr_defense, Radar +1
+  aaa_fire, Long-Range +1 movement, Improved Shipyards negative cost).
+  Example: {"ability":"UnitStatAdjustment","stats":{"attack":1}}.
+  Example cost: {"ability":"UnitStatAdjustment","stats":{"cost":-3}}.

@@ -7,7 +7,7 @@ use crate::domain::api::openapi_gen::{
     ConvertErrorUnknownTerritory, ConvertErrorUnknownUnit, TerritoryKeyContext as ApiTerritoryKeyContext,
 };
 use crate::domain::catalog::{CatalogStrings, PowerId, StructureId, TerritoryId, UnitId};
-use crate::domain::ruleset::ValidateError;
+use crate::domain::rules::ValidateError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, o2o::o2o)]
 #[map(ApiTerritoryKeyContext)]

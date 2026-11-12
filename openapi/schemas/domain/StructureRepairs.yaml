@@ -7,4 +7,5 @@ propertyNames:
   pattern: '^[0-9]+:[0-9]+$'
 description: >
   Structure damage repair orders keyed by "territoryId:structureId" mapping to
-  damage points to repair (1 IPC per point in 1942).
+  damage points to repair. Default cost is 1 IPC per point; Increased Factory
+  Production (when owned) charges half price (2 damage per 1 IPC, rounding up).

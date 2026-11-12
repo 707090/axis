@@ -1,0 +1,14 @@
+type: object
+required: [kind, player_id, status]
+properties:
+  kind:
+    type: string
+    enum: [Update]
+  player_id:
+    type: string
+    format: uuid
+  status:
+    $ref: './PresenceStatus.yaml'
+description: >
+  Single-account presence change after a player's first connection comes online
+  or their last connection drops.

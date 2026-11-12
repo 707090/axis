@@ -1,0 +1,52 @@
+type: object
+properties:
+  alliances:
+    type: object
+    additionalProperties:
+      $ref: '../catalogs/Alliance.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  powers:
+    type: object
+    additionalProperties:
+      $ref: '../catalogs/Power.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  units:
+    type: object
+    additionalProperties:
+      $ref: '../catalogs/Unit.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  structures:
+    type: object
+    additionalProperties:
+      $ref: '../catalogs/Structure.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  techs:
+    type: object
+    additionalProperties:
+      $ref: '../catalogs/Tech.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+    description: >
+      Technology identities for Research & Development. May be empty `{}` when
+      the edition does not use tech breakthroughs.
+  board:
+    $ref: './BoardOverlay.yaml'
+  victory:
+    $ref: './Victory.yaml'
+  options:
+    $ref: './Options.yaml'
+description: >
+  Partial Rules (`Partial<Rules>`): every Rules field, all optional. Property
+  definitions live here; [`Rules`](./Rules.yaml) is this schema plus required
+  fields (with full Board). Merge rules are defined by the engine (deep-merge for
+  catalog maps, board.territories/canals, and victory.alliances by alliance id;
+  replace for scalars, board.edges, and victory.when; options merge by key).

@@ -351,10 +351,9 @@ export function gradeDraftMoves(
   disengaged: readonly TerritoryId[] = [],
 ): { move: UnitMove; grade: GradeUnitMoveResult }[] {
   if (!isMovePhase(state.phase)) return []
-  const phase = state.phase
   return moves.map((move, index) => ({
     move,
-    grade: gradeUnitMove(queries, state, moves, index, phase, disengaged),
+    grade: gradeUnitMove(queries, state, moves, index, disengaged),
   }))
 }
 
@@ -825,7 +824,6 @@ export function useMoveDraft(
         moves,
         selectedIndex,
         destination,
-        state.phase,
       )
       const keepSelected = (selectedCount: number) => {
         setSelectedStack({
@@ -836,7 +834,7 @@ export function useMoveDraft(
         })
       }
       if (kind === 'load') {
-        const candidates = loadCargoCandidates(queries, state, tip, destination, carrier, state.phase)
+        const candidates = loadCargoCandidates(queries, state, tip, destination, carrier)
         setCargoPick({ landId: destination, candidates })
         keepSelected(count)
         return
@@ -1035,10 +1033,9 @@ export function useMoveDraft(
         moves,
         selectedIndex,
         destination,
-        state.phase,
       )
       if (kind === 'load') {
-        const candidates = loadCargoCandidates(queries, state, tip, destination, carrier, state.phase)
+        const candidates = loadCargoCandidates(queries, state, tip, destination, carrier)
         if (candidates.length === 0) return false
         setCargoPick({ landId: destination, candidates })
         return true
@@ -1283,7 +1280,7 @@ export function useMoveDraft(
     if (!base) return false
     const tip = pathSeaTip(base)
     const carrier = carrierAfterPath(base)
-    const candidates = loadCargoCandidates(queries, state, tip, landId, carrier, state.phase)
+    const candidates = loadCargoCandidates(queries, state, tip, landId, carrier)
     if (candidates.length === 0) return false
     setCargoPick({ landId, candidates })
     return true
@@ -1323,7 +1320,7 @@ export function useMoveDraft(
       'default',
     )
     const moves = [...siblings, base]
-    if (!carrierUnloadLands(queries, state, moves, siblings.length, state.phase).includes(landId)) {
+    if (!carrierUnloadLands(queries, state, moves, siblings.length).includes(landId)) {
       return false
     }
     const move = appendUnloadToMove(base, landId)

@@ -1,11 +1,12 @@
 use crate::domain::active_battle::ActiveBattle;
-use crate::domain::catalog::{Catalogs, PowerId, TerritoryId};
+use crate::domain::catalog::{PowerId, TerritoryId};
 use crate::domain::combat::BattleSide;
 use crate::domain::combat::CombatError;
 use crate::domain::stack::{BoardLayer, BoardPlacements, UnitStack};
 
 use super::ValidatedCasualties;
 use super::validate::{validate, validate_aaa};
+use crate::domain::rules::Rules;
 
 /// Apply one casualty stack in the active battle: damage sustain units or destroy.
 ///
@@ -17,7 +18,7 @@ use super::validate::{validate, validate_aaa};
 /// ([`crate::action::movement::air_carrier::launch_defender_aircraft_from_carriers`]), so destroying
 /// a carrier never needs to eject air cargo.
 fn apply_casualty_in_active_battle_at_layer(
-    catalogs: &Catalogs,
+    rules: &Rules,
     board: &mut BoardPlacements,
     territory: TerritoryId,
     layer: BoardLayer,
@@ -28,18 +29,18 @@ fn apply_casualty_in_active_battle_at_layer(
     };
 
     // Damage (not destroy) intent: flip an undamaged sustain unit to damaged (1 hit).
-    if casualty.abilities(catalogs).sustain_damage() == Some(false) {
+    if casualty.sustain_damage(rules) == Ok(false) {
         let mut taken = stacks.take_unit(casualty).map_err(|_| CombatError::BadCasualties)?;
-        if let Some(damaged) = taken.abilities_mut(catalogs).sustain_damage_mut() {
+        if let Ok(damaged) = taken.sustain_damage_mut(rules) {
             *damaged = true;
         }
         stacks.merge(taken);
-    } else if casualty.abilities(catalogs).sustain_damage() == Some(true) {
+    } else if casualty.sustain_damage(rules) == Ok(true) {
         match stacks.take_unit(casualty) {
             Ok(_) => {}
             Err(_) => {
                 let mut undamaged = casualty.clone();
-                if let Some(damaged) = undamaged.abilities_mut(catalogs).sustain_damage_mut() {
+                if let Ok(damaged) = undamaged.sustain_damage_mut(rules) {
                     *damaged = false;
                 }
                 stacks.take_unit(&undamaged).map_err(|_| CombatError::BadCasualties)?;
@@ -58,7 +59,7 @@ fn apply_casualty_in_active_battle_at_layer(
 
 /// Apply validated casualties (damage or destroy) and clear hits scored against `side`.
 fn remove_casualties(
-    catalogs: &Catalogs,
+    rules: &Rules,
     board: &mut BoardPlacements,
     battle: &mut ActiveBattle,
     casualties: &ValidatedCasualties,
@@ -67,7 +68,7 @@ fn remove_casualties(
     let territory = battle.territory;
     for (layer, stacks) in casualties.iter() {
         for stack in stacks.iter() {
-            apply_casualty_in_active_battle_at_layer(catalogs, board, territory, *layer, stack)?;
+            apply_casualty_in_active_battle_at_layer(rules, board, territory, *layer, stack)?;
         }
     }
     match side {
@@ -81,7 +82,7 @@ fn remove_casualties(
 ///
 /// Caller must ensure an active battle exists.
 pub fn apply(
-    catalogs: &Catalogs,
+    rules: &Rules,
     board: &mut BoardPlacements,
     battle: &mut ActiveBattle,
     current: PowerId,
@@ -93,7 +94,7 @@ pub fn apply(
         BattleSide::Attacker => battle.defender_hits.clone(),
         BattleSide::Defender => battle.attacker_hits.clone(),
     };
-    if let Err(err) = validate(catalogs, battle_stacks, current, &hits, casualties.inner(), side) {
+    if let Err(err) = validate(rules, battle_stacks, current, &hits, casualties.inner(), side) {
         #[cfg(feature = "trace")]
         crate::trace::emit(crate::trace::PlayEvent::CasualtyRejected {
             side: crate::trace::battle_side_name(side).into(),
@@ -102,7 +103,7 @@ pub fn apply(
         });
         return Err(err);
     }
-    remove_casualties(catalogs, board, battle, casualties, side)?;
+    remove_casualties(rules, board, battle, casualties, side)?;
     #[cfg(feature = "trace")]
     crate::trace::emit(crate::trace::PlayEvent::CasualtiesApplied {
         side: crate::trace::battle_side_name(side).into(),
@@ -113,7 +114,7 @@ pub fn apply(
 
 /// Validate and remove AAA-phase air casualties; clear defender hit bucket.
 pub fn apply_aaa(
-    catalogs: &Catalogs,
+    rules: &Rules,
     board: &mut BoardPlacements,
     battle: &mut ActiveBattle,
     current: PowerId,
@@ -121,7 +122,7 @@ pub fn apply_aaa(
     casualties: &ValidatedCasualties,
 ) -> Result<(), CombatError> {
     let hits = battle.defender_hits.clone();
-    if let Err(err) = validate_aaa(catalogs, battle_stacks, current, &hits, casualties.inner()) {
+    if let Err(err) = validate_aaa(rules, battle_stacks, current, &hits, casualties.inner()) {
         #[cfg(feature = "trace")]
         crate::trace::emit(crate::trace::PlayEvent::CasualtyRejected {
             side: "attacker".into(),
@@ -130,7 +131,7 @@ pub fn apply_aaa(
         });
         return Err(err);
     }
-    remove_casualties(catalogs, board, battle, casualties, BattleSide::Attacker)?;
+    remove_casualties(rules, board, battle, casualties, BattleSide::Attacker)?;
     #[cfg(feature = "trace")]
     crate::trace::emit(crate::trace::PlayEvent::CasualtiesApplied {
         side: "attacker".into(),
@@ -146,7 +147,7 @@ pub fn apply_aaa(
 ///
 /// Caller must ensure an active battle exists.
 pub fn stage_casualties(
-    catalogs: &Catalogs,
+    rules: &Rules,
     battle: &mut ActiveBattle,
     current: PowerId,
     battle_stacks: &[UnitStack],
@@ -157,7 +158,7 @@ pub fn stage_casualties(
         BattleSide::Attacker => battle.defender_hits.clone(),
         BattleSide::Defender => battle.attacker_hits.clone(),
     };
-    if let Err(err) = validate(catalogs, battle_stacks, current, &hits, casualties.inner(), side) {
+    if let Err(err) = validate(rules, battle_stacks, current, &hits, casualties.inner(), side) {
         #[cfg(feature = "trace")]
         crate::trace::emit(crate::trace::PlayEvent::CasualtyRejected {
             side: crate::trace::battle_side_name(side).into(),
@@ -185,12 +186,12 @@ pub fn stage_casualties(
 /// this is called.
 ///
 /// Caller must ensure an active battle exists.
-pub fn resolve_staged_casualties(catalogs: &Catalogs, board: &mut BoardPlacements, battle: &mut ActiveBattle) -> Result<(), CombatError> {
+pub fn resolve_staged_casualties(rules: &Rules, board: &mut BoardPlacements, battle: &mut ActiveBattle) -> Result<(), CombatError> {
     let territory = battle.territory;
     let staged = std::mem::take(&mut battle.staged_casualties);
     for (layer, stacks) in staged.into_iter_layers() {
         for stack in stacks.iter() {
-            apply_casualty_in_active_battle_at_layer(catalogs, board, territory, layer, stack)?;
+            apply_casualty_in_active_battle_at_layer(rules, board, territory, layer, stack)?;
         }
     }
     Ok(())

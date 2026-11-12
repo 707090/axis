@@ -1,0 +1,12 @@
+type: object
+required: [kind, territory]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [InvalidRocketTarget]
+  territory:
+    $ref: '../../game_config/catalogs/TerritoryId.yaml'
+description: >
+  Chosen rocket target is invalid (not a Rockets-source BombingTarget, out of
+  range, or unreachable without crossing a neutral territory).

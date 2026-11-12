@@ -1,17 +1,17 @@
 //! Shore bombardment selection at amphibious land-battle open (Conduct Combat step 2).
 
+use crate::domain::BattleSide;
 use crate::domain::catalog::Resolve;
 use std::collections::BTreeMap;
 
 use crate::action::movement::BombardSelection;
-use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Catalogs, Power, PowerId, TerritoryId};
+use crate::domain::catalog::{PowerId, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::phase::{CombatStep, TurnPhase};
-use crate::domain::stack::{BoardPlacements, UnitStack};
+use crate::domain::rules::Rules;
+use crate::domain::stack::{BoardPlacements, MoveAction, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
-use crate::domain::turn_history::TurnHistory;
 
 /// One invading sea zone the firer picker must cover for the active amphibious land battle.
 #[derive(Clone, Debug)]
@@ -25,7 +25,7 @@ pub struct BombardSeaOption<'a> {
 /// Per-sea eligible firers, unload caps, and min-arrived for `CombatSelectBombardment`.
 ///
 /// Returns `None` outside that phase or when there is no amphibious land battle open.
-pub fn bombard_selection_options<'a>(state: &'a GameState, board: &BoardTopology) -> Option<(TerritoryId, Vec<BombardSeaOption<'a>>)> {
+pub fn bombard_selection_options<'a>(state: &'a GameState) -> Option<(TerritoryId, Vec<BombardSeaOption<'a>>)> {
     if state.phase
         != (TurnPhase::Combat {
             step: CombatStep::SelectBombardment,
@@ -38,49 +38,43 @@ pub fn bombard_selection_options<'a>(state: &'a GameState, board: &BoardTopology
         return None;
     }
     let land = battle.territory;
-    let land_territory = *land.resolve(&state.catalogs);
+    let land_territory = *land.resolve(&state.rules);
     let mut seas = Vec::new();
-    for sea in state.invading_sea_zones(land_territory.id, board) {
+    for sea in state.invading_sea_zones(land_territory.id) {
         if state.turn_history.has_combat_concluded(sea) {
             continue;
         }
         seas.push(BombardSeaOption {
             sea,
-            unload_cap: state.turn_history.combat_unload_count(sea, land),
-            min_arrived: min_arrived(state, board, sea, land),
-            eligible: eligible_ships_in_sea(&state.catalogs, &state.board, state.current_power, sea).collect(),
+            unload_cap: state.turn_history.combat_unload_count(&state.rules, sea, land),
+            min_arrived: min_arrived(state, sea, land),
+            eligible: eligible_ships_in_sea(&state.rules, &state.board, state.current_power, sea).collect(),
         });
     }
     Some((land, seas))
 }
 
 /// Whether the attacker must choose firers before this land battle's opening fire.
-pub fn land_needs_bombardment_select(
-    catalogs: &Catalogs,
-    turn_history: &TurnHistory,
-    placements: &BoardPlacements,
-    current: PowerId,
-    board: &BoardTopology,
-    land: TerritoryId,
-) -> bool {
-    board.neighbors(land).iter().copied().any(|sea| {
-        turn_history.combat_unloaded_between(sea, land)
-            && !turn_history.has_combat_concluded(sea)
-            && eligible_ships_in_sea(catalogs, placements, current, sea).next().is_some()
-    })
+pub fn land_needs_bombardment_select(state: &GameState, land: TerritoryId) -> bool {
+    state.board.fighting_stacks_at(land).filter_units(&state.rules, BattleSide::defending(state.current_power)).has_any()
+        && state.rules.board.neighbors(land).iter().copied().any(|sea| {
+            state.turn_history.combat_unloaded_between(sea, land)
+                && !state.turn_history.has_combat_concluded(sea)
+                && eligible_ships_in_sea(&state.rules, &state.board, state.current_power, sea).next().is_some()
+        })
 }
 
-pub fn apply_selection<'a>(state: &mut GameState, board: &BoardTopology, selections: &[BombardSelection]) -> Result<(), CombatError> {
+pub fn apply_selection(state: &mut GameState, selections: &[BombardSelection]) -> Result<(), CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     if battle.kind != BattleKind::Amphibious || battle.amphibious_target.is_some() {
         return Err(CombatError::InvalidBombardmentSelection);
     }
     let land = battle.territory;
-    validate_selection(state, board, land, selections)?;
-    mark_fired(&state.catalogs, &mut state.board, selections)
+    validate_selection(state, land, selections)?;
+    mark_fired(&state.rules, &mut state.board, selections)
 }
 
-fn validate_selection<'a>(state: &GameState, board: &BoardTopology, land: TerritoryId, selections: &[BombardSelection]) -> Result<(), CombatError> {
+fn validate_selection(state: &GameState, land: TerritoryId, selections: &[BombardSelection]) -> Result<(), CombatError> {
     for selection in selections {
         if selection.land != land {
             return Err(CombatError::InvalidBombardmentSelection);
@@ -91,14 +85,14 @@ fn validate_selection<'a>(state: &GameState, board: &BoardTopology, land: Territ
         if state.turn_history.has_combat_concluded(selection.sea) {
             return Err(CombatError::InvalidBombardmentSelection);
         }
-        if !is_eligible_firer(&state.catalogs, state.current_power, &selection.stack) {
+        if !is_eligible_firer(&state.rules, state.current_power, &selection.stack) {
             return Err(CombatError::InvalidBombardmentSelection);
         }
     }
 
     let mut scratch = state.board.clone();
     for selection in selections {
-        scratch.take_stack(&state.catalogs, selection.sea, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
+        scratch.take_stack(&state.rules, selection.sea, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
     }
 
     let mut selected_total: BTreeMap<TerritoryId, u16> = BTreeMap::new();
@@ -112,17 +106,17 @@ fn validate_selection<'a>(state: &GameState, board: &BoardTopology, land: Territ
         }
     }
 
-    let land_territory = *land.resolve(&state.catalogs);
-    for sea in state.invading_sea_zones(land_territory.id, board) {
+    let land_territory = *land.resolve(&state.rules);
+    for sea in state.invading_sea_zones(land_territory.id) {
         if state.turn_history.has_combat_concluded(sea) {
             continue;
         }
-        let cap = state.turn_history.combat_unload_count(sea, land);
+        let cap = state.turn_history.combat_unload_count(&state.rules, sea, land);
         let selected = selected_total.get(&sea).copied().unwrap_or(0);
         if selected > cap {
             return Err(CombatError::BombardOverCap { sea, land, selected, cap });
         }
-        let min_arrived = min_arrived(state, board, sea, land);
+        let min_arrived = min_arrived(state, sea, land);
         let arrived = selected_arrived.get(&sea).copied().unwrap_or(0);
         if arrived < min_arrived {
             return Err(CombatError::BombardBelowMinArrived {
@@ -136,84 +130,82 @@ fn validate_selection<'a>(state: &GameState, board: &BoardTopology, land: Territ
     Ok(())
 }
 
-fn mark_fired<'a>(catalogs: &Catalogs, board: &mut BoardPlacements, selections: &[BombardSelection]) -> Result<(), CombatError> {
+fn mark_fired(rules: &Rules, board: &mut BoardPlacements, selections: &[BombardSelection]) -> Result<(), CombatError> {
     for selection in selections {
-        board.take_stack(catalogs, selection.sea, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
-        let mut fired = selection.stack.clone().with_moved(catalogs, true);
-        if let Some(bombarded) = fired.abilities_mut(catalogs).bombarded_mut() {
+        board.take_stack(rules, selection.sea, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
+        let mut fired = selection.stack.clone().with_moved(rules, true);
+        if let Ok(bombarded) = fired.bombarded_mut(rules) {
             *bombarded = true;
         }
-        let sea = *selection.sea.resolve(&catalogs);
-        board.add_stack(catalogs, sea, fired).map_err(|_| CombatError::InvalidBombardmentSelection)?;
+        let sea = *selection.sea.resolve(&rules);
+        board.add_stack(rules, sea, fired).map_err(|_| CombatError::InvalidBombardmentSelection)?;
     }
-    board.consolidate_stacks(catalogs);
+    board.consolidate_stacks(rules);
     Ok(())
 }
 
-pub(crate) fn min_arrived(state: &GameState, board: &BoardTopology, sea: TerritoryId, land: TerritoryId) -> u16 {
-    let arrived = eligible_ships_in_sea(&state.catalogs, &state.board, state.current_power, sea)
+pub(crate) fn min_arrived(state: &GameState, sea: TerritoryId, land: TerritoryId) -> u16 {
+    let arrived = eligible_ships_in_sea(&state.rules, &state.board, state.current_power, sea)
         .filter(|stack| stack.moved)
         .map(|stack| stack.count)
         .fold(0u16, u16::saturating_add);
-    let other_cap = remaining_other_unload_cap(state, board, sea, land);
+    let other_cap = remaining_other_unload_cap(state, sea, land);
     arrived.saturating_sub(other_cap)
 }
 
-fn remaining_other_unload_cap(state: &GameState, board: &BoardTopology, sea: TerritoryId, this_land: TerritoryId) -> u16 {
+fn remaining_other_unload_cap(state: &GameState, sea: TerritoryId, this_land: TerritoryId) -> u16 {
     let mut cap = 0u16;
-    for &(from, land, count) in &state.turn_history.combat_unloads {
-        if from != sea || land == this_land {
+    for mv in &state.turn_history.combat_unloads.moves {
+        let Some(MoveAction::Unload(land)) = mv.path().first() else { continue };
+        if mv.origin != sea || *land == this_land {
             continue;
         }
-        let other = board.territory(land);
-        if state.next_amphibious_step(other, board).is_some() {
+        let other = *state.rules.board.expect_territory(*land);
+        if state.next_amphibious_step(other).is_some() {
+            let count: u16 = mv.stack.cargo(&state.rules).map_or(0, |cargo| cargo.iter().map(|stack| stack.count).sum());
             cap = cap.saturating_add(count);
         }
     }
     cap
 }
 
-pub(crate) fn eligible_ships_in_sea<'a>(
-    catalogs: &Catalogs,
-    board: &'a BoardPlacements,
-    current: PowerId,
-    sea: TerritoryId,
-) -> impl Iterator<Item = &'a UnitStack> {
-    board.stacks_in(sea).iter().filter(move |stack| is_eligible_firer(catalogs, current, stack))
+pub(crate) fn eligible_ships_in_sea<'a>(rules: &Rules, board: &'a BoardPlacements, current: PowerId, sea: TerritoryId) -> impl Iterator<Item = &'a UnitStack> {
+    board.stacks_in(sea).iter().filter(move |stack| is_eligible_firer(rules, current, stack))
 }
 
-fn is_eligible_firer(catalogs: &Catalogs, current: PowerId, stack: &UnitStack) -> bool {
-    stack.power == current && stack.unit.resolve(&catalogs).bombard_attack().is_some() && stack.abilities(catalogs).bombarded() != Some(true)
+fn is_eligible_firer(rules: &Rules, current: PowerId, stack: &UnitStack) -> bool {
+    stack.power == current && stack.unit.resolve(&rules).bombard_attack().is_some() && stack.bombarded(rules) != Ok(true)
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
-    use crate::domain::ruleset::test::GameConfigBuilder;
+    use crate::domain::rules::test::GameConfigBuilder;
 
     use super::*;
     use crate::action::NextPhaseError;
     use crate::domain::api::convert::test::{
         bombard_selection, press, resolve_combat_kind, select_attacker_casualties, select_bombard_casualty, select_bombardment, select_defender_casualties,
     };
-    use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
+    use crate::domain::api::convert::test::{unit_stacks_single, unload_tail_move, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory as ApiTerritory, Unit as ApiUnit, UnitAbility, UnitDomain};
-    use crate::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
+    use crate::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::{CatalogResolved, Power, PowerId, Territory, TerritoryId, Unit, UnitId};
     use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::stack::BattleSide;
     use crate::domain::stack::BoardLayer;
+    use crate::domain::stack::{UnitMove, UnitMoves};
     use crate::random::test::TestGameRng;
     use std::collections::BTreeSet;
 
-    const CHANNEL: u16 = 0;
-    const BEACH: u16 = 1;
-    const RED_SEA: u16 = 2;
-    const INFANTRY: u16 = 0;
-    const BATTLESHIP: u16 = 1;
-    const DESTROYER: u16 = 2;
-    const SECOND: u16 = 3;
+    const CHANNEL: TerritoryId = TerritoryId(0);
+    const BEACH: TerritoryId = TerritoryId(1);
+    const RED_SEA: TerritoryId = TerritoryId(2);
+    const INFANTRY: UnitId = UnitId(0);
+    const BATTLESHIP: UnitId = UnitId(1);
+    const DESTROYER: UnitId = UnitId(2);
+    const SECOND: TerritoryId = TerritoryId(3);
+    const TRANSPORT: UnitId = UnitId(3);
 
     fn bombard_select_config() -> GameConfig {
         GameConfigBuilder::new("bombard-select")
@@ -223,6 +215,7 @@ mod tests {
                 UNIT_INFANTRY.clone(),
                 ApiUnit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
                 UNIT_DESTROYER.clone(),
+                UNIT_TRANSPORT.clone(),
             ])
             .catalog_territories(vec![
                 ApiTerritory::sea(),
@@ -234,62 +227,62 @@ mod tests {
             .expect_build("bombard-select ruleset")
     }
 
-    fn power<'a>(game_config: &'a GameConfig, id: u16) -> Power {
-        *game_config.try_catalogs().expect("validated").expect_power(PowerId::new(id))
+    fn power(game_config: &GameConfig, id: impl Into<PowerId>) -> Power {
+        *game_config.try_rules().expect("validated").expect_power(id.into())
     }
 
-    fn unit(game_config: &GameConfig, id: u16) -> Unit {
-        game_config.try_catalogs().expect("validated").expect_unit(UnitId::new(id)).clone()
+    fn unit(game_config: &GameConfig, id: impl Into<UnitId>) -> Unit {
+        game_config.try_rules().expect("validated").expect_unit(id.into()).clone()
     }
 
-    fn territory<'a>(game_config: &'a GameConfig, id: u16) -> Territory {
-        game_config.try_catalogs().expect("validated").expect_territory(TerritoryId::new(id)).clone()
+    fn territory(game_config: &GameConfig, id: impl Into<TerritoryId>) -> Territory {
+        game_config.try_rules().expect("validated").expect_territory(id.into()).clone()
     }
 
-    fn place<'a>(state: &mut GameState, at: Territory, power: Power, unit: Unit, count: u16, moved: bool) {
-        let catalogs = state.catalogs.clone();
-        state.board.layer_mut(BoardLayer::Default).merge(&catalogs, at, UnitStack::new(power, unit, count).with_moved(&catalogs, moved)).unwrap();
+    fn place(state: &mut GameState, at: Territory, power: Power, unit: Unit, count: u16, moved: bool) {
+        let rules = state.rules.clone();
+        state.board.layer_mut(BoardLayer::Default).merge(&rules, at, UnitStack::new(power, unit, count).with_moved(&rules, moved)).unwrap();
     }
 
-    fn set_unload<'a>(state: &mut GameState, count: u16) {
-        state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), count)];
+    /// Build a tail unload move: a transport carrying `count` infantry, resting at `sea`,
+    /// unloading at `land` — mirrors what `TurnHistory::record_combat_unit_move` would have
+    /// recorded for a real combat-move unload.
+    fn unload_move(game_config: &GameConfig, sea: impl Into<TerritoryId>, land: impl Into<TerritoryId>, count: u16) -> UnitMove {
+        let rules = game_config.try_rules().expect("validated");
+        let carrier = wire_stack_carrier(power(game_config, RED).id, TRANSPORT, unit_stacks_single(wire_stack_new(RED, INFANTRY, count)));
+        unload_tail_move(&rules, sea, land, carrier)
     }
 
-    fn beach_assault<'a>(game_config: &'a GameConfig, state: &mut GameState, unload: u16) {
+    fn set_unload(game_config: &GameConfig, state: &mut GameState, count: u16) {
+        state.turn_history.combat_unloads = UnitMoves::new(vec![unload_move(game_config, CHANNEL, BEACH, count)]);
+    }
+
+    fn beach_assault(game_config: &GameConfig, state: &mut GameState, unload: u16) {
         let beach = territory(game_config, BEACH);
         let red = power(game_config, RED);
         let blue = power(game_config, BLUE);
         place(state, beach, red, unit(game_config, INFANTRY), unload, false);
         place(state, beach, blue, unit(game_config, INFANTRY), 1, false);
-        set_unload(state, unload);
+        set_unload(game_config, state, unload);
         state.phase = TurnPhase::CombatSelectBattle;
     }
 
     fn wire_from_sea(game_config: &GameConfig, state: &GameState, sea: Territory) -> crate::domain::api::openapi_gen::UnitStack {
-        let stack = state.board.stacks_in(sea.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP)).expect("battleship in sea");
-        UnitStack::to_wire(&game_config.try_catalogs().expect("validated"), stack)
+        let stack = state.board.stacks_in(sea.id).iter().find(|s| s.unit == BATTLESHIP).expect("battleship in sea");
+        UnitStack::to_wire(&game_config.try_rules().expect("validated"), stack)
     }
 
     #[test]
     fn land_battle_pauses_for_select_when_unfought_sea_has_ships() {
         let mut rng = TestGameRng::new();
         let game_config = bombard_select_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let channel = territory(&game_config, CHANNEL);
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         beach_assault(&game_config, &mut state, 1);
         place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, false);
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &resolve_combat_kind(BEACH, BattleKind::Amphibious), &mut rng).unwrap();
         assert_eq!(
             state.phase,
             TurnPhase::Combat {
@@ -303,31 +296,14 @@ mod tests {
     fn empty_select_is_legal_for_staying_only_ships() {
         let mut rng = TestGameRng::new();
         let game_config = bombard_select_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let channel = territory(&game_config, CHANNEL);
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         beach_assault(&game_config, &mut state, 1);
         place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, false);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &resolve_combat_kind(BEACH, BattleKind::Amphibious), &mut rng).unwrap();
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(Vec::new()),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &select_bombardment(Vec::new()), &mut rng).unwrap();
         assert_ne!(
             state.phase,
             TurnPhase::Combat {
@@ -340,9 +316,9 @@ mod tests {
                 step: CombatStep::BombardCasualties
             }
         );
-        let staying = state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP)).unwrap();
+        let staying = state.board.stacks_in(channel.id).iter().find(|s| s.unit == BATTLESHIP).unwrap();
         assert!(!staying.moved);
-        assert_eq!(staying.abilities(&catalogs).bombarded(), Some(false));
+        assert_eq!(staying.bombarded(&rules), Ok(false));
     }
 
     #[test]
@@ -350,36 +326,19 @@ mod tests {
         let mut rng = TestGameRng::new();
         rng.constant(HIT);
         let game_config = bombard_select_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let channel = territory(&game_config, CHANNEL);
         let beach = territory(&game_config, BEACH);
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         beach_assault(&game_config, &mut state, 1);
         place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, false);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &resolve_combat_kind(BEACH, BattleKind::Amphibious), &mut rng).unwrap();
 
         let stack = wire_from_sea(&game_config, &state, channel);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]),
-                &mut rng,
-            )
-            .unwrap();
-        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP)).unwrap();
+        state.play_wire(&rules, &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]), &mut rng).unwrap();
+        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit == BATTLESHIP).unwrap();
         assert!(fired.moved);
-        assert_eq!(fired.abilities(&catalogs).bombarded(), Some(true));
+        assert_eq!(fired.bombarded(&rules), Ok(true));
         assert_eq!(
             state.phase,
             TurnPhase::Combat {
@@ -392,36 +351,19 @@ mod tests {
     fn omitting_an_arrived_ship_is_rejected() {
         let mut rng = TestGameRng::new();
         let game_config = bombard_select_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let channel = territory(&game_config, CHANNEL);
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         beach_assault(&game_config, &mut state, 1);
         place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, true);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &resolve_combat_kind(BEACH, BattleKind::Amphibious), &mut rng).unwrap();
 
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(Vec::new()),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&rules, &select_bombardment(Vec::new()), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::Combat(CombatError::BombardBelowMinArrived {
-                sea: TerritoryId::new(CHANNEL),
-                land: TerritoryId::new(BEACH),
+                sea: CHANNEL,
+                land: BEACH,
                 selected: 0,
                 min: 1,
             })
@@ -432,38 +374,21 @@ mod tests {
     fn over_cap_selection_is_rejected() {
         let mut rng = TestGameRng::new();
         let game_config = bombard_select_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let channel = territory(&game_config, CHANNEL);
         let beach = territory(&game_config, BEACH);
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         beach_assault(&game_config, &mut state, 1);
         place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 2, false);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &resolve_combat_kind(BEACH, BattleKind::Amphibious), &mut rng).unwrap();
 
         let stack = wire_from_sea(&game_config, &state, channel);
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&rules, &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::Combat(CombatError::BombardOverCap {
-                sea: TerritoryId::new(CHANNEL),
-                land: TerritoryId::new(BEACH),
+                sea: CHANNEL,
+                land: BEACH,
                 selected: 2,
                 cap: 1,
             })
@@ -474,24 +399,15 @@ mod tests {
     fn fought_sea_skips_select_even_with_ships_present() {
         let mut rng = TestGameRng::new();
         let game_config = bombard_select_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let channel = territory(&game_config, CHANNEL);
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         beach_assault(&game_config, &mut state, 1);
         place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, true);
-        state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 1)];
-        state.turn_history.concluded_combats = BTreeSet::from([TerritoryId::new(CHANNEL)]);
+        state.turn_history.combat_unloads = UnitMoves::new(vec![unload_move(&game_config, CHANNEL, BEACH, 1)]);
+        state.turn_history.concluded_combats = BTreeSet::from([CHANNEL]);
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &resolve_combat_kind(BEACH, BattleKind::Amphibious), &mut rng).unwrap();
         assert_ne!(
             state.phase,
             TurnPhase::Combat {
@@ -511,27 +427,18 @@ mod tests {
         let mut rng = TestGameRng::new();
         rng.constant(HIT);
         let game_config = bombard_select_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let channel = territory(&game_config, CHANNEL);
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         beach_assault(&game_config, &mut state, 1);
         place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, false);
         place(&mut state, channel, power(&game_config, BLUE), unit(&game_config, DESTROYER), 1, false);
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
-                &mut rng,
-            )
-            .unwrap();
-        assert_eq!(state.active_battle.as_ref().unwrap().territory, TerritoryId::new(CHANNEL));
-        assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(CHANNEL)));
+        state.play_wire(&rules, &resolve_combat_kind(BEACH, BattleKind::Amphibious), &mut rng).unwrap();
+        assert_eq!(state.active_battle.as_ref().unwrap().territory, CHANNEL);
+        assert!(!state.turn_history.has_combat_concluded(CHANNEL));
 
-        while state.active_battle.as_ref().map(|b| b.territory) == Some(TerritoryId::new(CHANNEL)) {
+        while state.active_battle.as_ref().map(|b| b.territory) == Some(CHANNEL) {
             match state.phase {
                 TurnPhase::Combat {
                     step:
@@ -541,13 +448,10 @@ mod tests {
                         },
                 } => {
                     let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
-                    let blue_left =
-                        state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
+                    let blue_left = state.board.stacks_in(CHANNEL).iter().filter(|s| s.power == BLUE).map(|s| s.count).sum::<u16>();
                     state
                         .play_wire(
-                            &catalogs,
-                            &ruleset,
-                            &GameConfigOptionalRules::default(),
+                            &rules,
                             &select_defender_casualties(if hits > 0 && blue_left > 0 {
                                 unit_stacks_single(wire_stack_new(BLUE, DESTROYER, hits.min(blue_left)))
                             } else {
@@ -565,13 +469,10 @@ mod tests {
                         },
                 } => {
                     let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
-                    let red_left =
-                        state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
+                    let red_left = state.board.stacks_in(CHANNEL).iter().filter(|s| s.power == RED).map(|s| s.count).sum::<u16>();
                     state
                         .play_wire(
-                            &catalogs,
-                            &ruleset,
-                            &GameConfigOptionalRules::default(),
+                            &rules,
                             &select_attacker_casualties(if hits > 0 && red_left > 0 {
                                 unit_stacks_single(wire_stack_new(RED, BATTLESHIP, hits.min(red_left)))
                             } else {
@@ -584,13 +485,13 @@ mod tests {
                 TurnPhase::Combat {
                     step: CombatStep::AttackerDecision,
                 } => {
-                    state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &press(), &mut rng).unwrap();
+                    state.play_wire(&rules, &press(), &mut rng).unwrap();
                 }
                 other => panic!("unexpected sea-battle phase {other:?}"),
             }
         }
 
-        assert!(state.turn_history.has_combat_concluded(TerritoryId::new(CHANNEL)));
+        assert!(state.turn_history.has_combat_concluded(CHANNEL));
         assert_ne!(
             state.phase,
             TurnPhase::Combat {
@@ -603,19 +504,10 @@ mod tests {
     fn select_bombardment_rejects_wrong_phase() {
         let mut rng = TestGameRng::new();
         let game_config = bombard_select_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         state.phase = TurnPhase::CombatSelectBattle;
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(Vec::new()),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&rules, &select_bombardment(Vec::new()), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {
@@ -629,38 +521,19 @@ mod tests {
         let mut rng = TestGameRng::new();
         rng.constant(HIT);
         let game_config = bombard_select_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let channel = territory(&game_config, CHANNEL);
         let beach = territory(&game_config, BEACH);
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         beach_assault(&game_config, &mut state, 1);
         place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 2, false);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &resolve_combat_kind(BEACH, BattleKind::Amphibious), &mut rng).unwrap();
 
         let mut stack = wire_from_sea(&game_config, &state, channel);
         stack.count = 1;
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]),
-                &mut rng,
-            )
-            .unwrap();
-        let fired =
-            state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP) && s.abilities(&catalogs).bombarded() == Some(true)).unwrap();
-        let unfired =
-            state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP) && s.abilities(&catalogs).bombarded() != Some(true)).unwrap();
+        state.play_wire(&rules, &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]), &mut rng).unwrap();
+        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit == BATTLESHIP && s.bombarded(&rules) == Ok(true)).unwrap();
+        let unfired = state.board.stacks_in(channel.id).iter().find(|s| s.unit == BATTLESHIP && s.bombarded(&rules) != Ok(true)).unwrap();
         assert_eq!(fired.count, 1);
         assert!(fired.moved);
         assert_eq!(unfired.count, 1);
@@ -678,48 +551,31 @@ mod tests {
         let mut rng = TestGameRng::new();
         rng.constant(HIT);
         let game_config = bombard_select_config();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let channel = territory(&game_config, CHANNEL);
         let beach = territory(&game_config, BEACH);
         let second = territory(&game_config, SECOND);
         let red = power(&game_config, RED);
         let blue = power(&game_config, BLUE);
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         place(&mut state, beach, red, unit(&game_config, INFANTRY), 1, false);
         place(&mut state, beach, blue, unit(&game_config, INFANTRY), 1, false);
         place(&mut state, second, red, unit(&game_config, INFANTRY), 1, false);
         place(&mut state, second, blue, unit(&game_config, INFANTRY), 1, false);
         place(&mut state, channel, red, unit(&game_config, BATTLESHIP), 2, true);
-        state.turn_history.combat_unloads = vec![
-            (TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 1),
-            (TerritoryId::new(CHANNEL), TerritoryId::new(SECOND), 1),
-        ];
+        state.turn_history.combat_unloads = UnitMoves::new(vec![
+            unload_move(&game_config, CHANNEL, BEACH, 1),
+            unload_move(&game_config, CHANNEL, SECOND, 1),
+        ]);
         state.phase = TurnPhase::CombatSelectBattle;
 
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
-                &mut rng,
-            )
-            .unwrap();
-        let empty = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(Vec::new()),
-                &mut rng,
-            )
-            .unwrap_err();
+        state.play_wire(&rules, &resolve_combat_kind(BEACH, BattleKind::Amphibious), &mut rng).unwrap();
+        let empty = state.play_wire(&rules, &select_bombardment(Vec::new()), &mut rng).unwrap_err();
         assert_eq!(
             empty,
             NextPhaseError::Combat(CombatError::BombardBelowMinArrived {
-                sea: TerritoryId::new(CHANNEL),
-                land: TerritoryId::new(BEACH),
+                sea: CHANNEL,
+                land: BEACH,
                 selected: 0,
                 min: 1,
             })
@@ -727,58 +583,22 @@ mod tests {
 
         let mut stack = wire_from_sea(&game_config, &state, channel);
         stack.count = 1;
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]), &mut rng).unwrap();
         assert_eq!(
-            state
-                .board
-                .stacks_in(channel.id)
-                .iter()
-                .filter(|s| s.unit == UnitId::new(BATTLESHIP) && s.abilities(&catalogs).bombarded() == Some(true))
-                .map(|s| s.count)
-                .sum::<u16>(),
+            state.board.stacks_in(channel.id).iter().filter(|s| s.unit == BATTLESHIP && s.bombarded(&rules) == Ok(true)).map(|s| s.count).sum::<u16>(),
             1
         );
         assert_eq!(
-            state
-                .board
-                .stacks_in(channel.id)
-                .iter()
-                .filter(|s| s.unit == UnitId::new(BATTLESHIP) && s.abilities(&catalogs).bombarded() != Some(true))
-                .map(|s| s.count)
-                .sum::<u16>(),
+            state.board.stacks_in(channel.id).iter().filter(|s| s.unit == BATTLESHIP && s.bombarded(&rules) != Ok(true)).map(|s| s.count).sum::<u16>(),
             1
         );
 
         rng.constant(MISS);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombard_casualty(BLUE, INFANTRY, 1),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
         assert!(state.active_battle.is_none());
 
         state.phase = TurnPhase::CombatSelectBattle;
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &resolve_combat_kind(TerritoryId::new(SECOND), BattleKind::Amphibious),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(&rules, &resolve_combat_kind(SECOND, BattleKind::Amphibious), &mut rng).unwrap();
         assert_eq!(
             state.phase,
             TurnPhase::Combat {
@@ -786,28 +606,22 @@ mod tests {
             }
         );
 
-        let fired =
-            state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP) && s.abilities(&catalogs).bombarded() == Some(true)).unwrap();
+        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit == BATTLESHIP && s.bombarded(&rules) == Ok(true)).unwrap();
         let fired_err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(vec![bombard_selection(channel.id, second.id, UnitStack::to_wire(&catalogs, fired))]),
+                &rules,
+                &select_bombardment(vec![bombard_selection(channel.id, second.id, UnitStack::to_wire(&rules, fired))]),
                 &mut rng,
             )
             .unwrap_err();
         assert_eq!(fired_err, NextPhaseError::Combat(CombatError::InvalidBombardmentSelection));
 
-        let remaining =
-            state.board.stacks_in(channel.id).iter().find(|s| s.unit == UnitId::new(BATTLESHIP) && s.abilities(&catalogs).bombarded() != Some(true)).unwrap();
+        let remaining = state.board.stacks_in(channel.id).iter().find(|s| s.unit == BATTLESHIP && s.bombarded(&rules) != Ok(true)).unwrap();
         rng.constant(HIT);
         state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &select_bombardment(vec![bombard_selection(channel.id, second.id, UnitStack::to_wire(&catalogs, remaining))]),
+                &rules,
+                &select_bombardment(vec![bombard_selection(channel.id, second.id, UnitStack::to_wire(&rules, remaining))]),
                 &mut rng,
             )
             .unwrap();
@@ -817,6 +631,6 @@ mod tests {
                 step: CombatStep::BombardCasualties
             }
         );
-        assert!(state.board.stacks_in(channel.id).iter().all(|s| s.unit != UnitId::new(BATTLESHIP) || s.abilities(&catalogs).bombarded() == Some(true)));
+        assert!(state.board.stacks_in(channel.id).iter().all(|s| s.unit != BATTLESHIP || s.bombarded(&rules) == Ok(true)));
     }
 }

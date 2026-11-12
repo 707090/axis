@@ -1,0 +1,13 @@
+type: object
+required: [room, link_token]
+additionalProperties: false
+properties:
+  room:
+    $ref: './Room.yaml'
+  link_token:
+    type: string
+    minLength: 1
+    description: >
+      One-time plaintext token for link accept. Not stored on Room; accept
+      sends this value. Room invites expose only token_hash.
+description: Link invite created.

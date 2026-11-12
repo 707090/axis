@@ -3,19 +3,22 @@ use std::collections::BTreeMap;
 use crate::domain::api::convert::wire_stack_count;
 use crate::domain::api::openapi_gen::{self, Alliance, GameConfig, GameConfigStrings, Power, Structure, Territory, Unit};
 use crate::domain::board::CanalSpec;
-use crate::domain::catalog::{AllianceId, CatalogStrings, Catalogs, PowerId, StructureId, TerritoryId, UnitId};
+use crate::domain::catalog::{AllianceId, CatalogStrings, PowerId, StructureId, TechId, TerritoryId, UnitId};
+use crate::domain::rules::{Rules, Victory};
+use crate::domain::structure::test::strategic_bombing_source;
 
-/// Build an OpenAPI game-config document from already-parsed catalog and ruleset pieces.
+/// Build an OpenAPI game-config document from already-parsed catalog maps and board pieces.
 ///
-/// `catalogs` is a borrowed view used only to clone values into wire maps.
+/// `rules` is a borrowed view used only to clone values into wire maps. After assemble,
+/// callers should [`GameConfig::validate`] / [`GameConfig::try_rules`] to project domain [`Rules`](crate::domain::rules::Rules).
 pub(crate) fn assemble_game_config(
-    catalogs: &Catalogs,
+    rules: &Rules,
     name: impl Into<String>,
     edges: impl IntoIterator<Item = (TerritoryId, TerritoryId)>,
     canals: &[CanalSpec],
     unit_setup: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     structure_setup: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
-    victory_cities_to_win: &BTreeMap<AllianceId, u16>,
+    victory: &openapi_gen::Victory,
 ) -> GameConfig {
     let wire_edges = edges
         .into_iter()
@@ -40,22 +43,31 @@ pub(crate) fn assemble_game_config(
         if additional_properties.is_empty() {
             None
         } else {
-            Some(openapi_gen::BoardTopologyOverlayCanals { additional_properties })
+            Some(openapi_gen::BoardOverlayCanals { additional_properties })
         }
     };
+    let maps = rules.to_wire_maps();
     GameConfig {
-        catalogs: catalogs.to_openapi_maps(),
-        ruleset: openapi_gen::Ruleset {
-            name: name.into(),
-            board: openapi_gen::BoardTopology { edges: wire_edges, canals },
-            unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(unit_setup),
-            structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(structure_setup),
-            victory_cities_to_win: openapi_gen::RulesetOverlayVictoryCitiesToWin {
-                additional_properties: victory_cities_to_win.iter().map(|(alliance, threshold)| (alliance.get().to_string(), *threshold)).collect(),
+        name: name.into(),
+        rules: openapi_gen::Rules {
+            alliances: maps.alliances,
+            powers: maps.powers,
+            units: maps.units,
+            structures: maps.structures,
+            techs: maps.techs,
+            board: openapi_gen::Board {
+                territories: maps.territories,
+                edges: wire_edges,
+                canals,
             },
+            victory: victory.clone(),
+            options: None,
+        },
+        setup: openapi_gen::Setup {
+            units: crate::domain::api::convert::setup_units_to_wire(unit_setup),
+            structures: crate::domain::api::convert::setup_structures_to_wire(structure_setup),
         },
         geometry: None,
-        optional_rules: None,
         strings: None,
     }
 }
@@ -69,16 +81,16 @@ impl GameConfig {
             StructureAbilityMobilizeAbility, StructureCap, TerritoryTrait, UnitAbility, UnitAbilityTag, UnitDomain,
         };
 
-        const AXIS: u16 = 0;
-        const ALLIES: u16 = 1;
-        const RED: u16 = 0;
-        const BLUE: u16 = 1;
-        const INFANTRY: u16 = 0;
-        const FIGHTER: u16 = 1;
-        const TRANSPORT: u16 = 2;
-        const EASTLAND: u16 = 0;
-        const WESTLAND: u16 = 1;
-        const NARROW_SEA: u16 = 2;
+        const AXIS: AllianceId = AllianceId(0);
+        const ALLIES: AllianceId = AllianceId(1);
+        const RED: PowerId = PowerId(0);
+        const BLUE: PowerId = PowerId(1);
+        const INFANTRY: UnitId = UnitId(0);
+        const FIGHTER: UnitId = UnitId(1);
+        const TRANSPORT: UnitId = UnitId(2);
+        const EASTLAND: TerritoryId = TerritoryId(0);
+        const WESTLAND: TerritoryId = TerritoryId(1);
+        const NARROW_SEA: TerritoryId = TerritoryId(2);
 
         let alliances: BTreeMap<_, _> = [Alliance::new(), Alliance::new()]
             .into_iter()
@@ -92,7 +104,12 @@ impl GameConfig {
             .collect();
         let units: BTreeMap<_, _> = [
             Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-            Unit::new(UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
+            Unit::new(
+                UnitDomain::Air,
+                CombatStats::new(3, 4, 4, 10),
+                HitConstraint::Any,
+                [UnitAbility::stat_adjustment_attack(1, 0), UnitAbility::stat_adjustment_movement(1, 2)],
+            ),
             Unit::new(
                 UnitDomain::Sea,
                 CombatStats::new(0, 0, 2, 7),
@@ -106,18 +123,43 @@ impl GameConfig {
                             CargoSlot {
                                 min: 0,
                                 max: 1,
-                                filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
+                                filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY.0] }),
                             },
                             CargoSlot {
                                 min: 0,
                                 max: 1,
-                                filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
+                                filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY.0] }),
                             },
                         ],
                     }]),
+                    UnitAbility::stat_adjustment_cost(-1, 3),
                 ],
             ),
-            Unit::new(UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, []),
+            Unit::new(
+                UnitDomain::Sea,
+                CombatStats::new(2, 2, 2, 8),
+                HitConstraint::Any,
+                [UnitAbility::stat_adjustment_cost(-2, 3)],
+            ),
+            Unit::new(
+                UnitDomain::Air,
+                CombatStats::new(4, 1, 6, 12),
+                HitConstraint::Any,
+                [UnitAbility::named(UnitAbilityTag::StrategicBomber), UnitAbility::stat_adjustment_movement(1, 2)],
+            ),
+            Unit::new(
+                UnitDomain::Sea,
+                CombatStats::new(2, 1, 2, 6),
+                HitConstraint::Sea,
+                [
+                    UnitAbility::named(UnitAbilityTag::Submersible).suppressed(UnitAbilityTag::AntiSubmarine),
+                    UnitAbility::named(UnitAbilityTag::FirstStrike).suppressed(UnitAbilityTag::AntiSubmarine),
+                    UnitAbility::named(UnitAbilityTag::Passive),
+                    UnitAbility::named(UnitAbilityTag::SubnauticalMovement).suppressed(UnitAbilityTag::AntiSubmarine),
+                    UnitAbility::stat_adjustment_attack(1, 1),
+                    UnitAbility::stat_adjustment_cost(-1, 3),
+                ],
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -137,11 +179,12 @@ impl GameConfig {
             [
                 StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
                     ability: StructureAbilityMobilizeAbility::Mobilize,
-                    cap: StructureCap::TerritoryIpc,
+                    cap: StructureCap::territory_ipc(),
                 }),
                 StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
                     ability: StructureAbilityBombingTargetAbility::BombingTarget,
-                    max_damage: StructureCap::DoubleTerritoryIpc,
+                    max_damage: StructureCap::double_territory_ipc(),
+                    source: strategic_bombing_source(),
                 }),
             ],
         )]
@@ -149,9 +192,21 @@ impl GameConfig {
         .enumerate()
         .map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
         .collect();
+        let techs: BTreeMap<_, _> = [0, 1, 2, 3, 4, 7, 8u16].into_iter().map(|id| (TechId::new(id), openapi_gen::Tech {})).collect();
 
-        let catalogs =
-            Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("example catalogs must be valid");
+        let rules = Rules::from_maps(
+            &alliances,
+            &powers,
+            &units,
+            &territories,
+            &structures,
+            &techs,
+            [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+            &[],
+            Victory::default(),
+            None,
+        )
+        .expect("example rules must be valid");
 
         let stacks = [
             (EASTLAND, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),
@@ -162,46 +217,56 @@ impl GameConfig {
         let mut unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks> = BTreeMap::new();
         for (territory, stack) in stacks {
             if wire_stack_count(&stack) > 0 {
-                unit_setup.entry(TerritoryId::new(territory)).or_default().push(Box::new(stack));
+                unit_setup.entry(territory).or_default().push(Box::new(stack));
             }
         }
 
-        let victory_cities_to_win = (0..catalogs.alliances.len()).map(|index| (AllianceId::from_index(index), u16::MAX)).collect();
+        // Require both land territories — neither side starts with a win.
+        let land_ids = [EASTLAND, WESTLAND];
+        let thresholds: BTreeMap<_, _> = rules.alliances.keys().map(|&alliance| (alliance, 2)).collect();
+        let victory = Victory::control_thresholds(&land_ids, &thresholds);
         let structure_setup = BTreeMap::from([(
-            TerritoryId::new(EASTLAND),
+            EASTLAND,
             openapi_gen::StructurePlacement {
                 structure: StructureId::new(0).get(),
                 damage: 0,
             },
         )]);
-        let edges = [
-            (TerritoryId::new(EASTLAND), TerritoryId::new(NARROW_SEA)),
-            (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
-        ];
-        let mut game_config = assemble_game_config(&catalogs, "tiny", edges, &[], &unit_setup, &structure_setup, &victory_cities_to_win);
+        let edges = [(EASTLAND, NARROW_SEA), (WESTLAND, NARROW_SEA)];
+        let mut game_config = assemble_game_config(&rules, "tiny", edges, &[], &unit_setup, &structure_setup, &victory);
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         game_config.strings = Some(GameConfigStrings {
             additional_properties: BTreeMap::from([("en".to_string(), Self::example_tiny_strings())]),
         });
         game_config.validate().expect("example ruleset must be valid");
+        let _ = game_config.try_rules().expect("example projects Rules");
         game_config
     }
 
-    /// Display names for [`Self::example_tiny`] catalogs.
+    /// Display names for [`Self::example_tiny`] rules.
     pub fn example_tiny_strings() -> CatalogStrings {
         let mut strings = CatalogStrings::default();
-        strings.insert_alliance(0, "Axis");
-        strings.insert_alliance(1, "Allies");
-        strings.insert_power(0, "Red Empire");
-        strings.insert_power(1, "Blue Republic");
-        strings.insert_unit(0, "Infantry");
-        strings.insert_unit(1, "Fighter");
-        strings.insert_unit(2, "Transport");
-        strings.insert_unit(3, "Destroyer");
-        strings.insert_territory(0, "Eastland");
-        strings.insert_territory(1, "Westland");
-        strings.insert_territory(2, "Narrow Sea");
-        strings.insert_structure(0, "Industrial Complex");
+        strings.insert_alliance(0u16, "Axis");
+        strings.insert_alliance(1u16, "Allies");
+        strings.insert_power(0u16, "Red Empire");
+        strings.insert_power(1u16, "Blue Republic");
+        strings.insert_unit(0u16, "Infantry");
+        strings.insert_unit(1u16, "Fighter");
+        strings.insert_unit(2u16, "Transport");
+        strings.insert_unit(3u16, "Destroyer");
+        strings.insert_unit(4u16, "Bomber");
+        strings.insert_unit(5u16, "Submarine");
+        strings.insert_territory(0u16, "Eastland");
+        strings.insert_territory(1u16, "Westland");
+        strings.insert_territory(2u16, "Narrow Sea");
+        strings.insert_structure(0u16, "Industrial Complex");
+        strings.insert_tech(0u16, "Jet Fighters");
+        strings.insert_tech(1u16, "Super Submarines");
+        strings.insert_tech(2u16, "Long-Range Aircraft");
+        strings.insert_tech(3u16, "Improved Shipyards");
+        strings.insert_tech(4u16, "Heavy Bombers");
+        strings.insert_tech(7u16, "Increased Factory Production");
+        strings.insert_tech(8u16, "Rockets");
         strings
     }
 }

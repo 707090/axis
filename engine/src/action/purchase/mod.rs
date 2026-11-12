@@ -1,12 +1,12 @@
 mod error;
 
 use crate::domain::api::openapi_gen::UnitDomain;
-use crate::domain::board::BoardTopology;
 use crate::domain::catalog::Resolve;
 use crate::domain::purchases::Purchases;
 use crate::domain::stack::UnitPred;
 use crate::domain::state::GameState;
 use crate::domain::structure::{StructureRepairReason, purchase_deploy_caps};
+use crate::domain::tech::owned_techs;
 
 pub use error::PurchaseError;
 
@@ -15,7 +15,7 @@ pub struct PurchaseAction {
     pub orders: Purchases,
 }
 
-impl<'a> PurchaseAction {
+impl PurchaseAction {
     pub fn new(orders: Purchases) -> Self {
         Self { orders }
     }
@@ -23,16 +23,16 @@ impl<'a> PurchaseAction {
 
 struct PlannedPurchase {
     ipc_cost: u16,
-    pending: Purchases,
+    mobilization_zone: Purchases,
 }
 
-fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &PurchaseAction) -> Result<PlannedPurchase, PurchaseError> {
+fn plan_purchase(state: &GameState, action: &PurchaseAction) -> Result<PlannedPurchase, PurchaseError> {
     // Unit orders must belong to the active power and carriers must have empty cargo.
     for stack in action.orders.units.iter() {
-        if !state.current_power().matches(&state.catalogs, stack) {
+        if !state.current_power().matches(&state.rules, stack) {
             return Err(PurchaseError::ForeignPlacement);
         }
-        if stack.abilities(&state.catalogs).cargo().is_some_and(|cargo| !cargo.is_empty()) {
+        if stack.cargo(&state.rules).is_ok_and(|cargo| !cargo.is_empty()) {
             return Err(PurchaseError::NonEmptyCargo);
         }
     }
@@ -82,10 +82,10 @@ fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &Purchase
         .orders
         .units
         .iter()
-        .filter(|stack| stack.unit.resolve(&state.catalogs).domain == UnitDomain::Sea)
+        .filter(|stack| stack.unit.resolve(&state.rules).domain == UnitDomain::Sea)
         .try_fold(0u16, |acc, stack| acc.checked_add(stack.count))
         .ok_or(PurchaseError::UnitCountOverflow)?;
-    let (total_cap, sea_cap) = purchase_deploy_caps(state, board, &action.orders.repairs);
+    let (total_cap, sea_cap) = purchase_deploy_caps(state, &action.orders.repairs);
     if unit_count > total_cap {
         return Err(PurchaseError::ExceedsDeployCapacity {
             count: unit_count,
@@ -99,8 +99,9 @@ fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &Purchase
         });
     }
 
-    // Total IPC cost must fit in the wallet.
-    let ipc_cost = action.orders.total_cost(&state.catalogs).ok_or(PurchaseError::CostOverflow)?;
+    // Total IPC cost must fit in the wallet (Improved Shipyards cost deltas when owned).
+    let owned = owned_techs(&state.techs, state.current_power);
+    let ipc_cost = action.orders.total_cost(&state.rules, owned).ok_or(PurchaseError::CostOverflow)?;
     let have = state.ipc_of(state.current_power);
     if ipc_cost > have {
         return Err(PurchaseError::InsufficientIpc { need: ipc_cost, have });
@@ -108,29 +109,29 @@ fn plan_purchase<'a>(state: &GameState, board: &BoardTopology, action: &Purchase
 
     Ok(PlannedPurchase {
         ipc_cost,
-        pending: action.orders.clone(),
+        mobilization_zone: action.orders.clone(),
     })
 }
 
-/// Spend IPC on unit/structure orders and repairs, storing unplaced orders as pending.
+/// Spend IPC on unit/structure orders and repairs, storing unplaced orders in the mobilization zone.
 ///
 /// Purchase is atomic: orders and wallet balance are fully validated before any
 /// mutation. Planning checks unit ownership, carrier cargo, repair eligibility,
 /// deploy capacity, and total IPC; commit deducts IPC, applies repairs, and records
-/// pending mobilization orders only when planning succeeds.
-pub fn apply<'a>(state: &mut GameState, board: &BoardTopology, action: PurchaseAction) -> Result<(), PurchaseError> {
-    let planned = plan_purchase(state, board, &action)?;
+/// the mobilization zone only when planning succeeds.
+pub fn apply(state: &mut GameState, action: PurchaseAction) -> Result<(), PurchaseError> {
+    let planned = plan_purchase(state, &action)?;
 
     // Deduct IPC and apply immediate structure repairs.
     *state.ipc_mut_of(state.current_power) -= planned.ipc_cost;
-    for (&(territory, _structure), repair) in planned.pending.repairs.iter() {
+    for (&(territory, _structure), repair) in planned.mobilization_zone.repairs.iter() {
         if let Some(placement) = state.structures.get_mut(&territory) {
             placement.damage -= *repair;
         }
     }
 
     // Remaining orders are mobilized later in the turn.
-    state.pending_purchases = planned.pending;
+    state.mobilization_zone = planned.mobilization_zone;
     Ok(())
 }
 
@@ -142,10 +143,9 @@ mod tests {
     use crate::domain::api::convert::test::{purchase as wire_purchase, purchase_stack};
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::api::openapi_gen::GameConfigOptionalRules;
     use crate::domain::catalog::Resolve;
+    use crate::domain::catalog::UnitId;
     use crate::domain::catalog::test::*;
-    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::purchases::{Purchases, StructureRepairs};
     use crate::domain::stack::{UnitStack, UnitStacks};
@@ -153,30 +153,17 @@ mod tests {
     use crate::random::test::TestGameRng;
 
     #[test]
-    fn purchase_spends_ipc_and_sets_pending() {
+    fn purchase_spends_ipc_and_sets_mobilization_zone() {
         let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, INFANTRY, 1),
-                &mut rng,
-            )
-            .unwrap();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
-        assert_eq!(state.ipc_of(PowerId::new(RED)), 17);
+        assert_eq!(state.ipc_of(RED), 17);
         assert_eq!(
-            state.pending_purchases.units,
-            UnitStacks::single(UnitStack::new(
-                *PowerId::new(RED).resolve(&catalogs),
-                UnitId::new(INFANTRY).resolve(&catalogs).clone(),
-                1,
-            ))
+            state.mobilization_zone.units,
+            UnitStacks::single(UnitStack::new(*RED.resolve(&rules), INFANTRY.resolve(&rules).clone(), 1,))
         );
     }
 
@@ -185,11 +172,10 @@ mod tests {
         use crate::domain::catalog::StructureId;
 
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
-        let ic = StructureId::new(0).resolve(&catalogs).clone();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let eastland = EASTLAND.resolve(&rules).clone();
+        let ic = StructureId::new(0).resolve(&rules).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         let purchase = PurchaseAction::new(Purchases {
@@ -197,7 +183,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
-        apply(&mut state, &ruleset.board, purchase).unwrap();
+        apply(&mut state, purchase).unwrap();
         assert_eq!(state.ipc_of(state.current_power), 18);
         assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 0);
     }
@@ -207,11 +193,10 @@ mod tests {
         use crate::domain::catalog::StructureId;
 
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
-        let ic = StructureId::new(0).resolve(&catalogs).clone();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let eastland = EASTLAND.resolve(&rules).clone();
+        let ic = StructureId::new(0).resolve(&rules).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 1;
 
         let purchase = PurchaseAction::new(Purchases {
@@ -219,7 +204,7 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
-        let err = apply(&mut state, &ruleset.board, purchase).unwrap_err();
+        let err = apply(&mut state, purchase).unwrap_err();
         assert!(matches!(err, PurchaseError::InvalidStructureRepair { .. }));
     }
 
@@ -227,18 +212,9 @@ mod tests {
     fn purchase_rejects_foreign_power_stacks() {
         let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(BLUE, INFANTRY, 2),
-                &mut rng,
-            )
-            .unwrap_err();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let err = state.play_wire(&rules, &purchase_stack(BLUE, INFANTRY, 2), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ForeignPlacement));
     }
 
@@ -246,14 +222,11 @@ mod tests {
     fn purchase_rejects_carrier_with_cargo() {
         let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         let err = state
             .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
+                &rules,
                 &wire_purchase(unit_stacks_single(wire_stack_carrier(
                     RED,
                     TRANSPORT,
@@ -269,18 +242,9 @@ mod tests {
     fn purchase_rejects_exceeding_deploy_capacity() {
         let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, INFANTRY, 4),
-                &mut rng,
-            )
-            .unwrap_err();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let err = state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 4), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 4, cap: 3 }));
     }
 
@@ -288,25 +252,101 @@ mod tests {
     fn purchase_allows_full_deploy_capacity() {
         let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, INFANTRY, 3),
-                &mut rng,
-            )
-            .unwrap();
-        assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(3));
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 3), &mut rng).unwrap();
+        assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(3));
+    }
+
+    #[test]
+    fn increased_factory_production_raises_ipc_deploy_capacity() {
+        use std::collections::BTreeSet;
+
+        use crate::domain::tech::ids;
+
+        let mut rng = TestGameRng::new();
+        let game_config = GameConfig::example_tiny();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.techs.insert(RED, BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]));
+        // Eastland IPC 3 → 4 after +20% round-up.
+        state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 4), &mut rng).unwrap();
+        assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(4));
+
+        let mut over = GameState::from_game_config(rules.clone(), &game_config.setup);
+        over.techs.insert(RED, BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]));
+        let err = over.play_wire(&rules, &purchase_stack(RED, INFANTRY, 5), &mut rng).unwrap_err();
+        assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 5, cap: 4 }));
+    }
+
+    #[test]
+    fn increased_factory_production_raises_minor_ic_deploy_capacity() {
+        use std::collections::{BTreeMap, BTreeSet};
+
+        use crate::domain::api::openapi_gen;
+        use crate::domain::rules::test::GameConfigBuilder;
+        use crate::domain::structure::test::minor_industrial_complex;
+        use crate::domain::tech::ids;
+
+        let mut game_config = GameConfigBuilder::new("ifp-minor")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units([&UNIT_INFANTRY])
+            .land(2, RED)
+            .structure(minor_industrial_complex())
+            .structure_at(0u16, 0u16)
+            .expect_build("ifp-minor");
+        game_config.rules.techs = openapi_gen::RulesOverlayTechs {
+            additional_properties: BTreeMap::from([(ids::INCREASED_FACTORY_PRODUCTION.get().to_string(), openapi_gen::Tech {})]),
+        };
+        if let Some(en) = game_config.strings.as_mut().and_then(|s| s.additional_properties.get_mut("en")) {
+            en.insert_tech(ids::INCREASED_FACTORY_PRODUCTION.get(), "Increased Factory Production");
+        }
+        game_config.validate().expect("valid");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut rng = TestGameRng::new();
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.techs.insert(RED, BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]));
+        // Minor constant 3 → 4 (+20% ceil).
+        state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 4), &mut rng).unwrap();
+        assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(4));
+
+        let mut over = GameState::from_game_config(rules.clone(), &game_config.setup);
+        over.techs.insert(RED, BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]));
+        let err = over.play_wire(&rules, &purchase_stack(RED, INFANTRY, 5), &mut rng).unwrap_err();
+        assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 5, cap: 4 }));
+    }
+
+    #[test]
+    fn increased_factory_production_halves_structure_repair_cost() {
+        use std::collections::BTreeSet;
+
+        use crate::domain::catalog::StructureId;
+        use crate::domain::tech::ids;
+
+        let game_config = GameConfig::example_tiny();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let eastland = EASTLAND.resolve(&rules).clone();
+        let ic = StructureId::new(0).resolve(&rules).clone();
+        state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 4;
+        state.techs.insert(RED, BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]));
+
+        let purchase = PurchaseAction::new(Purchases {
+            units: UnitStacks::new(),
+            structures: Default::default(),
+            repairs: StructureRepairs::single(eastland.id, ic.id, 4),
+        });
+        apply(&mut state, purchase).unwrap();
+        // Half price: 4 damage for 2 IPC (starting wallet 20).
+        assert_eq!(state.ipc_of(state.current_power), 18);
+        assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 0);
     }
 
     #[test]
     fn purchase_rejects_exceeding_sea_deploy_capacity() {
         use crate::domain::catalog::test::{UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis, powers_red};
-        use crate::domain::ruleset::test::GameConfigBuilder;
+        use crate::domain::rules::test::GameConfigBuilder;
         use crate::domain::structure::test::industrial_complex;
 
         let mut rng = TestGameRng::new();
@@ -318,17 +358,16 @@ mod tests {
             .land(3, RED)
             .land(2, RED)
             .sea()
-            .edge(0, 1)
-            .edge(1, 2)
+            .edge(0u16, 1u16)
+            .edge(1u16, 2u16)
             .structure(industrial_complex())
-            .structure_at(0, 0)
-            .structure_at(1, 0)
+            .structure_at(0u16, 0u16)
+            .structure_at(1u16, 0u16)
             .expect_build("purchase-sea-cap");
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
 
-        let err = state.play_wire(&catalogs, &ruleset, &GameConfigOptionalRules::default(), &purchase_stack(RED, 1, 3), &mut rng).unwrap_err();
+        let err = state.play_wire(&rules, &purchase_stack(RED, 1u16, 3), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsSeaDeployCapacity { count: 3, cap: 2 }));
     }
 
@@ -336,20 +375,11 @@ mod tests {
     fn purchase_allows_full_sea_deploy_capacity() {
         let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
         // Destroyers cost 8 IPC; wallet is 20 so buy 2 (under Eastland sea cap of 3).
-        state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, DESTROYER, 2),
-                &mut rng,
-            )
-            .unwrap();
-        assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(2));
+        state.play_wire(&rules, &purchase_stack(RED, DESTROYER, 2), &mut rng).unwrap();
+        assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(2));
     }
 
     #[test]
@@ -358,33 +388,24 @@ mod tests {
 
         let mut rng = TestGameRng::new();
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let eastland = EASTLAND.resolve(&rules).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
-        let err = state
-            .play_wire(
-                &catalogs,
-                &ruleset,
-                &GameConfigOptionalRules::default(),
-                &purchase_stack(RED, INFANTRY, 2),
-                &mut rng,
-            )
-            .unwrap_err();
+        let err = state.play_wire(&rules, &purchase_stack(RED, INFANTRY, 2), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 2, cap: 1 }));
 
-        let ic = StructureId::new(0).resolve(&catalogs).clone();
-        let red = *PowerId::new(RED).resolve(&catalogs);
-        let infantry = UnitId::new(INFANTRY).resolve(&catalogs).clone();
+        let ic = StructureId::new(0).resolve(&rules).clone();
+        let red = *RED.resolve(&rules);
+        let infantry = INFANTRY.resolve(&rules).clone();
         let purchase = PurchaseAction::new(Purchases {
             units: UnitStacks::single(UnitStack::new(red, infantry, 2)),
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 1),
         });
-        apply(&mut state, &ruleset.board, purchase).unwrap();
-        assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(2));
+        apply(&mut state, purchase).unwrap();
+        assert_eq!(state.mobilization_zone.units.total_stacks_count(), Some(2));
         assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 1);
     }
 
@@ -393,11 +414,10 @@ mod tests {
         use crate::domain::catalog::StructureId;
 
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let eastland = TerritoryId::new(EASTLAND).resolve(&catalogs).clone();
-        let ic = StructureId::new(0).resolve(&catalogs).clone();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let eastland = EASTLAND.resolve(&rules).clone();
+        let ic = StructureId::new(0).resolve(&rules).clone();
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         let purchase = PurchaseAction::new(Purchases {
@@ -405,7 +425,68 @@ mod tests {
             structures: Default::default(),
             repairs: StructureRepairs::single(eastland.id, ic.id, 2),
         });
-        apply(&mut state, &ruleset.board, purchase).unwrap();
-        assert!(state.pending_purchases.units.is_empty());
+        apply(&mut state, purchase).unwrap();
+        assert!(state.mobilization_zone.units.is_empty());
+    }
+
+    fn shipyards_research_config() -> GameConfig {
+        use crate::domain::api::openapi_gen::UnitAbility;
+        use crate::domain::catalog::test::{UNIT_DESTROYER, alliances_axis, powers_red};
+        use crate::domain::rules::test::GameConfigBuilder;
+        use crate::domain::structure::test::industrial_complex;
+        use crate::domain::tech::ids;
+
+        let mut destroyer = UNIT_DESTROYER.clone();
+        destroyer.abilities.push(UnitAbility::stat_adjustment_cost(-2, ids::IMPROVED_SHIPYARDS.get()));
+        GameConfigBuilder::new("shipyards-purchase")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units([destroyer])
+            .land(3, RED)
+            .sea()
+            .edge(0u16, 1u16)
+            .structure(industrial_complex())
+            .structure_at(0u16, 0u16)
+            .expect_build("shipyards purchase")
+    }
+
+    #[test]
+    fn improved_shipyards_discount_applies_when_tech_owned() {
+        use crate::domain::tech::ids;
+        use std::collections::BTreeSet;
+
+        let game_config = shipyards_research_config();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        state.techs.insert(RED, BTreeSet::from([ids::IMPROVED_SHIPYARDS]));
+        let starting_ipc = state.ipc_of(RED);
+        let destroyer_cost = rules.expect_unit(UnitId::new(0)).stats.cost;
+        let red = *RED.resolve(&rules);
+        let destroyer = UnitId::new(0).resolve(&rules).clone();
+        let purchase = PurchaseAction::new(Purchases {
+            units: UnitStacks::single(UnitStack::new(red, destroyer, 1)),
+            structures: Default::default(),
+            repairs: StructureRepairs::new(),
+        });
+        apply(&mut state, purchase).unwrap();
+        assert_eq!(state.ipc_of(RED), starting_ipc - (destroyer_cost - 2));
+    }
+
+    #[test]
+    fn improved_shipyards_no_discount_without_tech() {
+        let game_config = shipyards_research_config();
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+        let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+        let starting_ipc = state.ipc_of(RED);
+        let destroyer_cost = rules.expect_unit(UnitId::new(0)).stats.cost;
+        let red = *RED.resolve(&rules);
+        let destroyer = UnitId::new(0).resolve(&rules).clone();
+        let purchase = PurchaseAction::new(Purchases {
+            units: UnitStacks::single(UnitStack::new(red, destroyer, 1)),
+            structures: Default::default(),
+            repairs: StructureRepairs::new(),
+        });
+        apply(&mut state, purchase).unwrap();
+        assert_eq!(state.ipc_of(RED), starting_ipc - destroyer_cost);
     }
 }

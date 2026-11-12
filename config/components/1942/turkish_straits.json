@@ -1,6 +1,6 @@
 {
-  "ruleset": {
-    "name": "Axis & Allies 1942 Second Edition (Turkish Straits)",
+  "name": "Axis & Allies 1942 Second Edition (Turkish Straits)",
+  "rules": {
     "board": {
       "canals": {
         "turkish_straits": {

@@ -6,7 +6,7 @@ required:
   - ipc
   - current_power
   - phase
-  - pending_purchases
+  - mobilization_zone
   - techs
   - turn_history
 properties:
@@ -27,16 +27,25 @@ properties:
       type: string
       pattern: '^[0-9]+$'
   ipc:
-    type: array
-    items:
+    type: object
+    additionalProperties:
       type: integer
       format: uint16
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+    description: >
+      Current IPC wallet for each power (keyed by power catalog id). Every
+      power in the ruleset must have an entry.
   current_power:
     $ref: '../game_config/catalogs/PowerId.yaml'
   phase:
     $ref: './TurnPhase.yaml'
-  pending_purchases:
+  mobilization_zone:
     $ref: './Purchases.yaml'
+    description: >
+      Units and structures bought this turn and waiting to be placed during
+      mobilization (repairs are applied at purchase commit, not held here).
   techs:
     type: object
     additionalProperties:

@@ -4,11 +4,13 @@ oneOf:
   - $ref: './PhaseActionPurchase.yaml'
   - $ref: './PhaseActionCombatMove.yaml'
   - $ref: './PhaseActionResolveCombat.yaml'
+  - $ref: './PhaseActionSelectRocketTarget.yaml'
   - $ref: './PhaseActionSelectBombardment.yaml'
   - $ref: './PhaseActionSelectStacks.yaml'
   - $ref: './PhaseActionAttackerCombatDecision.yaml'
   - $ref: './PhaseActionMove.yaml'
   - $ref: './PhaseActionMobilization.yaml'
+  - $ref: './PhaseActionResign.yaml'
 discriminator:
   propertyName: kind
   mapping:
@@ -17,15 +19,18 @@ discriminator:
     Purchase: './PhaseActionPurchase.yaml'
     CombatMove: './PhaseActionCombatMove.yaml'
     ResolveCombat: './PhaseActionResolveCombat.yaml'
+    SelectRocketTarget: './PhaseActionSelectRocketTarget.yaml'
     SelectBombardment: './PhaseActionSelectBombardment.yaml'
     SelectStacks: './PhaseActionSelectStacks.yaml'
     AttackerCombatDecision: './PhaseActionAttackerCombatDecision.yaml'
     Move: './PhaseActionMove.yaml'
     Mobilization: './PhaseActionMobilization.yaml'
+    Resign: './PhaseActionResign.yaml'
 description: >
   Internally tagged union keyed by `kind` (e.g. {"kind":"Purchase","orders":[...]}).
   ResearchBuy / ResearchSelectChart apply during TurnPhase Research.
   Stack-shaped combat pauses (casualties, bombard/AAA, SBR) use SelectStacks.
   Noncombat Move, Stranded Aircraft Landing, Submerge, and Commit Interceptors
   use Move — TurnPhase carries which relocation rules apply. Combat Move stays
-  its own kind (includes disengaged_territories).
+  its own kind (includes disengaged_territories). Resign ends the game for the
+  acting seat's alliance (any non-GameOver phase).

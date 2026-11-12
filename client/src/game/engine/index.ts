@@ -40,6 +40,7 @@ type WasmQueriesCtor = new (gameConfigJson: string) => {
   is_territory_attackable(stateJson: string, territory: number, power: number): boolean
   casualty_selection(stateJson: string): string
   legal_retreat_destinations(stateJson: string): string
+  eligible_rocket_targets(stateJson: string): string
   submerge_selection(stateJson: string): string
   bombard_selection(stateJson: string): string
   acting_power(stateJson: string): number
@@ -49,40 +50,34 @@ type WasmQueriesCtor = new (gameConfigJson: string) => {
     stateJson: string,
     draftCombatMovesJson: string,
     selectedIndex: number,
-    phaseJson: string,
   ): string
   shortest_travel_path(
     stateJson: string,
     origin: number,
     destination: number,
     stackJson: string,
-    phaseJson: string,
     otherMovesJson: string,
   ): string
   graded_unload_destinations(
     stateJson: string,
     draftCombatMovesJson: string,
     selectedIndex: number,
-    phaseJson: string,
   ): string
   graded_load_destinations(
     stateJson: string,
     draftCombatMovesJson: string,
     selectedIndex: number,
-    phaseJson: string,
   ): string
   grade_unit_move(
     stateJson: string,
     draftCombatMovesJson: string,
     selectedIndex: number,
-    phaseJson: string,
   ): string
   legal_load_cargo(
     stateJson: string,
     at: number,
     land: number,
     stackJson: string,
-    phaseJson: string,
   ): string
   carrier_can_accept_cargoes(carrierJson: string, additionsJson: string): boolean
   combat_dice(seedHex: string, count: number): Uint8Array
@@ -161,7 +156,7 @@ export function mobilizationSites(queries: EngineQueries, state: GameState): Mob
 }
 
 /**
- * Engine-derived required casualty assignment and eligible stacks.
+ * Engine-derived required casualty assignment, eligible stacks, and cheapest-first suggested casualties.
  */
 export function casualtySelection(queries: EngineQueries, state: GameState): CasualtySelection {
   return JSON.parse(queries.casualty_selection(JSON.stringify(state))) as CasualtySelection
@@ -184,6 +179,11 @@ export function legalRetreatDestinations(
     queries.legal_retreat_destinations(JSON.stringify(state)),
   ) as Array<TerritoryId | null>
   return raw.map((id) => (id === null ? RETREAT_IN_PLACE : id))
+}
+
+/** Eligible rocket target territories for the active Rockets battle (empty otherwise). */
+export function eligibleRocketTargets(queries: EngineQueries, state: GameState): TerritoryId[] {
+  return JSON.parse(queries.eligible_rocket_targets(JSON.stringify(state))) as TerritoryId[]
 }
 
 /**
@@ -306,7 +306,6 @@ export function gradedTravelDestinations(
   state: GameState,
   moves: readonly UnitMove[],
   selectedIndex: number,
-  phase: MovePhase,
   disengaged: readonly TerritoryId[] = [],
 ): GradedDestination[] {
   return JSON.parse(
@@ -314,7 +313,6 @@ export function gradedTravelDestinations(
       JSON.stringify(state),
       JSON.stringify(draftCombatMovesPayload(moves, disengaged)),
       selectedIndex,
-      JSON.stringify(phase),
     ),
   ) as GradedDestination[]
 }
@@ -329,7 +327,6 @@ export function shortestTravelPath(
   origin: TerritoryId,
   destination: TerritoryId,
   stack: UnitStack,
-  phase: MovePhase,
   otherMoves: readonly UnitMove[] = [],
 ): TerritoryId[] | null {
   return JSON.parse(
@@ -338,7 +335,6 @@ export function shortestTravelPath(
       origin,
       destination,
       JSON.stringify(stack),
-      JSON.stringify(phase),
       JSON.stringify(otherMoves),
     ),
   ) as TerritoryId[] | null
@@ -350,7 +346,6 @@ export function gradedUnloadDestinations(
   state: GameState,
   moves: readonly UnitMove[],
   selectedIndex: number,
-  phase: MovePhase,
   disengaged: readonly TerritoryId[] = [],
 ): GradedDestination[] {
   return JSON.parse(
@@ -358,7 +353,6 @@ export function gradedUnloadDestinations(
       JSON.stringify(state),
       JSON.stringify(draftCombatMovesPayload(moves, disengaged)),
       selectedIndex,
-      JSON.stringify(phase),
     ),
   ) as GradedDestination[]
 }
@@ -369,7 +363,6 @@ export function gradedLoadDestinations(
   state: GameState,
   moves: readonly UnitMove[],
   selectedIndex: number,
-  phase: MovePhase,
   disengaged: readonly TerritoryId[] = [],
 ): GradedDestination[] {
   return JSON.parse(
@@ -377,7 +370,6 @@ export function gradedLoadDestinations(
       JSON.stringify(state),
       JSON.stringify(draftCombatMovesPayload(moves, disengaged)),
       selectedIndex,
-      JSON.stringify(phase),
     ),
   ) as GradedDestination[]
 }
@@ -388,7 +380,6 @@ export function gradeUnitMove(
   state: GameState,
   moves: readonly UnitMove[],
   selectedIndex: number,
-  phase: MovePhase,
   disengaged: readonly TerritoryId[] = [],
 ): GradeUnitMoveResult {
   return JSON.parse(
@@ -396,7 +387,6 @@ export function gradeUnitMove(
       JSON.stringify(state),
       JSON.stringify(draftCombatMovesPayload(moves, disengaged)),
       selectedIndex,
-      JSON.stringify(phase),
     ),
   ) as GradeUnitMoveResult
 }
@@ -417,16 +407,9 @@ export function legalLoadCargo(
   at: TerritoryId,
   land: TerritoryId,
   stack: UnitStack,
-  phase: MovePhase,
 ): UnitStack[] {
   return JSON.parse(
-    queries.legal_load_cargo(
-      JSON.stringify(state),
-      at,
-      land,
-      JSON.stringify(stack),
-      JSON.stringify(phase),
-    ),
+    queries.legal_load_cargo(JSON.stringify(state), at, land, JSON.stringify(stack)),
   ) as UnitStack[]
 }
 

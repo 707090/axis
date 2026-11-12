@@ -1,18 +1,16 @@
 use std::fmt;
 
+use super::mobilization::MobilizationError;
+use super::movement::MovementError;
+use super::purchase::PurchaseError;
+use super::research::ResearchError;
 use crate::domain::api::convert::ConvertError;
 use crate::domain::api::openapi_gen::{
     NextPhaseError as ApiNextPhaseError, NextPhaseErrorCombat, NextPhaseErrorConvert, NextPhaseErrorGameOver, NextPhaseErrorInvalidWire,
     NextPhaseErrorMobilization, NextPhaseErrorMovement, NextPhaseErrorPurchase, NextPhaseErrorResearch, NextPhaseErrorWrongPhase,
 };
-use crate::domain::catalog::AllianceId;
-
-use super::mobilization::MobilizationError;
-use super::movement::MovementError;
-use super::purchase::PurchaseError;
-use super::research::ResearchError;
 use crate::domain::combat::CombatError;
-use crate::domain::phase::TurnPhase;
+use crate::domain::phase::{GameOverReason, TurnPhase};
 
 #[derive(Clone, Debug, Eq, PartialEq, o2o::o2o)]
 #[from_owned(ApiNextPhaseError)]
@@ -46,11 +44,11 @@ pub enum NextPhaseError {
     #[pattern(ApiNextPhaseError::NextPhaseErrorInvalidWire(NextPhaseErrorInvalidWire { message }))]
     #[into(ApiNextPhaseError::NextPhaseErrorInvalidWire(NextPhaseErrorInvalidWire { message: f0 }))]
     InvalidWire(#[from(message)] String),
-    #[pattern(ApiNextPhaseError::NextPhaseErrorGameOver(NextPhaseErrorGameOver { victor }))]
-    #[into(ApiNextPhaseError::NextPhaseErrorGameOver(NextPhaseErrorGameOver { victor: victor.get() }))]
+    #[pattern(ApiNextPhaseError::NextPhaseErrorGameOver(NextPhaseErrorGameOver { reason }))]
+    #[into(ApiNextPhaseError::NextPhaseErrorGameOver(NextPhaseErrorGameOver { reason: reason.into() }))]
     GameOver {
-        #[from(AllianceId::new(victor))]
-        victor: AllianceId,
+        #[from(reason.into())]
+        reason: GameOverReason,
     },
 }
 
@@ -104,10 +102,16 @@ impl NextPhaseError {
             Self::Combat(err) => err.format_with_strings(pack),
             Self::Convert(err) => err.format_with_strings(pack),
             Self::InvalidWire(message) => format!("invalid wire action: {message}"),
-            Self::GameOver { victor } => {
-                let name = pack.alliance_name(*victor);
-                format!("game is over: {name} won")
-            }
+            Self::GameOver { reason } => match reason {
+                GameOverReason::Victory { alliance } => {
+                    let name = pack.alliance_name(*alliance);
+                    format!("game is over: {name} won")
+                }
+                GameOverReason::Resignation { alliance } => {
+                    let name = pack.alliance_name(*alliance);
+                    format!("game is over: {name} resigned")
+                }
+            },
         }
     }
 }
@@ -125,7 +129,10 @@ impl fmt::Display for NextPhaseError {
             Self::Combat(err) => err.fmt(f),
             Self::Convert(err) => err.fmt(f),
             Self::InvalidWire(message) => write!(f, "invalid wire action: {message}"),
-            Self::GameOver { victor } => write!(f, "game is over: alliance {victor} won"),
+            Self::GameOver { reason } => match reason {
+                GameOverReason::Victory { alliance } => write!(f, "game is over: alliance {alliance} won"),
+                GameOverReason::Resignation { alliance } => write!(f, "game is over: alliance {alliance} resigned"),
+            },
         }
     }
 }
@@ -136,7 +143,7 @@ impl std::error::Error for NextPhaseError {}
 mod tests {
     use super::*;
     use crate::action::movement::{NeedsCompanion, NeedsContinuation};
-    use crate::domain::catalog::{TerritoryId, UnitId};
+    use crate::domain::catalog::{AllianceId, TerritoryId, UnitId};
     use crate::domain::phase::TurnPhase;
 
     #[test]
@@ -163,7 +170,12 @@ mod tests {
             NextPhaseError::Combat(CombatError::NoUnitsToRetreat(Some(TerritoryId::new(9)))),
             NextPhaseError::Convert(ConvertError::EmptyMovementPath),
             NextPhaseError::InvalidWire("bad".to_string()),
-            NextPhaseError::GameOver { victor: AllianceId::new(0) },
+            NextPhaseError::GameOver {
+                reason: GameOverReason::Victory { alliance: AllianceId::new(0) },
+            },
+            NextPhaseError::GameOver {
+                reason: GameOverReason::Resignation { alliance: AllianceId::new(1) },
+            },
         ];
         for case in cases {
             let wire: ApiNextPhaseError = case.clone().into();

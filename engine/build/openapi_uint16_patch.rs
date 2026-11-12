@@ -14,14 +14,15 @@ const UINT16_ALIASES: &[&str] = &["TerritoryId", "PowerId", "UnitId", "AllianceI
 const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub count: i64,", "pub count: u16,"),
     ("pub fuel: i64,", "pub fuel: u16,"),
-    ("pub ipc: Vec<i64>,", "pub ipc: Vec<u16>,"),
-    ("ipc: Vec<i64>,", "ipc: Vec<u16>,"),
     ("pub starting_ipc: i64,", "pub starting_ipc: u16,"),
     ("pub ipc_value: i64,", "pub ipc_value: u16,"),
     ("pub attack: i64,", "pub attack: u16,"),
     ("pub defense: i64,", "pub defense: u16,"),
     ("pub movement: i64,", "pub movement: u16,"),
     ("pub cost: i64,", "pub cost: u16,"),
+    ("pub aaa_fire: i64,", "pub aaa_fire: u16,"),
+    ("pub sbr_attack: i64,", "pub sbr_attack: u16,"),
+    ("pub sbr_defense: i64,", "pub sbr_defense: u16,"),
     ("pub damage: i64,", "pub damage: u16,"),
     ("pub capacity: i64,", "pub capacity: u16,"),
     ("pub capacity_per_supporter: i64,", "pub capacity_per_supporter: u16,"),
@@ -37,6 +38,7 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub arriving: i64,", "pub arriving: u16,"),
     ("pub selected: i64,", "pub selected: u16,"),
     ("pub cap: i64,", "pub cap: u16,"),
+    ("pub constant: i64,", "pub constant: u16,"),
     ("pub dice_count: i64,", "pub dice_count: u16,"),
     ("pub dice_cost: i64,", "pub dice_cost: u16,"),
     ("pub success_threshold: i64,", "pub success_threshold: u16,"),
@@ -117,13 +119,15 @@ pub type TechId = i64;
     pub count: i64,
     pub fuel: i64,
     pub history_len: i64,
-pub ipc: Vec<i64>,
     pub starting_ipc: i64,
     pub ipc_value: i64,
     pub attack: i64,
     pub defense: i64,
     pub movement: i64,
     pub cost: i64,
+    pub aaa_fire: i64,
+    pub sbr_attack: i64,
+    pub sbr_defense: i64,
     pub damage: i64,
     pub capacity: i64,
     pub capacity_per_supporter: i64,
@@ -131,6 +135,7 @@ pub ipc: Vec<i64>,
     pub total: i64,
     pub min: i64,
     pub max: i64,
+    pub constant: i64,
     pub dice_count: i64,
     pub dice_cost: i64,
     pub success_threshold: i64,
@@ -148,6 +153,9 @@ pub ipc: Vec<i64>,
         assert!(out.contains("pub starting_ipc: u16,"));
         assert!(out.contains("pub ipc_value: u16,"));
         assert!(out.contains("pub attack: u16,"));
+        assert!(out.contains("pub aaa_fire: u16,"));
+        assert!(out.contains("pub sbr_attack: u16,"));
+        assert!(out.contains("pub sbr_defense: u16,"));
         assert!(out.contains("pub damage: u16,"));
         assert!(out.contains("pub capacity: u16,"));
         assert!(out.contains("pub capacity_per_supporter: u16,"));
@@ -155,13 +163,13 @@ pub ipc: Vec<i64>,
         assert!(out.contains("pub total: u16,"));
         assert!(out.contains("pub min: u16,"));
         assert!(out.contains("pub max: u16,"));
+        assert!(out.contains("pub constant: u16,"));
         assert!(out.contains("pub dice_count: u16,"));
         assert!(out.contains("pub dice_cost: u16,"));
         assert!(out.contains("pub success_threshold: u16,"));
         assert!(out.contains("pub chart: u16,"));
         assert!(out.contains("pub n_charts: u16,"));
         assert!(out.contains("pub history_len: i64,"));
-        assert!(out.contains("pub ipc: Vec<u16>,"));
         assert!(out.contains("BTreeMap<String, u16>"));
         assert!(already_native_uint16(&out));
     }

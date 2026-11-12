@@ -1,13 +1,14 @@
 use std::borrow::Borrow;
+use std::collections::BTreeSet;
 
 use educe::Educe;
 
 use super::ids::{AllianceId, PowerId, StructureId, TechId, TerritoryId, UnitId};
 use crate::domain::api::openapi_gen::{
-    CombatStats, HitConstraint, Structure as ApiStructure, StructureAbility, StructureCap, Tech as ApiTech, Territory as ApiTerritory, TerritoryKind,
-    TerritoryTrait, Unit as ApiUnit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
+    BombingTargetSource, CombatStats, HitConstraint, Structure as ApiStructure, StructureAbility, StructureCap, Tech as ApiTech, Territory as ApiTerritory,
+    TerritoryKind, TerritoryTrait, Unit as ApiUnit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag, UnitDomain,
 };
-use crate::domain::ruleset::ValidateError;
+use crate::domain::rules::ValidateError;
 use crate::domain::stack::unit_matches_filter;
 
 /// Catalog entry for an [`AllianceId`]. Display name lives in the strings pack.
@@ -17,11 +18,13 @@ pub struct Alliance {
 }
 
 impl Alliance {
-    pub(super) fn from_api(id: AllianceId, _wire: &crate::domain::api::openapi_gen::Alliance) -> Self {
+    pub(crate) fn from_api(id: AllianceId, _wire: &crate::domain::api::openapi_gen::Alliance) -> Self {
         Self { id }
     }
 
-    pub(super) fn to_api(&self) -> crate::domain::api::openapi_gen::Alliance {
+    #[cfg(any(test, feature = "test-support"))]
+
+    pub(crate) fn to_api(&self) -> crate::domain::api::openapi_gen::Alliance {
         crate::domain::api::openapi_gen::Alliance {}
     }
 }
@@ -35,7 +38,7 @@ pub struct Power {
 }
 
 impl Power {
-    pub(super) fn from_api(id: PowerId, wire: &crate::domain::api::openapi_gen::Power) -> Self {
+    pub(crate) fn from_api(id: PowerId, wire: &crate::domain::api::openapi_gen::Power) -> Self {
         Self {
             id,
             alliance: AllianceId::new(wire.alliance),
@@ -43,7 +46,9 @@ impl Power {
         }
     }
 
-    pub(super) fn to_api(&self) -> crate::domain::api::openapi_gen::Power {
+    #[cfg(any(test, feature = "test-support"))]
+
+    pub(crate) fn to_api(&self) -> crate::domain::api::openapi_gen::Power {
         crate::domain::api::openapi_gen::Power {
             alliance: self.alliance.get(),
             starting_ipc: self.starting_ipc,
@@ -67,7 +72,7 @@ pub struct Unit {
 }
 
 impl Unit {
-    pub(super) fn from_api(id: UnitId, wire: &ApiUnit) -> Self {
+    pub(crate) fn from_api(id: UnitId, wire: &ApiUnit) -> Self {
         Self {
             id,
             domain: wire.domain,
@@ -77,7 +82,9 @@ impl Unit {
         }
     }
 
-    pub(super) fn to_api(&self) -> ApiUnit {
+    #[cfg(any(test, feature = "test-support"))]
+
+    pub(crate) fn to_api(&self) -> ApiUnit {
         ApiUnit {
             abilities: self.abilities.clone(),
             domain: self.domain,
@@ -97,12 +104,12 @@ impl Unit {
     }
 
     /// Active Immunity whose `from` filter matches `firer`.
-    pub fn active_immunity_blocks(&self, firer: UnitId, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool) -> bool {
+    pub fn active_immunity_blocks(&self, firer: UnitId, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool, owned: &BTreeSet<TechId>) -> bool {
         self.abilities.iter().any(|entry| {
             let UnitAbilityBase::UnitAbilityImmunity(immunity) = entry.base() else {
                 return false;
             };
-            entry.is_active(&enemy_has_suppressor) && unit_matches_filter(firer, &immunity.from)
+            entry.is_active(&enemy_has_suppressor, owned) && unit_matches_filter(firer, &immunity.from)
         })
     }
 
@@ -148,7 +155,7 @@ pub struct Structure {
 }
 
 impl Structure {
-    pub(super) fn from_api(id: StructureId, wire: &ApiStructure) -> Self {
+    pub(crate) fn from_api(id: StructureId, wire: &ApiStructure) -> Self {
         Self {
             id,
             cost: wire.cost,
@@ -156,41 +163,47 @@ impl Structure {
         }
     }
 
-    pub(super) fn to_api(&self) -> ApiStructure {
+    #[cfg(any(test, feature = "test-support"))]
+
+    pub(crate) fn to_api(&self) -> ApiStructure {
         ApiStructure {
             abilities: self.abilities.clone(),
             cost: self.cost,
         }
     }
 
-    pub fn is_bombing_target(&self) -> bool {
-        self.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityBombingTarget(_)))
-    }
-
     pub fn bombing_target_max_damage(&self, territory_ipc: u16) -> Option<u16> {
         self.abilities.iter().find_map(|ability| {
             if let StructureAbility::StructureAbilityBombingTarget(target) = ability {
-                match target.max_damage {
-                    StructureCap::TerritoryIpc => Some(territory_ipc),
-                    StructureCap::DoubleTerritoryIpc => Some(territory_ipc.saturating_mul(2)),
-                }
+                Some(target.max_damage.resolve(territory_ipc))
             } else {
                 None
             }
         })
     }
 
+    /// Whether this structure is a bombing target for the given source kind.
+    pub fn is_bombing_target_for_source(&self, source: BombingTargetSource) -> bool {
+        self.abilities.iter().any(|ability| {
+            matches!(
+                ability,
+                StructureAbility::StructureAbilityBombingTarget(target) if target.source.contains(&source)
+            )
+        })
+    }
+
+    pub fn has_rocket_launch(&self) -> bool {
+        self.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityRocketLaunch(_)))
+    }
+
     pub fn has_mobilize_ability(&self) -> bool {
         self.abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityMobilize(_)))
     }
 
-    pub fn mobilize_max_capacity(&self, territory_ipc: u16) -> Option<u16> {
-        // Max units mobilizable at this IC: territory IPC minus bombing damage (0 if damage exceeds IPC).
+    /// Mobilize production cap from the structure catalog, if this structure can mobilize.
+    pub fn mobilize_max_capacity(&self) -> Option<&StructureCap> {
         self.abilities.iter().find_map(|ability| match ability {
-            StructureAbility::StructureAbilityMobilize(mobilize) => Some(match mobilize.cap {
-                StructureCap::TerritoryIpc => territory_ipc,
-                StructureCap::DoubleTerritoryIpc => territory_ipc.saturating_mul(2),
-            }),
+            StructureAbility::StructureAbilityMobilize(mobilize) => Some(&mobilize.cap),
             _ => None,
         })
     }
@@ -209,11 +222,13 @@ pub struct Tech {
 }
 
 impl Tech {
-    pub(super) fn from_api(id: TechId, _wire: &ApiTech) -> Self {
+    pub(crate) fn from_api(id: TechId, _wire: &ApiTech) -> Self {
         Self { id }
     }
 
-    pub(super) fn to_api(&self) -> ApiTech {
+    #[cfg(any(test, feature = "test-support"))]
+
+    pub(crate) fn to_api(&self) -> ApiTech {
         ApiTech {}
     }
 }
@@ -262,7 +277,7 @@ impl Territory {
 
     /// `powers` must already hold every power this territory's `original_owner` can reference —
     /// i.e. alliances/powers must be parsed before territories.
-    pub(super) fn from_api(id: TerritoryId, wire: &ApiTerritory, powers: &std::collections::BTreeMap<PowerId, Power>) -> Result<Self, ValidateError> {
+    pub(crate) fn from_api(id: TerritoryId, wire: &ApiTerritory, powers: &std::collections::BTreeMap<PowerId, Power>) -> Result<Self, ValidateError> {
         match wire {
             ApiTerritory::TerritoryLand(land) => {
                 let original_owner = match land.land.original_owner {
@@ -293,7 +308,9 @@ impl Territory {
         }
     }
 
-    pub(super) fn to_api(&self) -> ApiTerritory {
+    #[cfg(any(test, feature = "test-support"))]
+
+    pub(crate) fn to_api(&self) -> ApiTerritory {
         match self.kind {
             TerritoryKind::Land => ApiTerritory::TerritoryLand(crate::domain::api::openapi_gen::TerritoryLand {
                 land: crate::domain::api::openapi_gen::LandTerritory {

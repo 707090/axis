@@ -1,0 +1,11 @@
+oneOf:
+  - $ref: './PresenceWsSnapshot.yaml'
+  - $ref: './PresenceWsUpdate.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Snapshot: './PresenceWsSnapshot.yaml'
+    Update: './PresenceWsUpdate.yaml'
+description: >
+  Internally tagged union keyed by `kind` (e.g. {"kind":"Snapshot","online":[...]}).
+  Server→client for `GET /lobby/presence/ws`. Client→server frames are ignored.

@@ -6,14 +6,15 @@ use super::{WireMobilizationPlacements, wire_stack_count};
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
 use crate::domain::combat::BattleKind;
-use crate::domain::stack::BoardLayer;
+use crate::domain::rules::Rules;
+use crate::domain::stack::{BoardLayer, UnitMove};
 
 pub use wire_stack_new as wire_stack;
 
 pub fn wire_stack_new(power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> openapi_gen::UnitStack {
     openapi_gen::UnitStack {
-        power: power.into().get(),
-        unit: unit.into().get(),
+        power: power.into().0,
+        unit: unit.into().0,
         count,
         moved: None,
         abilities: Box::new(openapi_gen::AbilityState::default()),
@@ -22,8 +23,8 @@ pub fn wire_stack_new(power: impl Into<PowerId>, unit: impl Into<UnitId>, count:
 
 pub fn wire_stack_carrier(power: impl Into<PowerId>, unit: impl Into<UnitId>, cargo: openapi_gen::UnitStacks) -> openapi_gen::UnitStack {
     openapi_gen::UnitStack {
-        power: power.into().get(),
-        unit: unit.into().get(),
+        power: power.into().0,
+        unit: unit.into().0,
         count: 1,
         moved: None,
         abilities: Box::new(openapi_gen::AbilityState {
@@ -37,8 +38,8 @@ pub fn wire_stack_carrier(power: impl Into<PowerId>, unit: impl Into<UnitId>, ca
 
 pub fn wire_stack_aircraft(power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16, fuel: u16) -> openapi_gen::UnitStack {
     openapi_gen::UnitStack {
-        power: power.into().get(),
-        unit: unit.into().get(),
+        power: power.into().0,
+        unit: unit.into().0,
         count,
         moved: None,
         abilities: Box::new(openapi_gen::AbilityState {
@@ -61,22 +62,18 @@ pub fn unit_stacks_single(stack: openapi_gen::UnitStack) -> openapi_gen::UnitSta
 }
 
 pub fn wire_travel(territory: impl Into<TerritoryId>) -> openapi_gen::MoveAction {
-    openapi_gen::MoveAction::MoveActionTravel(openapi_gen::MoveActionTravel {
-        territory: territory.into().get(),
-    })
+    openapi_gen::MoveAction::MoveActionTravel(openapi_gen::MoveActionTravel { territory: territory.into().0 })
 }
 
 pub fn wire_load(territory: impl Into<TerritoryId>, cargo: openapi_gen::UnitStack) -> openapi_gen::MoveAction {
     openapi_gen::MoveAction::MoveActionLoad(openapi_gen::MoveActionLoad {
-        territory: territory.into().get(),
+        territory: territory.into().0,
         cargo: Box::new(cargo),
     })
 }
 
 pub fn wire_unload(territory: impl Into<TerritoryId>) -> openapi_gen::MoveAction {
-    openapi_gen::MoveAction::MoveActionUnload(openapi_gen::MoveActionUnload {
-        territory: territory.into().get(),
-    })
+    openapi_gen::MoveAction::MoveActionUnload(openapi_gen::MoveActionUnload { territory: territory.into().0 })
 }
 
 pub fn wire_travel_path(
@@ -100,11 +97,19 @@ pub fn wire_move_with_actions(
     stack: openapi_gen::UnitStack,
 ) -> openapi_gen::UnitMove {
     openapi_gen::UnitMove {
-        origin: origin.into().get(),
+        origin: origin.into().0,
         path: path.into_iter().collect(),
         stack: Box::new(stack),
         destination_layer: None,
     }
+}
+
+/// Build a domain [`UnitMove`] for test fixtures that need to seed `TurnHistory::combat_unloads`
+/// directly (bypassing a real Combat Move commit): an abbreviated single-step `Unload` tail move
+/// resting at `sea` with `carrier` (its cargo hold already loaded) unloading into `land`.
+pub fn unload_tail_move(rules: &Rules, sea: impl Into<TerritoryId>, land: impl Into<TerritoryId>, carrier: openapi_gen::UnitStack) -> UnitMove {
+    let wire = wire_move_with_actions(sea, [wire_unload(land)], carrier);
+    super::unit_move_from_openapi(rules, &wire).expect("valid tail unload move")
 }
 
 pub fn wire_move_sbr(territories: impl IntoIterator<Item = impl Into<TerritoryId>>, stack: openapi_gen::UnitStack) -> openapi_gen::UnitMove {
@@ -116,7 +121,7 @@ pub fn wire_move_sbr(territories: impl IntoIterator<Item = impl Into<TerritoryId
 /// Same-territory layer transfer (empty path) for submerge / interceptor commit.
 pub fn wire_move_in_place(origin: impl Into<TerritoryId>, stack: openapi_gen::UnitStack, destination_layer: openapi_gen::BoardLayer) -> openapi_gen::UnitMove {
     openapi_gen::UnitMove {
-        origin: origin.into().get(),
+        origin: origin.into().0,
         path: Vec::new(),
         stack: Box::new(stack),
         destination_layer: Some(destination_layer),
@@ -281,7 +286,7 @@ pub fn purchase_stacks(stacks: impl IntoIterator<Item = openapi_gen::UnitStack>)
     purchase(unit_stacks_from_wire(stacks))
 }
 
-pub fn purchase_stack(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+pub fn purchase_stack(power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> openapi_gen::PhaseAction {
     purchase(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
@@ -289,8 +294,11 @@ pub fn combat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseActio
     phase_action_combat_move(moves)
 }
 
-pub fn combat_move_disengaged(moves: Vec<openapi_gen::UnitMove>, disengaged_territories: Vec<u16>) -> openapi_gen::PhaseAction {
-    phase_action_combat_move_disengaged(moves, disengaged_territories)
+pub fn combat_move_disengaged(
+    moves: Vec<openapi_gen::UnitMove>,
+    disengaged_territories: impl IntoIterator<Item = impl Into<TerritoryId>>,
+) -> openapi_gen::PhaseAction {
+    phase_action_combat_move_disengaged(moves, disengaged_territories.into_iter().map(|t| t.into().0).collect())
 }
 
 pub fn combat_move_with_sbr(moves: Vec<openapi_gen::UnitMove>, strategic_bombing_moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
@@ -320,7 +328,7 @@ pub fn select_sbr_defender_casualties_on(layer: BoardLayer, stacks: openapi_gen:
     phase_action_select_strategic_bombing_defender_casualties(layered_unit_stacks_on(layer, stacks))
 }
 
-pub fn select_sbr_defender_casualty_on(layer: BoardLayer, power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+pub fn select_sbr_defender_casualty_on(layer: BoardLayer, power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> openapi_gen::PhaseAction {
     select_sbr_defender_casualties_on(layer, unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
@@ -328,7 +336,7 @@ pub fn select_sbr_attacker_casualties_on(layer: BoardLayer, stacks: openapi_gen:
     phase_action_select_strategic_bombing_attacker_casualties(layered_unit_stacks_on(layer, stacks))
 }
 
-pub fn select_sbr_attacker_casualty_on(layer: BoardLayer, power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+pub fn select_sbr_attacker_casualty_on(layer: BoardLayer, power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> openapi_gen::PhaseAction {
     select_sbr_attacker_casualties_on(layer, unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
@@ -336,7 +344,7 @@ pub fn select_sbr_aaa_casualties_on(layer: BoardLayer, stacks: openapi_gen::Unit
     phase_action_select_strategic_bombing_aaa_casualties(layered_unit_stacks_on(layer, stacks))
 }
 
-pub fn select_sbr_aaa_casualty_on(layer: BoardLayer, power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+pub fn select_sbr_aaa_casualty_on(layer: BoardLayer, power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> openapi_gen::PhaseAction {
     select_sbr_aaa_casualties_on(layer, unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
@@ -360,14 +368,26 @@ pub fn resolve_combat_kind(territory: impl Into<TerritoryId>, kind: BattleKind) 
     phase_action_resolve_combat(territory.into(), kind)
 }
 
+pub fn select_rocket_target(target: Option<impl Into<TerritoryId>>) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionSelectRocketTarget(openapi_gen::PhaseActionSelectRocketTarget {
+        select_rocket_target: openapi_gen::PhaseActionSelectRocketTargetSelectRocketTarget {
+            target: target.map(|t| t.into().get()),
+        },
+    })
+}
+
+pub fn decline_rocket_target() -> openapi_gen::PhaseAction {
+    select_rocket_target(None::<TerritoryId>)
+}
+
 pub fn select_bombardment(selections: Vec<openapi_gen::BombardSelection>) -> openapi_gen::PhaseAction {
     phase_action_select_bombardment(selections)
 }
 
 pub fn bombard_selection(sea: impl Into<TerritoryId>, land: impl Into<TerritoryId>, stack: openapi_gen::UnitStack) -> openapi_gen::BombardSelection {
     openapi_gen::BombardSelection {
-        sea: sea.into().get(),
-        land: land.into().get(),
+        sea: sea.into().0,
+        land: land.into().0,
         stack: Box::new(stack),
     }
 }
@@ -380,11 +400,11 @@ pub fn select_aaa_casualties_on(layer: BoardLayer, stacks: openapi_gen::UnitStac
     phase_action_select_aaa_casualties(layered_unit_stacks_on(layer, stacks))
 }
 
-pub fn select_aaa_casualty(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+pub fn select_aaa_casualty(power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> openapi_gen::PhaseAction {
     select_aaa_casualties(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
-pub fn select_aaa_casualty_on(layer: BoardLayer, power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+pub fn select_aaa_casualty_on(layer: BoardLayer, power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> openapi_gen::PhaseAction {
     select_aaa_casualties_on(layer, unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
@@ -394,7 +414,12 @@ pub fn select_attacker_submerge(territory: impl Into<TerritoryId>, stacks: opena
     phase_action_move(moves)
 }
 
-pub fn select_attacker_submerge_stack(territory: impl Into<TerritoryId>, power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+pub fn select_attacker_submerge_stack(
+    territory: impl Into<TerritoryId>,
+    power: impl Into<PowerId>,
+    unit: impl Into<UnitId>,
+    count: u16,
+) -> openapi_gen::PhaseAction {
     select_attacker_submerge(territory, unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
@@ -402,7 +427,12 @@ pub fn select_defender_submerge(territory: impl Into<TerritoryId>, stacks: opena
     select_attacker_submerge(territory, stacks)
 }
 
-pub fn select_defender_submerge_stack(territory: impl Into<TerritoryId>, power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+pub fn select_defender_submerge_stack(
+    territory: impl Into<TerritoryId>,
+    power: impl Into<PowerId>,
+    unit: impl Into<UnitId>,
+    count: u16,
+) -> openapi_gen::PhaseAction {
     select_defender_submerge(territory, unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
@@ -410,7 +440,7 @@ pub fn select_defender_casualties(stacks: openapi_gen::UnitStacks) -> openapi_ge
     phase_action_select_defender_casualties(layered_unit_stacks_on(BoardLayer::Default, stacks))
 }
 
-pub fn select_defender_casualty(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+pub fn select_defender_casualty(power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> openapi_gen::PhaseAction {
     select_defender_casualties(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
@@ -418,7 +448,7 @@ pub fn select_bombard_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen
     phase_action_select_bombard_casualties(layered_unit_stacks_on(BoardLayer::Default, stacks))
 }
 
-pub fn select_bombard_casualty(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+pub fn select_bombard_casualty(power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> openapi_gen::PhaseAction {
     select_bombard_casualties(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
@@ -430,7 +460,7 @@ pub fn select_attacker_casualties_on(layer: BoardLayer, stacks: openapi_gen::Uni
     phase_action_select_attacker_casualties(layered_unit_stacks_on(layer, stacks))
 }
 
-pub fn select_attacker_casualty(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+pub fn select_attacker_casualty(power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> openapi_gen::PhaseAction {
     select_attacker_casualties(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
@@ -470,6 +500,18 @@ pub fn mobilization_with_structures(
 
 pub fn empty_purchase() -> openapi_gen::PhaseAction {
     phase_action_purchase(empty_purchases())
+}
+
+pub fn research_buy(dice_count: u16) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionResearchBuy(openapi_gen::PhaseActionResearchBuy { dice_count })
+}
+
+pub fn research_select_chart(chart: u16) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionResearchSelectChart(openapi_gen::PhaseActionResearchSelectChart { chart })
+}
+
+pub fn resign() -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionResign(openapi_gen::PhaseActionResign {})
 }
 
 pub fn empty_combat_move() -> openapi_gen::PhaseAction {

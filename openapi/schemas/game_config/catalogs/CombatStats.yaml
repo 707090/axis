@@ -1,5 +1,5 @@
 type: object
-required: [attack, defense, movement, cost]
+required: [attack, defense, movement, cost, aaa_fire, sbr_attack, sbr_defense]
 properties:
   attack:
     type: integer
@@ -13,3 +13,21 @@ properties:
   cost:
     type: integer
     format: uint16
+  aaa_fire:
+    type: integer
+    format: uint16
+    description: >
+      Hit threshold for ground AAA opening fire and industrial-complex AA during
+      SBR. 0 when the unit does not fire AA.
+  sbr_attack:
+    type: integer
+    format: uint16
+    description: >
+      Hit threshold for this unit when firing in an SBR air duel (raiders).
+      0 when the unit does not participate as an air-duel attacker.
+  sbr_defense:
+    type: integer
+    format: uint16
+    description: >
+      Hit threshold for this unit when returning fire as an SBR interceptor.
+      0 when the unit is not an interceptor.

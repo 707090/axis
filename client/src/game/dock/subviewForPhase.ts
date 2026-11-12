@@ -8,6 +8,7 @@ import {
   isCombatSubmergePhase,
   isCommitInterceptorsPhase,
   isGameOverPhase,
+  isSelectRocketTargetPhase,
   isStrandedAircraftLandingPhase,
   isStrategicBombingPhase,
 } from '../turnPhase'
@@ -17,6 +18,7 @@ export type DockSubviewId =
   | 'mobilize'
   | 'move'
   | 'combat-select-battle'
+  | 'select-rocket-target'
   | 'combat-bombard'
   | 'combat-casualties'
   | 'combat-submerge'
@@ -32,6 +34,7 @@ export function subviewForPhase(phase: TurnPhase): DockSubviewId | null {
   if (isStrategicBombingPhase(phase) || isCombatCasualtiesPhase(phase)) return 'combat-casualties'
   if (isCombatSubmergePhase(phase)) return 'combat-submerge'
   if (isCombatSelectBombardmentPhase(phase)) return 'combat-bombard'
+  if (isSelectRocketTargetPhase(phase)) return 'select-rocket-target'
   if (
     isCombatBombardCasualtiesPhase(phase) ||
     isCombatAaaCasualtiesPhase(phase) ||

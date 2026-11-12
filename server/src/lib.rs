@@ -11,7 +11,7 @@ mod lobby;
 
 use axis_store::{GameStore, load_library, open_from_env, resolve_config_dir};
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::net::SocketAddr;
 use std::path::{Path as FsPath, PathBuf};
@@ -85,6 +85,10 @@ pub(crate) struct AppState {
     pub(crate) store: Arc<dyn GameStore>,
     /// Live room snapshot fans for `GET /lobby/rooms/{id}/ws` (not persisted).
     pub(crate) room_updates: RwLock<HashMap<Uuid, broadcast::Sender<String>>>,
+    /// Live account presence: player_id → connection ids for `GET /lobby/presence/ws` (not persisted).
+    pub(crate) presence_conns: RwLock<HashMap<Uuid, HashSet<Uuid>>>,
+    /// Fan-out of serialized `PresenceWsMessage` JSON to presence subscribers.
+    pub(crate) presence_updates: broadcast::Sender<String>,
     webauthn: Webauthn,
     ceremonies: RwLock<HashMap<Uuid, Ceremony>>,
     cookie_secure: bool,
@@ -105,6 +109,7 @@ impl ApiState {
         let sessions = ReadThroughCache::new(Arc::new(SessionBackend::new(Arc::clone(&store))), max_capacity, time_to_idle);
         let rooms = ReadThroughCache::new(Arc::new(RoomBackend::new(Arc::clone(&store))), max_capacity, time_to_idle);
         let (webauthn, cookie_secure) = webauthn_from_env();
+        let (presence_updates, _) = broadcast::channel(256);
         Self {
             inner: Arc::new(AppState {
                 library,
@@ -114,6 +119,8 @@ impl ApiState {
                 rooms,
                 store,
                 room_updates: RwLock::new(HashMap::new()),
+                presence_conns: RwLock::new(HashMap::new()),
+                presence_updates,
                 webauthn,
                 ceremonies: RwLock::new(HashMap::new()),
                 cookie_secure,
@@ -192,7 +199,7 @@ fn game_response(id: Uuid, entry: &GameEntry) -> Result<GameResponse, ConvertErr
     let game = entry.game();
     Ok(GameResponse {
         id: id.to_string(),
-        state: convert::game_state_to_openapi(&game.catalogs, &game.state)?,
+        state: convert::game_state_to_openapi(&game.rules, &game.state)?,
         history: game.history.clone(),
         roll_log: game.roll_log.iter().map(RollSeed::to_hex).collect(),
     })
@@ -247,7 +254,7 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
         }
         if let Some(action) = draft.action.as_ref() {
             let game = entry.game();
-            let Ok(engine_action) = convert::phase_action_from_openapi(&game.catalogs, &game.ruleset, action) else {
+            let Ok(engine_action) = convert::phase_action_from_openapi(&game.rules, action) else {
                 return;
             };
             if !engine_action.valid_for(game.state.phase) {
@@ -264,7 +271,7 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
 }
 
 fn parse_seat_keys(game_config: &GameConfig, request: &CreateGameRequest) -> Result<Vec<VerifyingKey>, ErrorBody> {
-    let expected = game_config.catalogs.powers.additional_properties.len();
+    let expected = game_config.rules.powers.additional_properties.len();
     if request.seat_keys.len() != expected {
         return Err(ErrorBody {
             error: format!("expected {expected} seat_keys (one per power), got {}", request.seat_keys.len()),
@@ -520,9 +527,9 @@ impl GamesApi for ApiState {
         {
             let mut entry = shared.write().await;
 
-            if let TurnPhase::GameOver { victor } = entry.game().state.phase {
+            if let TurnPhase::GameOver { reason } = entry.game().state.phase {
                 return PlayActionResponse::BadRequest(PlayActionErrorBody {
-                    error: NextPhaseError::GameOver { victor }.into(),
+                    error: NextPhaseError::GameOver { reason }.into(),
                 });
             }
 
@@ -716,7 +723,7 @@ async fn list_editor_configs(State(state): State<ApiState>) -> Json<Vec<EditorCo
     Json(profiles)
 }
 
-/// Default-option composition of one profile: catalogs, ruleset (board edges), and display strings.
+/// Default-option composition of one profile: rules, ruleset (board edges), and display strings.
 async fn get_editor_config(State(state): State<ApiState>, Path(id): Path<String>) -> Response {
     let library = &state.inner.library;
     let derivation = match expand_profile(library, &id, &std::collections::BTreeMap::new()) {
@@ -773,13 +780,15 @@ pub async fn run() {
 
     let (library, base) = load_config_library();
     tracing::info!(
-        name = %base.ruleset.name,
-        territories = base.catalogs.territories.additional_properties.len(),
-        powers = base.catalogs.powers.additional_properties.len(),
+        name = %base.name,
+        territories = base.rules.board.territories.additional_properties.len(),
+        powers = base.rules.powers.additional_properties.len(),
         "game_config default composed ruleset"
     );
 
-    let store = open_from_env().await.unwrap_or_else(|err| panic!("failed to open game store: {err}"));
+    let opened = open_from_env().unwrap_or_else(|err| panic!("failed to open game store: {err}"));
+    tracing::info!(kind = %opened.kind, label = %opened.label, "using game store");
+    let store = opened.store;
 
     let dev_auth = env::var("AXIS_DEV_AUTH").as_deref() == Ok("1");
     if dev_auth {
@@ -866,9 +875,9 @@ mod tests {
     #[test]
     fn parse_seat_keys_accepts_valid_ed25519() {
         let (_library, game_config) = tiny_test_library();
-        let (_signing, request) = sample_keys(game_config.catalogs.powers.additional_properties.len());
+        let (_signing, request) = sample_keys(game_config.rules.powers.additional_properties.len());
         let keys = parse_seat_keys(&game_config, &request).unwrap();
-        assert_eq!(keys.len(), game_config.catalogs.powers.additional_properties.len());
+        assert_eq!(keys.len(), game_config.rules.powers.additional_properties.len());
     }
 
     #[test]
@@ -888,7 +897,7 @@ mod tests {
     #[test]
     fn verify_accepts_acting_seat_and_rejects_stale_history_len() {
         let (library, game_config) = tiny_test_library();
-        let (signing, request) = sample_keys(game_config.catalogs.powers.additional_properties.len());
+        let (signing, request) = sample_keys(game_config.rules.powers.additional_properties.len());
         let entry = entry_with_keys(&library, &request);
         let id = Uuid::new_v4();
         let history_len = 0u64;
@@ -915,7 +924,7 @@ mod tests {
 
         let (library, base) = tiny_test_library();
         let app_state = ApiState::new(library, Arc::new(axis_store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
-        let (_signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
+        let (_signing, request) = sample_keys(base.rules.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -945,7 +954,7 @@ mod tests {
 
         let (library, base) = tiny_test_library();
         let app_state = ApiState::new(library, Arc::new(axis_store::MemoryGameStore::new()), true, TEST_CACHE_MAX_CAPACITY, None);
-        let (_signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
+        let (_signing, request) = sample_keys(base.rules.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -956,7 +965,9 @@ mod tests {
             let shared = app_state.inner.games.get(uuid).await.expect("get").expect("created game");
             let mut entry = shared.write().await;
             entry.with_game_mut(|game| {
-                game.state.phase = TurnPhase::GameOver { victor: AllianceId::new(0) };
+                game.state.phase = TurnPhase::GameOver {
+                    reason: axis_engine::domain::phase::GameOverReason::Victory { alliance: AllianceId::new(0) },
+                };
             });
         }
 
@@ -978,7 +989,7 @@ mod tests {
     #[test]
     fn verify_rejects_wrong_seat_key() {
         let (library, game_config) = tiny_test_library();
-        let (signing, request) = sample_keys(game_config.catalogs.powers.additional_properties.len());
+        let (signing, request) = sample_keys(game_config.rules.powers.additional_properties.len());
         let entry = entry_with_keys(&library, &request);
         let id = Uuid::new_v4();
         let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
@@ -1008,7 +1019,7 @@ mod tests {
             axum::serve(listener, app).await.unwrap();
         });
 
-        let (signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
+        let (signing, request) = sample_keys(base.rules.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1069,7 +1080,7 @@ mod tests {
             axum::serve(listener, app).await.unwrap();
         });
 
-        let (signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
+        let (signing, request) = sample_keys(base.rules.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1158,7 +1169,7 @@ mod tests {
         let (library, base) = tiny_test_library();
         let app_state = ApiState::new(library, store, true, TEST_CACHE_MAX_CAPACITY, None);
 
-        let (signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
+        let (signing, request) = sample_keys(base.rules.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1209,7 +1220,7 @@ mod tests {
         let (library, base) = tiny_test_library();
         let app_state = ApiState::new(library, Arc::new(axis_store::FsGameStore::new(&dir)), true, TEST_CACHE_MAX_CAPACITY, None);
 
-        let (_signing, request) = sample_keys(base.catalogs.powers.additional_properties.len());
+        let (_signing, request) = sample_keys(base.rules.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1258,7 +1269,7 @@ mod tests {
     }
 
     fn edition_fixture_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<GameConfig>) {
-        let library = axis_engine::domain::ruleset::test::edition_fixture_library();
+        let library = axis_engine::domain::rules::test::edition_fixture_library();
         let derivation = expand_profile(&library, "edition", &std::collections::BTreeMap::new()).expect("expand");
         let base = Arc::new(compose_derivation(&library, &derivation).expect("compose"));
         let state = ApiState::new(library, store, true, TEST_CACHE_MAX_CAPACITY, None);
@@ -1266,7 +1277,7 @@ mod tests {
     }
 
     fn request_with_profile_selections(n: usize, selections: &[(&str, &str)]) -> CreateGameRequest {
-        let library = axis_engine::domain::ruleset::test::edition_fixture_library();
+        let library = axis_engine::domain::rules::test::edition_fixture_library();
         let map = selections.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         let derivation = expand_profile(&library, "edition", &map).expect("expand");
         sample_keys_with_derivation(n, derivation).1
@@ -1278,7 +1289,7 @@ mod tests {
         let store = Arc::new(axis_store::FsGameStore::new(&dir));
         let (app_state, base) = edition_fixture_test_state(store);
 
-        let request = request_with_profile_selections(base.catalogs.powers.additional_properties.len(), &[("initial_setup", "larry_harris")]);
+        let request = request_with_profile_selections(base.rules.powers.additional_properties.len(), &[("initial_setup", "larry_harris")]);
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game with larry_harris failed");
         };
@@ -1296,8 +1307,8 @@ mod tests {
                 )
             }));
             assert_ne!(
-                serde_json::to_value(&entry.game_config_arc().ruleset.unit_setup).unwrap(),
-                serde_json::to_value(&base.ruleset.unit_setup).unwrap()
+                serde_json::to_value(&entry.game_config_arc().setup.units).unwrap(),
+                serde_json::to_value(&base.setup.units).unwrap()
             );
             assert!(!Arc::ptr_eq(entry.game_config_arc(), &base));
         }
@@ -1318,20 +1329,20 @@ mod tests {
                 )
             }));
             assert_ne!(
-                serde_json::to_value(&entry.game_config_arc().ruleset.unit_setup).unwrap(),
-                serde_json::to_value(&base.ruleset.unit_setup).unwrap()
+                serde_json::to_value(&entry.game_config_arc().setup.units).unwrap(),
+                serde_json::to_value(&base.setup.units).unwrap()
             );
         }
 
         let GetGameConfigResponse::Ok(config) = app_state.get_game_config(created.id.clone(), None).await else {
             panic!("get_game_config failed");
         };
-        assert!(!config.ruleset.unit_setup.additional_properties.contains_key("0"));
+        assert!(!config.setup.units.additional_properties.contains_key("0"));
         assert_eq!(
-            config.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()).unwrap_or(DiceMode::Normal),
+            config.rules.options.as_ref().and_then(|r| r.dice_mode.clone()).unwrap_or(DiceMode::Normal),
             DiceMode::Normal
         );
-        assert!(!config.optional_rules.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
+        assert!(!config.rules.options.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
         assert!(config.geometry.is_some());
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -1341,7 +1352,7 @@ mod tests {
     async fn get_game_config_returns_behavioral_flags() {
         let (app_state, base) = edition_fixture_test_state(Arc::new(axis_store::MemoryGameStore::new()));
         let request = request_with_profile_selections(
-            base.catalogs.powers.additional_properties.len(),
+            base.rules.powers.additional_properties.len(),
             &[("dice_mode", "LowLuck"), ("sbr_escorts", "on")],
         );
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
@@ -1351,10 +1362,10 @@ mod tests {
         let GetGameConfigResponse::Ok(config) = app_state.get_game_config(created.id, None).await else {
             panic!("get_game_config failed");
         };
-        assert_eq!(config.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
-        assert!(config.optional_rules.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
-        assert!(!config.catalogs.powers.additional_properties.is_empty());
-        assert!(!config.ruleset.name.is_empty());
+        assert_eq!(config.rules.options.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
+        assert!(config.rules.options.as_ref().is_some_and(|r| r.sbr_escorts_interceptors));
+        assert!(!config.rules.powers.additional_properties.is_empty());
+        assert!(!config.name.is_empty());
         assert!(config.geometry.is_some());
     }
 
@@ -1379,7 +1390,7 @@ mod tests {
     #[tokio::test]
     async fn get_game_config_rejects_missing_locale() {
         let (app_state, base) = edition_fixture_test_state(Arc::new(axis_store::MemoryGameStore::new()));
-        let request = request_with_profile_selections(base.catalogs.powers.additional_properties.len(), &[]);
+        let request = request_with_profile_selections(base.rules.powers.additional_properties.len(), &[]);
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1392,7 +1403,7 @@ mod tests {
     #[tokio::test]
     async fn distinct_derivations_own_distinct_arcs() {
         let (app_state, base) = edition_fixture_test_state(Arc::new(axis_store::MemoryGameStore::new()));
-        let n = base.catalogs.powers.additional_properties.len();
+        let n = base.rules.powers.additional_properties.len();
 
         let CreateGameResponse::Ok(larry) = app_state.create_game(request_with_profile_selections(n, &[("initial_setup", "larry_harris")])).await else {
             panic!("larry create failed");
@@ -1414,8 +1425,8 @@ mod tests {
         assert!(!Arc::ptr_eq(&larry_arc, &base));
         assert!(!Arc::ptr_eq(&straits_arc, &base));
         assert_eq!(
-            serde_json::to_value(&plain_arc.ruleset.unit_setup).unwrap(),
-            serde_json::to_value(&base.ruleset.unit_setup).unwrap()
+            serde_json::to_value(&plain_arc.setup.units).unwrap(),
+            serde_json::to_value(&base.setup.units).unwrap()
         );
         assert!(!Arc::ptr_eq(&plain_arc, &base));
     }
@@ -1423,7 +1434,7 @@ mod tests {
     #[tokio::test]
     async fn create_game_rejects_seat_key_count_mismatch_after_compose() {
         let (app_state, base) = edition_fixture_test_state(Arc::new(axis_store::MemoryGameStore::new()));
-        let mut request = request_with_profile_selections(base.catalogs.powers.additional_properties.len(), &[("initial_setup", "larry_harris")]);
+        let mut request = request_with_profile_selections(base.rules.powers.additional_properties.len(), &[("initial_setup", "larry_harris")]);
         request.seat_keys.pop();
         let CreateGameResponse::BadRequest(err) = app_state.create_game(request).await else {
             panic!("expected BadRequest for seat_keys mismatch");
@@ -1537,8 +1548,8 @@ mod tests {
 
         let (status, body) = get_json(app.clone(), "/configs/1942").await;
         assert_eq!(status, StatusCode::OK);
-        assert!(body["config"]["catalogs"]["territories"].as_object().unwrap().len() > 0);
-        assert!(body["config"]["ruleset"]["board"]["edges"].as_array().unwrap().len() > 0);
+        assert!(body["config"]["rules"]["board"]["territories"].as_object().unwrap().len() > 0);
+        assert!(body["config"]["rules"]["board"]["edges"].as_array().unwrap().len() > 0);
         let territory_names = body["config"]["strings"]["en"]["catalogs"]["territories"].as_object().unwrap();
         assert!(territory_names.len() > 0);
         assert!(territory_names["0"]["name"].as_str().unwrap().len() > 0);

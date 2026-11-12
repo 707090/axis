@@ -6,7 +6,8 @@ use super::board_placements::BoardLayer;
 use super::unit_stack::UnitStack;
 use crate::action::MovementError;
 use crate::domain::api::openapi_gen::TerritoryKind;
-use crate::domain::catalog::{Catalogs, TerritoryId};
+use crate::domain::catalog::TerritoryId;
+use crate::domain::rules::Rules;
 
 pub(crate) const MAX_UNIT_MOVE_PATH_LEN: usize = u16::MAX as usize + 1;
 
@@ -44,19 +45,19 @@ impl UnitMove {
         Ok(())
     }
 
-    fn validate_carrier_actions_only_on_carrier_units(path: &[MoveAction], stack: &UnitStack, catalogs: &Catalogs) -> Result<(), MovementError> {
+    fn validate_carrier_actions_only_on_carrier_units(path: &[MoveAction], stack: &UnitStack, rules: &Rules) -> Result<(), MovementError> {
         let has_load_unload = path.iter().any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_)));
-        if has_load_unload && stack.unit.resolve(&catalogs).cargo_profile().is_none() {
+        if has_load_unload && stack.unit.resolve(&rules).cargo_profile().is_none() {
             return Err(MovementError::NonCarrierUnit { unit: stack.unit });
         }
         Ok(())
     }
 
-    fn validate_carrier_loads_and_unloads_only_with_land(path: &[MoveAction], catalogs: &Catalogs) -> Result<(), MovementError> {
+    fn validate_carrier_loads_and_unloads_only_with_land(path: &[MoveAction], rules: &Rules) -> Result<(), MovementError> {
         for step in path {
             match step {
                 MoveAction::Load { territory, .. } | MoveAction::Unload(territory) => {
-                    if territory.resolve(&catalogs).kind != TerritoryKind::Land {
+                    if territory.resolve(&rules).kind != TerritoryKind::Land {
                         return Err(MovementError::InvalidPath);
                     }
                 }
@@ -71,11 +72,11 @@ impl UnitMove {
         path: Vec<MoveAction>,
         stack: UnitStack,
         destination_layer: BoardLayer,
-        catalogs: &Catalogs,
+        rules: &Rules,
     ) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len(), destination_layer)?;
-        Self::validate_carrier_actions_only_on_carrier_units(&path, &stack, catalogs)?;
-        Self::validate_carrier_loads_and_unloads_only_with_land(&path, catalogs)?;
+        Self::validate_carrier_actions_only_on_carrier_units(&path, &stack, rules)?;
+        Self::validate_carrier_loads_and_unloads_only_with_land(&path, rules)?;
         Ok(Self {
             origin,
             path,
@@ -93,13 +94,13 @@ impl UnitMove {
         path: Vec<MoveAction>,
         stack: UnitStack,
         destination_layer: BoardLayer,
-        catalogs: &Catalogs,
+        rules: &Rules,
     ) -> Result<Self, MovementError> {
         if path.len() > MAX_UNIT_MOVE_PATH_LEN {
             return Err(MovementError::InvalidPath);
         }
-        Self::validate_carrier_actions_only_on_carrier_units(&path, &stack, catalogs)?;
-        Self::validate_carrier_loads_and_unloads_only_with_land(&path, catalogs)?;
+        Self::validate_carrier_actions_only_on_carrier_units(&path, &stack, rules)?;
+        Self::validate_carrier_loads_and_unloads_only_with_land(&path, rules)?;
         Ok(Self {
             origin,
             path,
@@ -313,17 +314,17 @@ mod tests {
     fn resolve_rejects_load_unload_on_non_carrier() {
         let game_config = GameConfig::example_tiny();
         let mv = wire_move_with_actions(2u16, [wire_unload(0u16)], wire_stack_new(0u16, 0u16, 1));
-        let err = convert::unit_move_from_openapi(&game_config.try_catalogs().expect("validated"), &mv).unwrap_err();
+        let err = convert::unit_move_from_openapi(&game_config.try_rules().expect("validated"), &mv).unwrap_err();
         assert_eq!(err, ConvertError::NonCarrierLoadUnload { unit: UnitId::new(0) });
     }
 
     #[test]
     fn resolve_allows_empty_path_for_same_territory_layer_transfer() {
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mut mv = wire_move_with_actions(0u16, [], wire_stack_new(0u16, 0u16, 1));
         mv.destination_layer = Some(crate::domain::api::openapi_gen::BoardLayer::Retreated);
-        let resolved = convert::unit_move_from_openapi(&catalogs, &mv).unwrap();
+        let resolved = convert::unit_move_from_openapi(&rules, &mv).unwrap();
         assert!(resolved.empty_path());
         assert_eq!(resolved.destination(), TerritoryId::new(0));
         assert_eq!(resolved.destination_layer, BoardLayer::Retreated);
@@ -333,7 +334,7 @@ mod tests {
     fn resolve_rejects_empty_path_on_default_destination_layer() {
         let game_config = GameConfig::example_tiny();
         let mv = wire_move_with_actions(0u16, [], wire_stack_new(0u16, 0u16, 1));
-        let err = convert::unit_move_from_openapi(&game_config.try_catalogs().expect("validated"), &mv).unwrap_err();
+        let err = convert::unit_move_from_openapi(&game_config.try_rules().expect("validated"), &mv).unwrap_err();
         assert_eq!(err, ConvertError::InvalidWire("invalid movement path".to_string()));
     }
 
@@ -342,16 +343,16 @@ mod tests {
         let game_config = GameConfig::example_tiny();
         let path = (0..=MAX_UNIT_MOVE_PATH_LEN).map(|_| wire_travel(TerritoryId::new(0))).collect::<Vec<_>>();
         let mv = wire_move_with_actions(0u16, path, wire_stack_new(0u16, 0u16, 1));
-        let err = convert::unit_move_from_openapi(&game_config.try_catalogs().expect("validated"), &mv).unwrap_err();
+        let err = convert::unit_move_from_openapi(&game_config.try_rules().expect("validated"), &mv).unwrap_err();
         assert_eq!(err, ConvertError::InvalidWire("invalid movement path".to_string()));
     }
 
     #[test]
     fn unloads_with_location_skips_travel_and_yields_carrier_location() {
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mv = convert::unit_move_from_openapi(
-            &catalogs,
+            &rules,
             &wire_move_with_actions(
                 EASTLAND,
                 [wire_travel(NARROW_SEA), wire_unload(WESTLAND)],
@@ -361,16 +362,16 @@ mod tests {
         .expect("travel then unload");
         assert_eq!(
             mv.unloads_with_location().map(|(at, land)| (at, land)).collect::<Vec<_>>(),
-            vec![(TerritoryId::new(NARROW_SEA), TerritoryId::new(WESTLAND))]
+            vec![(NARROW_SEA, WESTLAND)]
         );
     }
 
     #[test]
     fn unloads_with_location_uses_origin_when_there_is_no_travel() {
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mv = convert::unit_move_from_openapi(
-            &catalogs,
+            &rules,
             &wire_move_with_actions(
                 NARROW_SEA,
                 [wire_load(EASTLAND, wire_stack_new(RED, 0u16, 1)), wire_unload(WESTLAND)],
@@ -380,16 +381,16 @@ mod tests {
         .expect("load then unload");
         assert_eq!(
             mv.unloads_with_location().map(|(at, land)| (at, land)).collect::<Vec<_>>(),
-            vec![(TerritoryId::new(NARROW_SEA), TerritoryId::new(WESTLAND))]
+            vec![(NARROW_SEA, WESTLAND)]
         );
     }
 
     #[test]
     fn unloads_with_location_is_empty_when_there_is_no_unload() {
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let mv = convert::unit_move_from_openapi(
-            &catalogs,
+            &rules,
             &wire_move_with_actions(EASTLAND, [wire_travel(NARROW_SEA)], wire_stack_new(RED, 0u16, 1)),
         )
         .expect("travel only");
@@ -399,15 +400,15 @@ mod tests {
     #[test]
     fn unit_move_in_batch_selected_batch_and_others() {
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let first = convert::unit_move_from_openapi(
-            &catalogs,
+            &rules,
             &wire_move_with_actions(NARROW_SEA, [wire_unload(EASTLAND)], wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),
         )
         .expect("first");
         let mut second_stack = wire_stack_carrier(BLUE, TRANSPORT, Vec::new());
         second_stack.count = 2;
-        let second = convert::unit_move_from_openapi(&catalogs, &wire_move_with_actions(NARROW_SEA, [wire_unload(WESTLAND)], second_stack)).expect("second");
+        let second = convert::unit_move_from_openapi(&rules, &wire_move_with_actions(NARROW_SEA, [wire_unload(WESTLAND)], second_stack)).expect("second");
         let batch = UnitMoves::new(vec![first.clone(), second.clone()]);
         let ctx = batch.select(0);
         assert_eq!(ctx.selected(), &first);
@@ -421,23 +422,20 @@ mod tests {
     #[test]
     fn unit_moves_unloads_with_location_walks_every_move() {
         let game_config = GameConfig::example_tiny();
-        let catalogs = game_config.try_catalogs().expect("validated");
+        let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
         let first = convert::unit_move_from_openapi(
-            &catalogs,
+            &rules,
             &wire_move_with_actions(NARROW_SEA, [wire_unload(EASTLAND)], wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),
         )
         .expect("first unload");
         let mut second_stack = wire_stack_carrier(BLUE, TRANSPORT, Vec::new());
         second_stack.count = 2;
         let second =
-            convert::unit_move_from_openapi(&catalogs, &wire_move_with_actions(NARROW_SEA, [wire_unload(WESTLAND)], second_stack)).expect("second unload");
+            convert::unit_move_from_openapi(&rules, &wire_move_with_actions(NARROW_SEA, [wire_unload(WESTLAND)], second_stack)).expect("second unload");
         let movement = UnitMoves::new(vec![first, second]);
         assert_eq!(
             movement.unloads_with_location().map(|(at, land)| (at, land)).collect::<Vec<_>>(),
-            vec![
-                (TerritoryId::new(NARROW_SEA), TerritoryId::new(EASTLAND)),
-                (TerritoryId::new(NARROW_SEA), TerritoryId::new(WESTLAND)),
-            ]
+            vec![(NARROW_SEA, EASTLAND), (NARROW_SEA, WESTLAND),]
         );
     }
 }

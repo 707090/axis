@@ -1,10 +1,11 @@
 //! Patch: `deny_unknown_fields` on `GameConfigLayer`.
 //!
-//! OpenAPI marks the partial with `additionalProperties: false`, but
-//! openapi-to-rust does not emit `#[serde(deny_unknown_fields)]`. Without it,
-//! untagged oneOfs that include `GameConfigLayer` accept `{slot}` / `{component}`
-//! as empty layers. Deny unknown keys so reference/slot variants stay distinct
-//! and on-disk components reject stray top-level fields.
+//! OpenAPI marks the partial (`name` / `rules` / `setup` / `geometry` /
+//! `strings`) with `additionalProperties: false`, but openapi-to-rust does not
+//! emit `#[serde(deny_unknown_fields)]`. Without it, untagged oneOfs that
+//! include `GameConfigLayer` accept `{slot}` / `{component}` as empty layers.
+//! Deny unknown keys so reference/slot variants stay distinct and on-disk
+//! components reject stray top-level fields.
 
 use std::fs;
 use std::path::Path;

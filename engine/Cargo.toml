@@ -97,6 +97,10 @@ name = "trivial_pending_battles"
 required-features = ["test-support"]
 
 [[test]]
+name = "defenseless_units"
+required-features = ["test-support"]
+
+[[test]]
 name = "game_replay"
 required-features = ["test-support"]
 
@@ -106,6 +110,14 @@ required-features = ["test-support"]
 
 [[test]]
 name = "liberation"
+required-features = ["test-support"]
+
+[[test]]
+name = "war_bonds"
+required-features = ["test-support"]
+
+[[test]]
+name = "rockets"
 required-features = ["test-support"]
 
 [[test]]

@@ -22,6 +22,12 @@
     },
     {
       "slot": "sbr_escorts"
+    },
+    {
+      "slot": "industrial_complexes"
+    },
+    {
+      "slot": "mechanized_infantry"
     }
   ],
   "options": {
@@ -67,6 +73,24 @@
         "off": null,
         "on": {
           "component": "1942/sbr_escorts_on"
+        }
+      }
+    },
+    "industrial_complexes": {
+      "default": "standard",
+      "choices": {
+        "standard": null,
+        "minor_major": {
+          "component": "1942/minor_major_ic"
+        }
+      }
+    },
+    "mechanized_infantry": {
+      "default": "off",
+      "choices": {
+        "off": null,
+        "on": {
+          "component": "1942/mechanized_infantry"
         }
       }
     }

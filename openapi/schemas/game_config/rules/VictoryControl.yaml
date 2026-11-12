@@ -1,0 +1,25 @@
+type: object
+required:
+  - territories
+  - at_least
+additionalProperties: false
+properties:
+  territories:
+    type: array
+    items:
+      $ref: '../catalogs/TerritoryId.yaml'
+    minItems: 1
+    description: >
+      Territory catalog ids that count toward this requirement. Order is not
+      significant; duplicates are rejected at validate time.
+  at_least:
+    type: integer
+    format: uint16
+    minimum: 1
+    description: >
+      Minimum number of listed territories the alliance must control.
+      Equal to `territories.length` means all-of.
+description: >
+  Count how many of the listed territories the alliance controls. Used for
+  victory-city thresholds (list every VictoryCity territory) and capital-set
+  capture (list specific capitals).

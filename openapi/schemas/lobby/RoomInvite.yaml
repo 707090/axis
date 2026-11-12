@@ -1,0 +1,9 @@
+oneOf:
+  - $ref: './RoomInviteFriend.yaml'
+  - $ref: './RoomInviteLink.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Friend: './RoomInviteFriend.yaml'
+    Link: './RoomInviteLink.yaml'
+description: Pending invite bundle on a room (friend-targeted or shareable link).

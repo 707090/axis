@@ -18,6 +18,14 @@ info:
     `RoomWsMessage` frames (`Snapshot` today). Mutations remain HTTP
     (seats / settings / start); the socket fans out the new room state.
 
+    Account presence: `GET /lobby/presence/ws` (session cookie required) marks the
+    caller online while connected and fans out `PresenceWsMessage` frames
+    (`Snapshot.statuses` on hello, `Update.status` when an account's status
+    flips). Auth sessions (`axis_session`) are durable login cookies, not the
+    presence signal. Started games expose a durable seat roster at
+    `GET /lobby/games/{id}/seats` so clients can project account presence onto
+    board seats.
+
     Dev-only: when AXIS_DEV_AUTH=1, POST /lobby/dev/session mints a real
     axis_session from a display name (no passkey). Never enable on Fly.
 servers:
@@ -31,6 +39,8 @@ tags:
     description: Hostable game profiles and their option menus
   - name: Rooms
     description: Open rooms, seat claims, and host start
+  - name: Games
+    description: Lobby views of started games (seat roster, not rules state)
   - name: Me
     description: Games the current player belongs to, including seat keys
 paths:
@@ -303,7 +313,8 @@ paths:
     post:
       tags: [Rooms]
       operationId: claimSeat
-      summary: Claim a power seat
+      summary: Claim a vacant power seat
+      description: Fails if the seat is occupied or reserved by an invite.
       requestBody:
         required: true
         content:
@@ -340,6 +351,107 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /lobby/rooms/{id}/invites:
+    parameters:
+      - $ref: '#/components/parameters/RoomId'
+    post:
+      tags: [Rooms]
+      operationId: createRoomInvite
+      summary: Create a friend or link seat-invite bundle
+      description: >
+        Host only. Reserves the listed vacant seats under one invite id.
+        Friend: at most one pending friend invite per target player; target must
+        not already hold a seat. Link: returns a one-time `link_token`. All
+        power_ids must share one alliance_id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: './schemas/lobby/CreateFriendInviteRequest.yaml'
+                - $ref: './schemas/lobby/CreateLinkInviteRequest.yaml'
+            description: >
+              Untagged union: friend is `{ power_ids, player_id }`, link is
+              `{ power_ids }` only. No `kind` discriminator.
+      responses:
+        '200':
+          description: Invite created
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: './schemas/lobby/CreateFriendInviteResponse.yaml'
+                  - $ref: './schemas/lobby/CreateLinkInviteResponse.yaml'
+                description: >
+                  Untagged: friend is `{ room }`, link is `{ room, link_token }`.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /lobby/rooms/{id}/invites/accept:
+    parameters:
+      - $ref: '#/components/parameters/RoomId'
+    post:
+      tags: [Rooms]
+      operationId: acceptRoomInvite
+      summary: Accept a pending friend or link invite
+      description: >
+        Friend: finds the pending friend invite targeting the session player
+        (exactly one allowed). Link: matches `token` to a pending link invite.
+        Claims every reserved seat for the session player atomically. Fails if
+        the session player already holds a seat in the room.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: './schemas/lobby/AcceptFriendInviteRequest.yaml'
+                - $ref: './schemas/lobby/AcceptLinkInviteRequest.yaml'
+            description: >
+              Untagged union: empty object for friend accept, or `{ "token": "..." }`
+              for link accept. No `kind` discriminator.
+      responses:
+        '200':
+          description: Updated room
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/Room.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /lobby/rooms/{id}/invites/{invite_id}:
+    parameters:
+      - $ref: '#/components/parameters/RoomId'
+      - name: invite_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [Rooms]
+      operationId: cancelRoomInvite
+      summary: Cancel a pending invite bundle
+      description: Host only. Frees all reserved seats in the bundle.
+      responses:
+        '204':
+          description: Invite cancelled
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /lobby/rooms/{id}/start:
     parameters:
       - $ref: '#/components/parameters/RoomId'
@@ -348,10 +460,19 @@ paths:
       operationId: startRoom
       summary: Start the engine game
       description: >
-        Host only. Every seat must be claimed (v1 has no empty seats or AI).
+        Host only. By default every seat must be claimed (v1 has no empty seats or AI).
+        With `hotseat: true`, every seat is assigned to the host and the game starts
+        immediately (solo play; ignores same-alliance claim rules and unfilled seats).
         Mints an Ed25519 keypair per claimed seat, creates the Game API session
-        with public keys only, and stores private keys on each player for
-        GET /lobby/me/games.
+        with public keys only, stores private keys on each player for
+        GET /lobby/me/games, and writes a durable GameSeatRoster for
+        GET /lobby/games/{id}/seats.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/lobby/StartRoomRequest.yaml'
       responses:
         '200':
           description: Created game id
@@ -361,6 +482,30 @@ paths:
                 $ref: './schemas/lobby/StartRoomResponse.yaml'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /lobby/games/{id}/seats:
+    parameters:
+      - $ref: '#/components/parameters/GameId'
+    get:
+      tags: [Games]
+      operationId: getGameSeatRoster
+      summary: Seat roster for a started game
+      description: >
+        Durable power→player map written when the room starts. Caller must hold
+        a seat in this game (`PlayerGame` on their account). No presence fields —
+        clients project account presence onto these seats for board-header dots.
+      responses:
+        '200':
+          description: Seat roster
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/GameSeatRoster.yaml'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -402,6 +547,13 @@ components:
       schema:
         type: string
         format: uuid
+    GameId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     PowerId:
       name: power_id
       in: path
@@ -414,6 +566,17 @@ components:
     # Room WebSocket envelope (GET /lobby/rooms/{id}/ws is hand-mounted, not an HTTP op).
     RoomWsMessage:
       $ref: './schemas/lobby/RoomWsMessage.yaml'
+    # Presence WebSocket envelope (GET /lobby/presence/ws is hand-mounted, not an HTTP op).
+    PresenceWsMessage:
+      $ref: './schemas/lobby/PresenceWsMessage.yaml'
+    PresenceStatus:
+      $ref: './schemas/lobby/PresenceStatus.yaml'
+    PlayerPresence:
+      $ref: './schemas/lobby/PlayerPresence.yaml'
+    GameSeatRoster:
+      $ref: './schemas/lobby/GameSeatRoster.yaml'
+    GameSeat:
+      $ref: './schemas/lobby/GameSeat.yaml'
 
   responses:
     NotFound:

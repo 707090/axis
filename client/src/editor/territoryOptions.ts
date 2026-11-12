@@ -8,7 +8,7 @@ export type TerritoryOption = {
 }
 
 export function territoryOptions(gameConfig: GameConfig): TerritoryOption[] {
-  return catalogEntryIds(gameConfig.catalogs.territories).map((id) => {
+  return catalogEntryIds(gameConfig.rules.board.territories ?? {}).map((id) => {
     const info = gameConfig.describeTerritory(id)
     return {
       id,

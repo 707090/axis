@@ -1,5 +1,5 @@
 type: object
-required: [ability, max_damage]
+required: [ability, max_damage, source]
 additionalProperties: false
 properties:
   ability:
@@ -7,3 +7,12 @@ properties:
     enum: [BombingTarget]
   max_damage:
     $ref: './StructureCap.yaml'
+  source:
+    type: array
+    minItems: 1
+    uniqueItems: true
+    items:
+      $ref: './BombingTargetSource.yaml'
+    description: >
+      Attack kinds that may apply damage to this structure. Strategic bombing
+      raids require StrategicBombing; rocket attacks require Rockets.

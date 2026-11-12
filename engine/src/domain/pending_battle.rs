@@ -1,18 +1,21 @@
-use super::board::BoardTopology;
 use super::catalog::{Territory, TerritoryId};
 use super::state::GameState;
-use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{BombingTargetSource, TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::Resolve;
-use crate::domain::combat::BattleKind;
-use crate::domain::combat::CombatError;
-use crate::domain::stack::{BattleSide, BoardLayer, UnitStackSlice};
+use crate::domain::combat::{BattleKind, CombatError, priority};
+use crate::domain::stack::{BattleSide, BoardLayer, MoveAction, UnitStackSlice};
+use crate::domain::tech::{ids, power_owns};
+
+/// Max hops for a rocket attack (G40).
+pub const ROCKET_RANGE: u16 = 4;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct PendingBattle {
     pub territory: TerritoryId,
     pub kind: BattleKind,
     /// No dice / casualty UI — empty or AAA-only land takeover, transport-only sea, or
-    /// amphibious with clear seas and trivial land. Engine auto-resolves when resolvable.
+    /// amphibious with clear-or-transport-only seas and trivial land. Engine auto-resolves
+    /// when resolvable.
     pub trivial: bool,
 }
 
@@ -47,7 +50,7 @@ impl PendingBattle {
     }
 }
 
-impl<'a> GameState {
+impl GameState {
     /// Pending battles for the current power, ordered by [`BattleKind`] resolve priority
     /// (then territory id).
     ///
@@ -55,15 +58,31 @@ impl<'a> GameState {
     /// **land** territory, not the invading sea zone(s) — selecting it resolves the
     /// whole sequence (see `attempt_resolve_combat`/`end_battle`). A sea zone that's
     /// invading some land is subsumed into that land's entry rather than listed on
-    /// its own.
+    /// its own. Trivial amphibious resolution also sinks any transport-only invading
+    /// seas and records them in `TurnHistory::concluded_combats`.
     ///
-    /// Includes trivial takeovers/sinks (empty or AAA-only land, transport-only seas)
-    /// so Conduct Combat still captures/sinks even when no dice are rolled.
-    pub fn pending_battles(&self, board: &BoardTopology) -> Vec<PendingBattle> {
+    /// Includes trivial takeovers/sinks (empty or AAA-only land, transport-only seas,
+    /// amphibious with clear-or-transport-only seas and trivial land) so Conduct Combat
+    /// still captures/sinks even when no dice are rolled.
+    pub fn pending_battles(&self) -> Vec<PendingBattle> {
         let mut battles = Vec::new();
         for (territory, stacks) in self.board.layer(BoardLayer::StructureAirspace).iter() {
-            if stacks.filter_units(&self.catalogs, BattleSide::attacking(self.current_power)).has_any() {
+            if stacks.filter_units(&self.rules, BattleSide::attacking(self.current_power)).has_any() {
                 battles.push(PendingBattle::new(territory.id, BattleKind::StrategicBombing));
+            }
+        }
+        if power_owns(&self.techs, self.current_power, ids::ROCKETS) {
+            for (&territory_id, placement) in self.structures.iter() {
+                let territory = *territory_id.resolve(&self.rules);
+                if territory.kind == TerritoryKind::Land
+                    && self.owner(territory_id).map(|p| p.id) == Some(self.current_power)
+                    && self.turn_history.controlled_at_turn_start(territory_id, self.current_power)
+                    && !self.turn_history.has_rocket_resolved(territory_id)
+                    && placement.is_rocket_operational(&self.rules, territory.ipc_value)
+                    && self.has_eligible_rocket_target(territory_id)
+                {
+                    battles.push(PendingBattle::new(territory_id, BattleKind::Rockets));
+                }
             }
         }
         let mut seen_land_or_sea = std::collections::BTreeSet::new();
@@ -76,9 +95,9 @@ impl<'a> GameState {
                 if territory.kind == TerritoryKind::Sea && self.is_amphibious_assault_sea_zone(&territory) {
                     continue;
                 }
-                if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(territory.id, board) {
-                    if self.next_amphibious_step(*territory, board).is_some() {
-                        let trivial = self.is_trivial_amphibious(*territory, board);
+                if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(territory.id) {
+                    if self.next_amphibious_step(*territory).is_some() {
+                        let trivial = self.is_trivial_amphibious(territory.id);
                         battles.push(if trivial {
                             PendingBattle::trivial(territory.id, BattleKind::Amphibious)
                         } else {
@@ -97,17 +116,68 @@ impl<'a> GameState {
                 }
             }
         }
+        // A wholly-undefended amphibious target has no stack on any layer (cargo still deferred), so
+        // the loop above never visits it; catch it via the recorded unload instead.
+        let announced_lands: Vec<TerritoryId> = self
+            .turn_history
+            .combat_unloads
+            .moves
+            .iter()
+            .filter_map(|mv| match mv.path().first() {
+                Some(MoveAction::Unload(land)) => Some(*land),
+                _ => None,
+            })
+            .collect();
+        for land_id in announced_lands {
+            if !seen_land_or_sea.insert(land_id) {
+                continue;
+            }
+            let territory = *self.rules.board.expect_territory(land_id);
+            if self.next_amphibious_step(territory).is_some() {
+                let trivial = self.is_trivial_amphibious(land_id);
+                battles.push(if trivial {
+                    PendingBattle::trivial(land_id, BattleKind::Amphibious)
+                } else {
+                    PendingBattle::new(land_id, BattleKind::Amphibious)
+                });
+            }
+        }
         battles.sort();
         battles
     }
 
     /// Pending battles that may be resolved now (same membership set action validation uses).
-    pub fn resolvable_battles(&self, board: &BoardTopology) -> Vec<PendingBattle> {
-        let pending = self.pending_battles(board);
-        let Some(current_kind) = pending.iter().min().map(|battle| battle.kind) else {
+    ///
+    /// Uses [`priority`]: StrategicBombing and Rockets share a band and are both resolvable
+    /// while either remains.
+    pub fn resolvable_battles(&self) -> Vec<PendingBattle> {
+        let pending = self.pending_battles();
+        let Some(current_priority) = pending.iter().map(|battle| priority(battle.kind)).min() else {
             return Vec::new();
         };
-        pending.iter().copied().filter(|battle| battle.kind == current_kind).collect()
+        pending.iter().copied().filter(|battle| priority(battle.kind) == current_priority).collect()
+    }
+
+    /// Hostile BombingTarget that lists Rockets in `source` and is in rocket range of `airbase`.
+    pub fn is_eligible_rocket_target(&self, airbase: TerritoryId, target: TerritoryId) -> bool {
+        let territory = *target.resolve(&self.rules);
+        airbase != target
+            && self.rules.board.territories_within(airbase, ROCKET_RANGE).any(|(t, _)| t.id == target)
+            && territory.kind == TerritoryKind::Land
+            && self.is_territory_hostile(territory, self.current_power())
+            && self.structure_at(target).is_some_and(|placement| placement.is_bombing_target_for_source(&self.rules, BombingTargetSource::Rockets))
+    }
+
+    /// Hostile BombingTargets in rocket range of `airbase` (board order).
+    pub fn eligible_rocket_targets(&self, airbase: TerritoryId) -> impl Iterator<Item = TerritoryId> + '_ {
+        self.rules
+            .board
+            .territories_within(airbase, ROCKET_RANGE)
+            .filter_map(move |(territory, _)| self.is_eligible_rocket_target(airbase, territory.id).then_some(territory.id))
+    }
+
+    pub fn has_eligible_rocket_target(&self, airbase: TerritoryId) -> bool {
+        self.eligible_rocket_targets(airbase).next().is_some()
     }
 
     /// Hostile land with attacking land units and no real fight (empty or AAA-only, no air).
@@ -123,45 +193,51 @@ impl<'a> GameState {
         }
     }
 
-    /// Amphibious is trivial only when no sea combat remains and the land step is trivial.
-    pub(crate) fn is_trivial_amphibious(&self, land: Territory, board: &BoardTopology) -> bool {
-        self.next_contested_invading_sea(land.id, board).is_none() && self.land_step_is_trivial(land.id)
+    /// Amphibious is trivial when every invading sea is clear or a transport-only sink, and the
+    /// land step is trivial (empty / AAA-only).
+    pub(crate) fn is_trivial_amphibious(&self, land: TerritoryId) -> bool {
+        let seas_ok = self.invading_sea_zones(land).all(|sea| !self.is_battle_contested(sea) || self.is_trivial_transport_only_sea(sea));
+        seas_ok && self.land_step_is_trivial(land)
     }
 
     /// Attacking land present, and defenders empty or AAA-only that cannot fire.
     fn land_step_is_trivial(&self, territory: TerritoryId) -> bool {
         let stacks = self.board.fighting_stacks_at(territory);
         let attacker = self.current_power;
-        if !stacks.filter_units(&self.catalogs, BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
+        // Deferred amphibious cargo won't show up in `fighting_stacks_at` yet; `combat_unloads`
+        // stands in for physical presence.
+        let attacker_has_land_units =
+            stacks.filter_units(&self.rules, BattleSide::attacking(attacker) & UnitDomain::Land).has_any() || self.was_amphibious_assault_target(territory);
+        if !attacker_has_land_units {
             return false;
         }
-        let defenders: Vec<_> = stacks.filter_units(&self.catalogs, BattleSide::defending(attacker)).cloned().collect();
+        let defenders: Vec<_> = stacks.filter_units(&self.rules, BattleSide::defending(attacker)).cloned().collect();
         if defenders.is_empty() {
             return true;
         }
         // Identifying AAA-only defenders via UnitAbilityTag::AntiAircraft (and "cannot fire" as
         // no attacking air) is 1942 rules overfitting — prefer an edition-generic model later.
-        let all_aaa = defenders.iter().all(|s| s.unit.resolve(&self.catalogs).has_ability(UnitAbilityTag::AntiAircraft));
-        all_aaa && !stacks.filter_units(&self.catalogs, attacker & UnitDomain::Air).has_any()
+        let all_aaa = defenders.iter().all(|s| s.unit.resolve(&self.rules).has_ability(UnitAbilityTag::AntiAircraft));
+        all_aaa && !stacks.filter_units(&self.rules, attacker & UnitDomain::Air).has_any()
     }
 
     /// Warships present against defenders that are all transports (Passive + cargo).
-    fn is_trivial_transport_only_sea(&self, territory: TerritoryId) -> bool {
+    pub(crate) fn is_trivial_transport_only_sea(&self, territory: TerritoryId) -> bool {
         let stacks = self.board.stacks_in(territory);
         let attacker = self.current_power;
-        if !stacks.filter_units(&self.catalogs, BattleSide::attacking(attacker)).has_any() {
+        if !stacks.filter_units(&self.rules, BattleSide::attacking(attacker)).has_any() {
             return false;
         }
-        let defenders: Vec<_> = stacks.filter_units(&self.catalogs, BattleSide::defending(attacker)).cloned().collect();
+        let defenders: Vec<_> = stacks.filter_units(&self.rules, BattleSide::defending(attacker)).cloned().collect();
         if defenders.is_empty() {
             return false;
         }
-        let all_transports = defenders.iter().all(|s| s.unit.resolve(&self.catalogs).is_1942_transport());
+        let all_transports = defenders.iter().all(|s| s.unit.resolve(&self.rules).is_1942_transport());
         if !all_transports {
             return false;
         }
         // Transport-only vs transport-only coexist; only warships (non-transports) sink them.
-        stacks.filter_units(&self.catalogs, BattleSide::attacking(attacker)).any(|s| !s.unit.resolve(&self.catalogs).is_1942_transport())
+        stacks.filter_units(&self.rules, BattleSide::attacking(attacker)).any(|s| !s.unit.resolve(&self.rules).is_1942_transport())
     }
 }
 
@@ -169,7 +245,7 @@ pub fn validate_battle_order(pending: &[PendingBattle], chosen: &PendingBattle) 
     let Some(required) = pending.iter().min().map(|battle| battle.kind) else {
         return Ok(());
     };
-    if chosen.kind == required {
+    if priority(chosen.kind) == priority(required) {
         return Ok(());
     }
     Err(CombatError::MustResolveFirst {
@@ -193,6 +269,7 @@ mod tests {
             PendingBattle::new(1u16, BattleKind::Regular),
             PendingBattle::new(0u16, BattleKind::Regular),
             PendingBattle::new(2u16, BattleKind::Amphibious),
+            PendingBattle::new(1u16, BattleKind::Rockets),
             PendingBattle::new(1u16, BattleKind::StrategicBombing),
         ];
         battles.sort();
@@ -200,6 +277,7 @@ mod tests {
             battles,
             vec![
                 PendingBattle::new(1u16, BattleKind::StrategicBombing),
+                PendingBattle::new(1u16, BattleKind::Rockets),
                 PendingBattle::new(2u16, BattleKind::Amphibious),
                 PendingBattle::new(0u16, BattleKind::Regular),
                 PendingBattle::new(1u16, BattleKind::Regular),
@@ -208,13 +286,15 @@ mod tests {
     }
 
     #[test]
-    fn sbr_must_resolve_before_amphibious_and_regular() {
+    fn rockets_interleave_with_sbr_before_amphibious_and_regular() {
         let pending = vec![
             PendingBattle::new(2u16, BattleKind::Regular),
             PendingBattle::new(1u16, BattleKind::Amphibious),
+            PendingBattle::new(3u16, BattleKind::Rockets),
             PendingBattle::new(0u16, BattleKind::StrategicBombing),
         ];
         assert!(validate_battle_order(&pending, &pending[2]).is_ok());
+        assert!(validate_battle_order(&pending, &pending[3]).is_ok());
         assert_eq!(
             validate_battle_order(&pending, &pending[1]).unwrap_err(),
             CombatError::MustResolveFirst {

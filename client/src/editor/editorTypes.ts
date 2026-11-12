@@ -100,3 +100,10 @@ export const EMPTY_PATH_DRAFT: PathDraft = {
 }
 
 export const EDITOR_STORAGE_KEY = 'axis-board-editor-v1'
+
+/** Editor-only board backdrop under `client/public/editor/boards/{profileId}.jpg`. */
+export function editorBoardImageUrl(profileId: string): string {
+  const base = import.meta.env.BASE_URL ?? '/'
+  const root = base.endsWith('/') ? base : `${base}/`
+  return `${root}editor/boards/${encodeURIComponent(profileId)}.jpg`
+}

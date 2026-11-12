@@ -1,0 +1,117 @@
+{
+  "name": "Axis & Allies 1942 Second Edition (Minor/Major IC)",
+  "rules": {
+    "structures": {
+      "0": {
+        "cost": 12,
+        "abilities": [
+          {
+            "ability": "Mobilize",
+            "cap": {
+              "constant": 3
+            }
+          },
+          {
+            "ability": "BombingTarget",
+            "max_damage": {
+              "constant": 6
+            },
+            "source": [
+              "StrategicBombing"
+            ]
+          }
+        ]
+      },
+      "1": {
+        "cost": 30,
+        "abilities": [
+          {
+            "ability": "Mobilize",
+            "cap": {
+              "constant": 10
+            }
+          },
+          {
+            "ability": "BombingTarget",
+            "max_damage": {
+              "constant": 20
+            },
+            "source": [
+              "StrategicBombing"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "setup": {
+    "structures": {
+      "81": {
+        "structure": 1,
+        "damage": 0
+      },
+      "90": {
+        "structure": 1,
+        "damage": 0
+      },
+      "101": {
+        "structure": 1,
+        "damage": 0
+      },
+      "107": {
+        "structure": 1,
+        "damage": 0
+      },
+      "109": {
+        "structure": 1,
+        "damage": 0
+      },
+      "111": {
+        "structure": 1,
+        "damage": 0
+      },
+      "135": {
+        "structure": 1,
+        "damage": 0
+      },
+      "150": {
+        "structure": 1,
+        "damage": 0
+      },
+      "158": {
+        "structure": 1,
+        "damage": 0
+      }
+    }
+  },
+  "geometry": {
+    "structures": {
+      "1": {
+        "aspect": 1,
+        "view_box": "0 0 512 512",
+        "path": "M477.354 118.684 L326.963 225.209 L326.963 118.684 L170.027 229.844 L156.936 27.133 L26.165 27.133 L0 484.867 L512 484.867 Z"
+      }
+    }
+  },
+  "strings": {
+    "en": {
+      "catalogs": {
+        "alliances": {},
+        "powers": {},
+        "units": {},
+        "territories": {},
+        "structures": {
+          "0": {
+            "name": "Minor Industrial Complex",
+            "abbrev": "mIC"
+          },
+          "1": {
+            "name": "Major Industrial Complex",
+            "abbrev": "MIC"
+          }
+        },
+        "techs": {}
+      }
+    }
+  }
+}

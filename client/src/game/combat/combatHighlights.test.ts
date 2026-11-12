@@ -2,7 +2,7 @@
  * Combat highlight helpers (no WASM). Run:
  *   npx --yes tsx src/game/combat/combatHighlights.test.ts
  */
-import type { PendingBattle } from '../api/types'
+import type { PendingBattle, UnitMoves } from '../api/types'
 import {
   CHOOSABLE_HIGHLIGHT,
   QUEUED_HIGHLIGHT,
@@ -51,21 +51,25 @@ assert(
 )
 assert(!isCombatFamilyPhase({ kind: 'CombatMove' }), 'combat move is not combat family')
 assert(!isCombatFamilyPhase({ kind: 'Purchase' }), 'purchase is not combat family')
-assert(!isCombatFamilyPhase({ kind: 'GameOver', victor: 0 }), 'game over is not combat family')
+assert(!isCombatFamilyPhase({ kind: 'GameOver', reason: { kind: 'Victory', alliance: 0 } }), 'game over is not combat family')
+
+/** Build a tail unload move fixture: `stack` content is irrelevant to `relatedSeaIdsForLand`. */
+function unloadMove(sea: number, land: number): UnitMoves['moves'][number] {
+  return {
+    origin: sea,
+    path: [{ kind: 'Unload', territory: land }],
+    stack: { power: 0, unit: 0, count: 1, abilities: {} },
+  }
+}
 
 assert(
   relatedSeaIdsForLand(
-    [
-      [5, 20, 6],
-      [6, 20, 3],
-      [5, 20, 1],
-      [3, 21, 2],
-    ],
+    { moves: [unloadMove(5, 20), unloadMove(6, 20), unloadMove(5, 20), unloadMove(3, 21)] },
     20,
   ).join(',') === '5,6',
   'unique unload seas for the land; ignore other lands',
 )
-assert(relatedSeaIdsForLand([[6, 20, 3]], 99).length === 0, 'no seas when land does not match')
+assert(relatedSeaIdsForLand({ moves: [unloadMove(6, 20)] }, 99).length === 0, 'no seas when land does not match')
 
 const pending = [
   battle(1, 'StrategicBombing'),
@@ -154,6 +158,21 @@ const inBattle = combatHighlights({
 assert(inBattle.get(2) === SELECTED_HIGHLIGHT, 'active battle is selected paint')
 assert(inBattle.get(50) === SELECTED_HIGHLIGHT, 'active amphib seas stay highlighted')
 assert(!inBattle.has(10), 'retreat dests are not highlighted outside the decision phase')
+
+const rockets = combatHighlights({
+  phase: { kind: 'SelectRocketTarget' },
+  pending: [],
+  resolvable: [],
+  selectedTerritoryId: 20,
+  activeTerritoryId: 9,
+  retreatDestinationIds: [],
+  relatedSeaIds: [],
+  rocketTargetIds: [20, 21],
+})
+assert(rockets.get(9) === SELECTED_HIGHLIGHT, 'rocket airbase is selected paint')
+assert(rockets.get(20) === SELECTED_HIGHLIGHT, 'selected rocket target is selected paint')
+assert(rockets.get(21) === CHOOSABLE_HIGHLIGHT, 'other rocket targets are choosable')
+assert(!rockets.has(99), 'ineligible territories are not highlighted')
 
 const decision = combatHighlights({
   phase: { kind: 'Combat', step: { kind: 'AttackerDecision' } },

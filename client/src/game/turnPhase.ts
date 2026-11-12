@@ -1,6 +1,6 @@
 import type { CombatStep, TurnPhase } from './api/types'
 
-/** Concluded game: `{ kind: 'GameOver', victor }`. */
+/** Concluded game: `{ kind: 'GameOver', reason }`. */
 export function isGameOverPhase(
   phase: TurnPhase,
 ): phase is Extract<TurnPhase, { kind: 'GameOver' }> {
@@ -23,6 +23,12 @@ export function isStrategicBombingPhase(
   phase: TurnPhase,
 ): phase is Extract<TurnPhase, { kind: 'StrategicBombing' }> {
   return phase.kind === 'StrategicBombing'
+}
+
+export function isSelectRocketTargetPhase(
+  phase: TurnPhase,
+): phase is Extract<TurnPhase, { kind: 'SelectRocketTarget' }> {
+  return phase.kind === 'SelectRocketTarget'
 }
 
 export function isCombatPhase(
@@ -77,6 +83,7 @@ const PHASE_LABELS: Record<string, string> = {
   Purchase: 'Purchase',
   CombatMove: 'Combat Move',
   CombatSelectBattle: 'Select Battle',
+  SelectRocketTarget: 'Select Rocket Target',
   NoncombatMove: 'Noncombat Move',
   Mobilization: 'Mobilization',
 }

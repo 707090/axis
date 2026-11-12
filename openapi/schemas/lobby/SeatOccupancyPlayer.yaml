@@ -1,0 +1,11 @@
+allOf:
+  - type: object
+    required: [kind]
+    properties:
+      kind:
+        type: string
+        enum: [Player]
+  - $ref: './Player.yaml'
+description: >
+  Seat occupied by a player. Internally tagged: kind plus Player fields
+  (id, name, rating) on the same object.

@@ -1,0 +1,36 @@
+type: object
+properties:
+  territories:
+    type: object
+    additionalProperties:
+      $ref: '../catalogs/Territory.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+    description: >
+      Territory catalog entries keyed by stable decimal string id ("0", "1", …).
+      The key is the catalog id; entries need not embed an id field. Ids may be
+      sparse.
+  edges:
+    type: array
+    items:
+      type: array
+      minItems: 2
+      maxItems: 2
+      items:
+        $ref: '../catalogs/TerritoryId.yaml'
+  canals:
+    type: object
+    additionalProperties:
+      $ref: '../catalogs/Canal.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[a-z][a-z0-9_]*$'
+    description: >
+      Optional control-gated sea passages, keyed by a stable slug id
+      (e.g. panama, suez). Values remain Canal objects including display name.
+description: >
+  Partial board (`Partial<Board>`): territories, edges, and canals, all optional.
+  Used as a `rules.board` patch and as the property source for
+  [`Board`](./Board.yaml). When present in a component layer, `edges` replace
+  wholesale and `territories` / `canals` deep-merge by id.

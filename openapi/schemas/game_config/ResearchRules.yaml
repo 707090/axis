@@ -28,19 +28,7 @@ properties:
       research roll, a tech is chosen uniformly from the chart entries the power
       does not already own (not by rolling a fixed die face). When only one chart
       is present, chart selection is skipped.
-  shipyard_discounts:
-    type: object
-    additionalProperties:
-      type: integer
-      format: uint16
-    propertyNames:
-      type: string
-      pattern: '^[0-9]+$'
-    description: >
-      Optional Improved Shipyards IPC discount keyed by unit catalog id. When a
-      power owns that tech, purchase cost for matching units is reduced by this
-      amount (floored at 0).
 description: >
   Research & Development tables. Presence on
-  [`GameConfigOptionalRules.research`](./GameConfigOptionalRules.yaml) enables
-  the Research phase; omit that property to leave research off.
+  [`Options.research`](./rules/Options.yaml) enables the Research phase; omit
+  that property to leave research off.

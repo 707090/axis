@@ -1,0 +1,20 @@
+{
+  "rules": {
+    "options": {
+      "research": {
+        "dice_cost": 5,
+        "success_threshold": 1,
+        "charts": [
+          [
+            0,
+            1,
+            2,
+            3,
+            4,
+            8
+          ]
+        ]
+      }
+    }
+  }
+}

@@ -1,11 +1,33 @@
 use crate::domain::api::openapi_gen::{
     CombatStep as ApiCombatStep, CombatStepAaaCasualties, CombatStepAttackerDecision, CombatStepBombardCasualties, CombatStepCasualties,
-    CombatStepSelectBombardment, CombatStepSubmerge, ResearchStep as ApiResearchStep, SbrRaidStep as ApiSbrRaidStep, TurnPhase as ApiTurnPhase,
-    TurnPhaseCombat, TurnPhaseCombatMove, TurnPhaseCombatSelectBattle, TurnPhaseCommitInterceptors, TurnPhaseGameOver, TurnPhaseMobilization,
-    TurnPhaseNoncombatMove, TurnPhasePurchase, TurnPhaseResearch, TurnPhaseStrandedAircraftLanding, TurnPhaseStrategicBombing,
+    CombatStepSelectBombardment, CombatStepSubmerge, GameOverReason as ApiGameOverReason, GameOverReasonResignation, GameOverReasonVictory,
+    ResearchStep as ApiResearchStep, SbrRaidStep as ApiSbrRaidStep, TurnPhase as ApiTurnPhase, TurnPhaseCombat, TurnPhaseCombatMove,
+    TurnPhaseCombatSelectBattle, TurnPhaseCommitInterceptors, TurnPhaseGameOver, TurnPhaseMobilization, TurnPhaseNoncombatMove, TurnPhasePurchase,
+    TurnPhaseResearch, TurnPhaseSelectRocketTarget, TurnPhaseStrandedAircraftLanding, TurnPhaseStrategicBombing,
 };
 use crate::domain::catalog::{AllianceId, PowerId};
 use crate::domain::stack::BattleSide;
+
+/// Why a game reached [`TurnPhase::GameOver`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize, o2o::o2o)]
+#[from_owned(ApiGameOverReason)]
+#[owned_into(ApiGameOverReason)]
+pub enum GameOverReason {
+    /// `alliance` met its victory goals.
+    #[pattern(ApiGameOverReason::GameOverReasonVictory(GameOverReasonVictory { alliance, .. }))]
+    #[into(ApiGameOverReason::GameOverReasonVictory(GameOverReasonVictory { alliance: alliance.get() }))]
+    Victory {
+        #[from(AllianceId::new(alliance))]
+        alliance: AllianceId,
+    },
+    /// `alliance` resigned (counts as a win for every other alliance once multi-alliance scoring exists).
+    #[pattern(ApiGameOverReason::GameOverReasonResignation(GameOverReasonResignation { alliance, .. }))]
+    #[into(ApiGameOverReason::GameOverReasonResignation(GameOverReasonResignation { alliance: alliance.get() }))]
+    Resignation {
+        #[from(AllianceId::new(alliance))]
+        alliance: AllianceId,
+    },
+}
 
 /// Casualty step within an active strategic bombing raid (wire / `TurnPhase` context).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize, o2o::o2o)]
@@ -110,6 +132,10 @@ pub enum TurnPhase {
     #[pattern(ApiTurnPhase::TurnPhaseCombatSelectBattle(_))]
     #[into(ApiTurnPhase::TurnPhaseCombatSelectBattle(TurnPhaseCombatSelectBattle {}))]
     CombatSelectBattle,
+    /// Choose a rocket target (or decline) for the active Rockets battle (airbase in `active_battle`).
+    #[pattern(ApiTurnPhase::TurnPhaseSelectRocketTarget(_))]
+    #[into(ApiTurnPhase::TurnPhaseSelectRocketTarget(TurnPhaseSelectRocketTarget {}))]
+    SelectRocketTarget,
     /// Active in-battle combat nest at the given step.
     #[pattern(ApiTurnPhase::TurnPhaseCombat(TurnPhaseCombat { step, .. }))]
     #[into(ApiTurnPhase::TurnPhaseCombat(TurnPhaseCombat { step: step.into() }))]
@@ -139,18 +165,18 @@ pub enum TurnPhase {
     #[pattern(ApiTurnPhase::TurnPhaseMobilization(_))]
     #[into(ApiTurnPhase::TurnPhaseMobilization(TurnPhaseMobilization {}))]
     Mobilization,
-    /// Terminal phase: an alliance has won. No further phase actions are legal.
-    #[pattern(ApiTurnPhase::TurnPhaseGameOver(TurnPhaseGameOver { victor, .. }))]
-    #[into(ApiTurnPhase::TurnPhaseGameOver(TurnPhaseGameOver { victor: victor.get() }))]
+    /// Terminal phase. No further phase actions are legal.
+    #[pattern(ApiTurnPhase::TurnPhaseGameOver(TurnPhaseGameOver { reason, .. }))]
+    #[into(ApiTurnPhase::TurnPhaseGameOver(TurnPhaseGameOver { reason: reason.into() }))]
     GameOver {
-        #[from(AllianceId::new(victor))]
-        victor: AllianceId,
+        #[from(reason.into())]
+        reason: GameOverReason,
     },
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ApiCombatStep, ApiTurnPhase, CombatStep, TurnPhase};
+    use super::{ApiCombatStep, ApiTurnPhase, CombatStep, GameOverReason, TurnPhase};
     use crate::domain::catalog::{AllianceId, PowerId};
     use crate::domain::stack::BattleSide;
 
@@ -184,6 +210,7 @@ mod tests {
             TurnPhase::CombatMove,
             TurnPhase::CommitInterceptors { power: PowerId::new(1) },
             TurnPhase::CombatSelectBattle,
+            TurnPhase::SelectRocketTarget,
             TurnPhase::Combat {
                 step: CombatStep::AttackerDecision,
             },
@@ -193,7 +220,12 @@ mod tests {
             TurnPhase::StrandedAircraftLanding { power: PowerId::new(2) },
             TurnPhase::NoncombatMove,
             TurnPhase::Mobilization,
-            TurnPhase::GameOver { victor: AllianceId::new(3) },
+            TurnPhase::GameOver {
+                reason: GameOverReason::Victory { alliance: AllianceId::new(3) },
+            },
+            TurnPhase::GameOver {
+                reason: GameOverReason::Resignation { alliance: AllianceId::new(1) },
+            },
         ];
         for phase in phases {
             let wire: ApiTurnPhase = phase.into();

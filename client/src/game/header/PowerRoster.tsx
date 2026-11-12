@@ -10,6 +10,7 @@ export type PowerRosterProps = {
   onToggle: () => void
   onClose: () => void
   acting: PowerId
+  round: number
   ownedPowers: readonly PowerId[]
   online: ReadonlySet<PowerId>
 }
@@ -20,6 +21,7 @@ export function PowerRoster({
   onToggle,
   onClose,
   acting,
+  round,
   ownedPowers,
   online,
 }: PowerRosterProps) {
@@ -28,7 +30,7 @@ export function PowerRoster({
   const accent = geometry.powerColor(acting)
   const ink = powerInk(acting)
   const actingOnline = online.has(acting)
-  const powerIds = catalogEntryIds(gameConfig.catalogs.powers) as PowerId[]
+  const powerIds = catalogEntryIds(gameConfig.rules.powers ?? {}) as PowerId[]
 
   return (
     <div className="board-game-header-acting-wrap">
@@ -38,10 +40,10 @@ export function PowerRoster({
         style={{ background: accent, color: ink }}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Acting: ${gameConfig.powerName(acting)}. Show all powers.`}
+        aria-label={`Round ${round}. Acting: ${gameConfig.powerName(acting)}. Show all powers.`}
         onClick={onToggle}
       >
-        <span className="board-game-header-acting-label">ACTING</span>
+        <span className="board-game-header-acting-label">ROUND {round}</span>
         <span className="board-game-header-acting-row">
           <span className="board-game-header-acting-name">{gameConfig.powerName(acting)}</span>
           <OnlineDot online={actingOnline} onAccent lightAccent={ink === HEADER_INK} />

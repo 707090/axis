@@ -7,7 +7,6 @@ import React, {
   useState,
 } from 'react'
 import clsx from 'clsx'
-import boardMap from '../assets/aa_1942_board.jpg'
 import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
@@ -26,6 +25,7 @@ import {
   DOT_RADIUS_WAYPOINT,
   EDITOR_STORAGE_KEY,
   EMPTY_PATH_DRAFT,
+  editorBoardImageUrl,
   type BorderSection,
   type EditorExportPayload,
   type EditorMode,
@@ -1214,10 +1214,10 @@ function BoardEditorInner({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'unbaked_aa_1942.json'
+    a.download = `unbaked_aa_${configId}.json`
     a.click()
     URL.revokeObjectURL(url)
-  }, [dots, territoryDots, borderSections, labels, hitzones, viewBox])
+  }, [configId, dots, territoryDots, borderSections, labels, hitzones, viewBox])
 
   const handleImportFile = useCallback(async (file: File) => {
     const text = await file.text()
@@ -1410,8 +1410,8 @@ function BoardEditorInner({
             onClick={handleCanvasClick}
           >
             <img
-              src={boardMap}
-              alt="Axis & Allies 1942 Board Map"
+              src={editorBoardImageUrl(configId)}
+              alt={`${gameConfig.name} board map`}
               className="board-editor-bg"
               draggable={false}
             />

@@ -1,10 +1,14 @@
 import { client } from './generated/client.gen'
 import {
+  acceptRoomInvite as acceptRoomInviteSdk,
+  cancelRoomInvite as cancelRoomInviteSdk,
   claimSeat as claimSeatSdk,
   createDevSession as createDevSessionSdk,
   createRoom as createRoomSdk,
+  createRoomInvite as createRoomInviteSdk,
   deleteSession as deleteSessionSdk,
   getDevAuthStatus as getDevAuthStatusSdk,
+  getGameSeatRoster as getGameSeatRosterSdk,
   getRoom as getRoomSdk,
   getSession as getSessionSdk,
   leaveSeat as leaveSeatSdk,
@@ -18,7 +22,20 @@ import {
   startRoom as startRoomSdk,
   updateRoomSettings as updateRoomSettingsSdk,
 } from './generated/sdk.gen'
-import type { ApiErrorBody, Player, PlayerGame, ProfileSummary, Room } from './types'
+import type {
+  AcceptFriendInviteRequest,
+  AcceptLinkInviteRequest,
+  ApiErrorBody,
+  CreateFriendInviteRequest,
+  CreateFriendInviteResponse,
+  CreateLinkInviteRequest,
+  CreateLinkInviteResponse,
+  GameSeatRoster,
+  Player,
+  PlayerGame,
+  ProfileSummary,
+  Room,
+} from './types'
 import type { DevAuthStatus, WebAuthnJson } from './generated/types.gen'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
@@ -28,9 +45,7 @@ client.setConfig({
   credentials: 'include',
 })
 
-/** WebSocket URL for live `RoomWsMessage` frames (`GET /lobby/rooms/{id}/ws`). */
-export function roomWebSocketUrl(id: string): string {
-  const path = `/lobby/rooms/${encodeURIComponent(id)}/ws`
+function lobbyWebSocketUrl(path: string): string {
   if (API_BASE) {
     const base = new URL(API_BASE, window.location.href)
     base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -42,6 +57,16 @@ export function roomWebSocketUrl(id: string): string {
   const { protocol, host } = window.location
   const wsProtocol = protocol === 'https:' ? 'wss:' : 'ws:'
   return `${wsProtocol}//${host}${path}`
+}
+
+/** WebSocket URL for live `RoomWsMessage` frames (`GET /lobby/rooms/{id}/ws`). */
+export function roomWebSocketUrl(id: string): string {
+  return lobbyWebSocketUrl(`/lobby/rooms/${encodeURIComponent(id)}/ws`)
+}
+
+/** WebSocket URL for live `PresenceWsMessage` frames (`GET /lobby/presence/ws`). */
+export function presenceWebSocketUrl(): string {
+  return lobbyWebSocketUrl('/lobby/presence/ws')
 }
 
 export class ApiError extends Error {
@@ -137,10 +162,36 @@ export async function leaveSeat(id: string, powerId: number): Promise<void> {
   }
 }
 
-export async function startRoom(id: string): Promise<{ game_id: string }> {
-  return unwrap(await startRoomSdk({ path: { id } }))
+export async function startRoom(id: string, options?: { hotseat?: boolean }): Promise<{ game_id: string }> {
+  return unwrap(await startRoomSdk({ path: { id }, body: { hotseat: options?.hotseat ?? false } }))
 }
 
 export async function listMyGames(): Promise<PlayerGame[]> {
   return unwrap(await listMyGamesSdk())
+}
+
+export async function getGameSeatRoster(gameId: string): Promise<GameSeatRoster> {
+  return unwrap(await getGameSeatRosterSdk({ path: { id: gameId } }))
+}
+
+export async function createRoomInvite(
+  roomId: string,
+  body: CreateFriendInviteRequest | CreateLinkInviteRequest,
+): Promise<CreateFriendInviteResponse | CreateLinkInviteResponse> {
+  return unwrap(await createRoomInviteSdk({ path: { id: roomId }, body }))
+}
+
+export async function acceptRoomInvite(
+  roomId: string,
+  body: AcceptFriendInviteRequest | AcceptLinkInviteRequest,
+): Promise<Room> {
+  return unwrap(await acceptRoomInviteSdk({ path: { id: roomId }, body }))
+}
+
+export async function cancelRoomInvite(roomId: string, inviteId: string): Promise<void> {
+  const result = await cancelRoomInviteSdk({ path: { id: roomId, invite_id: inviteId } })
+  const status = result.response?.status ?? 0
+  if (result.error !== undefined || !result.response?.ok) {
+    throw new ApiError(status, errorMessage(result.error, status))
+  }
 }

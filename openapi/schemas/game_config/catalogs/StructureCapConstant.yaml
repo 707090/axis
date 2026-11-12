@@ -1,0 +1,11 @@
+type: object
+required: [constant]
+additionalProperties: false
+properties:
+  constant:
+    type: integer
+    format: uint16
+description: >
+  Fixed unit or damage cap, independent of the host territory's IPC value
+  (1940 minor IC production 3 / bombing 6; major IC production 10 / bombing
+  20). Wire form: `{"constant": N}`.

@@ -1,0 +1,20 @@
+type: object
+required: [game_id, seats]
+properties:
+  game_id:
+    type: string
+    format: uuid
+    description: Game id (same uuid as the room that started it).
+  seats:
+    type: object
+    additionalProperties:
+      $ref: './GameSeat.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+    description: >
+      Map from catalog power id (decimal string) to seat occupant.
+description: >
+  Durable lobby-owned map from power seats to lobby accounts for a started
+  game. Written when the host starts the room; deleted when the game is
+  forgotten. Used to project account presence onto board-header seat dots.

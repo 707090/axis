@@ -2,16 +2,16 @@ use std::fmt;
 
 use crate::domain::api::openapi_gen::{
     MovementError as ApiMovementError, MovementErrorAirNotLanded, MovementErrorAllyCarrierSameTurnLoadUnload, MovementErrorAlreadyMoved,
-    MovementErrorCanalClosed, MovementErrorCargoNotPresent, MovementErrorDisengageNoAttackers, MovementErrorDisengageNoEnemies,
-    MovementErrorDisengageNotEligible, MovementErrorDomainMismatch, MovementErrorEmptyCargo, MovementErrorExceedsMovement, MovementErrorForeignCargo,
-    MovementErrorForeignCarrier, MovementErrorForeignStack, MovementErrorImpassableTerritory, MovementErrorIneligibleForStructureAirspace,
-    MovementErrorInsufficientFuel, MovementErrorInsufficientUnits, MovementErrorInvalidAirLandingDestination, MovementErrorInvalidCargoComposition,
-    MovementErrorInvalidDestinationLayer, MovementErrorInvalidLoadPhase, MovementErrorInvalidMovementDestination, MovementErrorInvalidPath,
-    MovementErrorLandNotAdjacent, MovementErrorLoadInNonFriendlySea, MovementErrorMissingFuelAbility, MovementErrorMultipleUnloadSteps,
-    MovementErrorNeedsCompanion, MovementErrorNeedsContinuation, MovementErrorNoAircraftLandingReachable, MovementErrorNoCombatMovement,
-    MovementErrorNoMoveLoading, MovementErrorNoStrandedAircraft, MovementErrorNonCarrierUnit, MovementErrorNonGenericStack, MovementErrorNotAdjacent,
-    MovementErrorNotBombingTarget, MovementErrorNotCarrierOwner, MovementErrorNotLandTerritory, MovementErrorNotStrandedOwner,
-    MovementErrorPassedHostileTerritory, MovementErrorStackOvercommitted, MovementErrorUnitAlreadyMoved, MovementErrorUnloadNotLast,
+    MovementErrorCanalClosed, MovementErrorCargoNotPresent, MovementErrorCarrierGroupCannotLoad, MovementErrorDisengageNoAttackers,
+    MovementErrorDisengageNoEnemies, MovementErrorDisengageNotEligible, MovementErrorDomainMismatch, MovementErrorEmptyCargo, MovementErrorExceedsMovement,
+    MovementErrorForeignCargo, MovementErrorForeignCarrier, MovementErrorForeignStack, MovementErrorImpassableTerritory,
+    MovementErrorIneligibleForStructureAirspace, MovementErrorInsufficientFuel, MovementErrorInsufficientUnits, MovementErrorInvalidAirLandingDestination,
+    MovementErrorInvalidCargoComposition, MovementErrorInvalidDestinationLayer, MovementErrorInvalidLoadPhase, MovementErrorInvalidMovementDestination,
+    MovementErrorInvalidPath, MovementErrorLandNotAdjacent, MovementErrorLoadInNonFriendlySea, MovementErrorMultipleUnloadSteps, MovementErrorNeedsCompanion,
+    MovementErrorNeedsContinuation, MovementErrorNoAircraftLandingReachable, MovementErrorNoCombatMovement, MovementErrorNoMoveLoading,
+    MovementErrorNoStrandedAircraft, MovementErrorNonCarrierUnit, MovementErrorNonGenericStack, MovementErrorNotAdjacent, MovementErrorNotBombingTarget,
+    MovementErrorNotCarrierOwner, MovementErrorNotLandTerritory, MovementErrorNotStrandedOwner, MovementErrorPassedHostileTerritory,
+    MovementErrorStackOvercommitted, MovementErrorUnitAlreadyMoved, MovementErrorUnitMissingAbility, MovementErrorUnloadNotLast,
     MovementErrorUnloadToNonFriendlyInNoncombat, MovementErrorUnloadToNonHostileInCombat,
 };
 
@@ -151,9 +151,11 @@ pub enum MovementError {
         need: u16,
         have: u16,
     },
-    #[pattern(ApiMovementError::MovementErrorMissingFuelAbility(MovementErrorMissingFuelAbility { unit: t }))]
-    #[into(ApiMovementError::MovementErrorMissingFuelAbility(MovementErrorMissingFuelAbility { unit: f0.get() }))]
-    MissingFuelAbility(#[from(UnitId::new(t))] UnitId),
+    /// A unit is missing the catalog ability an operation needed from it -- the movement-facing
+    /// form of [`StackError::AbilityNotPresent`](crate::domain::stack::StackError::AbilityNotPresent).
+    #[pattern(ApiMovementError::MovementErrorUnitMissingAbility(MovementErrorUnitMissingAbility { unit: t }))]
+    #[into(ApiMovementError::MovementErrorUnitMissingAbility(MovementErrorUnitMissingAbility { unit: f0.get() }))]
+    UnitMissingAbility(#[from(UnitId::new(t))] UnitId),
     #[pattern(ApiMovementError::MovementErrorNonGenericStack(_))]
     #[into(ApiMovementError::MovementErrorNonGenericStack(MovementErrorNonGenericStack {}))]
     NonGenericStack,
@@ -222,6 +224,14 @@ pub enum MovementError {
     #[pattern(ApiMovementError::MovementErrorNonCarrierUnit(MovementErrorNonCarrierUnit { unit }))]
     #[into(ApiMovementError::MovementErrorNonCarrierUnit(MovementErrorNonCarrierUnit { unit: unit.get() }))]
     NonCarrierUnit {
+        #[from(UnitId::new(unit))]
+        unit: UnitId,
+    },
+    /// A carrier can only load or unload cargo while moving alone (`count == 1`) -- the hold
+    /// belongs to one hull, so a merged group of carriers can't say which hull gets the cargo.
+    #[pattern(ApiMovementError::MovementErrorCarrierGroupCannotLoad(MovementErrorCarrierGroupCannotLoad { unit }))]
+    #[into(ApiMovementError::MovementErrorCarrierGroupCannotLoad(MovementErrorCarrierGroupCannotLoad { unit: unit.get() }))]
+    CarrierGroupCannotLoad {
         #[from(UnitId::new(unit))]
         unit: UnitId,
     },
@@ -374,7 +384,7 @@ impl MovementError {
                 strings.unit_name(*unit)
             ),
             Self::ExceedsFuel { unit, need, have } => format!("unit `{}` path requires {need} fuel but only {have} remaining", strings.unit_name(*unit)),
-            Self::MissingFuelAbility(unit) => format!("unit `{}` does not have a fuel ability", strings.unit_name(*unit)),
+            Self::UnitMissingAbility(unit) => format!("unit `{}` is missing a required catalog ability", strings.unit_name(*unit)),
             Self::NonGenericStack => "only generic stacks can move in this phase".to_string(),
             Self::AlreadyMoved { territory, unit } => format!(
                 "unit `{}` in `{}` has already moved this turn",
@@ -419,6 +429,9 @@ impl MovementError {
             Self::NoStrandedAircraft => "no stranded defending aircraft require a landing action".to_string(),
             Self::NoMoveLoading { unit } => format!("unit `{}` cannot load or unload during movement", strings.unit_name(*unit)),
             Self::NonCarrierUnit { unit } => format!("unit `{}` is not a cargo carrier", strings.unit_name(*unit)),
+            Self::CarrierGroupCannotLoad { unit } => {
+                format!("carrier `{}` must move alone (count 1) to load or unload cargo", strings.unit_name(*unit))
+            }
             Self::LoadInNonFriendlySea { territory } => {
                 format!("cannot load in non-friendly sea zone `{}`", strings.territory_name(*territory))
             }
@@ -504,8 +517,8 @@ impl fmt::Display for MovementError {
             Self::InvalidDestinationLayer { layer } => write!(f, "board layer `{layer}` is not a valid movement destination layer"),
             Self::ExceedsMovement { unit, hops, movement_limit } => write!(f, "unit `{unit}` path has {hops} hops but movement limit is {movement_limit}"),
             Self::ExceedsFuel { unit, need, have } => write!(f, "unit `{unit}` path requires {need} fuel but only {have} remaining"),
-            Self::MissingFuelAbility(unit) => {
-                write!(f, "unit `{unit}` does not have a fuel ability")
+            Self::UnitMissingAbility(unit) => {
+                write!(f, "unit `{unit}` is missing a required catalog ability")
             }
             Self::NonGenericStack => {
                 write!(f, "only generic stacks can move in this phase")
@@ -541,6 +554,7 @@ impl fmt::Display for MovementError {
             Self::NoStrandedAircraft => write!(f, "no stranded defending aircraft require a landing action"),
             Self::NoMoveLoading { unit } => write!(f, "unit `{unit}` cannot load or unload during movement"),
             Self::NonCarrierUnit { unit } => write!(f, "unit `{unit}` is not a cargo carrier"),
+            Self::CarrierGroupCannotLoad { unit } => write!(f, "carrier `{unit}` must move alone (count 1) to load or unload cargo"),
             Self::LoadInNonFriendlySea { territory } => write!(f, "cannot load in non-friendly sea zone `{territory}`"),
             Self::UnloadToNonHostileInCombat { territory } => write!(f, "cannot unload to non-hostile land `{territory}` during combat move"),
             Self::UnloadToNonFriendlyInNoncombat { territory } => {
@@ -622,7 +636,7 @@ mod tests {
                 need: 7,
                 have: 7,
             },
-            MovementError::MissingFuelAbility(UnitId::new(2)),
+            MovementError::UnitMissingAbility(UnitId::new(2)),
             MovementError::NonGenericStack,
             MovementError::AlreadyMoved {
                 territory: TerritoryId::new(5),

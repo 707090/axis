@@ -1,10 +1,14 @@
 # WASM query ABI (not on GameState wire); keep codegen for JSON casualty_selection.
 type: object
-required: [eligible]
+required: [eligible, suggested]
 properties:
   required:
     oneOf:
       - type: 'null'
       - $ref: './RequiredCasualtySelection.yaml'
   eligible:
+    $ref: './LayeredUnitStacks.yaml'
+  # Cheapest-first autofill for the casualty dock (IPC cost ascending; LastCasualty last).
+  # Empty when no required assignment. Defense-value profiles may replace the cost key later.
+  suggested:
     $ref: './LayeredUnitStacks.yaml'

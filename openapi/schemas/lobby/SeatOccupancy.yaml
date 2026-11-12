@@ -1,0 +1,12 @@
+oneOf:
+  - $ref: './SeatOccupancyVacant.yaml'
+  - $ref: './SeatOccupancyPlayer.yaml'
+  - $ref: './SeatOccupancyInvite.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Vacant: './SeatOccupancyVacant.yaml'
+    Player: './SeatOccupancyPlayer.yaml'
+    Invite: './SeatOccupancyInvite.yaml'
+description: >
+  Internally tagged seat status: vacant, occupied by a player, or reserved by an invite.

@@ -88,7 +88,7 @@ export function MobileChip({
   onFocus,
 }: ChipProps) {
   return (
-    <div className="chip-wrap" style={{ opacity: enabled ? 1 : 0.4 }}>
+    <div className="chip-wrap" style={{ opacity: enabled ? 1 : 0.4 }} title={title}>
       <button
         type="button"
         className={clsx('chip', 'is-focusable',
@@ -159,6 +159,7 @@ function DesktopChip({
     <div
       className="chip-wrap"
       style={{ opacity: enabled ? 1 : 0.4 }}
+      title={title}
     >
       <button
         ref={chipRef}

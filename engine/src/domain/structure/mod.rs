@@ -1,16 +1,18 @@
 use crate::domain::catalog::Resolve;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use educe::Educe;
 
-use super::board::BoardTopology;
-use super::catalog::{CatalogResolved, Catalogs, StructureId, TerritoryId};
+use super::catalog::{CatalogResolved, StructureId, TechId, TerritoryId};
 use super::purchases::StructureRepairs;
-use super::ruleset::ValidateError;
+use super::rules::Board;
+use super::rules::ValidateError;
 use crate::action::MobilizationError;
-use crate::domain::api::openapi_gen::{StructureAbility, StructurePlacement, StructureRepairReason as ApiStructureRepairReason, TerritoryKind};
+use crate::domain::api::openapi_gen::{BombingTargetSource, StructurePlacement, StructureRepairReason as ApiStructureRepairReason, TerritoryKind};
+use crate::domain::rules::Rules;
 use crate::domain::state::GameState;
+use crate::domain::tech::{boosted_mobilize_cap, owned_techs};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StructureStack {
@@ -19,18 +21,33 @@ pub struct StructureStack {
 }
 
 impl StructureStack {
-    pub fn is_bombing_target(&self, catalogs: &Catalogs) -> bool {
-        self.structure.resolve(&catalogs).abilities.iter().any(|ability| matches!(ability, StructureAbility::StructureAbilityBombingTarget(_)))
-    }
-
     /// Maximum accumulated damage a bombing target structure may hold. None if the structure is not a bombing target.
-    pub fn bombing_damage_cap(&self, catalogs: &Catalogs, territory_ipc: u16) -> Option<u16> {
-        self.structure.resolve(&catalogs).bombing_target_max_damage(territory_ipc)
+    pub fn bombing_damage_cap(&self, rules: &Rules, territory_ipc: u16) -> Option<u16> {
+        self.structure.resolve(&rules).bombing_target_max_damage(territory_ipc)
     }
 
-    pub fn mobilize_capacity(&self, catalogs: &Catalogs, territory_ipc: u16) -> Option<u16> {
-        // Max units mobilizable at this IC: territory IPC minus bombing damage (0 if damage exceeds IPC).
-        self.structure.resolve(&catalogs).mobilize_max_capacity(territory_ipc).map(|cap| cap.saturating_sub(self.damage))
+    pub fn is_bombing_target_for_source(&self, rules: &Rules, source: BombingTargetSource) -> bool {
+        self.structure.resolve(&rules).is_bombing_target_for_source(source)
+    }
+
+    pub fn has_rocket_launch(&self, rules: &Rules) -> bool {
+        self.structure.resolve(&rules).has_rocket_launch()
+    }
+
+    /// Rocket-capable airbase is operational while undamageable, or while damage is strictly below half the bombing cap.
+    pub fn is_rocket_operational(&self, rules: &Rules, territory_ipc: u16) -> bool {
+        if !self.has_rocket_launch(rules) {
+            return false;
+        }
+        match self.bombing_damage_cap(rules, territory_ipc) {
+            None => true,
+            Some(cap) => self.damage < cap / 2,
+        }
+    }
+
+    pub fn mobilize_capacity(&self, rules: &Rules, territory_ipc: u16, owned: &BTreeSet<TechId>) -> Option<u16> {
+        // Max units mobilizable at this IC: boosted cap minus bombing damage (0 if damage exceeds cap).
+        self.structure.resolve(&rules).mobilize_max_capacity().map(|cap| boosted_mobilize_cap(cap, territory_ipc, owned).saturating_sub(self.damage))
     }
 
     /// Apply raid hits to structure damage, ignoring excess above the cap.
@@ -47,16 +64,16 @@ impl CatalogResolved for StructureStack {
     type Input = StructurePlacement;
     type Output = StructureStack;
 
-    fn from_wire(catalogs: &Catalogs, placement: &StructurePlacement) -> Result<StructureStack, ValidateError> {
+    fn from_wire(rules: &Rules, placement: &StructurePlacement) -> Result<StructureStack, ValidateError> {
         let structure = StructureId::new(placement.structure);
-        catalogs.try_structure(structure)?;
+        rules.try_structure(structure)?;
         Ok(StructureStack {
             structure,
             damage: placement.damage,
         })
     }
 
-    fn to_wire(_catalogs: &Catalogs, placement: &StructureStack) -> StructurePlacement {
+    fn to_wire(_catalogs: &Rules, placement: &StructureStack) -> StructurePlacement {
         StructurePlacement {
             structure: placement.structure.get(),
             damage: placement.damage,
@@ -120,17 +137,18 @@ pub struct MobilizationSite {
 
 impl MobilizationSite {
     /// Whether units from this factory territory can be placed into an adjacent sea zone.
-    fn site_can_mobilize_sea(board: &BoardTopology, factory_territory: TerritoryId) -> bool {
-        board.neighbors(factory_territory).iter().any(|&neighbor| board.territory(neighbor).kind == TerritoryKind::Sea)
+    fn site_can_mobilize_sea(board: &Board, factory_territory: TerritoryId) -> bool {
+        board.neighbors(factory_territory).iter().any(|&neighbor| board.expect_territory(neighbor).kind == TerritoryKind::Sea)
     }
 
     /// Resolve a single factory into a mobilize site, or the same errors action validation uses.
-    pub fn at_location<'a>(state: &GameState, board: &BoardTopology, territory: TerritoryId) -> Result<MobilizationSite, MobilizationError> {
+    pub fn at_location(state: &GameState, territory: TerritoryId) -> Result<MobilizationSite, MobilizationError> {
         let Some(placement) = state.structure_at(territory) else {
             return Err(MobilizationError::NoMobilizeStructure(territory));
         };
-        let ipc_value = territory.resolve(&state.catalogs).ipc_value;
-        let Some(capacity) = placement.mobilize_capacity(&state.catalogs, ipc_value) else {
+        let ipc_value = territory.resolve(&state.rules).ipc_value;
+        let owned = owned_techs(&state.techs, state.current_power);
+        let Some(capacity) = placement.mobilize_capacity(&state.rules, ipc_value, owned) else {
             return Err(MobilizationError::NoMobilizeStructure(territory));
         };
         if !state.is_territory_owned_by(territory, state.current_power) {
@@ -143,13 +161,13 @@ impl MobilizationSite {
             territory,
             placement: placement.clone(),
             capacity,
-            can_mobilize_sea: Self::site_can_mobilize_sea(board, territory),
+            can_mobilize_sea: Self::site_can_mobilize_sea(&state.rules.board, territory),
         })
     }
 
     /// All factories the current power may mobilize from (shared by action validation and WASM queries).
-    pub fn all_mobilization_sites<'a>(state: &GameState, board: &BoardTopology) -> Vec<MobilizationSite> {
-        state.structures.iter().filter_map(|(&territory, _)| Self::at_location(state, board, territory).ok()).collect()
+    pub fn all_mobilization_sites(state: &GameState) -> Vec<MobilizationSite> {
+        state.structures.iter().filter_map(|(&territory, _)| Self::at_location(state, territory).ok()).collect()
     }
 }
 
@@ -157,10 +175,11 @@ impl MobilizationSite {
 ///
 /// Capacity uses the same sites as mobilize. Damage is reduced by repairs in the current
 /// purchase order so buy+repair combos that are legal at mobilize are accepted at purchase.
-pub fn purchase_deploy_caps(state: &GameState, board: &BoardTopology, repairs: &StructureRepairs) -> (u16, u16) {
+pub fn purchase_deploy_caps(state: &GameState, repairs: &StructureRepairs) -> (u16, u16) {
     let mut total = 0u16;
     let mut sea = 0u16;
-    for site in MobilizationSite::all_mobilization_sites(state, board) {
+    let owned = owned_techs(&state.techs, state.current_power);
+    for site in MobilizationSite::all_mobilization_sites(state) {
         let repair = repairs
             .iter()
             .find_map(|(&(territory, structure), &points)| (territory == site.territory && structure == site.placement.structure).then_some(points))
@@ -170,8 +189,8 @@ pub fn purchase_deploy_caps(state: &GameState, board: &BoardTopology, repairs: &
             damage: site.placement.damage.saturating_sub(repair),
         };
         // TODO: unwrap code smell
-        let ipc_value = site.territory.resolve(&state.catalogs).ipc_value;
-        let capacity = adjusted.mobilize_capacity(&state.catalogs, ipc_value).unwrap_or(0);
+        let ipc_value = site.territory.resolve(&state.rules).ipc_value;
+        let capacity = adjusted.mobilize_capacity(&state.rules, ipc_value, owned).unwrap_or(0);
         total = total.saturating_add(capacity);
         if site.can_mobilize_sea {
             sea = sea.saturating_add(capacity);
@@ -180,8 +199,8 @@ pub fn purchase_deploy_caps(state: &GameState, board: &BoardTopology, repairs: &
     (total, sea)
 }
 
-pub fn validate_new_ic_placement<'a>(state: &GameState, structures: &PlacedStructures, territory: TerritoryId) -> Result<(), MobilizationError> {
-    let resolved = *territory.resolve(&state.catalogs);
+pub fn validate_new_ic_placement(state: &GameState, structures: &PlacedStructures, territory: TerritoryId) -> Result<(), MobilizationError> {
+    let resolved = *territory.resolve(&state.rules);
     if resolved.kind != TerritoryKind::Land {
         return Err(MobilizationError::InvalidStructurePlacement {
             territory,
@@ -230,18 +249,18 @@ impl CatalogResolved for PlacedStructures {
     type Input = BTreeMap<TerritoryId, StructurePlacement>;
     type Output = PlacedStructures;
 
-    fn from_wire(catalogs: &Catalogs, placements: &BTreeMap<TerritoryId, StructurePlacement>) -> Result<PlacedStructures, ValidateError> {
+    fn from_wire(rules: &Rules, placements: &BTreeMap<TerritoryId, StructurePlacement>) -> Result<PlacedStructures, ValidateError> {
         let mut placed = PlacedStructures::new();
         for (territory_id, placement) in placements {
-            catalogs.try_territory(*territory_id)?;
-            let resolved = StructureStack::from_wire(&catalogs, placement)?;
+            rules.try_territory(*territory_id)?;
+            let resolved = StructureStack::from_wire(&rules, placement)?;
             placed.insert(*territory_id, resolved);
         }
         Ok(placed)
     }
 
-    fn to_wire(catalogs: &Catalogs, placed: &PlacedStructures) -> BTreeMap<TerritoryId, StructurePlacement> {
-        placed.iter().map(|(&territory, placement)| (territory, StructureStack::to_wire(&catalogs, placement))).collect()
+    fn to_wire(rules: &Rules, placed: &PlacedStructures) -> BTreeMap<TerritoryId, StructurePlacement> {
+        placed.iter().map(|(&territory, placement)| (territory, StructureStack::to_wire(&rules, placement))).collect()
     }
 }
 
@@ -250,9 +269,10 @@ mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::Territory as ApiTerritory;
     use crate::domain::catalog::test::{UNIT_INFANTRY, alliances_axis, powers_red};
-    use crate::domain::catalog::{Catalogs, StructureId, TerritoryId, UnitId};
-    use crate::domain::structure::test::industrial_complex;
-    use std::collections::BTreeMap;
+    use crate::domain::catalog::{StructureId, TerritoryId, UnitId};
+    use crate::domain::structure::test::{industrial_complex, major_industrial_complex, minor_industrial_complex};
+    use crate::domain::tech::ids;
+    use std::collections::{BTreeMap, BTreeSet};
 
     #[test]
     fn bombing_damage_respects_cap() {
@@ -261,17 +281,116 @@ mod tests {
         let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
         let territories = BTreeMap::from([(TerritoryId::new(0), ApiTerritory::land(3, 0u16))]);
         let structures = BTreeMap::from([(StructureId::new(0), industrial_complex())]);
-        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures, Catalogs::empty_techs()).expect("cap-test catalogs");
+        let rules = Rules::from_maps(
+            &alliances,
+            &powers,
+            &units,
+            &territories,
+            &structures,
+            crate::domain::rules::empty_techs(),
+            [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+            &[],
+            crate::domain::rules::Victory::default(),
+            None,
+        )
+        .expect("cap-test catalogs");
         let mut placement = StructureStack {
             structure: StructureId::new(0),
             damage: 0,
         };
-        let cap = placement.bombing_damage_cap(&catalogs, 3).expect("IC supports bombing");
+        let cap = placement.bombing_damage_cap(&rules, 3).expect("IC supports bombing");
         assert_eq!(cap, 6);
         placement.apply_bombing_damage(5, cap);
         assert_eq!(placement.damage, 5);
         placement.apply_bombing_damage(3, cap);
         assert_eq!(placement.damage, 6);
+    }
+
+    #[test]
+    fn constant_structure_caps_ignore_territory_ipc() {
+        let alliances = alliances_axis();
+        let powers = powers_red();
+        let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
+        let territories = BTreeMap::from([(TerritoryId::new(0), ApiTerritory::land(8, 0u16))]);
+        let structures = BTreeMap::from([
+            (StructureId::new(0), minor_industrial_complex()),
+            (StructureId::new(1), major_industrial_complex()),
+        ]);
+        let rules = Rules::from_maps(
+            &alliances,
+            &powers,
+            &units,
+            &territories,
+            &structures,
+            crate::domain::rules::empty_techs(),
+            [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+            &[],
+            crate::domain::rules::Victory::default(),
+            None,
+        )
+        .expect("constant-cap catalogs");
+
+        let minor = StructureStack {
+            structure: StructureId::new(0),
+            damage: 0,
+        };
+        let none = BTreeSet::new();
+        assert_eq!(minor.mobilize_capacity(&rules, 8, &none), Some(3));
+        assert_eq!(minor.bombing_damage_cap(&rules, 8), Some(6));
+        let damaged_minor = StructureStack {
+            structure: StructureId::new(0),
+            damage: 2,
+        };
+        assert_eq!(damaged_minor.mobilize_capacity(&rules, 8, &none), Some(1));
+
+        let major = StructureStack {
+            structure: StructureId::new(1),
+            damage: 0,
+        };
+        assert_eq!(major.mobilize_capacity(&rules, 2, &none), Some(10));
+        assert_eq!(major.bombing_damage_cap(&rules, 2), Some(20));
+        let over_damaged = StructureStack {
+            structure: StructureId::new(1),
+            damage: 12,
+        };
+        assert_eq!(over_damaged.mobilize_capacity(&rules, 2, &none), Some(0));
+
+        let boosted = BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]);
+        // +20% ceil: minor 3→4, major 10→12; damage caps unchanged.
+        assert_eq!(minor.mobilize_capacity(&rules, 8, &boosted), Some(4));
+        assert_eq!(minor.bombing_damage_cap(&rules, 8), Some(6));
+        assert_eq!(damaged_minor.mobilize_capacity(&rules, 8, &boosted), Some(2));
+        assert_eq!(major.mobilize_capacity(&rules, 2, &boosted), Some(12));
+        assert_eq!(major.bombing_damage_cap(&rules, 2), Some(20));
+    }
+
+    #[test]
+    fn increased_factory_production_boosts_ipc_mobilize_not_damage() {
+        let alliances = alliances_axis();
+        let powers = powers_red();
+        let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
+        let territories = BTreeMap::from([(TerritoryId::new(0), ApiTerritory::land(3, 0u16))]);
+        let structures = BTreeMap::from([(StructureId::new(0), industrial_complex())]);
+        let rules = Rules::from_maps(
+            &alliances,
+            &powers,
+            &units,
+            &territories,
+            &structures,
+            crate::domain::rules::empty_techs(),
+            [] as [(crate::domain::catalog::TerritoryId, crate::domain::catalog::TerritoryId); 0],
+            &[],
+            crate::domain::rules::Victory::default(),
+            None,
+        )
+        .expect("ipc-cap catalogs");
+        let ic = StructureStack {
+            structure: StructureId::new(0),
+            damage: 0,
+        };
+        let boosted = BTreeSet::from([ids::INCREASED_FACTORY_PRODUCTION]);
+        assert_eq!(ic.mobilize_capacity(&rules, 3, &boosted), Some(4));
+        assert_eq!(ic.bombing_damage_cap(&rules, 3), Some(6));
     }
 }
 

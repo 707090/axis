@@ -1,0 +1,19 @@
+type: object
+required: [kind, statuses]
+properties:
+  kind:
+    type: string
+    enum: [Snapshot]
+  statuses:
+    type: object
+    additionalProperties:
+      $ref: './PresenceStatus.yaml'
+    propertyNames:
+      type: string
+      format: uuid
+    description: >
+      Map of player id → presence status for accounts currently known online
+      (values are `online`). Absent ids are offline.
+description: >
+  Full status map pushed on presence WebSocket hello. Subsequent changes use
+  Update frames with a singular `status` field.

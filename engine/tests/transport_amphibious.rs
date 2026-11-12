@@ -4,16 +4,15 @@ use axis_engine::domain::api::convert::test::{
     unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::api::openapi_gen::GameConfigOptionalRules;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, Resolve, TerritoryId};
+use axis_engine::domain::catalog::{CatalogResolved, PowerId, Resolve, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::{CombatStep, TurnPhase};
-use axis_engine::domain::ruleset::Ruleset;
-use axis_engine::domain::ruleset::test::GameConfigBuilder;
-use axis_engine::domain::ruleset::test::transport_config;
+use axis_engine::domain::rules::Rules;
+use axis_engine::domain::rules::test::GameConfigBuilder;
+use axis_engine::domain::rules::test::transport_config;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::stack::{BoardLayer, UnitStack};
 use axis_engine::domain::state::GameState;
@@ -24,16 +23,13 @@ use std::collections::BTreeMap;
 fn transport_load_and_unload_noncombat() {
     let mut rng = TestGameRng::new();
     let game_config = transport_config();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::NoncombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
@@ -48,7 +44,7 @@ fn transport_load_and_unload_noncombat() {
     assert_eq!(beach[0].count, 1);
     assert!(!beach[0].moved);
     let transport = state.board.stacks_in(TerritoryId::new(1))[0].clone();
-    assert!(transport.abilities(&catalogs).cargo().is_some_and(|c| c.is_empty()));
+    assert!(transport.cargo(&rules).is_ok_and(|c| c.is_empty()));
 }
 
 fn power_green(starting_ipc: u16) -> Power {
@@ -56,13 +52,13 @@ fn power_green(starting_ipc: u16) -> Power {
     Power::new(AXIS, starting_ipc)
 }
 
-fn set_control(state: &mut GameState, territory: u16, power: u16) {
-    state.control.insert(TerritoryId::new(territory), PowerId::new(power));
+fn set_control(state: &mut GameState, territory: impl Into<TerritoryId>, power: impl Into<PowerId>) {
+    state.control.insert(territory.into(), power.into());
 }
 
 /// Red shore + sea + Green (ally) beach + Blue (enemy) beach + unowned coast, all adjacent to the sea.
 fn noncombat_unload_control_config() -> GameConfig {
-    const GREEN: u16 = 2;
+    const GREEN: PowerId = PowerId::new(2);
     GameConfigBuilder::new("noncombat-unload-control")
         .alliances(alliances_axis_allies())
         .powers(BTreeMap::from([
@@ -87,16 +83,13 @@ fn noncombat_unload_control_config() -> GameConfig {
 fn noncombat_unload_onto_ally_land_succeeds() {
     let mut rng = TestGameRng::new();
     let game_config = noncombat_unload_control_config();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::NoncombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
@@ -109,25 +102,22 @@ fn noncombat_unload_onto_ally_land_succeeds() {
     let beach = state.board.stacks_in(TerritoryId::new(2));
     assert_eq!(beach.len(), 1);
     assert_eq!(beach[0].count, 1);
-    assert_eq!(beach[0].power.get(), RED);
+    assert_eq!(beach[0].power, RED);
 }
 
 #[test]
 fn noncombat_unload_onto_land_captured_this_turn_succeeds() {
     let mut rng = TestGameRng::new();
     let game_config = noncombat_unload_control_config();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     // Simulate capture earlier this turn: Blue Beach is now Red-controlled.
-    set_control(&mut state, 3, RED);
+    set_control(&mut state, 3u16, RED);
     state.phase = TurnPhase::NoncombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(3u16)],
@@ -144,16 +134,13 @@ fn noncombat_unload_onto_land_captured_this_turn_succeeds() {
 fn noncombat_unload_onto_neutral_land_fails() {
     let mut rng = TestGameRng::new();
     let game_config = noncombat_unload_control_config();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::NoncombatMove;
 
     let err = state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(4u16)],
@@ -172,16 +159,13 @@ fn noncombat_unload_onto_neutral_land_fails() {
 fn noncombat_unload_onto_enemy_land_fails() {
     let mut rng = TestGameRng::new();
     let game_config = noncombat_unload_control_config();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::NoncombatMove;
 
     let err = state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(3u16)],
@@ -200,17 +184,14 @@ fn noncombat_unload_onto_enemy_land_fails() {
 fn combat_unload_onto_friendly_land_fails() {
     let mut rng = TestGameRng::new();
     let game_config = transport_config();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     // Path-level combat transport gate rejects before step validation when no hostile unload.
     let err = state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
@@ -225,19 +206,19 @@ fn combat_unload_onto_friendly_land_fails() {
     ));
 
     // Step validation itself uses UnloadToNonHostileInCombat (legal_unload_destinations / commit).
-    let carrier = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
-    let at = TerritoryId::new(1).resolve(&catalogs).clone();
-    let land = TerritoryId::new(2).resolve(&catalogs).clone();
+    let carrier = UnitStack::from_wire(&rules, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
+    let at = TerritoryId::new(1).resolve(&rules).clone();
+    let land = TerritoryId::new(2).resolve(&rules).clone();
     let step_err = axis_engine::action::movement::load::validate_unload_step(
         &state.control,
         &state.board,
         state.current_power(),
-        &ruleset.board,
+        &rules.board,
         at,
         &carrier,
         land,
         TurnPhase::CombatMove,
-        &state.catalogs,
+        &state.rules,
     )
     .unwrap_err();
     assert_eq!(
@@ -259,16 +240,13 @@ fn combat_unload_onto_neutral_land_fails() {
         .edges([(0u16, 1u16), (1u16, 2u16)])
         .stacks([(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_carrier(RED, 1u16, Vec::new()))])
         .expect_build("combat unload neutral ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     let err = state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
@@ -282,19 +260,19 @@ fn combat_unload_onto_neutral_land_fails() {
         NextPhaseError::MovementError(MovementError::NeedsContinuation(NeedsContinuation::HostileUnload))
     ));
 
-    let carrier = UnitStack::from_wire(&catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
-    let at = TerritoryId::new(1).resolve(&catalogs).clone();
-    let land = TerritoryId::new(2).resolve(&catalogs).clone();
+    let carrier = UnitStack::from_wire(&rules, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
+    let at = TerritoryId::new(1).resolve(&rules).clone();
+    let land = TerritoryId::new(2).resolve(&rules).clone();
     let step_err = axis_engine::action::movement::load::validate_unload_step(
         &state.control,
         &state.board,
         state.current_power(),
-        &ruleset.board,
+        &rules.board,
         at,
         &carrier,
         land,
         TurnPhase::CombatMove,
-        &state.catalogs,
+        &state.rules,
     )
     .unwrap_err();
     assert_eq!(
@@ -320,16 +298,13 @@ fn combat_unload_places_cargo_on_beaches() {
             (2u16, wire_stack_new(BLUE, 0u16, 1)),
         ])
         .expect_build("amphibious beaches ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_unload(2u16)],
@@ -340,9 +315,14 @@ fn combat_unload_places_cargo_on_beaches() {
         .unwrap();
 
     let land = TerritoryId::new(2);
-    assert!(state.board.stacks_in(land).iter().all(|s| s.power.get() == BLUE));
+    assert!(state.pending_battles().iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
+
+    // Cargo stays aboard until the land step is actually entered; the uncontested invading sea
+    // means that happens as soon as the amphibious assault is resolved.
+    state.play_wire(&rules, &resolve_combat_kind(land, BattleKind::Amphibious), &mut rng).unwrap();
+
+    assert!(state.board.stacks_in(land).iter().all(|s| s.power == BLUE));
     assert_eq!(state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>(), 2);
-    assert!(state.pending_battles(&ruleset.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
 }
 
 #[test]
@@ -361,16 +341,13 @@ fn combat_amphibious_unload_classifies_contested_sea_battle() {
             (2u16, wire_stack_new(BLUE, 0u16, 1)),
         ])
         .expect_build("amphibious ruleset");
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![wire_move_with_actions(
                 3u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_travel(1u16), wire_unload(2u16)],
@@ -380,23 +357,70 @@ fn combat_amphibious_unload_classifies_contested_sea_battle() {
         )
         .unwrap();
 
-    assert!(state.pending_battles(&ruleset.board).iter().any(|battle| { battle.territory == TerritoryId::new(2) && battle.kind == BattleKind::Amphibious }));
+    assert!(state.pending_battles().iter().any(|battle| { battle.territory == TerritoryId::new(2) && battle.kind == BattleKind::Amphibious }));
+}
+
+#[test]
+fn beach_cargo_stays_aboard_until_the_invading_sea_battle_resolves() {
+    // Target behavior, not yet implemented (rulebook-audit-1942's "premature beaching" finding:
+    // cargo can never be lost to a failed sea battle, because the engine already placed it on the
+    // beach at Combat Move time, before Conduct Combat's sea battle is ever fought). Do NOT weaken
+    // this assertion to match current behavior if it fails -- it pins the behavior that finding's
+    // fix needs to produce. Same setup as `combat_amphibious_unload_classifies_contested_sea_battle`:
+    // the transport travels through the contested Channel (Blue destroyer defends) before unloading
+    // onto Blue's beach, so the sea battle is still unresolved right after this Combat Move.
+    let mut rng = TestGameRng::new();
+    let game_config = GameConfigBuilder::new("amphibious-premature-beaching")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_DESTROYER])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()])
+        .edges([(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16)])
+        .stacks([
+            (0u16, wire_stack_new(RED, 0u16, 2)),
+            (3u16, wire_stack_carrier(RED, 1u16, Vec::new())),
+            (1u16, wire_stack_new(BLUE, 2u16, 1)),
+            (2u16, wire_stack_new(BLUE, 0u16, 1)),
+        ])
+        .expect_build("amphibious ruleset");
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            &rules,
+            &combat_move(vec![wire_move_with_actions(
+                3u16,
+                [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_travel(1u16), wire_unload(2u16)],
+                wire_stack_carrier(RED, 1u16, Vec::new()),
+            )]),
+            &mut rng,
+        )
+        .unwrap();
+
+    let land = TerritoryId::new(2);
+    assert!(
+        state.pending_battles().iter().any(|battle| battle.territory == land && battle.kind == BattleKind::Amphibious && !battle.trivial),
+        "Channel (Blue destroyer) is still a real, unresolved sea battle"
+    );
+    assert!(
+        state.board.stacks_in_beaches(land).is_empty(),
+        "cargo must stay aboard the transport until the invading sea battle at Channel actually resolves"
+    );
 }
 
 #[test]
 fn rejects_combat_transport_without_hostile_unload() {
     let mut rng = TestGameRng::new();
     let game_config = transport_config();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
 
     let err = state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1))],
@@ -434,17 +458,9 @@ fn beach_assault_config(with_overland_neighbor: bool) -> GameConfig {
         .expect_build("beach assault ruleset")
 }
 
-fn play_to_attacker_decision_on_land<'a>(state: &mut GameState, catalogs: &Catalogs, ruleset: &Ruleset, land: TerritoryId, rng: &mut TestGameRng) {
+fn play_to_attacker_decision_on_land(state: &mut GameState, rules: &Rules, land: TerritoryId, rng: &mut TestGameRng) {
     rng.constant(MISS);
-    state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
-            &resolve_combat_kind(land, BattleKind::Amphibious),
-            rng,
-        )
-        .unwrap();
+    state.play_wire(&rules, &resolve_combat_kind(land, BattleKind::Amphibious), rng).unwrap();
     while state.phase
         != (TurnPhase::Combat {
             step: CombatStep::AttackerDecision,
@@ -458,12 +474,10 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState, catalogs: &Catal
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
-                let blue_left = state.board.stacks_in(land).iter().filter(|s| s.power == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
+                let blue_left = state.board.stacks_in(land).iter().filter(|s| s.power == BLUE).map(|s| s.count).sum::<u16>();
                 state
                     .play_wire(
-                        &catalogs,
-                        &ruleset,
-                        &GameConfigOptionalRules::default(),
+                        &rules,
                         &select_defender_casualties(if hits > 0 && blue_left > 0 {
                             unit_stacks_single(wire_stack_new(BLUE, 0u16, hits.min(blue_left)))
                         } else {
@@ -480,7 +494,7 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState, catalogs: &Catal
                 },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
-                let overland = state.board.stacks_in(land).iter().filter(|s| s.power == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
+                let overland = state.board.stacks_in(land).iter().filter(|s| s.power == RED).map(|s| s.count).sum::<u16>();
                 let beached = state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>();
                 // Prefer leaving ≥1 overland and ≥1 beach when both layers are present (mixed retreat tests).
                 let mut from_default = if overland > 0 && beached > 0 {
@@ -510,9 +524,7 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState, catalogs: &Catal
                 }
                 state
                     .play_wire(
-                        &catalogs,
-                        &ruleset,
-                        &GameConfigOptionalRules::default(),
+                        &rules,
                         &axis_engine::domain::api::convert::test::phase_action_select_attacker_casualties(casualties),
                         rng,
                     )
@@ -541,15 +553,12 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState, catalogs: &Catal
 fn pure_beach_retreat_is_rejected() {
     let mut rng = TestGameRng::new();
     let game_config = beach_assault_config(false);
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_unload(2u16)],
@@ -560,16 +569,8 @@ fn pure_beach_retreat_is_rejected() {
         .unwrap();
 
     let land = TerritoryId::new(2);
-    play_to_attacker_decision_on_land(&mut state, &catalogs, &ruleset, land, &mut rng);
-    let err = state
-        .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
-            &retreat(TerritoryId::new(0)),
-            &mut rng,
-        )
-        .unwrap_err();
+    play_to_attacker_decision_on_land(&mut state, &rules, land, &mut rng);
+    let err = state.play_wire(&rules, &retreat(TerritoryId::new(0)), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::NoUnitsToRetreat(Some(TerritoryId::new(0)))));
     assert!(state.active_battle.is_some());
     assert!(!state.board.stacks_in_beaches(land).is_empty());
@@ -579,15 +580,12 @@ fn pure_beach_retreat_is_rejected() {
 fn mixed_retreat_leaves_beaches_and_continues_battle() {
     let mut rng = TestGameRng::new();
     let game_config = beach_assault_config(true);
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &combat_move(vec![
                 wire_move_with_actions(
                     1u16,
@@ -601,28 +599,27 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
         .unwrap();
 
     let land = TerritoryId::new(2);
-    assert!(!state.board.stacks_in_beaches(land).is_empty());
-    assert!(state.board.stacks_in(land).iter().any(|s| s.power.get() == RED));
+    // The overland attacker (direct move, no transport) arrives immediately; the amphibious
+    // cargo stays aboard until the land step is entered below.
+    assert!(state.board.stacks_in(land).iter().any(|s| s.power == RED));
 
-    play_to_attacker_decision_on_land(&mut state, &catalogs, &ruleset, land, &mut rng);
+    play_to_attacker_decision_on_land(&mut state, &rules, land, &mut rng);
     // Casualties already assigned in CombatAttackerCasualties; decision is order-only.
     // Ensure survivors remain on both overland and beach for a continuing battle after retreat.
-    let overland = state.board.stacks_in(land).iter().filter(|s| s.power.get() == RED).map(|s| s.count).sum::<u16>();
+    let overland = state.board.stacks_in(land).iter().filter(|s| s.power == RED).map(|s| s.count).sum::<u16>();
     let beached = state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>();
     assert!(overland >= 1, "need surviving overland attackers to retreat");
     assert!(beached >= 1, "need surviving beach attackers after casualties");
     state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &axis_engine::domain::api::convert::test::phase_action_attacker_retreat(Some(TerritoryId::new(3))),
             &mut rng,
         )
         .unwrap();
 
     assert!(state.active_battle.is_some(), "beach attackers keep the battle open");
-    assert!(state.board.stacks_in(land).iter().all(|s| s.power.get() != RED), "overland attackers retreated");
+    assert!(state.board.stacks_in(land).iter().all(|s| s.power != RED), "overland attackers retreated");
     assert!(!state.board.stacks_in_beaches(land).is_empty(), "beached attackers remain");
     assert!(matches!(
         state.phase,
@@ -640,16 +637,13 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
 fn rejects_unload_when_not_last_path_step() {
     let mut rng = TestGameRng::new();
     let game_config = transport_config();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::NoncombatMove;
 
     let err = state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [
@@ -669,16 +663,13 @@ fn rejects_unload_when_not_last_path_step() {
 fn rejects_multiple_unload_steps() {
     let mut rng = TestGameRng::new();
     let game_config = transport_config();
-    let catalogs = game_config.try_catalogs().expect("validated");
-    let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    let rules = std::sync::Arc::new(game_config.try_rules().expect("validated"));
+    let mut state = GameState::from_game_config(rules.clone(), &game_config.setup);
     state.phase = TurnPhase::NoncombatMove;
 
     let err = state
         .play_wire(
-            &catalogs,
-            &ruleset,
-            &GameConfigOptionalRules::default(),
+            &rules,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_unload(2u16), wire_unload(0u16)],

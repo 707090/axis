@@ -120,7 +120,7 @@ export function buildTerritoryLabelLayer(gameConfig: GameConfig): TerritoryLabel
     starScale: 0,
   }
 
-  for (const id of catalogEntryIds(gameConfig.catalogs.territories)) {
+  for (const id of catalogEntryIds(gameConfig.rules.board.territories ?? {})) {
     const info = gameConfig.describeTerritory(id)
     if (info.kind !== 'Land') continue
     const pos = geometry.labelPosition(id)

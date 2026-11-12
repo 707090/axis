@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Print the public trycloudflare URL (optional /game/{id} path).
+#
+# Usage:
+#   ./scripts/cloud-playtest/url
+#   ./scripts/cloud-playtest/url <game-uuid>
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=common.sh
+source "$SCRIPT_DIR/common.sh"
+
+url="$(tunnel_url_from_file)"
+if [[ -z "$url" ]]; then
+  echo "[cloud-playtest] no tunnel URL — run ./scripts/cloud-playtest/up first" >&2
+  exit 1
+fi
+
+game_id="${1:-}"
+if [[ -n "$game_id" ]]; then
+  printf '%s/game/%s\n' "$url" "$game_id"
+else
+  printf '%s/\n' "$url"
+fi

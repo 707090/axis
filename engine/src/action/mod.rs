@@ -35,6 +35,10 @@ pub enum PhaseAction {
         territory: TerritoryId,
         kind: BattleKind,
     },
+    /// Fire or decline the active Rockets battle (`target: None` declines).
+    SelectRocketTarget {
+        target: Option<TerritoryId>,
+    },
     SelectBombardment(Vec<BombardSelection>),
     /// Stack selection for any stack-shaped combat pause (casualties, bombard/AAA, SBR).
     /// Semantics come from [`TurnPhase`], not from this action. Submerge uses [`Self::Move`].
@@ -46,9 +50,11 @@ pub enum PhaseAction {
     /// Semantics come from [`TurnPhase`], not from this action. Combat Move stays [`Self::CombatMove`].
     Move(UnitMoves),
     Mobilization(MobilizationAction),
+    /// Resign the acting seat's alliance and end the game. Legal in any non-GameOver phase.
+    Resign,
 }
 
-impl<'a> PhaseAction {
+impl PhaseAction {
     /// Whether this action is legal for the current turn phase (ignores contextual payloads such as
     /// [`TurnPhase::CommitInterceptors`]` power`).
     pub fn valid_for(&self, phase: TurnPhase) -> bool {
@@ -64,6 +70,7 @@ impl<'a> PhaseAction {
             | (Self::Purchase(_), TurnPhase::Purchase)
             | (Self::CombatMove(_), TurnPhase::CombatMove)
             | (Self::ResolveCombat { .. }, TurnPhase::CombatSelectBattle)
+            | (Self::SelectRocketTarget { .. }, TurnPhase::SelectRocketTarget)
             | (
                 Self::SelectBombardment(_),
                 TurnPhase::Combat {
@@ -92,7 +99,8 @@ impl<'a> PhaseAction {
                     step: CombatStep::Submerge { .. },
                 },
             )
-            | (Self::Mobilization(_), TurnPhase::Mobilization) => true,
+            | (Self::Mobilization(_), TurnPhase::Mobilization)
+            | (Self::Resign, _) => true,
             _ => false,
         }
     }

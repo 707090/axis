@@ -2,51 +2,59 @@ import { useState } from 'react'
 import clsx from 'clsx'
 import type { GameState, PowerId } from '../api/types'
 import { actingSeatPower } from '../auth/seatKeys'
+import { catalogEntryIds } from '../board/gameConfig'
 import { useGame } from '../GameContext'
 import { formatTurnPhase, isGameOverPhase } from '../turnPhase'
 import { GameSettingsModal } from './GameSettingsModal'
 import { HeaderIcon } from './headerChrome'
-import { PendingPurchasesPopout } from './PendingPurchasesPopout'
+import { MobilizationZonePopout } from './MobilizationZonePopout'
 import { PowerRoster } from './PowerRoster'
-import { seatOnlinePowers } from './seatPresence'
+import { useSeatOnlinePowers } from './seatPresence'
 import './headerChrome.css'
 import './BoardGameHeader.css'
 
 export type BoardGameHeaderProps = {
   gameId: string
   state: GameState
+  historyLength: number
   perspectivePower: PowerId
   ownedPowers: readonly PowerId[]
   busy: boolean
 }
 
 /**
- * Full-width game board header: acting power roster, turn/phase status,
- * bank + pending purchases, and settings (UI scale + debug dump).
+ * Full-width game board header: acting power roster (round + power), turn/phase
+ * status, bank + mobilization zone, and settings (UI scale + debug dump).
  */
 export function BoardGameHeader({
   gameId,
   state,
+  historyLength,
   perspectivePower,
   ownedPowers,
   busy,
 }: BoardGameHeaderProps) {
   const { config: gameConfig, queries } = useGame()
   const [rosterOpen, setRosterOpen] = useState(false)
-  const [pendingOpen, setPendingOpen] = useState(false)
+  const [mobilizationZoneOpen, setMobilizationZoneOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   const acting = actingSeatPower(queries, state)
   const phase = state.phase
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
-  const winnerName = concluded ? gameConfig.allianceName(phase.victor) : null
-  const bank = state.ipc[perspectivePower] ?? 0
-  const online = seatOnlinePowers(gameConfig, gameId)
+  const bank = state.ipc[String(perspectivePower)] ?? 0
+  const online = useSeatOnlinePowers(gameId)
+  const round = Math.floor(historyLength / catalogEntryIds(gameConfig.rules.powers ?? {}).length) + 1
 
   const status = concluded ? 'Game over' : canAct ? 'Your turn' : 'Waiting'
-  const phaseText = concluded ? `${winnerName} won` : formatTurnPhase(phase)
-  const popoverOpen = rosterOpen || pendingOpen
+  const phaseText = concluded
+    ? (() => {
+        const allianceName = gameConfig.allianceName(phase.reason.alliance)
+        return phase.reason.kind === 'Resignation' ? `${allianceName} resigned` : `${allianceName} won`
+      })()
+    : formatTurnPhase(phase)
+  const popoverOpen = rosterOpen || mobilizationZoneOpen
 
   return (
     <>
@@ -54,11 +62,12 @@ export function BoardGameHeader({
         <PowerRoster
           open={rosterOpen}
           onToggle={() => {
-            setPendingOpen(false)
+            setMobilizationZoneOpen(false)
             setRosterOpen((open) => !open)
           }}
           onClose={() => setRosterOpen(false)}
           acting={acting}
+          round={round}
           ownedPowers={ownedPowers}
           online={online}
         />
@@ -80,14 +89,14 @@ export function BoardGameHeader({
                 {bank}
                 <span className="board-game-header-bank-unit">IPC</span>
               </div>
-              <PendingPurchasesPopout
-                open={pendingOpen}
+              <MobilizationZonePopout
+                open={mobilizationZoneOpen}
                 onToggle={() => {
                   setRosterOpen(false)
-                  setPendingOpen((open) => !open)
+                  setMobilizationZoneOpen((open) => !open)
                 }}
-                onClose={() => setPendingOpen(false)}
-                purchases={state.pending_purchases}
+                onClose={() => setMobilizationZoneOpen(false)}
+                mobilizationZone={state.mobilization_zone}
               />
             </div>
 
@@ -97,7 +106,7 @@ export function BoardGameHeader({
               aria-label="Settings"
               onClick={() => {
                 setRosterOpen(false)
-                setPendingOpen(false)
+                setMobilizationZoneOpen(false)
                 setSettingsOpen(true)
               }}
             >

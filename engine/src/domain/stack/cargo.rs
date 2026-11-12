@@ -5,7 +5,8 @@ use super::{UnitStack, UnitStacks};
 use crate::domain::api::openapi_gen::{
     CargoLayout, CargoSlot, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude, UnitStacks as WireUnitStacks,
 };
-use crate::domain::catalog::{Catalogs, UnitId};
+use crate::domain::catalog::UnitId;
+use crate::domain::rules::Rules;
 
 pub fn unit_matches_filter(unit_id: UnitId, filter: &UnitFilter) -> bool {
     let id = unit_id.get();
@@ -42,11 +43,11 @@ pub fn cargo_matches(profile: &UnitAbilityCargo, cargo: &UnitStacks) -> bool {
 }
 
 /// Whether `carrier`'s hold plus `additions` still matches its cargo profile.
-pub fn carrier_can_accept_cargoes(catalogs: &Catalogs, carrier: &UnitStack, additions: &[UnitStack]) -> bool {
-    let Some(profile) = carrier.unit.resolve(&catalogs).cargo_profile() else {
+pub fn carrier_can_accept_cargoes(rules: &Rules, carrier: &UnitStack, additions: &[UnitStack]) -> bool {
+    let Some(profile) = carrier.unit.resolve(&rules).cargo_profile() else {
         return false;
     };
-    let Some(hold) = carrier.abilities(catalogs).cargo() else {
+    let Ok(hold) = carrier.cargo(rules) else {
         return false;
     };
     let mut merged = hold.clone();
@@ -148,10 +149,10 @@ mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitAbilityCargo, UnitAbilityCargoAbility, UnitFilterInclude};
 
-    const INF: u16 = 0;
-    const ART: u16 = 1;
-    const TANK: u16 = 2;
-    const AAA: u16 = 3;
+    const INF: UnitId = UnitId(0);
+    const ART: UnitId = UnitId(1);
+    const TANK: UnitId = UnitId(2);
+    const AAA: UnitId = UnitId(3);
 
     fn transport_profile() -> UnitAbilityCargo {
         UnitAbilityCargo {
@@ -161,13 +162,13 @@ mod tests {
                     CargoSlot {
                         min: 0,
                         max: 1,
-                        filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INF] }),
+                        filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INF.0] }),
                     },
                     CargoSlot {
                         min: 0,
                         max: 1,
                         filter: UnitFilter::UnitFilterInclude(UnitFilterInclude {
-                            include: vec![INF, ART, TANK, AAA],
+                            include: vec![INF.0, ART.0, TANK.0, AAA.0],
                         }),
                     },
                 ],
@@ -191,28 +192,28 @@ mod tests {
     #[test]
     fn accepts_two_infantry_on_transport_layout() {
         let profile = transport_profile();
-        let counts = BTreeMap::from([(UnitId::new(INF), 2)]);
+        let counts = BTreeMap::from([(INF, 2)]);
         assert!(profile.layouts.iter().any(|l| layout_matches(l, &counts)));
     }
 
     #[test]
     fn accepts_infantry_plus_tank() {
         let profile = transport_profile();
-        let counts = BTreeMap::from([(UnitId::new(INF), 1), (UnitId::new(TANK), 1)]);
+        let counts = BTreeMap::from([(INF, 1), (TANK, 1)]);
         assert!(profile.layouts.iter().any(|l| layout_matches(l, &counts)));
     }
 
     #[test]
     fn accepts_single_infantry_partial_load() {
         let profile = transport_profile();
-        let counts = BTreeMap::from([(UnitId::new(INF), 1)]);
+        let counts = BTreeMap::from([(INF, 1)]);
         assert!(profile.layouts.iter().any(|l| layout_matches(l, &counts)));
     }
 
     #[test]
     fn rejects_two_tanks() {
         let profile = transport_profile();
-        let counts = BTreeMap::from([(UnitId::new(TANK), 2)]);
+        let counts = BTreeMap::from([(TANK, 2)]);
         assert!(!profile.layouts.iter().any(|l| layout_matches(l, &counts)));
     }
 
@@ -234,7 +235,7 @@ mod tests {
                 filter: UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude: vec![] }),
             }],
         };
-        let counts = BTreeMap::from([(UnitId::new(TANK), 2)]);
+        let counts = BTreeMap::from([(TANK, 2)]);
         assert!(layout_matches(&layout, &counts));
     }
 
@@ -247,7 +248,7 @@ mod tests {
                 filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![] }),
             }],
         };
-        let counts = BTreeMap::from([(UnitId::new(INF), 1)]);
+        let counts = BTreeMap::from([(INF, 1)]);
         assert!(!layout_matches(&layout, &counts));
     }
 
@@ -255,7 +256,7 @@ mod tests {
     fn transport_with_infantry_cargo_setup_validates() {
         use crate::domain::api::convert::test::{wire_stack_carrier, wire_stack_new};
         use crate::domain::catalog::test::{UNIT_INFANTRY, UNIT_TRANSPORT};
-        use crate::domain::ruleset::test::red_land_sea;
+        use crate::domain::rules::test::red_land_sea;
 
         let game_config = red_land_sea()
             .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])

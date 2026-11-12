@@ -4,6 +4,7 @@ import type { Player } from './api/types'
 import { AuthScreen } from './AuthScreen'
 import { Home } from './Home'
 import { RoomPage } from './RoomPage'
+import { PresenceProvider } from './presence/PresenceContext'
 import { navigate, useRoute } from '../routes'
 import './lobby.css'
 
@@ -50,9 +51,13 @@ export function LobbyApp() {
     return <AuthScreen onLoggedIn={acceptPlayer} />
   }
 
-  if (route.kind === 'room') {
-    return <RoomPage player={player} roomId={route.id} />
-  }
-
-  return <Home player={player} onSignOut={onSignOut} />
+  return (
+    <PresenceProvider>
+      {route.kind === 'room' ? (
+        <RoomPage player={player} roomId={route.id} />
+      ) : (
+        <Home player={player} onSignOut={onSignOut} />
+      )}
+    </PresenceProvider>
+  )
 }

@@ -1,19 +1,20 @@
 type: object
 additionalProperties: false
 properties:
-  catalogs:
-    $ref: './catalogs/Catalogs.yaml'
-  ruleset:
-    $ref: './catalogs/RulesetOverlay.yaml'
+  name:
+    type: string
+  rules:
+    $ref: './rules/RulesOverlay.yaml'
+  setup:
+    $ref: './setup/SetupOverlay.yaml'
   geometry:
-    $ref: './geometry/BoardGeometry.yaml'
-  optional_rules:
-    $ref: './GameConfigOptionalRules.yaml'
+    $ref: './geometry/BoardGeometryOverlay.yaml'
   strings:
     $ref: './strings/GameConfigStrings.yaml'
 description: >
   Partial GameConfig (`Partial<GameConfig>`): every GameConfig field, all
   optional. On-disk component documents and inline derivation layers use this
   shape. Property definitions live here; [`GameConfig`](./GameConfig.yaml) is
-  this schema plus required `catalogs` / `ruleset` (with full Ruleset). Merge
-  rules are defined by the engine.
+  this schema plus required `name` / `rules` / `setup` (with full Rules,
+  Setup, and BoardGeometry when geometry is present). Merge rules are
+  defined by the engine.

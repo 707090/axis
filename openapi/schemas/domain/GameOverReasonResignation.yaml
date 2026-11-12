@@ -1,0 +1,13 @@
+type: object
+required: [kind, alliance]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [Resignation]
+  alliance:
+    $ref: '../game_config/catalogs/AllianceId.yaml'
+description: >
+  Game ended because this alliance resigned (counts as a win for every other
+  alliance once multi-alliance scoring is implemented). Wire:
+  {"kind":"Resignation","alliance":0}.

@@ -1,0 +1,45 @@
+type: object
+properties:
+  width:
+    type: number
+    exclusiveMinimum: 0
+    description: Board width in presentation world units.
+  height:
+    type: number
+    exclusiveMinimum: 0
+    description: >
+      Board height in presentation world units. The bake step normalizes so
+      height is 100.
+  powers:
+    type: object
+    additionalProperties:
+      $ref: './PowerGeometry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  units:
+    type: object
+    additionalProperties:
+      $ref: './SymbolGeometry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  territories:
+    type: object
+    additionalProperties:
+      $ref: './TerritoryGeometry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  structures:
+    type: object
+    additionalProperties:
+      $ref: './SymbolGeometry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+description: >
+  Partial board geometry (`Partial<BoardGeometry>`): width, height, and
+  catalog maps, all optional. Property definitions live here;
+  [`BoardGeometry`](./BoardGeometry.yaml) is this schema plus required fields.
+  Compose deep-merges catalog maps by id and replaces `width` / `height`.

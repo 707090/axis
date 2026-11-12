@@ -24,14 +24,53 @@ pub struct RoomSettings {
     pub selections: std::collections::BTreeMap<String, String>,
 }
 
+/// Vacant, occupied by a player, or reserved by a pending invite.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind")]
+pub enum SeatOccupancy {
+    Vacant,
+    Player(Player),
+    Invite { invite_id: Uuid },
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RoomSeat {
     pub power_id: u16,
     pub power_name: String,
-    /// Occupancy identity. Authorization uses this field, not [`Self::player_name`].
-    pub player_id: Option<Uuid>,
-    /// Display only; resolved from [`Self::player_id`] when serving clients.
-    pub player_name: Option<String>,
+    /// Catalog alliance id for this power. Multi-power players must stay on one side.
+    pub alliance_id: u16,
+    pub occupancy: SeatOccupancy,
+}
+
+/// Pending multi-seat invite on a room.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind")]
+pub enum RoomInvite {
+    Friend {
+        id: Uuid,
+        power_ids: Vec<u16>,
+        player: Player,
+    },
+    Link {
+        id: Uuid,
+        power_ids: Vec<u16>,
+        /// Hash of the one-time link token (base64). Safe to expose on Room/WS.
+        token_hash: String,
+    },
+}
+
+impl RoomInvite {
+    pub fn id(&self) -> Uuid {
+        match self {
+            RoomInvite::Friend { id, .. } | RoomInvite::Link { id, .. } => *id,
+        }
+    }
+
+    pub fn power_ids(&self) -> &[u16] {
+        match self {
+            RoomInvite::Friend { power_ids, .. } | RoomInvite::Link { power_ids, .. } => power_ids,
+        }
+    }
 }
 
 /// Open lobby room. Deleted when the host starts; the game reuses [`Self::id`].
@@ -44,6 +83,8 @@ pub struct Room {
     pub host_name: String,
     pub settings: RoomSettings,
     pub seats: Vec<RoomSeat>,
+    #[serde(default)]
+    pub invites: Vec<RoomInvite>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -54,6 +95,22 @@ pub struct PlayerGame {
     pub ruleset_id: String,
     pub public_key: String,
     pub private_key: String,
+}
+
+/// Occupant of one power seat in a started game (lobby identity map; no signing keys).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GameSeat {
+    pub player_id: Uuid,
+    pub player_name: String,
+}
+
+/// Durable power→player roster written when a room starts; deleted with the game.
+///
+/// [`Self::seats`] keys are catalog power ids (JSON object keys are decimal strings).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GameSeatRoster {
+    pub game_id: String,
+    pub seats: std::collections::BTreeMap<u16, GameSeat>,
 }
 
 /// On-disk player record: public player fields, one passkey, and seat keys issued at room start.

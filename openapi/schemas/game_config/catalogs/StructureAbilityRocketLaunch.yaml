@@ -1,0 +1,11 @@
+type: object
+required: [ability]
+additionalProperties: false
+properties:
+  ability:
+    type: string
+    enum: [RocketLaunch]
+description: >
+  Structure may launch a rocket attack when the controlling power owns the
+  Rockets technology (Conduct Combat). Operationality is gated separately by
+  bombing damage (damage < max_damage / 2).
